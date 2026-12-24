@@ -1047,7 +1047,7 @@ extension HostAPI {
     if ["github", "gitlab", "bitbucket", "azure-devops", "gitea"].contains(provider) { params["provider"] = .string(provider) }
     let reply = try await connection.request("git.generatePullRequestFields", .object(params), timeout: .seconds(300))
     guard reply["success"]?.boolValue == true, let fields = reply["fields"] else {
-      throw PullRequestReplyError.refused(reply["error"]?.stringValue ?? "No pull request description generated")
+      throw TextGenerationFailure(reply, fallback: "No pull request description generated")
     }
     return (fields["title"]?.stringValue ?? title, fields["body"]?.stringValue ?? body)
   }

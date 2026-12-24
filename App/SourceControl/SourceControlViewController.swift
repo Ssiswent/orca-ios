@@ -399,7 +399,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   }
 
   private static func message(_ error: Error) -> String {
-    (error as? RPCError)?.message ?? error.localizedDescription
+    PullRequestController.message(error)
   }
 
   private func rebuild() {

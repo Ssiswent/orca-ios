@@ -250,10 +250,29 @@ extension HostAPI {
       return message
     }
     if reply["canceled"]?.boolValue == true { return nil }
-    throw PullRequestReplyError.refused(reply["error"]?.stringValue ?? "No commit message generated")
+    throw TextGenerationFailure(reply, fallback: "No commit message generated")
   }
 
   public func cancelGenerateCommitMessage(worktreeId: String) async {
     _ = try? await connection.request("git.cancelGenerateCommitMessage", worktreeParams(worktreeId))
   }
+}
+
+/// Why the host's agent wrote nothing: its own English, and the code and values other languages are written from.
+public struct TextGenerationFailure: LocalizedError, Equatable {
+  public var message: String
+  public var code: String?
+  public var params: [String: String]
+  public var detail: String?
+
+  public init(_ reply: JSONValue, fallback: String) {
+    message = reply["error"]?.stringValue ?? fallback
+    code = reply["errorCode"]?.stringValue
+    params = (reply["errorParams"]?.objectValue ?? [:]).compactMapValues { value in
+      value.stringValue ?? value.doubleValue.map { $0 == $0.rounded() ? String(Int($0)) : String($0) }
+    }
+    detail = reply["errorDetail"]?.stringValue
+  }
+
+  public var errorDescription: String? { message }
 }

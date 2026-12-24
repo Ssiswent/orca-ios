@@ -340,6 +340,7 @@ final class PullRequestController {
 
   static func message(_ error: Error) -> String {
     switch error {
+    case let failure as TextGenerationFailure: return TextGenerationFailureCopy.text(failure)
     case GitLabActionFailure.reviewerIdMissing:
       return String(
         localized: "pullRequest.gitlabActions.reviewerIdMissing", defaultValue: "Unable to resolve GitLab reviewer user ID.")

@@ -166534,6 +166534,29 @@
         }
       }
     },
+    "sourceControl.textGenerationFailure.agentAccountPrepareFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to prepare the selected agent account for commit message generation."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法为提交信息生成准备所选的智能体账号。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法準備所選代理程式帳戶來產生提交訊息。"
+          }
+        }
+      }
+    },
     "sourceControl.textGenerationFailure.agentBinaryNotFound": {
       "extractionState": "manual",
       "localizations": {
