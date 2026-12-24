@@ -14,6 +14,7 @@ final class HostViewController: UIViewController {
 
   private enum Item: Hashable {
     case bots(BotHostRow)
+    /// By `WorkspacePlan.key`: a server behind the desktop may use an id the desktop has too.
     case worktree(String)
     /// The quiet workspaces a section folds away.
     case more(Section)
@@ -30,6 +31,11 @@ final class HostViewController: UIViewController {
   private var revealed: String?
   private var placements: [String: WorkspacePlan.Row] = [:]
   private var planned: [Section: WorkspacePlan.Section] = [:]
+  /// Each server's rows, by its id; the desktop's own are under "".
+  private var listed: [WorkspacePlan.Source] = []
+  /// The rows run on more than one host, so each names its own.
+  private var namesHosts = false
+  private var sshLabels: [String: String] = [:]
   private var query = ""
   private var serversFolded = false
   private lazy var refreshLine = RefreshLine(over: view)
@@ -91,6 +97,7 @@ final class HostViewController: UIViewController {
     navigationController?.setToolbarHidden(false, animated: animated)
     setNeedsUpdateProperties()
     session.readWorkspaceView()
+    readSSHLabels()
     // Times move on, and a workspace folds away once it has been quiet for two days.
     clock = Task { [weak self] in
       while (try? await Task.sleep(for: .seconds(60))) != nil { self?.applySnapshot() }
@@ -152,7 +159,7 @@ final class HostViewController: UIViewController {
     // The menu follows the connection, the host's bots and its Floating Workspace setting.
     navigationItem.rightBarButtonItem?.menu = hostMenu()
     create.isHidden = !status.connected
-    let filters = workspaceView.activeFilterCount
+    let filters = workspaceView.activeFilterCount - (workspaceView.visibleHostIds != nil && !filtersHosts ? 1 : 0)
     filter.badge = filters > 0 ? .count(filters) : nil
     filter.accessibilityLabel =
       filters > 0
@@ -171,18 +178,37 @@ final class HostViewController: UIViewController {
   // MARK: Data
 
   private func showOptions() {
-    let botHomes = bots.listedElsewhere()
     var projects: [WorkspaceOptionsViewController.Project] = []
-    for worktree in session.worktrees where !worktree.isArchived && !botHomes.contains(worktree.id) {
-      guard !worktree.isFolderWorkspace, !projects.contains(where: { $0.id == worktree.repoId }) else { continue }
-      let repo = session.repo(id: worktree.repoId)
-      projects.append(.init(id: worktree.repoId, name: repo?.displayName ?? worktree.repo, color: repo?.badgeColor))
+    for source in sources {
+      let owner = owner(source.id)
+      for worktree in source.rows where !worktree.isArchived && !worktree.isFolderWorkspace {
+        guard !projects.contains(where: { $0.id == worktree.repoId }) else { continue }
+        let repo = owner.repo(id: worktree.repoId)
+        projects.append(.init(id: worktree.repoId, name: repo?.displayName ?? worktree.repo, color: repo?.badgeColor))
+      }
+    }
+    let hosts = hosts
+    // The sheet's Reset sets both in one go, before either is saved.
+    var shownHosts = workspaceView.visibleHostIds
+    let computers: WorkspaceOptionsViewController.Computers? = hosts.count < 2 ? nil : .init(
+      choices: hosts.map { OptionChoice(id: $0, title: hostLabel($0)) }, shown: hosts.filter(workspaceView.shows(host:)), groups: false,
+      offersGrouping: false
+    ) { [weak self] shown, _ in
+      shownHosts = shown
+      guard let self else { return }
+      var view = workspaceView
+      view.visibleHostIds = shown
+      setWorkspaceView(view)
     }
     present(
       WorkspaceOptionsViewController.sheet(
-        view: workspaceView, projects: projects, hasOtherDevices: session.worktrees.contains(where: \.otherClient)
+        view: workspaceView, projects: projects, hasOtherDevices: sources.contains { $0.rows.contains(where: \.otherClient) },
+        computers: computers
       ) { [weak self] view in
-        self?.setWorkspaceView(view)
+        guard let self else { return }
+        var view = view
+        if computers != nil { view.visibleHostIds = shownHosts }
+        setWorkspaceView(view)
       }, animated: true)
   }
 
@@ -199,14 +225,87 @@ final class HostViewController: UIViewController {
     }
   }
 
-  private var visibleWorktrees: [Worktree] {
-    let botHomes = bots.listedElsewhere()
-    let repoIds = Set(session.worktrees.map(\.repoId))
-    let all = session.worktrees.filter {
-      !botHomes.contains($0.id) && workspaceView.keeps($0, knownRepoIds: repoIds)
+  /// The desktop's rows, then those of the servers behind it that this phone doesn't pair with, before any filter.
+  private var sources: [WorkspacePlan.Source] {
+    let elsewhere = bots.listedElsewhere()
+    var sources = [
+      WorkspacePlan.Source(
+        rows: session.worktrees.filter { !elsewhere.contains($0.id) }, repos: session.repos, groups: session.projectGroups)
+    ]
+    guard session.server == nil else { return sources }
+    for server in HostServers.shown(session) {
+      guard let behind = session.session(forServer: server.id) else { continue }
+      // Reading one that sleeps would wake it; it keeps the rows it last had.
+      if server.relay == .ready { Task { behind.start() } }
+      guard !behind.worktrees.isEmpty else { continue }
+      let homes = Set(behind.bots.bots.map(\.homeWorktreeId) + behind.botGroups.compactMap { $0.folderWorkspaceId.map { "folder:\($0)" } })
+      sources.append(.init(id: server.id, rows: behind.worktrees.filter { !homes.contains($0.id) }, repos: behind.repos))
     }
-    guard !query.isEmpty else { return all }
-    return WorkspacePlan.Source(rows: all, repos: session.repos, groups: session.projectGroups).matching(query)
+    return sources
+  }
+
+  private func owner(_ source: String) -> HostSession { source.isEmpty ? session : session.session(forServer: source) ?? session }
+
+  /// The session and workspace of a row by its key.
+  private func workspace(_ key: String) -> (session: HostSession, worktree: Worktree)? {
+    let source = listed.first { !$0.id.isEmpty && key.hasPrefix($0.id + "|") }?.id ?? ""
+    let owner = owner(source)
+    return owner.worktree(id: source.isEmpty ? key : String(key.dropFirst(source.count + 1))).map { (owner, $0) }
+  }
+
+  /// Where a workspace runs, as the desktop's settings name it.
+  private func hostId(_ worktree: Worktree, in source: String) -> String {
+    if !source.isEmpty { return source }
+    return worktree.hostId ?? session.repo(id: worktree.repoId)?.hostId ?? "local"
+  }
+
+  /// The hosts workspaces run on, the desktop first.
+  private var hosts: [String] {
+    var ids: [String] = []
+    for source in sources {
+      for row in source.rows where !row.isArchived {
+        let id = hostId(row, in: source.id)
+        if !ids.contains(id) { ids.append(id) }
+      }
+    }
+    return ids.filter { $0 == "local" } + ids.filter { $0 != "local" }
+  }
+
+  /// A saved choice of computers counts only where this list has more than one.
+  private var filtersHosts: Bool { hosts.count > 1 }
+
+  private func hostLabel(_ id: String) -> String {
+    if let server = session.servers.first(where: { $0.id == id }) { return server.label }
+    if id.hasPrefix("ssh:") {
+      let target = String(id.dropFirst(4))
+      return sshLabels[target] ?? target
+    }
+    return HostServers.desktopLabel(session)
+  }
+
+  private func readSSHLabels() {
+    guard session.repos.contains(where: { $0.connectionId != nil }) else { return }
+    Task { [weak self, session] in
+      let labels = await session.api.sshTargetLabels()
+      guard let self, !labels.isEmpty, labels != sshLabels else { return }
+      sshLabels = labels
+      applySnapshot()
+    }
+  }
+
+  /// Rows the filters and the search keep.
+  private func kept(_ sources: [WorkspacePlan.Source]) -> [WorkspacePlan.Source] {
+    let view = workspaceView
+    let repoIds = Set(sources.flatMap { $0.rows.map(\.repoId) })
+    let several = filtersHosts
+    return sources.map { source in
+      var source = source
+      source.rows = source.rows.filter {
+        view.keeps($0, knownRepoIds: repoIds) && (!several || view.shows(host: hostId($0, in: source.id)))
+      }
+      if !query.isEmpty { source.rows = source.matching(query) }
+      return source
+    }
   }
 
   private static let searchOptions: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
@@ -215,8 +314,12 @@ final class HostViewController: UIViewController {
     var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
     // A search narrows the bots to the ones it names, and drops the section when none match.
     let botRows = bots.rows(search: query)
+    let sources = sources
+    listed = kept(sources)
+    namesHosts = Set(listed.flatMap { source in source.rows.map { hostId($0, in: source.id) } }).count > 1
     let plan = WorkspacePlan(
-      [.init(rows: visibleWorktrees, repos: session.repos, groups: session.projectGroups)], view: workspaceView, searching: !query.isEmpty)
+      listed.filter { $0.id.isEmpty || !$0.rows.isEmpty },
+      view: workspaceView.folding(in: listed.map(\.id).filter { !$0.isEmpty }), searching: !query.isEmpty)
     if let botRows {
       snapshot.appendSections([.bots])
       snapshot.appendItems(botRows.map(Item.bots), toSection: .bots)
@@ -244,7 +347,7 @@ final class HostViewController: UIViewController {
       if !serversFolded { snapshot.appendItems(servers.map { .server($0.id) }, toSection: .servers) }
     }
     let others = (botRows?.count ?? 0) + (listsServers ? servers.count : 0)
-    showState(rows: visibleWorktrees.count + others, sections: plan.sections.count + others)
+    showState(rows: listed.reduce(0) { $0 + $1.rows.count } + others, sections: plan.sections.count + others)
     snapshot.reconfigureItems(snapshot.itemIdentifiers)
     dataSource.apply(snapshot, animatingDifferences: view.window != nil) { [weak self] in self?.refreshHeaders() }
   }
@@ -382,9 +485,9 @@ final class HostViewController: UIViewController {
       }
       list.trailingSwipeActionsConfigurationProvider = { indexPath in
         guard let self, case .worktree(let id) = self.dataSource.itemIdentifier(for: indexPath),
-          let worktree = self.session.worktree(id: id), !worktree.isBotHome
+          let found = self.workspace(id), !found.worktree.isBotHome
         else { return nil }
-        return WorkspaceMenu(session: self.session, worktree: worktree, presenter: self).swipeActions()
+        return WorkspaceMenu(session: found.session, worktree: found.worktree, presenter: self).swipeActions()
       }
       return NSCollectionLayoutSection.list(using: list, layoutEnvironment: environment)
     }
@@ -392,17 +495,22 @@ final class HostViewController: UIViewController {
 
   private func configureDataSource() {
     let worktreeCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [weak self] cell, _, id in
-      guard let self, let worktree = self.session.worktree(id: id) else { return }
+      guard let self, let (owner, worktree) = self.workspace(id) else { return }
       // Grouped by project, the heading already names the project.
       let projectName =
-        self.workspaceView.groupBy == "repo" ? (self.session.repo(id: worktree.repoId)?.displayName ?? worktree.repo) : nil
+        self.workspaceView.groupBy == "repo" ? (owner.repo(id: worktree.repoId)?.displayName ?? worktree.repo) : nil
       let placement = self.placements[id]
       var configuration = SimpleWorkspaceRowConfiguration(worktree: worktree, projectName: projectName)
       configuration.depth = placement?.depth ?? 0
       configuration.childCount = placement?.childCount ?? 0
       configuration.childrenNeedingYou = placement?.childrenNeedingYou ?? 0
       configuration.childrenCollapsed = placement?.childrenCollapsed ?? false
-      configuration.dimmed = self.session.connectionState != .connected
+      configuration.dimmed = owner.connectionState != .connected
+      if self.namesHosts { configuration.computer = self.hostLabel(self.hostId(worktree, in: placement?.source ?? "")) }
+      if let server = owner.server, let problem = HostServers.problem(server) {
+        configuration.computer = server.label
+        configuration.computerProblem = problem
+      }
       if configuration.childCount > 0, self.query.isEmpty {
         configuration.onToggleChildren = { [weak self] in self?.toggleGroup(worktree.lineageGroupKey) }
       }
@@ -444,11 +552,14 @@ final class HostViewController: UIViewController {
           self?.applySnapshot()
         }
       case .project(let repoId):
-        let name = self.session.repo(id: repoId)?.displayName ?? self.session.worktrees.first { $0.repoId == repoId }?.repo ?? repoId
+        let source = self.listed.first { !$0.id.isEmpty && repoId.hasPrefix($0.id + "|") }
+        let plain = source.map { String(repoId.dropFirst($0.id.count + 1)) } ?? repoId
+        let owner = self.owner(source?.id ?? "")
+        let name = owner.repo(id: plain)?.displayName ?? owner.worktrees.first { $0.repoId == plain }?.repo ?? plain
         header.configure(
-          title: name, collapsed: self.workspaceView.collapsedGroups.contains(Self.foldKey(section)),
+          title: name, collapsed: self.workspaceView.collapsedGroups.contains("repo:\(plain)"),
           depth: self.planned[section]?.depth ?? 0
-        ) { [weak self] in self?.toggle(section) }
+        ) { [weak self] in self?.toggleGroup("repo:\(plain)") }
       case .lane(let key):
         if let planned = self.planned[section], let group = planned.group {
           header.configure(title: group.name, count: group.count, collapsed: planned.collapsed, depth: planned.depth) {
@@ -646,9 +757,9 @@ final class HostViewController: UIViewController {
     push(floating)
   }
 
-  private func open(_ worktree: Worktree) {
-    session.markArrived(worktree)
-    navigationController?.pushViewController(SessionViewController(session: session, worktreeId: worktree.id), animated: true)
+  private func open(_ worktree: Worktree, on owner: HostSession) {
+    owner.markArrived(worktree)
+    navigationController?.pushViewController(SessionViewController(session: owner, worktreeId: worktree.id), animated: true)
   }
 }
 
@@ -663,7 +774,7 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
     collectionView.deselectItem(at: indexPath, animated: true)
     switch dataSource.itemIdentifier(for: indexPath) {
     case .worktree(let id):
-      if let worktree = session.worktree(id: id) { open(worktree) }
+      if let found = workspace(id) { open(found.worktree, on: found.session) }
     case .bots(let row): bots.tap(row)
     case .more(let section):
       if unfoldedSections.remove(section) == nil { unfoldedSections.insert(section) }
@@ -698,10 +809,10 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
       guard let worker = bots.worktreeId(row) else { return nil }
       id = worker
     }
-    guard let worktree = session.worktree(id: id), !worktree.isBotHome else { return nil }
+    guard let (owner, worktree) = workspace(id), !worktree.isBotHome else { return nil }
     return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
       guard let self else { return nil }
-      return WorkspaceMenu(session: session, worktree: worktree, presenter: self).menu()
+      return WorkspaceMenu(session: owner, worktree: worktree, presenter: self).menu()
     }
   }
 }

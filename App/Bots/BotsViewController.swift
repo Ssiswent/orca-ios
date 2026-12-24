@@ -446,7 +446,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
           let member = slash.map { key[key.index(after: $0)...] } ?? key[...]
           if place == "local" {
             folderOf["\(session.host.id)/\(member)"] = id
-          } else if place.hasPrefix("runtime:"), let server = session.session(forServer: String(place.dropFirst("runtime:".count))) {
+          } else if place.hasPrefix("runtime:"), let server = session.session(forServer: String(place)) {
             let key = "\(server.host.id)/\(member)"
             if let held = servers[key], held != id { servers[key] = .some(nil) } else { servers[key] = id }
           }

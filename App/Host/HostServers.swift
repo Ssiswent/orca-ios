@@ -19,6 +19,29 @@ enum HostServers {
       dot: ready ? Palette.statusGreen : Palette.textMuted)
   }
 
+  /// What the person has to do before a server's workspaces open, on their rows; nil while it can be reached.
+  static func problem(_ server: RelayedServer) -> String? {
+    switch (server.reach, server.relay) {
+    case (.stopped, _): String(localized: "worktree.serverHostHealth.startOnComputer", defaultValue: "Start on computer")
+    case (.unavailable, _): String(localized: "worktree.serverHostHealth.openOnComputer", defaultValue: "Open on computer")
+    case (_, .updateNeeded): String(localized: "settings.bots.slackStatus.updateNeeded", defaultValue: "Update needed")
+    case (_, .ready): nil
+    case (_, .unavailable):
+      server.health == .connecting || server.health == .available
+        ? nil : String(localized: "connection.connectionHealth.disconnected", defaultValue: "Disconnected")
+    }
+  }
+
+  /// The desktop itself among the hosts it lists, by its platform.
+  static func desktopLabel(_ session: HostSession) -> String {
+    switch session.status?.hostPlatform {
+    case "darwin": String(localized: "hostScreen.workspaceOptionsSheet.localMac", defaultValue: "Local Mac")
+    case "win32": String(localized: "hostScreen.workspaceOptionsSheet.localWindows", defaultValue: "Local Windows")
+    case "linux": String(localized: "hostScreen.workspaceOptionsSheet.localLinux", defaultValue: "Local Linux")
+    default: String(localized: "hostScreen.workspaceOptionsSheet.thisComputer", defaultValue: "This computer")
+    }
+  }
+
   private static func state(_ server: RelayedServer, on session: HostSession) -> String {
     guard session.connectionState == .connected else { return HostConnectionPresentation(session).label }
     switch (server.reach, server.relay) {

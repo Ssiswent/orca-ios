@@ -574,7 +574,7 @@ public struct NewWorkspaceSettings: Sendable, Equatable {
 
 extension Repo {
   /// getRepoExecutionHostId: the computer the project runs on, as settings name it.
-  var hostId: String { executionHostId ?? connectionId.map { "ssh:\($0)" } ?? "local" }
+  public var hostId: String { executionHostId ?? connectionId.map { "ssh:\($0)" } ?? "local" }
 }
 
 extension HostAPI {

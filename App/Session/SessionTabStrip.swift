@@ -55,6 +55,7 @@ final class SessionTabStrip: UIView {
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
 
+    capsule.isHidden = true
     capsule.cornerConfiguration = .capsule()
     capsule.translatesAutoresizingMaskIntoConstraints = false
     scroll.showsHorizontalScrollIndicator = false
@@ -115,6 +116,8 @@ final class SessionTabStrip: UIView {
     let moved = shownId != self.shownId || tabs.map(\.id) != self.tabs.map(\.id)
     let same = tabs.map(\.id) == self.tabs.map(\.id)
     self.tabs = tabs
+    // With nothing open, + stands alone.
+    capsule.isHidden = tabs.isEmpty
     self.shownId = shownId
     self.agentState = agentState
     self.states = states

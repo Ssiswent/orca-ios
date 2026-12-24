@@ -39,6 +39,8 @@ struct SimpleWorkspaceRowConfiguration: UIContentConfiguration {
   var projectName: String?
   /// The computer, on a list that spans several.
   var computer: String?
+  /// What keeps that computer from being reached, beside its name.
+  var computerProblem: String?
   var showsChat = true
   var depth = 0
   var childCount = 0
@@ -89,7 +91,8 @@ final class SimpleWorkspaceRowView: RowContentView, UIContentView {
     titleLine.alignment = .center
     let placeSpacer = UIView()
     let placeLine = UIStackView(arrangedSubviews: [chat, place, placeSpacer, time])
-    placeLine.alignment = .firstBaseline
+    // By baseline, a line with the place alone would hang below the empty spacer.
+    placeLine.alignment = .center
     placeLine.setCustomSpacing(Spacing.sm, after: placeSpacer)
     let text = UIStackView(arrangedSubviews: [titleLine, placeLine, children])
     text.axis = .vertical
@@ -182,7 +185,8 @@ final class SimpleWorkspaceRowView: RowContentView, UIContentView {
       .joined(separator: " · ")
     chat.text = conversation
     chat.isHidden = conversation == nil
-    place.text = conversation != nil && !location.isEmpty ? " · " + location : location
+    let lead = conversation != nil && !location.isEmpty ? " · " + location : location
+    place.runs = [(lead, Palette.textMuted)] + (row.computerProblem.map { [(" · " + $0, Palette.statusAmber)] } ?? [])
     place.isHidden = location.isEmpty
     time.text = RelativeTime.short(worktree.activityAt)
     time.isHidden = time.text == nil
@@ -196,7 +200,7 @@ final class SimpleWorkspaceRowView: RowContentView, UIContentView {
           format: String(localized: "homeWorkspaces.simple.pullRequest", defaultValue: "Pull request %1$@"),
           PullRequestGlyph.label($0.state))
       },
-      failed.isHidden ? nil : failed.text, conversation, location.isEmpty ? nil : location, childLine, time.text,
+      failed.isHidden ? nil : failed.text, conversation, location.isEmpty ? nil : location, row.computerProblem, childLine, time.text,
     ].compactMap { $0 }.joined(separator: ", ")
   }
 

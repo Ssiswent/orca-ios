@@ -19,6 +19,8 @@ public struct WorkspaceView: Sendable, Equatable {
   /// The host lets clients set `hideOtherDevices`; one that keeps it to itself has other devices' workspaces hidden.
   public var sharesOtherDevices = true
   public var filterRepoIds: [String] = []
+  /// The hosts shown, as execution host ids (`local`, `ssh:<target>`, `runtime:<server>`); nil shows every one.
+  public var visibleHostIds: [String]?
   /// Folded sections and parents, shared with the desktop's sidebar: `pinned`, `repo:<id>`, a status, `lineage:<id>`…
   public var collapsedGroups: Set<String> = []
   /// The host's workspace statuses in board order, as named there (workspace-status-defaults.ts).
@@ -36,7 +38,7 @@ public struct WorkspaceView: Sendable, Equatable {
       && a.hideDefaultBranch == b.hideDefaultBranch && a.hideAutomationCreated == b.hideAutomationCreated
       && a.hideCliCreated == b.hideCliCreated && a.hideDetachedHead == b.hideDetachedHead
       && a.hideOtherDevices == b.hideOtherDevices && a.sharesOtherDevices == b.sharesOtherDevices
-      && a.filterRepoIds == b.filterRepoIds && a.collapsedGroups == b.collapsedGroups && a.statuses.map(\.id) == b.statuses.map(\.id)
+      && a.filterRepoIds == b.filterRepoIds && a.visibleHostIds == b.visibleHostIds && a.collapsedGroups == b.collapsedGroups && a.statuses.map(\.id) == b.statuses.map(\.id)
       && a.statuses.map(\.label) == b.statuses.map(\.label)
   }
 
@@ -61,7 +63,8 @@ public struct WorkspaceView: Sendable, Equatable {
   static let cachedFields = [
     "groupBy", "sortBy", "projectOrderBy", "hideSleepingWorkspaces", "alwaysShowDefaultBranchWorkspace",
     "hideDefaultBranchWorkspace", "hideAutomationGeneratedWorkspaces", "hideCliCreatedWorkspaces",
-    "hideDetachedHeadWorkspaces", "hideWorkspacesFromOtherDevices", "filterRepoIds", "collapsedGroups", "workspaceStatuses",
+    "hideDetachedHeadWorkspaces", "hideWorkspacesFromOtherDevices", "filterRepoIds", "visibleWorkspaceHostIds",
+    "workspaceHostScope", "collapsedGroups", "workspaceStatuses",
   ]
 
   init(_ ui: JSONValue) {
@@ -77,6 +80,10 @@ public struct WorkspaceView: Sendable, Equatable {
     sharesOtherDevices = ui["hideWorkspacesFromOtherDevices"]?.boolValue != nil
     hideOtherDevices = ui["hideWorkspacesFromOtherDevices"]?.boolValue ?? false
     filterRepoIds = (ui["filterRepoIds"]?.arrayValue ?? []).compactMap(\.stringValue)
+    // With no list saved, an older desktop's single scope still narrows.
+    visibleHostIds =
+      ui["visibleWorkspaceHostIds"]?.arrayValue?.compactMap(\.stringValue)
+      ?? ui["workspaceHostScope"]?.stringValue.flatMap { $0 == "all" ? nil : [$0] }
     collapsedGroups = Set((ui["collapsedGroups"]?.arrayValue ?? []).compactMap(\.stringValue))
     let listed = (ui["workspaceStatuses"]?.arrayValue ?? []).compactMap { status -> (id: String, label: String)? in
       guard let id = status["id"]?.stringValue, let label = status["label"]?.stringValue else { return nil }
@@ -117,6 +124,11 @@ public struct WorkspaceView: Sendable, Equatable {
       patch[key] = .bool(other[keyPath: path])
     }
     if filterRepoIds != other.filterRepoIds { patch["filterRepoIds"] = .array(other.filterRepoIds.map { .string($0) }) }
+    if visibleHostIds != other.visibleHostIds {
+      patch["visibleWorkspaceHostIds"] = other.visibleHostIds.map { .array($0.map(JSONValue.string)) } ?? .null
+      // A desktop that finds no list reads its old scope, so all, and one alone, are written there too.
+      if (other.visibleHostIds?.count ?? 1) == 1 { patch["workspaceHostScope"] = .string(other.visibleHostIds?.first ?? "all") }
+    }
     return patch
   }
 
@@ -131,14 +143,33 @@ public struct WorkspaceView: Sendable, Equatable {
     view.hideDetachedHead = false
     view.hideOtherDevices = false
     view.filterRepoIds = []
+    view.visibleHostIds = nil
     return view
   }
 
   public var activeFilterCount: Int {
     [
       hideSleeping, hideSleeping && !alwaysShowDefaultBranch, hideDefaultBranch, hideAutomationCreated, hideCliCreated,
-      hideDetachedHead, hideOtherDevices, !filterRepoIds.isEmpty,
+      hideDetachedHead, hideOtherDevices, !filterRepoIds.isEmpty, visibleHostIds != nil,
     ].filter { $0 }.count
+  }
+
+  /// Whether a host is among those shown. The list may name hosts that are gone; naming none that is here shows none.
+  public func shows(host: String) -> Bool { visibleHostIds?.contains(host) ?? true }
+
+  /// This view with the folds the desktop keeps by plain project or parent also naming them on each of `sources`.
+  public func folding(in sources: [String]) -> WorkspaceView {
+    var view = self
+    for source in sources {
+      for key in collapsedGroups {
+        if key.hasPrefix("repo:") {
+          view.collapsedGroups.insert("repo:" + WorkspacePlan.key(String(key.dropFirst(5)), in: source))
+        } else if key.hasPrefix("lineage:") {
+          view.collapsedGroups.insert(WorkspacePlan.key(key, in: source))
+        }
+      }
+    }
+    return view
   }
 
   /// Whether the filters keep `row` (workspace-row-filters.ts). Folder workspaces follow only the devices one.

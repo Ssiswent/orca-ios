@@ -15,6 +15,8 @@ final class WorkspaceOptionsViewController: UITableViewController {
     var choices: [OptionChoice]
     var shown: [String]
     var groups: Bool
+    /// One desktop's own list takes only the groupings the desktop has.
+    var offersGrouping = true
     /// The computers now shown, nil for all of them, and whether they group the list.
     var onChange: ([String]?, Bool) -> Void
   }
@@ -254,7 +256,7 @@ final class WorkspaceOptionsViewController: UITableViewController {
       cell.contentConfiguration = nil
       cell.selectionStyle = .none
       var choices = Self.groupByChoices
-      if (computers?.choices.count ?? 0) > 1 || computers?.groups == true {
+      if computers?.offersGrouping != false, (computers?.choices.count ?? 0) > 1 || computers?.groups == true {
         choices.append(
           OptionChoice(id: Self.computerGroup, title: String(localized: "homeWorkspaces.groupByComputer", defaultValue: "Computer")))
       }

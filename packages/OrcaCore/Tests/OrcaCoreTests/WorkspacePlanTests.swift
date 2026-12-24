@@ -85,6 +85,24 @@ import Testing
     ProjectGroup(["id": .string(id), "name": .string("Group \(id)"), "parentGroupId": parent.map(JSONValue.string) ?? .null, "tabOrder": .number(order)])!
   }
 
+  @Test func serversProjectsFollowTheDesktopsGroupsAndShareItsFolds() {
+    let desktop = WorkspacePlan.Source(
+      rows: [row("1", repo: "a"), row("2", repo: "b")], repos: [repo("a"), repo("b", group: "g1")], groups: [group("g1")])
+    let server = WorkspacePlan.Source(id: "runtime:s", rows: [row("1", repo: "a"), row("3", repo: "c")])
+    #expect(plan([desktop, server], view).map(\.0) == ["project-group:g1", "repo:b", "repo:a", "repo:runtime:s|a", "repo:runtime:s|c"])
+    var folded = view
+    folded.collapsedGroups = ["repo:c"]
+    #expect(plan([desktop, server], folded.folding(in: ["runtime:s"])).last?.1 == [])
+  }
+
+  @Test func chosenHostsAreWrittenAsTheDesktopKeepsThem() {
+    var one = view
+    one.visibleHostIds = ["local"]
+    #expect(view.changes(to: one) == ["visibleWorkspaceHostIds": ["local"], "workspaceHostScope": "local"])
+    #expect(one.changes(to: view) == ["visibleWorkspaceHostIds": .null, "workspaceHostScope": "all"])
+    #expect(!one.shows(host: "runtime:s") && view.shows(host: "runtime:s"))
+  }
+
   @Test func projectsNestUnderTheirGroupsAndAFoldTakesAllBelow() {
     let folder = row("f", repo: "folder-workspace:g1", ["workspaceKind": "folder-workspace"])
     let source = WorkspacePlan.Source(

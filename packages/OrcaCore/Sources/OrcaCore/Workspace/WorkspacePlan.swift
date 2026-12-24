@@ -131,13 +131,15 @@ public struct WorkspacePlan: Sendable {
         append("repo:\(id)", roots, depth: depth)
       }
       let order = Self.projectOrder(rest, sources: sources, recent: recent)
-      guard sources.count == 1, let source = sources.first, source.id.isEmpty, !source.groups.isEmpty else {
+      // Only the desktop's own projects are filed in its groups; those of the servers behind it follow.
+      guard let source = sources.first, source.id.isEmpty, !source.groups.isEmpty else {
         for id in order { project(id) }
         return
       }
+      let own = Set(source.rows.map(\.repoId))
       let folderIds = Dictionary(source.groups.map { ($0.folderRepoId, $0.id) }, uniquingKeysWith: { first, _ in first })
       let tree = ProjectGroupTree(
-        groups: source.groups, repos: source.repos, listed: order.filter { folderIds[$0] == nil },
+        groups: source.groups, repos: source.repos, listed: order.filter { folderIds[$0] == nil && own.contains($0) },
         folderCounts: folderIds.reduce(into: [:]) { $0[$1.value] = projects[$1.key]?.count }, recent: recent)
       // Everything under a folded group goes with it.
       var foldedAt: Int?
@@ -152,6 +154,7 @@ public struct WorkspacePlan: Sendable {
           project(id, depth: depth)
         }
       }
+      for id in order where !own.contains(id) { project(id) }
     case "workspace-status":
       for status in view.statuses { lane("status:\(status.id)", rest.filter { view.status(of: $0.row) == status.id }) }
     case "pr-status":
