@@ -284,6 +284,18 @@ private final class ChatCardPart: UIControl {
     isAccessibilityElement = plain
     accessibilityTraits = look.opens ? .button : .staticText
     accessibilityLabel = [look.title, look.preview, look.warning].compactMap { $0 }.joined(separator: ", ")
+    spoken.accessibilityLabel = [
+      look.heading, look.title, look.preview, look.warning, look.text?.replacing(/<\/?b>/, with: ""), look.note, look.problem,
+    ].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+    spoken.accessibilityTraits = look.opens ? .button : .staticText
+    accessibilityElements = plain ? nil : [spoken] + ([entries, buttons] as [UIView]).filter { !$0.isHidden }
+  }
+
+  /// VoiceOver hears a card's words as one, then its lines and buttons.
+  private lazy var spoken = ChatCardSpoken(self) { [weak self] in
+    guard let self, self.shown?.opens == true else { return false }
+    self.onAction?("open", self)
+    return true
   }
 
   /// "Press <b>Create</b>" with the name standing out.
@@ -364,6 +376,24 @@ private final class ChatCardEntryView: UIControl {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   override var isHighlighted: Bool { didSet { alpha = isHighlighted ? 0.6 : 1 } }
+}
+
+private final class ChatCardSpoken: UIAccessibilityElement {
+  private weak var card: UIView?
+  private let press: () -> Bool
+
+  init(_ card: UIView, press: @escaping () -> Bool) {
+    self.card = card
+    self.press = press
+    super.init(accessibilityContainer: card)
+  }
+
+  override var accessibilityFrame: CGRect {
+    get { card.map { UIAccessibility.convertToScreenCoordinates($0.bounds, in: $0) } ?? .zero }
+    set {}
+  }
+
+  override func accessibilityActivate() -> Bool { press() }
 }
 
 /// A card's buttons, which go on to another line rather than shorten.

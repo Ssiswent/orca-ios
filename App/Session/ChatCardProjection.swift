@@ -18,6 +18,10 @@ struct ChatCardScope: Equatable {
   var isBotChat = false
   /// Mail an answered request's card says instead.
   var answeredMail: Set<String> = []
+  /// Dispatches of workers that wait on the person, whose rows stay in sight.
+  var attention: Set<String> = []
+  /// When each worker's receipt was asked for: the row it sits under stays out of a group.
+  var receipts: [Double] = []
 }
 
 extension ChatProjection {
@@ -35,6 +39,38 @@ extension ChatProjection {
     return items[key]?.card
   }
 
+  /// A note that a worker was linked to an item joins that worker's Started row ("Started X for item") in its own turn
+  /// or right beside it (bot-item-note-runs.ts), and notes nobody needs go. Matched by dispatch, never by name.
+  mutating func joinLinks() {
+    func unkept(_ line: ChatLine) -> BotItemNote? {
+      if case .itemNote(let note)? = card(line), !note.isKept { note } else { nil }
+    }
+    guard lines.contains(where: { unkept($0) != nil }) else { return }
+    var starts: [String: [Int]] = [:]
+    var turns: [Int] = []
+    for (index, line) in lines.enumerated() {
+      turns.append((turns.last ?? 0) + (startsTurn(line) ? 1 : 0))
+      if case .agentStarted(let id) = line, let dispatch = items[id]?.mail?.dispatchId { starts[dispatch, default: []].append(index) }
+    }
+    for (index, line) in lines.enumerated() {
+      guard let note = unkept(line), let dispatches = note.linkedDispatches else { continue }
+      let rows = dispatches.map { dispatch in
+        starts[dispatch]?.first { start in
+          turns[start] == turns[index] || lines[(min(start, index) + 1)..<max(start, index)].allSatisfy { unkept($0) != nil }
+        }
+      }
+      guard !rows.contains(nil) else { continue }
+      for (dispatch, row) in zip(dispatches, rows) {
+        guard let row, case .agentStarted(let id) = lines[row] else { continue }
+        for entry in note.entries where entry.refs.contains("dispatch:\(dispatch)") {
+          startItems[id, default: []].removeAll { $0.uid == entry.uid }
+          startItems[id, default: []].append((entry.uid, entry.title))
+        }
+      }
+    }
+    lines = lines.filter { unkept($0) == nil }
+  }
+
   /// Drops cards another row says, joins what belongs together and folds a bot's background updates.
   mutating func arrangeCards(_ scope: ChatCardScope) {
     guard scope.isBotChat || lines.contains(where: { card($0) != nil }) else { return }
@@ -42,7 +78,7 @@ extension ChatProjection {
     joinNotes()
     gatherEffects()
     if scope.isBotChat {
-      foldUpdates()
+      foldUpdates(scope)
       showFirstScreen()
     }
     for case .card(let key) in lines where cards[key] == nil { cards[key] = .item(key) }
@@ -62,7 +98,6 @@ extension ChatProjection {
     lines = lines.filter { line in
       switch card(line) {
       case .waitEnded(let automation, let ending): return !runs.contains { $0.covers(automation.id, ending) }
-      case .itemNote(let note): return note.isKept
       case .googleSetup(let setup): return newest[setup.key] == line
       default: break
       }
@@ -179,7 +214,37 @@ extension ChatProjection {
     }
   }
 
-  private mutating func foldUpdates() {
+  /// Rows of workers that wait on the person; a sender nobody can place counts, so its words aren't hidden.
+  private func attentionRows(_ attention: Set<String>) -> Set<String> {
+    guard !attention.isEmpty else { return [] }
+    var dispatches: [String: String] = [:]
+    var found: Set<String> = []
+    func learn(_ id: String) {
+      guard let mail = items[id]?.mail, [.started, .reopened, .followedUp].contains(mail.heading), let dispatch = mail.dispatchId else { return }
+      for sender in mail.senders { for identity in sender.identities { dispatches[identity] = dispatch } }
+    }
+    for line in lines {
+      switch line {
+      case .agentStarted(let id):
+        learn(id)
+        if let dispatch = items[id]?.mail?.dispatchId, attention.contains(dispatch) { found.insert(id) }
+      case .agentMail(let id):
+        (mergedMail[id] ?? []).forEach(learn)
+        guard let mail = items[id]?.mail else { continue }
+        let waits = mail.senders.contains { sender in
+          let owner = mail.dispatchId ?? sender.dispatchId ?? sender.identities.lazy.compactMap { dispatches[$0] }.first
+          return owner.map(attention.contains) ?? true
+        }
+        if waits { found.insert(id) }
+      default: break
+      }
+    }
+    return found
+  }
+
+  private mutating func foldUpdates(_ scope: ChatCardScope) {
+    var alone = attentionRows(scope.attention)
+    for asked in scope.receipts { if let row = row(before: asked).flatMap({ lines[$0].itemId }) { alone.insert(row) } }
     var result: [ChatLine] = []
     var run: [(line: ChatLine, source: String)] = []
     var groups: [String: ChatCardRow] = [:]
@@ -206,7 +271,7 @@ extension ChatProjection {
       }
     }
     for line in lines {
-      if let source = updateSource(line) {
+      if let source = updateSource(line), !(line.itemId.map(alone.contains) ?? false) {
         run.append((line, source))
       } else {
         flush()

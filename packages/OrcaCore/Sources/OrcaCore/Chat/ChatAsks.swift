@@ -166,6 +166,8 @@ public struct DockWorker: Sendable, Equatable, Identifiable {
   /// Failed for good; an unexpected exit whose work is still open hasn't settled.
   public var hasFailed: Bool { state == "failed" || (state == "unexpected" && isSettled) }
   public var needsYou: Bool { !hasFailed && state == "needs-you" }
+  /// Its rows stay in sight in a bot's chat: it failed, waits, can't be read, or runs workers of its own.
+  public var staysInSight: Bool { ["failed", "unexpected", "needs-you", "unavailable", "coordinator"].contains(state) }
 
   /// The listed workers, each with its identity's state: a row's own can lag it.
   static func list(_ snapshot: JSONValue) -> [DockWorker] {

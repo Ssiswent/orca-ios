@@ -54,23 +54,30 @@ enum ChatLine: Hashable {
   case workerReceipt(id: String)
   /// The running turn's last line.
   case working
+
+  /// The transcript item of a row that shows one whole.
+  var itemId: String? {
+    switch self {
+    case .user(let id), .answer(let id), .agentMail(let id), .agentStarted(let id), .notice(let id), .card(let id): id
+    default: nil
+    }
+  }
 }
 
 struct ChatProjection {
+  /// The last row that was there at a time.
+  func row(before time: Double) -> Int? {
+    lines.lastIndex { line in
+      line.itemId.flatMap { items[$0] }.map { $0.observedAt > 0 && $0.observedAt <= time } ?? false
+    }
+  }
+
   /// Puts each closed request after the last row dated before it was asked (native-chat-timed-row-anchors.ts). One
   /// older than every row here waits for the history it belongs to.
   mutating func place(_ receipts: [WorkerReceipt]) {
     guard !receipts.isEmpty else { return }
     for receipt in receipts.sorted(by: { $0.askedAt > $1.askedAt }) {
-      let after = lines.lastIndex { line in
-        let id: String
-        switch line {
-        case .user(let item), .answer(let item), .agentMail(let item), .agentStarted(let item), .notice(let item), .card(let item): id = item
-        default: return false
-        }
-        return items[id].map { $0.observedAt > 0 && $0.observedAt <= receipt.askedAt } ?? false
-      }
-      guard var next = after.map({ $0 + 1 }) else { continue }
+      guard var next = row(before: receipt.askedAt).map({ $0 + 1 }) else { continue }
       // What belongs to that row stays with it. Newest first, so an earlier one put here ends up above.
       follow: while next < lines.count {
         switch lines[next] {
@@ -162,6 +169,8 @@ struct ChatProjection {
   var subagentGroups: [String: [(itemId: String, agent: ChatSubagent)]] = [:]
   /// Earlier messages about the same worker, newest first, by the row that stands for them.
   var mergedMail: [String: [String]] = [:]
+  /// The bot items each started worker is for.
+  var startItems: [String: [(uid: String, title: String)]] = [:]
   /// Questions and approvals still waiting, oldest first.
   var waiting: [String] = []
   /// Agent mail not taken yet.
@@ -511,6 +520,7 @@ struct ChatProjection {
       return seen.insert(line).inserted
     }
     foldSubagents(openRuns)
+    joinLinks()
     mergeMail(workers)
     arrangeCards(scope)
     // Below the live line: nothing of the turn's yet.

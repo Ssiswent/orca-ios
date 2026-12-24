@@ -50,6 +50,14 @@ public struct AgentMail: Sendable, Equatable {
       return address
     }
 
+    /// The dispatch its address names.
+    public var dispatchId: String? { address.hasPrefix("dispatch:") ? String(address.dropFirst("dispatch:".count)) : nil }
+
+    /// What ties its messages together (agent-sender-resolution.ts).
+    public var identities: [String] {
+      [address, sessionId.map { AgentMail.sessionPrefix + $0 }, terminal].compactMap { $0 }.filter { !$0.isEmpty }
+    }
+
     /// A script or tool that named itself, not one of Orca's agents.
     public var isScript: Bool {
       let own = Self.parts(address).own

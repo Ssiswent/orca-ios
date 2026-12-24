@@ -72,8 +72,14 @@ extension ChatViewController {
     case .created(let id):
       look.mark = .icon(.check)
       let name = offer.name
+      let taken = takenOver(offer, by: id)
       look.note = switch count {
       case 0: String(localized: "chat.botCards.offer.created", defaultValue: "Created")
+      case 1 where taken == 1: String(localized: "chat.botCards.offer.createdTookOverOne", defaultValue: "Created · took over 1 workspace")
+      case _ where taken == count:
+        String(localized: "chat.botCards.offer.createdTookOverMany", defaultValue: "Created · took over \(count) workspaces")
+      case _ where taken > 0:
+        String(localized: "chat.botCards.offer.createdTookOverSome", defaultValue: "Created · took over \(String(taken)) of \(count) workspaces")
       case 1: String(localized: "chat.botCards.offer.createdAskedOne", defaultValue: "Created · asked to take over 1 workspace")
       default: String(localized: "chat.botCards.offer.createdAskedMany", defaultValue: "Created · asked to take over \(count) workspaces")
       }
@@ -121,6 +127,14 @@ extension ChatViewController {
       look.buttons.append(.init(id: "edit", title: String(localized: "chat.botCards.offer.edit", defaultValue: "Edit"), enabled: !busy))
     }
     return look
+  }
+
+  /// How many of the workspaces asked for are under the new bot now: its first turn takes them over, so the card
+  /// never says it did before then.
+  private func takenOver(_ offer: BotCreateOffer, by id: String) -> Int {
+    guard let host = cards.host, let home = cards.bot(id)?.homeWorktreeId else { return 0 }
+    let asked = Set(offer.worktrees.map(\.id))
+    return host.worktrees.count { asked.contains($0.id) && $0.parentWorkspaceKey == home }
   }
 
   private func takesOver(_ count: Int) -> String? {

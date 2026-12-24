@@ -728,7 +728,8 @@ extension ChatViewController {
   }
 
   private func updatesLook(_ lines: [ChatLine], _ source: String?) -> ChatCardLook {
-    let count = lines.count
+    // A merged row stands for a burst of mail.
+    let count = lines.reduce(0) { $0 + 1 + ($1.itemId.flatMap { projection.mergedMail[$0]?.count } ?? 0) }
     let newest = lines.last.flatMap(updateLine)?.look
     let failed = lines.count(where: isUnfinished)
     let warning = failed > 0

@@ -345,7 +345,8 @@ final class ChatViewController: UIViewController {
     projection = ChatProjection(
       rows: model.rows, expanded: expanded, openThoughts: openThoughts, openRuns: openRuns, transcript: model.transcript,
       showsQuestionCalls: model.isTerminalChat, speaksUp: liveLineSpeaksUp, older: showsOlder, showsChanges: !isBotChat, root: rootPath, workers: model.workers,
-      cards: ChatCardScope(isBotChat: isBotChat, answeredMail: answeredMail), waitingMail: model.waitingMail)
+      cards: ChatCardScope(isBotChat: isBotChat, answeredMail: answeredMail, attention: Set(model.dockWorkers.filter(\.staysInSight).map(\.dispatchId)),
+        receipts: model.workerReceipts.map(\.askedAt)), waitingMail: model.waitingMail)
     projection.place(model.workerReceipts)
     announceWaitingMail()
     showEmptyState()

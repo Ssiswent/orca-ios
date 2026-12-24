@@ -72,6 +72,7 @@ import Testing
     #expect(working[0].needsYou)
     #expect(!list("unexpected", nil)[0].hasFailed)
     #expect(list("unexpected", "failed")[0].hasFailed)
+    #expect(working[0].staysInSight && list("coordinator", nil)[0].staysInSight && !list("running", nil)[0].staysInSight)
   }
 
   @Test func aPairedServersAskNamesItsAgent() {

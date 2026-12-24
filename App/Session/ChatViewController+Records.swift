@@ -476,8 +476,15 @@ extension ChatViewController {
     }
     return ActivityLook(
       icon: last?.isScript == true ? .terminal : .bot, agent: last?.agent ?? worker?.agent,
-      text: [Self.kind(mail.heading), names].compactMap { $0 }.joined(separator: " "), detail: preview, running: false,
+      text: [Self.kind(mail.heading), names, forItems(item.id)].compactMap { $0 }.joined(separator: " "), detail: preview, running: false,
       opens: true, badge: badge, count: mail.letters.count, value: .time(item.observedAt))
+  }
+
+  /// "for <item>", when a bot linked the worker it started to its items.
+  private func forItems(_ id: String) -> String? {
+    guard let items = projection.startItems[id], !items.isEmpty else { return nil }
+    let lead = String(localized: "chat.agentMessage.row.forItems", defaultValue: "for")
+    return "\(lead) \(items.map(\.title).joined(separator: ", "))"
   }
 
   private static func messageCount(_ count: Int) -> String {
@@ -572,7 +579,8 @@ extension ChatViewController {
       if whole.isReading { parts.append(.spinner) }
       for old in earlier {
         guard let past = old.mail else { continue }
-        parts.append(.heading("\(Self.event(past.heading)) · \(MessageClock.short(old.observedAt))"))
+        parts.append(
+          .heading([Self.event(past.heading), self?.forItems(old.id), MessageClock.short(old.observedAt)].compactMap { $0 }.joined(separator: " · ")))
         let words = Self.withoutResults(past.text)
         if !words.isEmpty { parts.append(.prose(words)) }
       }
