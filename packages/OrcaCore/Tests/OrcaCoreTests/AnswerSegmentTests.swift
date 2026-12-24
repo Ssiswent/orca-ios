@@ -37,15 +37,16 @@ struct AnswerSegmentTests {
         == [.carousel([.init(source: "/a.png", alt: "a", title: "One"), .init(source: "/b.png", alt: "b")])])
   }
 
-  @Test func aTablesPicturesFollowIt() {
-    #expect(
-      parse("| A | B |\n|---|---|\n| ![Old](/a.png) | ![](/b/new.png) |\n\nDone")
-        == [
-          .prose("| A | B |\n|---|---|\n| [Old](/a.png) | [new.png](/b/new.png) |"),
-          .carousel([.init(source: "/a.png", alt: "Old"), .init(source: "/b/new.png", alt: "")]), .prose("\nDone"),
-        ])
-    #expect(parse("| ![x](a.svg) |") == [.prose("| [x](a.svg) |")])
-    #expect(parse("| ![x](data:image/png;base64,AA==) |").last == .image(.init(source: "data:image/png;base64,AA==", alt: "x")))
+  @Test func aTableKeepsItsPictures() {
+    let table = "| A | B |\n|---|---|\n| ![Old](/a.png) | ![](/b/new.png) |"
+    #expect(parse(table + "\n\nDone") == [.prose(table + "\n\nDone")])
+    #expect(AnswerSegment.tablePictures(table) == [.init(source: "/a.png", alt: "Old"), .init(source: "/b/new.png", alt: "")])
+    // Rows needn't open with a bar.
+    let bare = "A | B\n--- | ---\n![x](/a.png) | y"
+    #expect(parse(bare + "\n\n![z](/z.png)") == [.prose(bare + "\n"), .image(.init(source: "/z.png", alt: "z"))])
+    #expect(AnswerSegment.tablePictures(bare).map(\.source) == ["/a.png"])
+    #expect(AnswerSegment.tablePictures("```\n" + table + "\n```").isEmpty)
+    #expect(AnswerSegment.tablePictures("| ![x](a.svg) |").isEmpty)
   }
 
   @Test func blocks() {

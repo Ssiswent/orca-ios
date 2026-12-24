@@ -1264,7 +1264,10 @@ final class ChatViewController: UIViewController {
       }
     }
     guard !all.isEmpty else { return }
-    present(ImageViewerController(sources: all, index: start ?? 0), animated: true)
+    // A table opened on its own covers the chat.
+    var top: UIViewController = self
+    while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+    top.present(ImageViewerController(sources: all, index: start ?? 0), animated: true)
   }
 
   /// The pictures an answer's words show. One on the web the reader hasn't loaded stays out.
@@ -1275,6 +1278,7 @@ final class ChatViewController: UIViewController {
       case .image(let image): [image.source]
       case .carousel(let images): images.map(\.source)
       case .callout(_, let body), .details(_, _, let body): pictures(body)
+      case .prose(let words): AnswerSegment.tablePictures(words).map(\.source)
       default: []
       }
     }.filter { !AnswerPicture.isGated($0) || AnswerServices.approved.contains($0) }

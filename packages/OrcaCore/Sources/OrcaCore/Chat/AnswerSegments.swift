@@ -48,14 +48,10 @@ public enum AnswerSegment: Sendable, Equatable {
     var segments: [AnswerSegment] = []
     var prose: [String] = []
     var visuals = 0
-    // A cell draws only words, so a table's pictures follow it, each named where it stood.
-    var tablePictures: [Image] = []
     func flush() {
       let words = prose.joined(separator: "\n")
       if !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { segments.append(.prose(words)) }
       prose = []
-      if tablePictures.count > 1 { segments.append(.carousel(tablePictures)) } else { segments += tablePictures.map(Self.image) }
-      tablePictures = []
     }
     func cut(_ segment: AnswerSegment) {
       flush()
@@ -65,20 +61,12 @@ public enum AnswerSegment: Sendable, Equatable {
     var at = 0
     while at < lines.count {
       let line = lines[at]
-      if line.trimmingCharacters(in: .whitespaces).hasPrefix("|"), !line.hasPrefix("    ") {
-        var row = line
-        for (range, image) in images(line).reversed() {
-          let name = image.alt.isEmpty ? (image.source as NSString).lastPathComponent : image.alt
-          row.replaceSubrange(range, with: image.source.lowercased().hasPrefix("data:") ? name : "[\(name)](\(image.source))")
-        }
-        prose.append(row)
-        tablePictures += images(line).compactMap { _, image in
-          drawable(image.source).map { Image(source: $0, alt: image.alt, title: image.title) }
-        }
-        at += 1
+      // A table draws its own pictures, in their cells.
+      if let end = table(lines, at) {
+        prose += lines[at..<end]
+        at = end
         continue
       }
-      if !tablePictures.isEmpty { flush() }
       if let fence = Fence(line) {
         let end = lines[(at + 1)...].firstIndex(where: fence.closes)
         let body = lines[(at + 1)..<(end ?? lines.count)].joined(separator: "\n")
@@ -279,6 +267,40 @@ public enum AnswerSegment: Sendable, Equatable {
 
   // MARK: Pictures
 
+  /// The pictures in the tables of a stretch of prose, in order.
+  public static func tablePictures(_ prose: String) -> [Image] {
+    guard prose.contains("!["), prose.contains("|") else { return [] }
+    let lines = prose.components(separatedBy: "\n")
+    var found: [Image] = []
+    var fence: Fence?
+    var at = 0
+    while at < lines.count {
+      if let open = fence {
+        if open.closes(lines[at]) { fence = nil }
+      } else if let open = Fence(lines[at]) {
+        fence = open
+      } else if let end = table(lines, at) {
+        found += lines[at..<end].flatMap(images).compactMap { _, image in
+          drawable(image.source).map { Image(source: $0, alt: image.alt, title: image.title) }
+        }
+        at = end
+        continue
+      }
+      at += 1
+    }
+    return found
+  }
+
+  /// Where the table starting at a line ends: its rows run to a blank line. A lone `|` row may be one still arriving.
+  private static func table(_ lines: [String], _ start: Int) -> Int? {
+    guard lines[start].contains("|"), !lines[start].hasPrefix("    ") else { return nil }
+    let rule = /\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*/
+    if start + 1 < lines.count, lines[start + 1].contains("|"), lines[start + 1].wholeMatch(of: rule) != nil {
+      return lines[start...].firstIndex { $0.trimmingCharacters(in: .whitespaces).isEmpty || Fence($0) != nil } ?? lines.count
+    }
+    return lines[start].drop(while: { $0 == " " }).hasPrefix("|") ? start + 1 : nil
+  }
+
   private static func images(_ line: String) -> [(Range<String.Index>, Image)] {
     line.matches(of: /!\[((?:[^\[\]\\]|\\.)*)\]\(\s*(?:<([^<>]*)>|((?:[^\s()\\]|\\.|\([^\s()]*\))+))(?:\s+(?:"([^"]*)"|'([^']*)'))?\s*\)/)
       .compactMap { match in
@@ -294,7 +316,7 @@ public enum AnswerSegment: Sendable, Equatable {
   }
 
   /// Raster https, data and absolute-path pictures draw; anything else stays a link.
-  static func drawable(_ source: String) -> String? {
+  public static func drawable(_ source: String) -> String? {
     let raster: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "heic", "avif", "tiff", "ico"]
     let lower = source.lowercased()
     if lower.hasPrefix("data:") {

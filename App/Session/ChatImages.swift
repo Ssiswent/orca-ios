@@ -62,6 +62,11 @@ final class ChatImageLoader {
     NotificationCenter.default.post(name: Self.retried, object: self)
   }
 
+  func hasFailed(_ path: String) -> Bool { failed.contains(path) }
+
+  /// The next read of one that didn't come asks the host again.
+  func forgetFailure(_ path: String) { failed.remove(path) }
+
   static let retried = Notification.Name("ChatImageLoader.retried")
 
   func image(_ path: String, again: Bool = false) async -> UIImage? {

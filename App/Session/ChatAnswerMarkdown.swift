@@ -25,6 +25,16 @@ final class ChatAnswerMarkdownView: UIView {
       }
     }
   }
+  /// Draws the pictures in tables; without it they are links.
+  var pictures: AnswerServices? {
+    didSet {
+      guard pictures !== oldValue else { return }
+      NotificationCenter.default.removeObserver(self, name: ChatImageLoader.retried, object: nil)
+      if let loader = pictures?.images {
+        NotificationCenter.default.addObserver(self, selector: #selector(redrawPictures), name: ChatImageLoader.retried, object: loader)
+      }
+    }
+  }
   /// Wraps the long lines of a code block; without it the block has no such button.
   var onWrapCode: ((String) -> Void)? {
     didSet { if (oldValue == nil) != (onWrapCode == nil) { markdown.codeBlockActionProvider = onWrapCode == nil ? nil : self } }
@@ -33,6 +43,7 @@ final class ChatAnswerMarkdownView: UIView {
   var onHeightChange: (() -> Void)?
 
   private let markdown = ReportingStreamView()
+  private var lastTap = (target: "", at: CFTimeInterval(0))
   private var width: CGFloat = 0
   private var shown: String?
   private var themeKey: ChatTextSettings?
@@ -50,6 +61,11 @@ final class ChatAnswerMarkdownView: UIView {
         case .url(let url): url.absoluteString
         case .string(let text): text
         }
+      // A table inside a list can deliver one tap twice.
+      let now = CACurrentMediaTime()
+      if self.lastTap.target == target, now - self.lastTap.at < 0.5 { return }
+      self.lastTap = (target, now)
+      if self.tapPicture(target) { return }
       if target.hasPrefix(ChatLinkText.pathScheme) {
         self.onOpenPath?(String(target.dropFirst(ChatLinkText.pathScheme.count)).removingPercentEncoding ?? "")
       } else if let file = ChatPathReference.destination(target) {
@@ -149,7 +165,7 @@ final class ChatAnswerMarkdownView: UIView {
     }
     let animates = streaming && !measures
     let first = markdown.streamIdentity != AnyHashable(identity)
-    guard first || themeChanged || text != shown || markdown.isStreaming != animates else { return }
+    guard first || themeChanged || text != shown || markdown.isStreaming != animates || pictureStates != drawnStates else { return }
     // A row put to another reply sizes itself as it comes on screen; only the same reply growing (streaming
     // or typing out) needs the list told.
     grows = !first
@@ -159,7 +175,7 @@ final class ChatAnswerMarkdownView: UIView {
     isShownWhole = !streaming
     let linked = linking(text)
     shownLinked = linked
-    let content = MarkdownContent(markdown: AnswerSegment.breakingLines(linked), theme: markdown.theme, isStreaming: streaming)
+    let content = content(linked, streaming: streaming)
     if first || !animates {
       markdown.setContentImmediately(content)
     } else {
@@ -183,9 +199,65 @@ final class ChatAnswerMarkdownView: UIView {
     guard linked != shownLinked else { return }
     shownLinked = linked
     grows = true
-    markdown.setContentImmediately(
-      MarkdownContent(markdown: AnswerSegment.breakingLines(linked), theme: markdown.theme, isStreaming: !isShownWhole))
+    markdown.setContentImmediately(content(linked, streaming: !isShownWhole))
     invalidateIntrinsicContentSize()
+  }
+
+  // MARK: Pictures in tables
+
+  private var tablePictures: [String] = []
+  private var drawnStates: [ChatTablePictures.State] = []
+  private var reading: Set<String> = []
+
+  private var pictureStates: [ChatTablePictures.State] {
+    guard let pictures else { return [] }
+    return tablePictures.map { ChatTablePictures.state($0, pictures) }
+  }
+
+  private func content(_ linked: String, streaming: Bool) -> MarkdownContent {
+    let text = AnswerSegment.breakingLines(linked)
+    tablePictures = pictures == nil ? [] : AnswerSegment.tablePictures(linked).map(\.source)
+    if !measures { tablePictures.forEach { readPicture($0) } }
+    drawnStates = pictureStates
+    guard text.contains("![") else { return MarkdownContent(markdown: text, theme: markdown.theme, isStreaming: streaming) }
+    return ChatTablePictures.content(text, theme: markdown.theme, streaming: streaming, services: pictures)
+  }
+
+  private func readPicture(_ source: String) {
+    guard let pictures, let loader = pictures.images, !reading.contains(source),
+      ChatTablePictures.state(source, pictures) == .loading
+    else { return }
+    reading.insert(source)
+    Task { [weak self] in
+      _ = await loader.image(source)
+      self?.reading.remove(source)
+      self?.redrawPictures()
+    }
+  }
+
+  @objc private func redrawPictures() {
+    // One typing out draws what has come with its next words.
+    guard let shownLinked, revealLink == nil, pictureStates != drawnStates else { return }
+    grows = true
+    markdown.setContentImmediately(content(shownLinked, streaming: !isShownWhole))
+    invalidateIntrinsicContentSize()
+  }
+
+  /// True when the link was a picture in a table: opens it, lets it in, or asks for it again.
+  private func tapPicture(_ target: String) -> Bool {
+    guard let pictures, tablePictures.contains(target) else { return false }
+    UISelectionFeedbackGenerator().selectionChanged()
+    switch ChatTablePictures.state(target, pictures) {
+    case .shown: pictures.openImage?(target)
+    case .gated:
+      AnswerServices.approved.insert(target)
+      redrawPictures()
+    case .failed:
+      pictures.images?.forgetFailure(target)
+      redrawPictures()
+    case .loading: break
+    }
+    return true
   }
 
   /// The row is told only when the words need a height the row doesn't have now. Comparing with the laid-out

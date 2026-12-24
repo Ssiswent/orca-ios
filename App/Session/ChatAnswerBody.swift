@@ -95,6 +95,7 @@ final class AnswerBodyView: UIView {
       block.view.measures = measures
       block.view.reveals = reveals && last
       block.view.links = services?.links
+      block.view.pictures = services
       if width > 0 { block.view.setWidth(width) }
       block.view.show(text, streaming: streaming && last, identity: key, scale: scale)
       return true
