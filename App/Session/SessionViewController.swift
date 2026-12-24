@@ -38,11 +38,12 @@ final class SessionViewController: UIViewController, DetailPage {
   private var browserProfileId: String?
   /// The title for a workspace the list doesn't carry, such as the Floating Workspace.
   var fallbackTitle: String?
-  private let terminals = TerminalPool()
+  private let terminals: TerminalPool
 
   init(session: HostSession, worktreeId: String, sessionId: String? = nil, paneKey: String? = nil) {
     self.session = session
     self.worktreeId = worktreeId
+    terminals = TerminalPool(api: session.api)
     focusSessionId = sessionId
     focusPaneKey = paneKey
     super.init(nibName: nil, bundle: nil)
@@ -991,7 +992,7 @@ final class SessionViewController: UIViewController, DetailPage {
       present(ChatTextSettingsController.sheet(), animated: true)
       return
     }
-    let navigation = UINavigationController(rootViewController: TerminalSettingsViewController())
+    let navigation = UINavigationController(rootViewController: TerminalFontSettingsViewController())
     navigation.topViewController?.title = String(localized: "session.textSizeSheet.terminalTitle", defaultValue: "Terminal text")
     navigation.topViewController?.navigationItem.rightBarButtonItem = UIBarButtonItem(
       systemItem: .done, primaryAction: UIAction { [weak navigation] _ in navigation?.dismiss(animated: true) })
