@@ -138,7 +138,7 @@ final class ChatDictationStrip: UIView {
 }
 
 /// The last few seconds' loudness as bars, the newest at the right.
-private final class DictationLevelsView: UIView {
+final class DictationLevelsView: UIView {
   private var levels: [Double] = []
   private static let step: CGFloat = 6
 
@@ -184,31 +184,45 @@ extension ChatComposerView {
   /// Tap to listen, tap again to stop. Holding the mic listens until the finger lifts, and lifting it over ✕ throws it away.
   func startDictation(held: Bool = false) {
     let place = dictationPlace?()
-    let late = onLateDictation
     Dictation.shared.start(
-      .init(
-        onChange: { [weak self] in self?.dictationChanged() },
-        onLevel: { [weak self] in self?.dictationStrip?.hear($0) },
-        onText: { [weak self] text in
-          self?.dictationChanged()
-          // The chat may be gone by the time the words come; they wait in its draft.
-          if let self { self.insertDictation(text) } else { late?(text) }
-        },
-        onProblem: { [weak self] message in
-          self?.dictationChanged()
-          if let self { self.onError?(message) } else { Toast.shared.show(message, kind: .error) }
-        },
-        onNotice: { Toast.shared.show($0) },
-        onSetup: { [weak self] host in
-          self?.dictationChanged()
-          self?.onDictationSetup?(host)
-        }),
-      host: place?.host, worktreeId: place?.worktreeId, held: held)
+      dictationListener(), host: place?.host, worktreeId: place?.worktreeId, held: held, home: held ? nil : dictationHome?())
     showDictation()
     dictationChanged()
   }
 
-  /// Leaving the chat ends it as Stop does.
+  private func dictationListener() -> Dictation.Listener {
+    let late = onLateDictation
+    return .init(
+      onChange: { [weak self] in self?.dictationChanged() },
+      onLevel: { [weak self] in self?.dictationStrip?.hear($0) },
+      onText: { [weak self] text in
+        self?.dictationChanged()
+        // The chat may be gone by the time the words come; they wait in its draft.
+        if let self { self.insertDictation(text) } else { late?(text) }
+      },
+      onProblem: { [weak self] message in
+        self?.dictationChanged()
+        if let self, self.window != nil { self.onError?(message) } else { Toast.shared.show(message, kind: .error) }
+      },
+      onNotice: { Toast.shared.show($0) },
+      onSetup: { [weak self] host in
+        self?.dictationChanged()
+        self?.onDictationSetup?(host)
+      })
+  }
+
+  /// Leaving the chat carries it on in a pill over the other screens.
+  func leaveDictation() {
+    if isDictating { Dictation.shared.leave() }
+  }
+
+  /// Back in the chat, or in a new copy of its screen.
+  func resumeDictation() {
+    guard let home = dictationHome?(), Dictation.shared.comeBack(to: home.key, dictationListener()) else { return }
+    showDictation()
+    dictationChanged()
+  }
+
   func endDictation() {
     if isDictating { Dictation.shared.finish() }
   }

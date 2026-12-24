@@ -46,6 +46,8 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   var onAttachmentEdit: (() -> Void)?
   /// The computer dictation may go to, and the workspace whose words it knows.
   var dictationPlace: (() -> (host: HostSession?, worktreeId: String?))?
+  /// The chat the words are for, so it can be left and found again; without one, leaving ends the dictation.
+  var dictationHome: (() -> Dictation.Home?)?
   /// The computer needs dictation set up.
   var onDictationSetup: ((HostSession) -> Void)?
   /// Words that came after the composer was gone.

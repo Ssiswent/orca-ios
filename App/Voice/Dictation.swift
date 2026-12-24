@@ -29,7 +29,25 @@ final class Dictation {
     var onSetup: (HostSession) -> Void
   }
 
-  private(set) var phase = Phase.idle { didSet { if phase != oldValue { listener?.onChange() } } }
+  /// The screen the words belong to, which can be left while they are spoken.
+  struct Home {
+    /// Which chat or terminal: a new copy of its screen takes the dictation over.
+    var key: String
+    var title: String
+    var link: URL?
+    var isTerminal = false
+  }
+
+  private(set) var phase = Phase.idle {
+    didSet {
+      guard phase != oldValue else { return }
+      listener?.onChange()
+      DictationPill.shared.update()
+    }
+  }
+  private(set) var home: Home?
+  /// Its screen isn't in front: the pill stands in for the composer's controls.
+  private(set) var isAway = false
   private(set) var place = Place.phone
   /// It moved from this phone to the computer, a moment ago.
   private(set) var justMoved = false
@@ -90,16 +108,34 @@ final class Dictation {
   // MARK: Start
 
   /// `held`: it lasts as long as a finger does, so silence never ends it.
-  func start(_ listener: Listener, host: HostSession?, worktreeId: String?, held: Bool) {
+  func start(_ listener: Listener, host: HostSession?, worktreeId: String?, held: Bool, home: Home? = nil) {
     discard(keepingWords: true)
     run += 1
     self.listener = listener
+    self.home = home
     self.host = host
     self.worktreeId = worktreeId
     self.held = held
     phase = .starting
     let run = run
     Task { await open(run) }
+  }
+
+  /// Its screen went behind another; one that can't be found again ends it as Stop does.
+  func leave() {
+    guard phase != .idle, !isAway else { return }
+    guard home != nil else { return finish() }
+    isAway = true
+    DictationPill.shared.update()
+  }
+
+  /// The screen that began it is in front again, or a new copy of it is. False when it isn't that screen's.
+  func comeBack(to key: String, _ listener: Listener) -> Bool {
+    guard phase != .idle, home?.key == key else { return false }
+    self.listener = listener
+    isAway = false
+    DictationPill.shared.update()
+    return true
   }
 
   private func open(_ run: Int) async {
@@ -220,6 +256,7 @@ final class Dictation {
     guard phase == .recording else { return }
     meter.hear(piece.samples)
     listener?.onLevel(meter.level)
+    if isAway { DictationPill.shared.hear(meter.level) }
     if meter.isSpeaking { lastSpeech = Date() }
     if !held, let silence, Date().timeIntervalSince(lastSpeech) >= silence {
       listener?.onNotice(
@@ -385,9 +422,18 @@ final class Dictation {
       return
     }
     let listener = listener
+    let left = isAway ? home : nil
     reset()
     listener?.onText(text)
-    announce(String(localized: "dictation.announce.inserted", defaultValue: "Inserted."))
+    guard let left else { return announce(String(localized: "dictation.announce.inserted", defaultValue: "Inserted.")) }
+    let words = left.isTerminal
+      ? String(format: String(localized: "dictation.announce.typedInto", defaultValue: "Typed into %1$@"), left.title)
+      : String(format: String(localized: "dictation.announce.insertedIn", defaultValue: "Inserted in %1$@"), left.title)
+    Toast.shared.show(
+      words, seconds: 6,
+      action: left.link.map { link in
+        (String(localized: "dictation.pill.open", defaultValue: "Open"), { NotificationCenter.default.post(name: .orcaOpenURL, object: link) })
+      })
   }
 
   /// Keeps the recording when the computer could still write it out; otherwise what was heard so far goes in.
@@ -458,9 +504,11 @@ final class Dictation {
     silence = 60
     justMoved = false
     stopsWhenOpen = false
+    isAway = false
     phase = .idle
     listener = nil
     host = nil
+    home = nil
   }
 
   /// A refusal in words (mobile-dictation-setup.ts).

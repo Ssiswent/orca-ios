@@ -85,6 +85,8 @@ final class ChatViewController: UIViewController {
   /// A file path tapped in the transcript, as written there.
   var onOpenPath: ((String) -> Void)?
   var onOpenItem: ((String) -> Void)?
+  /// What this chat is called and the link that opens it, for a dictation left running.
+  var place: (() -> (title: String, link: URL?))?
   /// Fork from a response: a new chat holding this one through that item.
   var onFork: ((String) -> Void)?
   /// Read-only transcript for `/btw` answers and terminal sessions.
@@ -987,7 +989,7 @@ final class ChatViewController: UIViewController {
 
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
-    composer.endDictation()
+    composer.leaveDictation()
     saveDraft()
   }
 
@@ -1813,6 +1815,7 @@ final class ChatViewController: UIViewController {
 
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
+    composer.resumeDictation()
     updateLiveClock()
     model.watchWorkers()
     if followsBottom { scrollToBottom(animated: false) }

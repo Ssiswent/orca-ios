@@ -14,6 +14,8 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
 {
   let api: HostAPI
   let handle: String
+  /// What this terminal is called and the link that opens it, for a dictation left running.
+  var place: (() -> (title: String, link: URL?))?
   let worktreeId: String
   private(set) var model: TerminalSessionModel?
   private let features: TerminalHostFeatures
@@ -311,11 +313,12 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     super.viewDidAppear(animated)
     terminal.setSurfaceVisible(true)
     search.setSurfaceActive(true)
+    resumeDictation()
   }
 
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
-    finishDictation()
+    leaveDictation()
   }
 
   override func viewDidDisappear(_ animated: Bool) {
@@ -331,7 +334,7 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     replay()
     closePanels()
     model?.stop()
-    finishDictation()
+    leaveDictation()
     isClosed = true
   }
 
