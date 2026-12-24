@@ -339,6 +339,8 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
   }
 
   private var isClosed = false
+  private var hasScreen = false
+  private lazy var refreshLine = RefreshLine(over: view)
   private var lowering: Task<Void, Never>?
 
   /// Opened again after `close()`.
@@ -420,6 +422,7 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
       return
     }
     pendingSnapshot = nil
+    hasScreen = true
     snapshotDeadline?.cancel()
     session.discardPendingOutput()
     session.receiveReplay(Data("\u{1b}c\u{1b}[3J".utf8) + Data(snapshot))
@@ -602,9 +605,12 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     }
     switch phase {
     case .connecting:
-      overlay.show(.loading)
+      // The last screen stays up while the stream catches up.
+      overlay.show(hasScreen ? .none : .loading)
+      refreshLine.set(hasScreen)
     case .live:
       overlay.show(.none)
+      refreshLine.set(false)
       #if DEBUG
         // Simulator verification: type a line once, as nothing can press keys there.
         if let typed = ProcessInfo.processInfo.environment["ORCA_DEBUG_TYPE"], !debugTyped {
@@ -617,6 +623,7 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
       #endif
     case .failed(let reason):
       overlay.show(.failed(reason))
+      refreshLine.set(false)
       _ = terminal.resignFirstResponder()
     }
   }

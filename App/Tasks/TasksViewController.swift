@@ -140,6 +140,7 @@ final class TasksViewController: UIViewController {
   private var headerKey = ""
   private var footerKey = ""
   private var loading = false
+  private lazy var refreshLine = RefreshLine(over: view)
   private var loadError: String?
   private var loadedKey: AnyHashable?
   /// The connection went away after the rows were read: they are read again once it is back.
@@ -2174,6 +2175,7 @@ final class TasksViewController: UIViewController {
   }
 
   private func showState(empty: Bool) {
+    refreshLine.set(!empty && isConnected && (loading || (openBoard == nil && feed.isReading)))
     let config = empty ? stateConfiguration() : nil
     // Behind the list, so the tabs above it stay live.
     table.backgroundView = config.map { UIContentUnavailableView(configuration: $0) }

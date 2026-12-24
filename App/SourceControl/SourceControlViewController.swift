@@ -52,6 +52,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   private var hubTab = Tab.changes
   private let mayHoldSeveral: Bool
   private var loadTask: Task<Void, Never>?
+  private lazy var refreshLine = RefreshLine(over: view)
   private var foregroundObserver: NSObjectProtocol?
   private lazy var prController = PullRequestController(session: session, worktreeId: worktreeId)
   private var prObservation: PRObservation?
@@ -353,6 +354,8 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   /// Reads status, then the branch's PR and how far it is past its base. `refresh` asks the host past its caches.
   private func reload(refresh: Bool = false, background: Bool = false) {
     loadTask?.cancel()
+    // The page's own polling is quiet.
+    refreshLine.set(status != nil && !background)
     loadTask = Task { [weak self] in
       guard let self else { return }
       do {
@@ -385,6 +388,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
           loadError = String(localized: "sourceControl.loaders.loadFailed", defaultValue: "Unable to load source control")
         }
       }
+      refreshLine.set(false)
       table.refreshControl?.endRefreshing()
       prView.refreshControl?.endRefreshing()
       rebuild()
