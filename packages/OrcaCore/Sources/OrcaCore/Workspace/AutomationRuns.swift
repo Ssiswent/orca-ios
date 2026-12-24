@@ -82,6 +82,13 @@ public struct AutomationRun: Sendable, Equatable, Identifiable {
     runContextPath = json["runContext"]?["path"]?.stringValue
   }
 
+  /// The prompt a blocked agent stopped at, such as `trust-workspace`: the host records one with no code
+  /// (automation-run-failure-copy.ts automationRunBlockedPrompt).
+  public static func blockedPrompt(_ error: String) -> String? {
+    guard let match = error.wholeMatch(of: /Automation agent is blocked: (?:agent-|codex-)?([a-z0-9-]+)\.?/) else { return nil }
+    return String(match.1)
+  }
+
   /// What the run left to read (automation-run-content.ts getAutomationRunContent): its output, else the precheck's,
   /// else why it has none.
   public func content(error: String?, noOutput: String) -> String {
@@ -100,9 +107,13 @@ public struct AutomationRunsPage: Sendable, Equatable {
   public var runs: [AutomationRun]
   /// Where the next page starts; nil at the end of retained history.
   public var nextCursor: String?
+  /// Rows this build can't read were left out, so a run missing here may still be kept.
+  public var unreadable: Bool
 
   init(_ json: JSONValue) {
-    runs = (json["runs"]?.arrayValue ?? []).compactMap(AutomationRun.init)
+    let rows = json["runs"]?.arrayValue ?? []
+    runs = rows.compactMap(AutomationRun.init)
+    unreadable = runs.count < rows.count
     nextCursor = json["nextCursor"]?.stringValue
   }
 }

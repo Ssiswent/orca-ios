@@ -44,6 +44,24 @@ public struct AutomationTargets: Sendable, Equatable {
   public var sshGenerations: [String: Int]
   /// SSH targets that run their own Orca server; their automations live there, not here.
   public var managedSSHTargets: Set<String>
+
+  /// The setup a saved automation runs in; nil when its owner is gone or more than one could be meant.
+  public func setup(of automation: Automation) -> AutomationSetup? {
+    let host: String
+    switch automation.ownerKind {
+    case "self": host = "local"
+    case "ssh":
+      guard let target = automation.sshTargetId, sshGenerations[target] == automation.owner?["targetGeneration"]?.intValue else { return nil }
+      host = "ssh:\(target)"
+    default: return nil
+    }
+    let matches = setups.filter { setup in
+      guard (setup.sshTargetId.map { "ssh:\($0)" } ?? setup.hostId) == host else { return false }
+      guard let context = automation.runContext else { return setup.repoId == automation.projectId }
+      return setup.projectId == context.projectId && setup.id == context.setupId && setup.path == context.path
+    }
+    return matches.count == 1 ? matches.first : nil
+  }
 }
 
 /// The fields of a saved automation the editor needs beyond the list row (`automation.show`).
@@ -81,6 +99,11 @@ public struct AutomationDraft: Sendable, Equatable {
   public var baseBranch = ""
   /// `inherit`, `run` or `skip`.
   public var setupDecision = "inherit"
+  /// Set only by an approval that can't trust the repository: the host runs only this setup content.
+  public var setupTrustHash: String?
+  /// The person picked the target or the setup choice, even one that reads the same as before.
+  public var targetEdited = false
+  public var setupDecisionEdited = false
   public var reuseSession = false
   public var extraAgentArgs = ""
   public var precheckCommand = ""
@@ -121,6 +144,10 @@ public struct AutomationDraft: Sendable, Equatable {
 public enum AutomationEditError: Error, Sendable, Equatable {
   /// The SSH host the project lives on isn't known here, so a write can't name it.
   case unknownDestination
+  /// Only the computer's own projects can be asked for their agents.
+  case agentDiscoveryUnavailable
+  /// The computer is too old to say which agents a project can run.
+  case agentCheckUnavailable
 }
 
 extension Automation {
@@ -163,8 +190,21 @@ extension HostAPI {
   /// Agents found on this host for a project (`preflight.detectAgents`), in the host's reply order.
   public func automationAgents(repoId: String) async throws -> [String] {
     let reply = try await connection.request("preflight.detectAgents", ["repoId": .string(repoId)])
-    let list = reply.arrayValue ?? reply["agents"]?.arrayValue ?? []
-    return list.compactMap(\.stringValue)
+    return (reply.arrayValue ?? reply["agents"]?.arrayValue ?? []).compactMap(\.stringValue)
+  }
+
+  /// The agents an automation can run with there, the host's default first (loadAutomationAgents).
+  public func automationAgents(_ setup: AutomationSetup, workspaceId: String?, status: HostStatus?) async throws -> [String] {
+    guard setup.hostId == "local" else { throw AutomationEditError.agentDiscoveryUnavailable }
+    let scoped = status?.capabilities.contains("preflight.workspace-scoped.v1") == true
+      || status?.capabilities.contains("preflight.host-qualified.v1") == true
+    // A Windows computer that can't look inside a project would answer for the wrong one.
+    guard scoped || status?.hostPlatform.map({ $0 != "win32" }) == true else { throw AutomationEditError.agentCheckUnavailable }
+    let params: JSONValue = !scoped ? [:] : workspaceId.map { ["worktreeId": .string($0)] } ?? ["repoId": .string(setup.repoId)]
+    async let policy = agentLaunchPolicy()
+    let reply = try await connection.request("preflight.detectAgents", params, timeout: .seconds(30))
+    let detected = (reply.arrayValue ?? reply["agents"]?.arrayValue ?? []).compactMap(\.stringValue)
+    return Self.ordered(detected, policy: await policy)
   }
 
   /// The host's default agent and the ones turned off (`settings.getAgentLaunch`); nil from an old host.
@@ -199,9 +239,8 @@ extension HostAPI {
       missedRunGraceMinutes: json["missedRunGraceMinutes"]?.intValue)
   }
 
-  /// Creates an automation and returns its id.
-  @discardableResult
-  public func createAutomation(_ draft: AutomationDraft, targets: AutomationTargets) async throws -> String? {
+  /// What a create sends. A retry after a lost answer sends the same again, so its `creationKey` makes one automation.
+  public func automationCreateParams(_ draft: AutomationDraft, targets: AutomationTargets, creationKey: String?) throws -> JSONValue {
     guard let setup = draft.setup else { throw AutomationEditError.unknownDestination }
     var params = editableFields(draft)
     for (key, value) in try target(draft, setup: setup, targets: targets) { params[key] = value }
@@ -210,31 +249,47 @@ extension HostAPI {
     params["enabled"] = .bool(true)
     // An unset base branch is left out of a create, not sent as null.
     if draft.baseBranch.isEmpty { params["baseBranch"] = nil }
-    params["creationKey"] = .string(UUID().uuidString.lowercased())
-    let reply = try await connection.request("automation.create", .object(params))
-    return reply["automation"]?["id"]?.stringValue
+    // A zone picked for it stays when the computer's own changes.
+    if draft.timezone != TimeZone.current.identifier { params["timezoneExplicit"] = .bool(true) }
+    if let creationKey { params["creationKey"] = .string(creationKey) }
+    return .object(params)
+  }
+
+  /// Creates an automation and returns its id.
+  public func createAutomation(_ params: JSONValue) async throws -> String? {
+    try await connection.request("automation.create", params)["automation"]?["id"]?.stringValue
   }
 
   /// Writes the fields that differ from `original`, and the target when it moved.
   public func updateAutomation(
     _ automation: Automation, draft: AutomationDraft, original: AutomationDraft, targets: AutomationTargets
   ) async throws {
+    guard let params = try automationUpdateParams(automation, draft: draft, original: original, targets: targets) else { return }
+    _ = try await connection.request("automation.update", params)
+  }
+
+  func automationUpdateParams(
+    _ automation: Automation, draft: AutomationDraft, original: AutomationDraft, targets: AutomationTargets
+  ) throws -> JSONValue? {
     let fields = editableFields(draft)
     let before = editableFields(original)
     var updates = fields.filter { before[$0.key] != $0.value }
+    // The host keeps the saved pin unless a write names the choice, so a setup decided again always names it.
+    if draft.setupRedecided(from: original) {
+      updates["setupDecision"] = fields["setupDecision"]
+      updates["setupTrustHash"] = fields["setupTrustHash"]
+    }
+    if updates["timezone"] != nil { updates["timezoneExplicit"] = .bool(true) }
     var params: [String: JSONValue] = ["id": .string(automation.id)]
     if let owner = automation.expectedOwner { params["expectedOwner"] = owner }
-    let moved =
-      draft.setup?.id != original.setup?.id || draft.setup?.hostId != original.setup?.hostId
-      || draft.workspaceMode != original.workspaceMode || draft.workspaceId != original.workspaceId
-    if moved, let setup = draft.setup {
+    if draft.targetEdited || draft.moved(from: original), let setup = draft.setup {
       var target = try target(draft, setup: setup, targets: targets)
       params["destination"] = target.removeValue(forKey: "destination")
       for (key, value) in target { updates[key] = value }
     }
-    guard !updates.isEmpty else { return }
+    guard !updates.isEmpty else { return nil }
     params["updates"] = .object(updates)
-    _ = try await connection.request("automation.update", .object(params))
+    return .object(params)
   }
 
   public func deleteAutomation(_ automation: Automation) async throws {
@@ -253,7 +308,7 @@ extension HostAPI {
 
   private func editableFields(_ draft: AutomationDraft) -> [String: JSONValue] {
     let precheck = draft.precheckCommand.trimmingCharacters(in: .whitespacesAndNewlines)
-    return [
+    var fields: [String: JSONValue] = [
       "name": .string(draft.name.trimmingCharacters(in: .whitespacesAndNewlines)),
       "prompt": .string(draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines)),
       "agentId": .string(draft.agentId),
@@ -268,6 +323,8 @@ extension HostAPI {
         : ["command": .string(draft.precheckCommand), "timeoutSeconds": .number(Double(Int(draft.precheckTimeout) ?? 60))],
       "missedRunGraceMinutes": .number(Double(Int(draft.grace) ?? 720)),
     ]
+    if draft.setupDecision == "run", let hash = draft.setupTrustHash { fields["setupTrustHash"] = .string(hash) }
+    return fields
   }
 
   /// `repo`, `workspaceMode`, `workspace`, `runContext` and `destination`, as automation-draft.ts builds them.

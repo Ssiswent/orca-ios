@@ -1,24 +1,23 @@
 import OrcaCore
 import UIKit
 
-/// The Automations tab (home/tabs/MobileHomeAutomationsTab.tsx): one desktop's scheduled agents, each with an
-/// on/off switch, and + to schedule one.
-final class AutomationsViewController: UIViewController {
-  private let model = AppModel.shared
+/// The Automations tab (home/tabs/MobileHomeAutomationsTab.tsx): one computer's automations with their switches, and
+/// its last runs. They open on its Automations page.
+final class AutomationsViewController: SettingsActionPageController {
+  private static let recentRuns = 5
+  private let app = AppModel.shared
   private let hostButton = UIButton(configuration: .glass())
-  private let table = UITableView(frame: .zero, style: .insetGrouped)
-  private let empty = UIStackView()
   private var hostId: PairedHost.ID?
-  private var automations: [Automation] = []
-  private var loadedFor: PairedHost.ID?
+  private var page: AutomationPageController?
+  private var history: AutomationRunHistory?
+  private var appeared = false
 
   override func viewDidLoad() {
     super.viewDidLoad()
     title = HomeTab.automations.title
-    view.backgroundColor = Palette.bgBase
     navigationItem.largeTitleDisplayMode = .inline
     let add = UIBarButtonItem(image: Lucide.plus.image(size: 20, strokeWidth: 2.2), style: .prominent, target: nil, action: nil)
-    add.primaryAction = UIAction(image: Lucide.plus.image(size: 20, strokeWidth: 2.2)) { [weak self] _ in self?.edit(nil) }
+    add.primaryAction = UIAction(image: Lucide.plus.image(size: 20, strokeWidth: 2.2)) { [weak self] _ in self?.open(startsInEditor: true) }
     add.tintColor = Palette.createActionFill
     add.accessibilityLabel = String(localized: "home.automationsTab.newAutomation", defaultValue: "New automation")
     navigationItem.rightBarButtonItem = add
@@ -35,135 +34,138 @@ final class AutomationsViewController: UIViewController {
       hostButton.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: Spacing.lg),
       hostButton.centerYAnchor.constraint(equalTo: header.centerYAnchor),
     ])
-    table.tableHeaderView = header
-    table.backgroundColor = Palette.bgBase
-    table.dataSource = self
-    table.delegate = self
-    table.register(UITableViewCell.self, forCellReuseIdentifier: "automation")
-    table.refreshControl = UIRefreshControl(frame: .zero, primaryAction: UIAction { [weak self] _ in self?.load() })
-    view.addSubview(table)
-    table.pin(to: view)
+    tableView.tableHeaderView = header
+    refreshControl = UIRefreshControl(
+      frame: .zero,
+      primaryAction: UIAction { [weak self] _ in
+        Task {
+          await self?.page?.model.read(explicit: true)
+          self?.refreshControl?.endRefreshing()
+        }
+      })
+  }
 
-    let icon = LucideView(.calendarClock, size: 34, strokeWidth: 1.6, color: Palette.textMuted)
-    let title = TextLabel(
-      String(localized: "home.automationsTab.noAutomations", defaultValue: "No automations"), size: 17, weight: .semibold,
-      alignment: .center)
-    let hint = TextLabel(
-      String(localized: "home.automationsTab.createHint", defaultValue: "Tap + to schedule an agent."), size: 15,
-      color: Palette.textSecondary, alignment: .center)
-    for view in [icon, title, hint] as [UIView] { empty.addArrangedSubview(view) }
-    empty.axis = .vertical
-    empty.alignment = .center
-    empty.spacing = 6
-    empty.setCustomSpacing(Spacing.md, after: icon)
-    empty.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(empty)
-    NSLayoutConstraint.activate([
-      empty.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-      empty.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 160),
-    ])
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    // Coming back reads again; the first showing already does.
+    if appeared { page?.model.load() }
+    appeared = true
   }
 
   override func updateProperties() {
     super.updateProperties()
-    let hosts = model.orderedHosts
+    let hosts = app.orderedHosts
     if hostId == nil || !hosts.contains(where: { $0.id == hostId }) { hostId = hosts.first?.id }
-    guard let hostId, let session = model.session(for: hostId) else { return }
+    hostButton.isHidden = hostId == nil
+    navigationItem.rightBarButtonItem?.isEnabled = hostId != nil
+    guard let hostId, let session = app.session(for: hostId) else {
+      page = nil
+      return show(
+        String(localized: "home.automationsTab.emptyTitle", defaultValue: "Schedule agent work"),
+        String(localized: "home.automationsTab.pairComputer", defaultValue: "Pair a computer to view and run automations."))
+    }
+    drawHost(session, hosts)
+    if page?.model.session !== session {
+      let model = AutomationsModel(session: session)
+      page = AutomationPageController(model: model)
+      history = AutomationRunHistory(model: model, automationId: nil)
+    }
+    page?.model.follow()
+    history?.follow()
+    draw(session)
+  }
+
+  private func drawHost(_ session: HostSession, _ hosts: [PairedHost]) {
     let status = HostConnectionPresentation(session.connectionState)
     var title = AttributedString("● ", attributes: AttributeContainer([.foregroundColor: status.dot, .font: UIFont.systemFont(ofSize: 11)]))
     title += AttributedString(
       session.name, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 14), .foregroundColor: Palette.textSecondary]))
     hostButton.configuration?.attributedTitle = title
     hostButton.menu = UIMenu(
+      title: String(localized: "home.automationsTab.showFor", defaultValue: "Show automations for"),
       children: hosts.map { host in
-        UIAction(title: model.session(for: host.id)?.name ?? host.name, state: host.id == hostId ? .on : .off) {
-          [weak self] _ in
+        UIAction(title: app.session(for: host.id)?.name ?? host.name, state: host.id == hostId ? .on : .off) { [weak self] _ in
           self?.hostId = host.id
-          self?.loadedFor = nil
           self?.setNeedsUpdateProperties()
         }
       })
-    if session.connectionState == .connected, loadedFor != hostId { load() }
   }
 
-  /// New (nil) or existing, on the host's Automations page as the official + opens it; a save reloads the list.
-  private func edit(_ automation: Automation?) {
-    guard let hostId, let session = model.session(for: hostId) else { return }
-    if let automation, automation.isBot {
-      return present(
-        BotAutomationEditorViewController.sheet(session: session, automation: automation, from: self) { [weak self] in self?.load() },
-        animated: true)
-    }
-    let editor = AutomationEditorViewController(session: session, automation: automation) { [weak self] _ in self?.load() }
-    navigationController?.pushViewController(editor, animated: true)
+  private func show(_ title: String, _ message: String) {
+    decor = [:]
+    sections = []
+    contentUnavailableConfiguration = AutomationPageController.empty(.calendarClock, title, message)
   }
 
-  private func load() {
-    guard let hostId, let session = model.session(for: hostId) else { return }
-    loadedFor = hostId
-    Task {
-      automations = (try? await session.api.automations()) ?? []
-      table.refreshControl?.endRefreshing()
-      table.reloadData()
-      empty.isHidden = !automations.isEmpty
-    }
-  }
-}
-
-extension AutomationsViewController: UITableViewDataSource {
-  func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { automations.count }
-
-  func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-    automations.isEmpty ? nil : String(localized: "home.automationsTab.scheduled", defaultValue: "Scheduled")
-  }
-
-  func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-    let automation = automations[indexPath.row]
-    let cell = tableView.dequeueReusableCell(withIdentifier: "automation", for: indexPath)
-    var content = UIListContentConfiguration.subtitleCell()
-    content.text = automation.name
-    content.textProperties.font = .systemFont(ofSize: 16)
-    content.secondaryText =
-      !automation.enabled
-      ? String(localized: "home.automationsTab.paused", defaultValue: "Paused")
-      : automation.lastRunAt.flatMap { RelativeTime.short($0) }.map {
-        String(format: String(localized: "home.automationsTab.lastRun", defaultValue: "Last: %1$@"), $0)
+  private func draw(_ session: HostSession) {
+    guard let page, let history else { return }
+    let model = page.model
+    guard model.loaded else {
+      let emptyTitle = String(localized: "home.automationsTab.emptyTitle", defaultValue: "Schedule agent work")
+      if let failure = model.failure {
+        return AutomationPresentation.isOutdated(failure)
+          ? show(
+            String(localized: "host.updateNotice.title", defaultValue: "Update Orca on \(session.name)"),
+            String(localized: "home.automationsTab.needsNewerOrca", defaultValue: "Automations need a newer version."))
+          : show(emptyTitle, AutomationPresentation.failure(failure))
       }
-    content.secondaryTextProperties.color = Palette.textSecondary
-    content.secondaryTextProperties.font = .systemFont(ofSize: 14)
-    cell.contentConfiguration = content
-    cell.backgroundColor = Palette.bgPanel
-    let toggle = UISwitch()
-    toggle.isOn = automation.enabled
-    toggle.addAction(
-      UIAction { [weak self] _ in
-        guard let self, let hostId = self.hostId, let session = self.model.session(for: hostId) else { return }
-        Task {
-          do {
-            try await session.api.setAutomation(automation, enabled: toggle.isOn)
-            self.load()
-          } catch {
-            toggle.setOn(!toggle.isOn, animated: true)
-          }
+      guard model.connected else {
+        return show(
+          emptyTitle,
+          String(localized: "home.automationsTab.connectDesktop", defaultValue: "Connect \(session.name) to view and run automations."))
+      }
+      decor = [:]
+      sections = []
+      contentUnavailableConfiguration = AutomationPageController.loading(
+        String(localized: "home.automationsTab.loading", defaultValue: "Loading automations…"))
+      return
+    }
+    guard !model.rows.isEmpty else {
+      return show(
+        String(localized: "automations.mobile.noAutomations", defaultValue: "No automations yet"),
+        String(localized: "automations.mobile.noAutomationsHint", defaultValue: "Schedule an agent to work on this computer."))
+    }
+    contentUnavailableConfiguration = nil
+    decor = [:]
+    var next: [Section] = []
+    add(
+      model.rows.map { automation in
+        page.automationRow(automation, enabled: model.connected) { [weak self] on in
+          self?.toggle(automation, on)
+        } onOpen: { [weak self] in
+          self?.open()
         }
-      }, for: .valueChanged)
-    cell.accessoryView = toggle
-    return cell
+      }, header: "\(String(localized: "home.automationsTab.scheduled", defaultValue: "Scheduled")) \(model.rows.count)", to: &next)
+    let runs = history.runs.prefix(Self.recentRuns)
+    if !runs.isEmpty {
+      add(
+        runs.map { run in page.runRow(run) { [weak self] in self?.open() } },
+        header: String(localized: "automations.mobile.recentRuns", defaultValue: "Recent runs"), to: &next)
+    }
+    sections = next
+  }
+
+  private func toggle(_ automation: Automation, _ on: Bool) {
+    guard let model = page?.model else { return }
+    // One change at a time; the switch goes back to what the computer has.
+    guard !model.busy else { return setNeedsUpdateProperties() }
+    model.toggle(automation, enabled: on) { [weak self] error in
+      self?.showAlert(
+        title: String(localized: "home.automationsTab.toggleFailed", defaultValue: "Couldn’t update \(automation.name)"),
+        message: AutomationPresentation.failure(error))
+    }
+  }
+
+  private func open(startsInEditor: Bool = false) {
+    guard let model = page?.model else { return }
+    Haptics.select()
+    push(HostAutomationsViewController(model: model, startsInEditor: startsInEditor))
   }
 }
 
 extension AutomationsViewController: HostScoped {
   func show(hostId: PairedHost.ID) {
     self.hostId = hostId
-    loadedFor = nil
     setNeedsUpdateProperties()
-  }
-}
-
-extension AutomationsViewController: UITableViewDelegate {
-  func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-    Haptics.select()
-    tableView.deselectRow(at: indexPath, animated: true)
-    edit(automations[indexPath.row])
   }
 }

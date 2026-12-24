@@ -62,11 +62,15 @@ extension HostAPI {
     async let found = try? detectAgents(worktreeId: worktreeId)
     async let policy = agentLaunchPolicy()
     let (detected, launch) = await (found, policy)
-    guard let detected else { return nil }
+    return detected.map { Self.ordered($0, policy: launch) }
+  }
+
+  /// The detected agents that aren't turned off, the default first, the rest in catalog order.
+  static func ordered(_ detected: [String], policy: (defaultAgent: String?, disabled: Set<String>)?) -> [String] {
     let order = Self.agentOrder
-    var agents = detected.filter { launch?.disabled.contains($0) != true }
+    var agents = detected.filter { policy?.disabled.contains($0) != true }
       .sorted { (order.firstIndex(of: $0) ?? order.count) < (order.firstIndex(of: $1) ?? order.count) }
-    if let first = launch?.defaultAgent, let index = agents.firstIndex(of: first) {
+    if let first = policy?.defaultAgent, let index = agents.firstIndex(of: first) {
       agents.insert(agents.remove(at: index), at: 0)
     }
     return agents

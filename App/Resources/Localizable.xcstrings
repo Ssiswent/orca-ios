@@ -9897,6 +9897,29 @@
         }
       }
     },
+    "automations.mobile.add": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增"
+          }
+        }
+      }
+    },
     "automations.mobile.addANameInstructionsAndAnAgent": {
       "extractionState": "manual",
       "localizations": {
@@ -9916,6 +9939,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "請新增名稱、指示和代理程式。"
+          }
+        }
+      }
+    },
+    "automations.mobile.advanced": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Advanced"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高级"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "進階"
           }
         }
       }
@@ -9966,6 +10012,29 @@
         }
       }
     },
+    "automations.mobile.agentArguments": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent arguments"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体参数"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理程式引數"
+          }
+        }
+      }
+    },
     "automations.mobile.agentDetecting": {
       "extractionState": "manual",
       "localizations": {
@@ -10008,6 +10077,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "此專案主機無法探索代理程式。已儲存的代理程式選擇會保留。"
+          }
+        }
+      }
+    },
+    "automations.mobile.agentVerificationNeedsNewerOrca": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking this project’s agents needs a newer version."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查此项目的智能体需要更新的版本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢查此專案的代理程式需要更新的版本。"
           }
         }
       }
@@ -10173,6 +10265,29 @@
         }
       }
     },
+    "automations.mobile.baseBranch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base branch"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "基础分支"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "基礎分支"
+          }
+        }
+      }
+    },
     "automations.mobile.baseBranchOptional": {
       "extractionState": "manual",
       "localizations": {
@@ -10192,6 +10307,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "基底分支（選填）"
+          }
+        }
+      }
+    },
+    "automations.mobile.beforeEachRun": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before each run"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次运行前"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次執行前"
           }
         }
       }
@@ -10284,6 +10422,193 @@
           "stringUnit": {
             "state": "translated",
             "value": "擷取於 %1$@ · 輸出已由主機截斷"
+          }
+        }
+      }
+    },
+    "automations.mobile.catchUp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catch up missed runs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "补跑错过的运行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "補執行錯過的排程"
+          }
+        }
+      }
+    },
+    "automations.mobile.catchUpHours": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Within %1$lld hour"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Within %1$lld hours"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 小时内"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 小时内"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 小時內"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 小時內"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "automations.mobile.catchUpMinutes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Within %1$lld minute"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Within %1$lld minutes"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 分钟内"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 分钟内"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 分鐘內"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 分鐘內"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "automations.mobile.catchUpNever": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Never"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从不"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "永不"
+          }
+        }
+      }
+    },
+    "automations.mobile.checkCommand": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check command"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查命令"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預先檢查命令"
           }
         }
       }
@@ -10462,6 +10787,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "繼續"
+          }
+        }
+      }
+    },
+    "automations.mobile.copyRunId": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy run ID"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制运行 ID"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製執行 ID"
           }
         }
       }
@@ -10646,6 +10994,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "日"
+          }
+        }
+      }
+    },
+    "automations.mobile.defaultBranch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設"
           }
         }
       }
@@ -10926,6 +11297,29 @@
         }
       }
     },
+    "automations.mobile.existingWorkspaces": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Existing workspaces"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有工作区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現有工作區"
+          }
+        }
+      }
+    },
     "automations.mobile.extraAgentArguments": {
       "extractionState": "manual",
       "localizations": {
@@ -10968,6 +11362,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "此自動化已固定至 SSH 主機，因此要求必須指定預期的主機。"
+          }
+        }
+      }
+    },
+    "automations.mobile.filter": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "筛选"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "篩選"
+          }
+        }
+      }
+    },
+    "automations.mobile.filterActive": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter, %1$lld active"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "筛选，已启用 %1$lld 项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "篩選，已套用 %1$lld 項"
           }
         }
       }
@@ -11501,6 +11941,29 @@
         }
       }
     },
+    "automations.mobile.moreActions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More actions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多操作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多操作"
+          }
+        }
+      }
+    },
     "automations.mobile.name": {
       "extractionState": "manual",
       "localizations": {
@@ -11524,6 +11987,29 @@
         }
       }
     },
+    "automations.mobile.needsNewerOrca": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needed to run automations here"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在这里运行自动化需要此更新"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要更新才能在這裡執行自動化"
+          }
+        }
+      }
+    },
     "automations.mobile.newAutomation": {
       "extractionState": "manual",
       "localizations": {
@@ -11543,6 +12029,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "新增自動化"
+          }
+        }
+      }
+    },
+    "automations.mobile.newEachRun": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New each run"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次运行新建"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次執行都新建"
           }
         }
       }
@@ -11708,6 +12217,75 @@
         }
       }
     },
+    "automations.mobile.noAutomations": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No automations yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有自动化"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚無自動化"
+          }
+        }
+      }
+    },
+    "automations.mobile.noAutomationsHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schedule an agent to work on this computer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安排智能体在这台电脑上按计划工作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排定代理程式在這台電腦上工作。"
+          }
+        }
+      }
+    },
+    "automations.mobile.noMatchingRuns": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching runs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有匹配的运行记录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有符合的執行"
+          }
+        }
+      }
+    },
     "automations.mobile.noMatchingRunsInTheLoadedHistoryLoadMoreToContinue": {
       "extractionState": "manual",
       "localizations": {
@@ -11800,6 +12378,52 @@
         }
       }
     },
+    "automations.mobile.noRunsYet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No runs yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚无运行记录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚無執行記錄"
+          }
+        }
+      }
+    },
+    "automations.mobile.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無"
+          }
+        }
+      }
+    },
     "automations.mobile.notCreated": {
       "extractionState": "manual",
       "localizations": {
@@ -11865,6 +12489,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "未回報"
+          }
+        }
+      }
+    },
+    "automations.mobile.notSet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not set"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未設定"
+          }
+        }
+      }
+    },
+    "automations.mobile.offlineSaved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline. Showing saved automations."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离线。正在显示已保存的自动化"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已離線。目前顯示已儲存的自動化。"
+          }
+        }
+      }
+    },
+    "automations.mobile.on": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟"
           }
         }
       }
@@ -11980,6 +12673,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "輸出"
+          }
+        }
+      }
+    },
+    "automations.mobile.outputTruncated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Output truncated by host"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输出已被主机截断"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸出已被主機截斷"
           }
         }
       }
@@ -12260,6 +12976,52 @@
         }
       }
     },
+    "automations.mobile.repeats": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repeats"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重复"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重複"
+          }
+        }
+      }
+    },
+    "automations.mobile.reset": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重設"
+          }
+        }
+      }
+    },
     "automations.mobile.retryFullOutput": {
       "extractionState": "manual",
       "localizations": {
@@ -12394,6 +13156,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "執行"
+          }
+        }
+      }
+    },
+    "automations.mobile.runNoLongerRetained": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This run is no longer in the host’s history."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此运行记录已不在主机的历史记录中"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此次執行已不在主機的歷程記錄中。"
           }
         }
       }
@@ -12697,6 +13482,29 @@
         }
       }
     },
+    "automations.mobile.searchAutomations": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search automations"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索自动化"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜尋自動化"
+          }
+        }
+      }
+    },
     "automations.mobile.searchOptions": {
       "extractionState": "manual",
       "localizations": {
@@ -12720,6 +13528,29 @@
         }
       }
     },
+    "automations.mobile.searchRuns": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search runs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索运行记录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜尋執行記錄"
+          }
+        }
+      }
+    },
     "automations.mobile.selectedServerUnavailable": {
       "extractionState": "manual",
       "localizations": {
@@ -12739,6 +13570,98 @@
           "stringUnit": {
             "state": "translated",
             "value": "所選伺服器（無法使用）"
+          }
+        }
+      }
+    },
+    "automations.mobile.setupProject": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project default"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目默认值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "專案預設值"
+          }
+        }
+      }
+    },
+    "automations.mobile.setupRun": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行"
+          }
+        }
+      }
+    },
+    "automations.mobile.setupScript": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setup script"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置脚本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定指令碼"
+          }
+        }
+      }
+    },
+    "automations.mobile.setupSkip": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跳过"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跳過"
           }
         }
       }
@@ -12950,6 +13873,29 @@
         }
       }
     },
+    "automations.mobile.status": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "状态"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "狀態"
+          }
+        }
+      }
+    },
     "automations.mobile.targetRemoved": {
       "extractionState": "manual",
       "localizations": {
@@ -13111,6 +14057,29 @@
         }
       }
     },
+    "automations.mobile.timeLimit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time limit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时间限制"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "時間限制"
+          }
+        }
+      }
+    },
     "automations.mobile.timeZone": {
       "extractionState": "manual",
       "localizations": {
@@ -13130,6 +14099,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "時區"
+          }
+        }
+      }
+    },
+    "automations.mobile.timeoutMinutes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 分钟"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 分鐘"
+          }
+        }
+      }
+    },
+    "automations.mobile.timeoutSeconds": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld sec"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 秒"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 秒"
           }
         }
       }
@@ -13337,6 +14352,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "每週"
+          }
+        }
+      }
+    },
+    "automations.mobile.where": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行位置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位置"
           }
         }
       }
@@ -13571,6 +14609,167 @@
         }
       }
     },
+    "automations.runFailures.agentCommandMissing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automation agent did not start; this host could not run its command (%1$@)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动化智能体未能启动；此主机无法运行其命令（%1$@）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動化代理程式未啟動；此主機無法執行其命令（%1$@）。"
+          }
+        }
+      }
+    },
+    "automations.runFailures.agentCouldNotConfirmPromptOpenChat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ could not confirm this run's prompt. Open the chat before running again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 无法确认本次运行的提示词。请先打开聊天再重新运行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 無法確認此次執行的提示詞。請先開啟聊天，再重新執行。"
+          }
+        }
+      }
+    },
+    "automations.runFailures.agentCouldNotConfirmPromptOpenChatRunningItAgain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ could not confirm this run's prompt. Open the chat before running it again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 无法确认本次运行的提示词。请先打开聊天再重新运行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 無法確認此次執行的提示詞。請先開啟聊天，再重新執行。"
+          }
+        }
+      }
+    },
+    "automations.runFailures.agentCouldNotConfirmPromptOpenRun": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ could not confirm this run's prompt. Open the run before trying again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 无法确认本次运行的提示词。请先打开运行记录再重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 無法確認此次執行的提示詞。請先開啟此次執行，再重試。"
+          }
+        }
+      }
+    },
+    "automations.runFailures.agentDidNotComplete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ did not complete this run. Open the chat and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 未完成本次运行。请打开聊天并重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 未完成此次執行。請開啟聊天後重試。"
+          }
+        }
+      }
+    },
+    "automations.runFailures.agentDidNotReceiveQueuedPrompt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ did not receive this queued prompt. Open the chat before running again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 未收到此排队提示词。请先打开聊天再重新运行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 未收到這則排入佇列的提示詞。請先開啟聊天，再重新執行。"
+          }
+        }
+      }
+    },
+    "automations.runFailures.agentDidNotStartSlept": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ did not start (the machine may have slept or startup timed out), so it never received this run's prompt. Run the automation again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 未能启动（设备可能已休眠或启动超时），因此从未收到本次运行的提示词。请重新运行该自动化。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 未啟動（電腦可能已進入睡眠，或啟動逾時），因此從未收到此次執行的提示詞。請重新執行自動化。"
+          }
+        }
+      }
+    },
     "automations.runFailures.agentInterrupted": {
       "extractionState": "manual",
       "localizations": {
@@ -13584,6 +14783,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "智能体在完成此次运行前被中断"
+          }
+        }
+      }
+    },
+    "automations.runFailures.agentInterruptedOpenChat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ was Interrupted. Open the chat or run the automation again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 已被中断。请打开聊天或重新运行该自动化。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 已中斷。請開啟聊天，或重新執行自動化。"
           }
         }
       }
@@ -13634,6 +14856,98 @@
         }
       }
     },
+    "automations.runFailures.agentNoResultWithin6h": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ did not report a result within 6 hours. Open the chat before running again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 在 6 小时内未报告结果。请先打开聊天再重新运行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 未在 6 小時內回報結果。請先開啟聊天，再重新執行。"
+          }
+        }
+      }
+    },
+    "automations.runFailures.agentResultNotRecorded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca restarted before this run's result was recorded. Open %1$@'s chat to see how it ended."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 在记录本次运行结果前已重启。请打开 %1$@ 的聊天查看结束状态。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 在記錄此次執行的結果前已重新啟動。請開啟 %1$@ 的聊天，查看執行結果。"
+          }
+        }
+      }
+    },
+    "automations.runFailures.agentStoppedReporting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ stopped reporting this run's result. Open the chat before running again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 已停止报告本次运行的结果。请先打开聊天再重新运行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 已停止回報此次執行的結果。請先開啟聊天，再重新執行。"
+          }
+        }
+      }
+    },
+    "automations.runFailures.agentUnconfirmedAfterRestart": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ could not confirm this run after Orca restarted. Open its workspace before running again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 重启后，%1$@ 无法确认本次运行。请先打开其工作区再重新运行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 重新啟動後，%1$@ 無法確認此次執行。請先開啟其工作區，再重新執行。"
+          }
+        }
+      }
+    },
     "automations.runFailures.automationChanged": {
       "extractionState": "manual",
       "localizations": {
@@ -13653,6 +14967,167 @@
           "stringUnit": {
             "state": "translated",
             "value": "此次執行啟動前，自動化已變更。"
+          }
+        }
+      }
+    },
+    "automations.runFailures.blocked.approval": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent is waiting for you to approve an action."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体正在等待你批准一项操作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理程式正在等待你核准一項操作。"
+          }
+        }
+      }
+    },
+    "automations.runFailures.blocked.folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent is asking which folder to work in."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体在询问要在哪个文件夹中工作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理程式正在詢問要在哪個資料夾中工作。"
+          }
+        }
+      }
+    },
+    "automations.runFailures.blocked.model": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent is asking you to choose a model."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体在请你选择模型"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理程式正在請你選擇模型。"
+          }
+        }
+      }
+    },
+    "automations.runFailures.blocked.prompt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent stopped at a prompt that needs your answer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体停在了一个需要你回答的提示处"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理程式停在一個需要你回答的提示上。"
+          }
+        }
+      }
+    },
+    "automations.runFailures.blocked.signIn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent is waiting for you to sign in."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体正在等待你登录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理程式正在等待你登入。"
+          }
+        }
+      }
+    },
+    "automations.runFailures.blocked.trustWorkspace": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent is waiting for you to trust this folder."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体正在等待你信任此文件夹"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理程式正在等待你信任此資料夾。"
+          }
+        }
+      }
+    },
+    "automations.runFailures.blocked.update": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent is waiting for you to answer an update prompt."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体正在等待你回应更新提示"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理程式正在等待你回應更新提示。"
           }
         }
       }
@@ -13760,6 +15235,29 @@
         }
       }
     },
+    "automations.runFailures.chatDidNotTakeRun": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent's chat did not take this run within %1$@ s."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体的聊天未在 %1$@ 秒内接收此运行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理程式的聊天未在 %1$@ 秒內接收此執行。"
+          }
+        }
+      }
+    },
     "automations.runFailures.destinationChanged": {
       "extractionState": "manual",
       "localizations": {
@@ -13779,6 +15277,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "此次執行啟動前，自動化的執行位置已變更。"
+          }
+        }
+      }
+    },
+    "automations.runFailures.earlierRunQueued": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An earlier scheduled run was still waiting to start, so Orca skipped this one."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之前的计划运行仍在等待启动，因此 Orca 跳过了这次运行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先前的排程執行仍在等待啟動，因此 Orca 略過了這次執行。"
           }
         }
       }
@@ -13875,6 +15396,29 @@
         }
       }
     },
+    "automations.runFailures.newWorkspaceDidNotStart": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new workspace and its agent did not start within %1$@ s."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新工作区及其智能体未在 %1$@ 秒内启动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新工作區及其代理程式未在 %1$@ 秒內啟動。"
+          }
+        }
+      }
+    },
     "automations.runFailures.noDispatchHost": {
       "extractionState": "manual",
       "localizations": {
@@ -13917,6 +15461,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "此自動化沒有可供執行的主機。"
+          }
+        }
+      }
+    },
+    "automations.runFailures.precheckDidNotExit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precheck did not exit within %1$@ s."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预检未在 %1$@ 秒内退出。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預檢未在 %1$@ 秒內結束。"
           }
         }
       }
@@ -14128,6 +15695,52 @@
         }
       }
     },
+    "automations.runFailures.runCancelled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelled before Orca saw it finish."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Orca 确认其完成之前已取消。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Orca 確認其完成之前已取消。"
+          }
+        }
+      }
+    },
+    "automations.runFailures.sessionBusy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session busy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话繁忙"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作階段忙碌中"
+          }
+        }
+      }
+    },
     "automations.runFailures.targetMissing": {
       "extractionState": "manual",
       "localizations": {
@@ -14220,6 +15833,29 @@
         }
       }
     },
+    "automations.runFailures.terminalDidNotStart": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent's terminal did not start within %1$@ s."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体的终端未在 %1$@ 秒内启动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理程式的終端機未在 %1$@ 秒內啟動。"
+          }
+        }
+      }
+    },
     "automations.runFailures.unevaluableSchedule": {
       "extractionState": "manual",
       "localizations": {
@@ -14285,6 +15921,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "自動化工作區橫跨多個主機，因此 Orca 無法判斷應在哪個主機上執行。"
+          }
+        }
+      }
+    },
+    "automations.runFailures.wslBridgeOffline": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projects in %1$@ opened from Windows are offline. Move them to the %1$@ host, or remove them from Orca."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从 Windows 打开的 %1$@ 项目已离线。请将它们移到 %1$@ 主机，或从 Orca 中移除。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從 Windows 開啟的 %1$@ 專案已離線。請將它們移到 %1$@ 主機，或從 Orca 中移除。"
+          }
+        }
+      }
+    },
+    "automations.runFailures.wslBridgeOfflineDrive": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows-drive projects opened through %1$@ are offline. Open them at their Windows drive path, or remove them from Orca."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过 %1$@ 打开的 Windows 驱动器项目已离线。请在其 Windows 驱动器路径打开，或从 Orca 中移除。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透過 %1$@ 開啟的 Windows 磁碟機專案已離線。請在其 Windows 磁碟機路徑開啟，或從 Orca 中移除。"
           }
         }
       }
@@ -93245,6 +94927,52 @@
         }
       }
     },
+    "home.automationsTab.loading": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading automations…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在加载自动化…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在載入自動化…"
+          }
+        }
+      }
+    },
+    "home.automationsTab.needsNewerOrca": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automations need a newer version."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动化需要较新的版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動化需要較新版本的 Orca。"
+          }
+        }
+      }
+    },
     "home.automationsTab.newAutomation": {
       "extractionState": "manual",
       "localizations": {
@@ -93287,6 +95015,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "尚無自動化"
+          }
+        }
+      }
+    },
+    "home.automationsTab.pairComputer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pair a computer to view and run automations."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先配对一台电脑，才能查看和运行自动化"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先配對電腦，才能檢視及執行自動化。"
           }
         }
       }
@@ -95863,6 +97614,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "请在其源码目录中更新"
+          }
+        }
+      }
+    },
+    "host.updateNotice.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update Orca on %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新 %1$@ 上的 Orca"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新 %1$@ 上的 Orca"
           }
         }
       }

@@ -40,14 +40,6 @@
         "unavailable": "Dictation isn't available right now.",
         "listening": "Listening"
       },
-      "automation": {
-        "enabled": "Enabled",
-        "runStarted": "The run started on the desktop.",
-        "saveFailed": "Couldn’t save the automation",
-        "deleteFailed": "Couldn’t delete the automation",
-        "runFailed": "Couldn’t start the run",
-        "sshHostUnknown": "This project’s SSH host isn’t available on the desktop. Pick another project."
-      },
       "about": {
         "licenses": "Open-source licenses",
         "thisApp": "This app’s source code",
@@ -278,14 +270,6 @@
         "denied": "请在“设置”中允许 Orca 使用麦克风和语音识别。",
         "unavailable": "语音输入暂时不可用。",
         "listening": "正在听"
-      },
-      "automation": {
-        "enabled": "启用",
-        "runStarted": "已在桌面上开始运行。",
-        "saveFailed": "无法保存自动化",
-        "deleteFailed": "无法删除自动化",
-        "runFailed": "无法开始运行",
-        "sshHostUnknown": "桌面上找不到这个项目的 SSH 主机，请换一个项目。"
       },
       "about": {
         "licenses": "开源许可",
@@ -538,14 +522,6 @@
         "denied": "請在「設定」中允許 Orca 使用麥克風和語音辨識。",
         "unavailable": "語音輸入暫時無法使用。",
         "listening": "正在聽"
-      },
-      "automation": {
-        "enabled": "啟用",
-        "runStarted": "已在桌面上開始執行。",
-        "saveFailed": "無法儲存自動化",
-        "deleteFailed": "無法刪除自動化",
-        "runFailed": "無法開始執行",
-        "sshHostUnknown": "桌面上找不到這個專案的 SSH 主機，請換一個專案。"
       },
       "about": {
         "licenses": "開源授權",

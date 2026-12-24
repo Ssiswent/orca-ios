@@ -161,14 +161,15 @@ final class BotHostSection {
       }
     }
     if searchesPaused { view.hidePaused = false }
+    let search = ListSearch(needle)
     var matches: [String: [BotHostRow]] = [:]
     for entry in all {
       let workers = entry.isBot
         ? session.bot(id: entry.id).map { BotRowFacts.workers(of: $0, in: session.worktrees) } ?? [] : []
       let lines = workers.filter { $0.displayName.lowercased().contains(needle) || $0.branch.lowercased().contains(needle) }
-      if entry.name.lowercased().contains(needle) {
+      if search?.ranges(in: entry.name) != nil {
         matches[entry.id] = [row(entry)]
-      } else if let purpose = purposes?[entry.id], purpose.lowercased().contains(needle) {
+      } else if let purpose = purposes?[entry.id], search?.ranges(in: purpose) != nil {
         purposeLines[entry.id] = purpose
         matches[entry.id] = [row(entry)]
       } else if !lines.isEmpty {

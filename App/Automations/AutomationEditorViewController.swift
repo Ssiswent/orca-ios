@@ -1,921 +1,567 @@
 import OrcaCore
 import UIKit
 
-/// New / edit automation (automations/AutomationEditor.tsx), on the Automations page under the host's name: three
-/// steps, Task (name, instructions, where it runs, the agent and advanced options), Schedule
-/// (AutomationScheduleFields.tsx) and Review (AutomationDraftReview.tsx), then Create automation / Save changes.
-final class AutomationEditorViewController: UIViewController {
-  private typealias Cadence = AutomationSchedule.Cadence
+/// New / edit automation (automations/AutomationEditor.tsx): one sheet with its name and prompt, where and when it
+/// runs, and Advanced a page down. A detail row opens it on just its own part.
+final class AutomationEditorViewController: SettingsActionPageController {
+  /// The part of the editor a detail row opens.
+  enum Part {
+    case prompt, `where`, when
 
-  /// Sunday first, as the official Day picker lists them.
-  private static let weekdays = DateFormatter().standaloneWeekdaySymbols ?? []
-  private static let maxPrecheckTimeout = 600
-
-  /// The agent ids the official picker orders by (TUI_AGENT_AUTO_PICK_ORDER), with their names.
-  private static let agentOrder = [
-    "claude", "claude-agent-teams", "openclaude", "codex", "grok", "copilot", "opencode2", "opencode", "mimo-code", "ante",
-    "trae", "muse", "dsh", "qoder", "qoder-cn", "zcode", "pi", "omp", "prime-agent", "gemini", "antigravity", "aider",
-    "goose", "amp", "kilo", "kiro", "crush", "aug", "autohand", "cline", "codebuff", "freebuff", "command-code",
-    "continue", "cursor", "droid", "kimi", "mistral-vibe", "qwen-code", "rovo", "hermes", "devin", "openclaw",
-    "codebuddy", "jcode",
-  ]
-  private static let agentNames: [String: String] = [
-    "claude": "Claude", "claude-agent-teams": "Claude Agent Teams", "codebuddy": "CodeBuddy", "openclaude": "OpenClaude",
-    "codex": "Codex", "devin": "Devin", "ante": "Ante", "trae": "Trae", "muse": "Muse", "dsh": "DeepSeek Harness",
-    "zcode": "ZCode", "autohand": "Autohand Code", "opencode": "OpenCode", "opencode2": "OpenCode 2",
-    "mimo-code": "MiMo Code", "pi": "Pi", "omp": "OMP", "prime-agent": "Prime Agent", "qoder": "Qoder CLI",
-    "qoder-cn": "Qoder CLI China", "gemini": "Gemini", "antigravity": "Antigravity", "aider": "Aider", "goose": "Goose",
-    "amp": "Amp", "kilo": "Kilocode", "kiro": "Kiro", "crush": "Charm", "aug": "Auggie", "cline": "Cline",
-    "codebuff": "Codebuff", "freebuff": "Freebuff", "command-code": "Command Code", "continue": "Continue",
-    "cursor": "Cursor", "droid": "Droid", "kimi": "Kimi", "mistral-vibe": "Mistral Vibe", "qwen-code": "Qwen Code",
-    "rovo": "Rovo Dev", "hermes": "Hermes", "openclaw": "OpenClaw", "copilot": "GitHub Copilot", "grok": "Grok",
-    "jcode": "Jcode",
-  ]
-
-  private let session: HostSession
-  private let automation: Automation?
-  /// After a save, a run or a delete: the saved automation's id, nil after a run or a delete.
-  private let onSaved: (String?) -> Void
-  /// Run now and Delete in the bar, for a page without the official detail view (the home tab).
-  private let showsActions: Bool
-
-  private var targets: AutomationTargets?
-  private var loadError: String?
-  private var agents: [String] = []
-  private var agentsLoading = false
-  private var agentsFor: String?
-  private var busy = false
-  private var step = 1
-  private var advanced = false
-  private var error: String?
-
-  private var draft: AutomationDraft
-  private var original: AutomationDraft
-  /// The saved automation's schedule fields, which a step-2 check leaves alone when untouched.
-  private var saved: (rrule: String, timezone: String, grace: String, precheck: String, timeout: String)?
-  // The schedule step's own state; `draft.rrule` is what it builds.
-  private var cadence: Cadence
-  private var time: String
-  private var day: Int
-
-  private let scroll = UIScrollView()
-  private let stack = UIStackView()
-  private let body = UIStackView()
-  private let stepLabel = TextLabel(size: Typography.metaSize, color: Palette.textSecondary, lineHeight: 18)
-  private let errorLabel = TextLabel(size: Typography.bodySize, color: Palette.statusRed, lineHeight: 21, lines: 0)
-  private let cancelButton = AutomationButton()
-  private let navigation = UIStackView()
-  // Text fields live across rebuilds so focus and typing survive a step's redraw.
-  private lazy var nameField = field(text: draft.name, onChange: change { $0.name = $1 })
-  private lazy var promptField = field(text: draft.prompt, multiline: true, onChange: change { $0.prompt = $1 })
-  // These two redraw the step as they are typed in (the timeout appears, the time's error shows).
-  private lazy var precheckField = field(text: draft.precheckCommand, literal: true) { [weak self] text in
-    guard let self else { return }
-    let shown = !self.draft.precheckCommand.isEmpty
-    self.draft.precheckCommand = text
-    // The timeout shows once there is a command.
-    if shown != !text.isEmpty { self.rebuild() }
-  }
-  private lazy var timeField = field(text: time, literal: true) { [weak self] text in
-    guard let self else { return }
-    let wasValid = self.validTime
-    self.time = text
-    self.updateSchedule()
-    if wasValid != self.validTime { self.rebuild() }
+    /// The fields the part shows; edits kept outside it open the whole editor, so none hide.
+    var fields: Set<String> {
+      switch self {
+      case .prompt: ["prompt"]
+      case .where: ["setup", "workspaceMode", "workspaceId", "agentId", "reuseSession"]
+      case .when: ["rrule", "timezone"]
+      }
+    }
   }
 
-  init(session: HostSession, automation: Automation?, showsActions: Bool = true, onSaved: @escaping (String?) -> Void) {
-    self.session = session
-    self.automation = automation
-    self.showsActions = showsActions
+  private let form: AutomationEditorForm
+  private let asked: Part?
+  private let onSaved: (String) -> Void
+  private let name = BotFieldCell(placeholder: String(localized: "automations.mobile.name", defaultValue: "Name"))
+  private let prompt: GrowingTextCell = {
+    let label = String(localized: "automations.botTarget.prompt", defaultValue: "What should it do?")
+    return GrowingTextCell(placeholder: label, label: label, code: false, lines: 4)
+  }()
+  private var answer: CheckedContinuation<(run: Bool, alwaysTrust: Bool)?, Never>?
+  private var filled = false
+  private var drawn: Drawn?
+
+  /// Everything the rows show but the text being typed, which must not redraw under the keyboard.
+  private struct Drawn: Equatable {
+    var draft: AutomationDraft
+    var part: Part?
+    var agents: [String]
+    var workspaces: [String]
+    var loading: Bool
+    var enabled: Bool
+    var ready: Bool
+    var notes: [String?]
+  }
+
+  private init(form: AutomationEditorForm, part: Part?, onSaved: @escaping (String) -> Void) {
+    self.form = form
+    asked = part
     self.onSaved = onSaved
-    let rrule = automation?.rrule ?? "0 9 * * 1-5"
-    draft = AutomationDraft(
-      name: automation?.name ?? "", prompt: automation?.prompt ?? "", agentId: automation?.agentId ?? "",
-      rrule: rrule, timezone: TimeZone.current.identifier, setup: nil, workspaceMode: "new_per_run", workspaceId: nil)
-    original = draft
-    let schedule = AutomationSchedule(parsing: rrule)
-    cadence = schedule.cadence
-    time = String(format: "%02d:%02d", schedule.hour, schedule.minute)
-    day = schedule.day
-    super.init(nibName: nil, bundle: nil)
+    super.init()
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  /// `onSaved` gets the automation's id once the sheet is gone.
+  static func sheet(model: AutomationsModel, automation: Automation? = nil, part: Part? = nil, onSaved: @escaping (String) -> Void)
+    -> UIViewController
+  {
+    UINavigationController(
+      rootViewController: AutomationEditorViewController(
+        form: AutomationEditorForm(model: model, automation: automation), part: part, onSaved: onSaved))
+  }
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    tableView.keyboardDismissMode = .interactive
+    name.onChange = { [weak self] text in self?.form.change { $0.name = text } }
+    prompt.onChange = { [weak self] in self.map { page in page.form.change { $0.prompt = page.prompt.text } } }
+    prompt.onResize = { [weak self] in self?.tableView.performBatchUpdates(nil) }
+    name.text = form.draft.name
+    prompt.text = form.draft.prompt
+    form.load()
+  }
+
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    // Back from the setup script without an answer.
+    settle(nil)
+  }
+
+  private func settle(_ given: (run: Bool, alwaysTrust: Bool)?) {
+    answer?.resume(returning: given)
+    answer = nil
+  }
+
+  override func updateProperties() {
+    super.updateProperties()
+    form.load()
+    if form.targets != nil, !filled {
+      filled = true
+      name.text = form.draft.name
+      prompt.text = form.draft.prompt
+    }
+    drawBar()
+    var draft = form.draft
+    draft.name = ""
+    draft.prompt = ""
+    let next = Drawn(
+      draft: draft, part: part, agents: form.agents, workspaces: form.workspaces.map { $0.id + $0.displayName }, loading: form.agentsLoading,
+      enabled: form.enabled, ready: form.targets != nil, notes: [form.error, form.agentFailure.map(AutomationPresentation.failure)])
+    if next != drawn {
+      drawn = next
+      draw()
+    }
+    if let made = form.made {
+      form.forget()
+      finish(made.id)
+    }
+  }
+
+  private var part: Part? {
+    guard let asked, Set(form.draft.edits(from: form.original).keys).isSubset(of: asked.fields) else { return nil }
+    return asked
+  }
+
+  private func drawBar() {
+    title =
+      switch part {
+      case .prompt: String(localized: "automations.mobile.instructions", defaultValue: "Instructions")
+      case .where: String(localized: "automations.mobile.where", defaultValue: "Where")
+      case .when: String(localized: "automations.mobile.schedule", defaultValue: "Schedule")
+      case nil:
+        form.automation == nil
+          ? String(localized: "automations.mobile.newAutomation", defaultValue: "New automation")
+          : String(localized: "automations.mobile.editAutomation", defaultValue: "Edit automation")
+      }
+    navigationItem.subtitle = part == nil ? nil : form.automation?.name
+    // With unsaved edits only Cancel closes it.
+    navigationController?.isModalInPresentation = form.saving || form.changed
+    let cancel = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.cancel() })
+    cancel.isEnabled = !form.saving
+    navigationItem.leftBarButtonItem = cancel
+    guard !form.saving else {
+      let spinner = UIActivityIndicatorView(style: .medium)
+      spinner.startAnimating()
+      navigationItem.rightBarButtonItem = UIBarButtonItem(customView: spinner)
+      return
+    }
+    let save = UIBarButtonItem(
+      title: form.automation == nil
+        ? String(localized: "automations.mobile.add", defaultValue: "Add") : String(localized: "common.save", defaultValue: "Save"),
+      primaryAction: UIAction { [weak self] _ in self?.save() })
+    save.style = .prominent
+    save.isEnabled = form.ready
+    navigationItem.rightBarButtonItem = save
+  }
+
+  // MARK: Rows
+
+  private func draw() {
+    let typing: UIView? = [name.field, prompt.field].first { $0.isFirstResponder }
+    decor = [:]
+    name.field.isEnabled = form.enabled
+    prompt.field.isEditable = form.enabled
+    var next: [Section] = []
+    notes(&next)
+    let part = part
+    if part == nil || part == .prompt {
+      // One group; the placeholders name the fields.
+      next.append(Section(rows: part == nil ? [.custom(name), .custom(prompt)] : [.custom(prompt)]))
+    }
+    if part == nil || part == .where {
+      let noAgents = form.draft.setup != nil && !form.agentsLoading && form.agentFailure == nil && form.agents.isEmpty && form.automation == nil
+      add(
+        whereRows(), header: part == nil ? String(localized: "automations.mobile.where", defaultValue: "Where") : nil,
+        footer: noAgents
+          ? String(
+            localized: "automations.mobile.installAndEnableAnAgentOnThisHostThenRetry",
+            defaultValue: "Install and enable an agent on this host, then retry.") : nil, to: &next)
+    }
+    if part == nil || part == .when {
+      next.append(Section(header: part == nil ? String(localized: "automations.botTarget.when", defaultValue: "When") : nil, rows: whenRows()))
+      if part == .when { next.append(Section(rows: [AutomationAdvancedViewController.timeZoneRow(form, from: self)])) }
+    }
+    if part == nil {
+      next.append(
+        Section(rows: [
+          .value(
+            title: String(localized: "automations.mobile.advanced", defaultValue: "Advanced"), navigates: true, enabled: form.enabled,
+            action: { [weak self] in self.map { $0.push(AutomationAdvancedViewController(form: $0.form)) } })
+        ]))
+    }
+    sections = next
+    if let typing {
+      tableView.layoutIfNeeded()
+      if typing.window != nil { typing.becomeFirstResponder() }
+    }
+  }
+
+  private func notes(_ sections: inout [Section]) {
+    if form.error == nil, form.agentFailure as? AutomationEditError == .agentCheckUnavailable {
+      return sections.append(
+        Section(rows: [
+          .status(
+            icon: .circleArrowUp, color: Palette.textSecondary,
+            title: String(localized: "host.updateNotice.title", defaultValue: "Update Orca on \(form.model.session.name)"),
+            detail: String(
+              localized: "automations.mobile.agentVerificationNeedsNewerOrca",
+              defaultValue: "Checking this project’s agents needs a newer version."))
+        ]))
+    }
+    guard let note = form.error ?? form.agentFailure.map(AutomationPresentation.failure) else { return }
+    var rows: [Row] = [.status(icon: .circleAlert, color: Palette.statusRed, title: note, detail: nil)]
+    let noTargets = form.targets == nil
+    if noTargets || form.agentFailure != nil {
+      rows.append(
+        .button(
+          title: String(localized: "automations.mobile.refresh", defaultValue: "Refresh"), enabled: !form.saving && form.model.connected
+        ) { [weak self] in
+          if noTargets { self?.form.load(again: true) } else { self?.form.loadAgents(again: true) }
+        })
+    }
+    sections.append(Section(rows: rows))
+  }
+
+  private func whereRows() -> [Styled] {
+    let form = form
+    let draft = form.draft
+    let loading = String(localized: "automations.mobile.loading", defaultValue: "Loading…")
+    let notSet = String(localized: "automations.mobile.notSet", defaultValue: "Not set")
+    let savedTarget = String(localized: "automations.mobile.savedTarget", defaultValue: "Saved target")
+
+    var projects = (form.targets?.setups ?? []).filter { !$0.hostId.hasPrefix("runtime:") }.map { setup in
+      Option(title: setup.label, subtitle: "\(setup.displayName) · \(setup.path)", selected: setup.key == draft.setup?.key) {
+        form.select(.project(setup))
+      }
+    }
+    if draft.setup == nil, let automation = form.automation {
+      projects.append(
+        Option(title: savedTarget, subtitle: automation.runContext?.path ?? automation.projectId, selected: true) {})
+    }
+
+    let existing = String(localized: "automations.mobile.existingWorkspaces", defaultValue: "Existing workspaces")
+    let newEachRun = String(localized: "automations.mobile.newEachRun", defaultValue: "New each run")
+    let savedWorkspace = String(localized: "automations.mobile.savedWorkspace", defaultValue: "Saved workspace")
+    let perRun = draft.workspaceMode == "new_per_run"
+    let workspace = form.workspaces.first { $0.id == draft.workspaceId }
+    func name(_ worktree: Worktree) -> String { worktree.displayName.isEmpty ? worktree.path : worktree.displayName }
+    var ours = form.workspaces.map { worktree in
+      Option(title: name(worktree), selected: !perRun && worktree.id == draft.workspaceId) {
+        form.select(.workspace(worktree.id, agentId: form.automation?.agentId))
+      }
+    }
+    if form.automation != nil, let id = draft.workspaceId, workspace == nil {
+      ours.append(Option(title: savedWorkspace, selected: true) { form.select(.workspace(id, agentId: form.automation?.agentId)) })
+    }
+    let fresh = draft.setup?.isFolder == true ? [] : [Option(title: newEachRun, selected: perRun) { form.select(.newEachRun) }]
+
+    var agents = form.agents
+    if !draft.agentId.isEmpty, !agents.contains(draft.agentId) { agents.insert(draft.agentId, at: 0) }
+    let agentOptions = agents.map { agent in
+      Option(title: BotRowText.agentName(agent), image: AgentMark.menuImage(for: agent, size: 18), selected: agent == draft.agentId) {
+        form.change { $0.agentId = agent }
+      }
+    }
+    return [
+      pickRow(
+        String(localized: "automations.mobile.project", defaultValue: "Project"),
+        draft.setup?.label ?? (form.automation == nil ? (form.targets == nil ? loading : notSet) : savedTarget), [(nil, projects)]),
+      pickRow(
+        String(localized: "automations.mobile.workspace", defaultValue: "Workspace"),
+        perRun ? newEachRun : draft.workspaceId == nil ? notSet : workspace.map(name) ?? savedWorkspace, [(nil, fresh), (existing, ours)]),
+      pickRow(
+        String(localized: "automations.mobile.agent", defaultValue: "Agent"),
+        form.agentsLoading || (form.targets == nil && form.error == nil)
+          ? loading : draft.agentId.isEmpty ? notSet : BotRowText.agentName(draft.agentId), [(nil, agentOptions)],
+        enabled: !form.agentsLoading && !agentOptions.isEmpty),
+    ]
+  }
+
+  /// A short list opens as a menu on the row, a long one as a page that searches.
+  private func pickRow(_ title: String, _ value: String, _ groups: [(String?, [Option])], enabled: Bool = true) -> Styled {
+    let enabled = enabled && form.enabled
+    let options = groups.flatMap(\.1)
+    guard options.count > 8 else { return (.menu(title: title, value: value, options: options, enabled: enabled), nil) }
+    return (
+      .value(title: title, value: value, navigates: true, enabled: enabled) { [weak self] in
+        self?.push(AutomationPickerViewController(title: title, groups: groups))
+      }, nil
+    )
+  }
+
+  private func whenRows() -> [Row] {
+    let form = form
+    let schedule = AutomationSchedule(parsing: form.draft.rrule)
+    var options = [AutomationSchedule.Cadence.hourly, .daily, .weekdays, .weekly].map { cadence in
+      Option(title: AutomationWhenRows.name(cadence), selected: schedule.cadence == cadence) {
+        var next = schedule
+        next.cadence = cadence
+        form.change { $0.rrule = next.cron ?? $0.rrule }
+      }
+    }
+    // A rule the presets can't draw is kept as it is.
+    if schedule.cadence == .custom {
+      options.append(Option(title: AutomationWhenRows.name(.custom), subtitle: form.draft.rrule, selected: true) {})
+    }
+    return [
+      .menu(
+        title: String(localized: "automations.mobile.cadence", defaultValue: "Cadence"), value: options.first(where: \.selected)?.title ?? "",
+        options: options, enabled: form.enabled)
+    ] + AutomationWhenRows.details(schedule, enabled: form.enabled) { next in form.change { $0.rrule = next.cron ?? $0.rrule } }
+  }
+
+  // MARK: Leaving
+
+  private func cancel() {
+    guard form.changed else { return dismiss(animated: true) }
+    let sheet = UIAlertController(
+      title: String(localized: "automations.mobile.discardChangesTitle", defaultValue: "Discard changes?"),
+      message: String(
+        localized: "automations.mobile.discardChangesMessage", defaultValue: "Unsaved edits to this automation will be lost."),
+      preferredStyle: .actionSheet)
+    sheet.addAction(
+      UIAlertAction(title: String(localized: "automations.mobile.discard", defaultValue: "Discard"), style: .destructive) { [weak self] _ in
+        self?.form.forget()
+        self?.dismiss(animated: true)
+      })
+    sheet.addAction(
+      UIAlertAction(title: String(localized: "automations.mobile.keepEditing", defaultValue: "Keep editing"), style: .cancel))
+    sheet.popoverPresentationController?.barButtonItem = navigationItem.leftBarButtonItem
+    present(sheet, animated: true)
+  }
+
+  private func save() {
+    view.endEditing(true)
+    form.save { [weak self] prompt in
+      await withCheckedContinuation { continuation in
+        guard let self else { return continuation.resume(returning: nil) }
+        self.answer = continuation
+        self.push(
+          SetupHookTrustViewController(prompt: prompt) { [weak self] run, alwaysTrust in
+            self?.settle((run, alwaysTrust))
+            self?.navigationController?.popViewController(animated: true)
+          })
+      }
+    } onSaved: { [weak self] id in
+      self?.finish(id)
+    }
+  }
+
+  private func finish(_ id: String) {
+    let onSaved = onSaved
+    dismiss(animated: true) { onSaved(id) }
+  }
+}
+
+/// Advanced: time zone, catch-up, the workspace's setup and the check before each run (AutomationAdvancedRows.tsx).
+final class AutomationAdvancedViewController: SettingsActionPageController {
+  private let form: AutomationEditorForm
+
+  init(form: AutomationEditorForm) {
+    self.form = form
+    super.init()
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    view.backgroundColor = Palette.bgBase
-    title = String(localized: "automations.mobile.automations", defaultValue: "Automations")
-    navigationItem.subtitle = session.name
-    navigationItem.largeTitleDisplayMode = .never
-    navigationItem.backAction = UIAction { [weak self] _ in self?.cancel() }
-    if automation != nil, showsActions {
-      // The official page's detail actions, for the automation being edited.
-      navigationItem.rightBarButtonItem = UIBarButtonItem(
-        image: Lucide.ellipsis.image(size: 20), menu: UIMenu(children: [
-          UIAction(title: String(localized: "automations.mobile.runNow", defaultValue: "Run now"), image: Lucide.play.image(size: 18)) {
-            [weak self] _ in self?.runNow()
-          },
-          UIAction(
-            title: String(localized: "automations.mobile.deleteAutomation", defaultValue: "Delete automation"),
-            image: Lucide.trash2.image(size: 18), attributes: .destructive
-          ) { [weak self] _ in self?.confirmDelete() },
-        ]))
-    }
-
-    scroll.keyboardDismissMode = .interactive
-    scroll.alwaysBounceVertical = true
-    scroll.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(scroll)
-    stack.axis = .vertical
-    stack.spacing = Spacing.sm
-    stack.translatesAutoresizingMaskIntoConstraints = false
-    scroll.addSubview(stack)
-    NSLayoutConstraint.activate([
-      scroll.topAnchor.constraint(equalTo: view.topAnchor),
-      scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      scroll.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
-      stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: Spacing.lg),
-      stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -Spacing.xl),
-      stack.leadingAnchor.constraint(equalTo: scroll.frameLayoutGuide.leadingAnchor, constant: Spacing.lg),
-      stack.trailingAnchor.constraint(equalTo: scroll.frameLayoutGuide.trailingAnchor, constant: -Spacing.lg),
-    ])
-
-    // New automation / Edit automation, with Cancel beside it (AutomationEditorHeader).
-    let heading = TextLabel(
-      automation == nil
-        ? String(localized: "automations.mobile.newAutomation", defaultValue: "New automation")
-        : String(localized: "automations.mobile.editAutomation", defaultValue: "Edit automation"),
-      size: Typography.titleSize, weight: .semibold)
-    cancelButton.label = String(localized: "automations.mobile.cancel", defaultValue: "Cancel")
-    cancelButton.onPress = { [weak self] in self?.cancel() }
-    let header = UIStackView(arrangedSubviews: [heading, cancelButton])
-    header.alignment = .center
-    header.spacing = Spacing.md
-    heading.setContentHuggingPriority(.defaultLow, for: .horizontal)
-    body.axis = .vertical
-    body.spacing = Spacing.sm
-    navigation.spacing = Spacing.md
-    for view in [header, stepLabel, errorLabel, body, navigation] as [UIView] { stack.addArrangedSubview(view) }
-
-    rebuild()
-    load()
+    title = String(localized: "automations.mobile.advanced", defaultValue: "Advanced")
   }
 
-  // MARK: Loading
+  override func updateProperties() {
+    super.updateProperties()
+    draw()
+  }
 
-  private func load() {
-    loadError = nil
-    rebuild()
-    Task {
-      do {
-        async let targetsReply = session.api.automationTargets()
-        var detail: AutomationDetail?
-        if let automation { detail = try await session.api.automationDetail(automation) }
-        let targets = try await targetsReply
-        self.targets = targets
-        applyInitialTarget(targets, detail: detail)
-      } catch {
-        loadError = Self.message(error)
+  /// The zone, picked from every one by its city.
+  static func timeZoneRow(_ form: AutomationEditorForm, from page: SettingsActionPageController) -> Row {
+    let title = String(localized: "automations.mobile.timeZone", defaultValue: "Time zone")
+    func city(_ zone: String) -> String { (zone.split(separator: "/").last.map(String.init) ?? zone).replacingOccurrences(of: "_", with: " ") }
+    let current = form.draft.timezone
+    return .value(title: title, value: city(current), navigates: true, enabled: form.enabled) { [weak page] in
+      let known = TimeZone.knownTimeZoneIdentifiers
+      let zones = known.contains(current) ? known : [current] + known
+      var regions: [String] = []
+      var groups: [String: [Option]] = [:]
+      for zone in zones {
+        let region = zone.contains("/") ? String(zone.prefix { $0 != "/" }) : ""
+        if groups[region] == nil { regions.append(region) }
+        groups[region, default: []].append(
+          Option(title: city(zone), selected: zone == current) { form.change { $0.timezone = zone } })
       }
-      rebuild()
-      loadAgents()
+      page?.push(AutomationPickerViewController(title: title, groups: regions.map { ($0.isEmpty ? nil : $0, groups[$0] ?? []) }))
     }
   }
 
-  private func applyInitialTarget(_ targets: AutomationTargets, detail: AutomationDetail?) {
-    if let detail {
-      draft.apply(detail)
-      if let setupId = detail.setupId {
-        draft.setup = targets.setups.first { $0.id == setupId && $0.hostId == detail.hostId && $0.path == detail.path }
-      } else {
-        // Saved before run contexts: the project's one setup, when it has exactly one.
-        let matches = targets.setups.filter { $0.repoId == detail.projectId }
-        draft.setup = matches.count == 1 ? matches.first : nil
-      }
-      saved = (draft.rrule, draft.timezone, draft.grace, draft.precheckCommand, draft.precheckTimeout)
-    } else {
-      draft.setup = targets.setups.first { !$0.hostId.hasPrefix("runtime:") }
-      if draft.setup?.isFolder == true { draft.workspaceMode = "existing" }
-    }
-    original = draft
+  private static func withSaved(_ presets: [Int], _ saved: String) -> [Int] {
+    guard let value = Int(saved), !presets.contains(value) else { return presets }
+    return (presets + [value]).sorted()
   }
 
-  private func loadAgents() {
-    guard let setup = draft.setup, setup.hostId == "local" else {
-      agents = []
-      agentsLoading = false
-      agentsFor = nil
-      rebuild()
-      return
-    }
-    guard agentsFor != setup.repoId else { return }
-    agentsFor = setup.repoId
-    agentsLoading = true
-    rebuild()
-    let repoId = setup.repoId
-    Task {
-      async let detectedReply = session.api.automationAgents(repoId: repoId)
-      let policy = await session.api.agentLaunchPolicy()
-      let detected = Set((try? await detectedReply) ?? [])
-      guard agentsFor == repoId else { return }
-      var ordered = Self.agentOrder.filter { detected.contains($0) && !(policy?.disabled.contains($0) ?? false) }
-      if let preferred = policy?.defaultAgent, let index = ordered.firstIndex(of: preferred) {
-        ordered.insert(ordered.remove(at: index), at: 0)
-      }
-      agents = ordered
-      agentsLoading = false
-      // The default agent is part of the untouched form, not an edit to ask about.
-      if draft.agentId.isEmpty, let first = ordered.first {
-        draft.agentId = first
-        if original.agentId.isEmpty { original.agentId = first }
-      }
-      rebuild()
-    }
+  private static func graceLabel(_ minutes: Int) -> String {
+    if minutes == 0 { return String(localized: "automations.mobile.catchUpNever", defaultValue: "Never") }
+    return minutes % 60 == 0
+      ? String(localized: "automations.mobile.catchUpHours", defaultValue: "Within \(minutes / 60) hours")
+      : String(localized: "automations.mobile.catchUpMinutes", defaultValue: "Within \(minutes) minutes")
   }
 
-  // MARK: Drawing
+  private static func timeoutLabel(_ seconds: Int) -> String {
+    seconds % 60 == 0
+      ? String(localized: "automations.mobile.timeoutMinutes", defaultValue: "\(seconds / 60) min")
+      : String(localized: "automations.mobile.timeoutSeconds", defaultValue: "\(seconds) sec")
+  }
 
-  /// Redraws the step: its fields, the error and the Back / Continue row.
-  private func rebuild() {
+  private func draw() {
     guard isViewLoaded else { return }
-    let section =
-      step == 1
-      ? String(localized: "automations.mobile.task", defaultValue: "Task")
-      : step == 2
-        ? String(localized: "automations.mobile.schedule", defaultValue: "Schedule")
-        : String(localized: "automations.mobile.review", defaultValue: "Review")
-    stepLabel.text = String(
-      format: String(localized: "automations.mobile.editorStep", defaultValue: "%1$@ of 3 · %2$@"), "\(step)", section)
-    errorLabel.text = error ?? loadError
-    errorLabel.isHidden = errorLabel.text == nil
-    cancelButton.isEnabled = !busy
+    let form = form
+    let draft = form.draft
+    let enabled = form.enabled
+    let none = String(localized: "automations.mobile.none", defaultValue: "None")
 
-    // Taking a field out of the page drops its focus; one that comes back gets it again.
-    let focused = [nameField, promptField, precheckField, timeField].first {
-      $0.textField.isFirstResponder || $0.textView.isFirstResponder
-    }
-    for view in body.arrangedSubviews { view.removeFromSuperview() }
-    defer {
-      if let focused, focused.window != nil { focused.focus() }
-    }
-    var views: [UIView] = []
-    if loadError != nil, targets == nil {
-      views.append(
-        button(String(localized: "automations.mobile.retryProjectLoading", defaultValue: "Retry project loading")) {
-          [weak self] in self?.load()
-        })
-    } else if targets == nil {
-      views.append(meta(String(localized: "automations.mobile.loadingProjects", defaultValue: "Loading projects…")))
-    }
-    switch step {
-    case 1: views += taskFields()
-    case 2: views += scheduleFields()
-    default: views.append(review())
-    }
-    for view in views { body.addArrangedSubview(view) }
+    let grace: Row = .menu(
+      title: String(localized: "automations.mobile.catchUp", defaultValue: "Catch up missed runs"),
+      value: Int(draft.grace).map(Self.graceLabel) ?? draft.grace,
+      options: Self.withSaved([0, 30, 60, 180, 720, 1440, 2880], draft.grace).map { minutes in
+        Option(title: Self.graceLabel(minutes), selected: String(minutes) == draft.grace) { form.change { $0.grace = String(minutes) } }
+      }, enabled: enabled)
 
-    for view in navigation.arrangedSubviews { view.removeFromSuperview() }
-    if step > 1 {
-      let back = button(String(localized: "automations.mobile.back", defaultValue: "Back")) { [weak self] in
-        guard let self else { return }
-        self.step -= 1
-        self.error = nil
-        self.rebuild()
-      }
-      back.isEnabled = !busy
-      navigation.addArrangedSubview(back)
-    }
-    let next = AutomationButton(primary: true)
-    next.label =
-      step < 3
-      ? String(localized: "automations.mobile.continue", defaultValue: "Continue")
-      : automation != nil
-        ? String(localized: "automations.mobile.saveChanges", defaultValue: "Save changes")
-        : String(localized: "automations.mobile.createAutomation", defaultValue: "Create automation")
-    next.onPress = { [weak self] in self?.next() }
-    next.isEnabled = !disabled && !agentsLoading
-    navigation.addArrangedSubview(next)
-    next.setContentHuggingPriority(.defaultLow, for: .horizontal)
-  }
-
-  private var disabled: Bool { busy || targets == nil }
-
-  private func taskFields() -> [UIView] {
-    for field in [nameField, promptField, precheckField, timeField] { field.isEnabled = !disabled }
-    var views: [UIView] = [
-      labeled(String(localized: "automations.mobile.name", defaultValue: "Name"), nameField),
-      labeled(String(localized: "automations.mobile.instructions", defaultValue: "Instructions"), promptField),
-    ]
-    let setups = targets?.setups.filter { !$0.hostId.hasPrefix("runtime:") } ?? []
-    var setupOptions = setups.map { setup in
-      Choice(title: setup.label, subtitle: "\(setup.displayName) · \(setup.path)", selected: setup == draft.setup) {
-        [weak self] in self?.selectSetup(setup)
-      }
-    }
-    if draft.setup == nil, automation != nil {
-      setupOptions.append(
-        Choice(
-          title: String(localized: "automations.mobile.savedTarget", defaultValue: "Saved target"), subtitle: nil,
-          selected: true) {})
-    }
-    views.append(
-      choice(
-        String(localized: "automations.mobile.projectAndHostSetup", defaultValue: "Project and host setup"),
-        setupOptions, enabled: !disabled))
-    views.append(
-      choice(
-        String(localized: "automations.mobile.workspace", defaultValue: "Workspace"),
-        [
-          Choice(
-            title: String(localized: "automations.mobile.newWorkspacePerRun", defaultValue: "New workspace per run"),
-            selected: draft.workspaceMode == "new_per_run", enabled: draft.setup?.isFolder != true
-          ) { [weak self] in self?.selectWorkspaceMode("new_per_run") },
-          Choice(
-            title: String(localized: "automations.mobile.useAnExistingWorkspace", defaultValue: "Use an existing workspace"),
-            selected: draft.workspaceMode == "existing"
-          ) { [weak self] in self?.selectWorkspaceMode("existing") },
-        ], enabled: !disabled))
-    if draft.workspaceMode == "existing" {
-      let workspaces = session.worktrees.filter { !$0.isArchived && $0.repoId == draft.setup?.repoId }
-      var options = workspaces.map { workspace in
-        Choice(
-          title: workspace.displayName.isEmpty ? workspace.path : workspace.displayName, subtitle: workspace.path,
-          selected: workspace.id == draft.workspaceId
-        ) { [weak self] in
-          self?.draft.workspaceId = workspace.id
-          self?.edited()
-        }
-      }
-      if let id = draft.workspaceId, automation != nil, !workspaces.contains(where: { $0.id == id }) {
-        options.append(
-          Choice(
-            title: String(localized: "automations.mobile.savedWorkspace", defaultValue: "Saved workspace"), subtitle: id,
-            selected: true) {})
-      }
-      views.append(
-        choice(
-          String(localized: "automations.mobile.existingWorkspace", defaultValue: "Existing workspace"), options,
-          enabled: !disabled))
-    }
-    views.append(agentChoice())
-    if draft.setup != nil, !agentsLoading, agents.isEmpty, automation == nil {
-      views.append(
-        meta(
-          String(
-            localized: "automations.mobile.installAndEnableAnAgentOnThisHostThenRetry",
-            defaultValue: "Install and enable an agent on this host, then retry.")))
-    }
-    views.append(
-      button(
-        advanced
-          ? String(localized: "automations.mobile.hideAdvancedOptions", defaultValue: "Hide advanced options")
-          : String(localized: "automations.mobile.advancedOptions", defaultValue: "Advanced options")
-      ) { [weak self] in
-        guard let self else { return }
-        self.advanced.toggle()
-        self.rebuild()
-      })
-    if advanced { views += advancedFields() }
-    return views
-  }
-
-  private func agentChoice() -> UIView {
-    var ids = agents
-    var labels: [String: String] = [:]
-    if !draft.agentId.isEmpty, !ids.contains(draft.agentId) {
-      ids.insert(draft.agentId, at: 0)
-      labels[draft.agentId] = String(
-        format: String(localized: "automations.mobile.savedAgent", defaultValue: "%1$@ (saved)"), Self.agentName(draft.agentId))
-    }
-    return choice(
-      agentsLoading
-        ? String(localized: "automations.mobile.agentDetecting", defaultValue: "Agent · detecting…")
-        : String(localized: "automations.mobile.agent", defaultValue: "Agent"),
-      ids.map { id in
-        Choice(title: labels[id] ?? Self.agentName(id), selected: id == draft.agentId) { [weak self] in
-          self?.draft.agentId = id
-          self?.edited()
-        }
-      }, enabled: !disabled && !agentsLoading)
-  }
-
-  /// AutomationAdvancedFields.tsx.
-  private func advancedFields() -> [UIView] {
-    var views: [UIView] = []
+    var workspace: [Row] = []
     if draft.workspaceMode == "new_per_run" {
-      views.append(
-        labeled(
-          String(localized: "automations.mobile.baseBranchOptional", defaultValue: "Base branch (optional)"),
-          field(text: draft.baseBranch, literal: true, onChange: change { $0.baseBranch = $1 })))
+      workspace.append(
+        textRow(
+          String(localized: "automations.mobile.baseBranch", defaultValue: "Base branch"), draft.baseBranch,
+          String(localized: "automations.mobile.defaultBranch", defaultValue: "Default")) { $0.baseBranch = $1 })
     }
     let decisions = [
-      ("inherit", String(localized: "automations.mobile.useProjectSettings", defaultValue: "Use project settings")),
-      ("run", String(localized: "automations.mobile.runSetupScript", defaultValue: "Run setup script")),
-      ("skip", String(localized: "automations.mobile.skipSetupScript", defaultValue: "Skip setup script")),
+      ("inherit", String(localized: "automations.mobile.setupProject", defaultValue: "Project default")),
+      ("run", String(localized: "automations.mobile.setupRun", defaultValue: "Run")),
+      ("skip", String(localized: "automations.mobile.setupSkip", defaultValue: "Skip")),
     ]
-    views.append(
-      choice(
-        String(localized: "automations.mobile.workspaceSetupScript", defaultValue: "Workspace setup script"),
-        decisions.map { value, title in
-          Choice(title: title, selected: draft.setupDecision == value) { [weak self] in
-            self?.draft.setupDecision = value
-            self?.edited()
+    workspace.append(
+      .menu(
+        title: String(localized: "automations.mobile.setupScript", defaultValue: "Setup script"),
+        value: decisions.first { $0.0 == draft.setupDecision }?.1 ?? draft.setupDecision,
+        options: decisions.map { value, title in
+          Option(title: title, selected: value == draft.setupDecision) {
+            form.change {
+              $0.setupDecision = value
+              $0.setupDecisionEdited = true
+            }
           }
-        }, enabled: !disabled))
+        }, enabled: enabled))
     if draft.workspaceMode == "existing" {
-      let title = String(localized: "automations.mobile.reuseAgentSession", defaultValue: "Reuse agent session")
-      let toggle = UISwitch()
-      toggle.isOn = draft.reuseSession
-      toggle.isEnabled = !disabled
-      toggle.accessibilityLabel = title
-      toggle.addAction(UIAction { [weak self, weak toggle] _ in self?.draft.reuseSession = toggle?.isOn ?? false }, for: .valueChanged)
-      let label = TextLabel(title, size: Typography.bodySize, lineHeight: 21)
-      label.setContentHuggingPriority(.defaultLow, for: .horizontal)
-      let row = UIStackView(arrangedSubviews: [label, toggle])
-      row.alignment = .center
-      row.spacing = Spacing.md
-      views.append(row)
+      workspace.append(
+        .toggle(
+          title: String(localized: "automations.mobile.reuseAgentSession", defaultValue: "Reuse agent session"), isOn: draft.reuseSession,
+          enabled: enabled
+        ) { on in form.change { $0.reuseSession = on } })
     }
-    let extraArgs = field(text: draft.extraAgentArgs, literal: true, onChange: change { $0.extraAgentArgs = $1 })
-    // An older host strips the arguments and would run without them.
-    extraArgs.isEnabled = !disabled && (session.status?.supports("automations.extra-agent-args.v1") ?? false)
-    views.append(
-      labeled(String(localized: "automations.mobile.extraAgentArguments", defaultValue: "Extra agent arguments"), extraArgs))
-    views.append(
-      labeled(
-        String(localized: "automations.mobile.precheckCommandOptional", defaultValue: "Precheck command (optional)"),
-        precheckField))
+    if form.takesArguments {
+      workspace.append(
+        textRow(String(localized: "automations.mobile.agentArguments", defaultValue: "Agent arguments"), draft.extraAgentArgs, none) {
+          $0.extraAgentArgs = $1
+        })
+    }
+
+    var check = [
+      textRow(String(localized: "automations.mobile.checkCommand", defaultValue: "Check command"), draft.precheckCommand, none) {
+        $0.precheckCommand = $1
+      }
+    ]
     if !draft.precheckCommand.isEmpty {
-      views.append(
-        labeled(
-          String(localized: "automations.mobile.precheckTimeoutSeconds", defaultValue: "Precheck timeout (seconds)"),
-          field(text: draft.precheckTimeout, numeric: true, onChange: change { $0.precheckTimeout = $1 })))
+      check.append(
+        .menu(
+          title: String(localized: "automations.mobile.timeLimit", defaultValue: "Time limit"),
+          value: Int(draft.precheckTimeout).map(Self.timeoutLabel) ?? draft.precheckTimeout,
+          options: Self.withSaved([30, 60, 120, 300, 600], draft.precheckTimeout).map { seconds in
+            Option(title: Self.timeoutLabel(seconds), selected: String(seconds) == draft.precheckTimeout) {
+              form.change { $0.precheckTimeout = String(seconds) }
+            }
+          }, enabled: enabled))
     }
-    views.append(
-      labeled(
-        String(localized: "automations.mobile.missedRunGraceMinutes", defaultValue: "Missed-run grace (minutes)"),
-        field(text: draft.grace, numeric: true, onChange: change { $0.grace = $1 })))
-    return views
-  }
-
-  /// AutomationScheduleFields.tsx.
-  private func scheduleFields() -> [UIView] {
-    var views: [UIView] = [
-      choice(
-        String(localized: "automations.mobile.cadence", defaultValue: "Cadence"),
-        Cadence.allCases.map { cadence in
-          Choice(title: AutomationWhenRows.name(cadence), selected: cadence == self.cadence) { [weak self] in
-            guard let self else { return }
-            self.cadence = cadence
-            self.updateSchedule()
-            self.rebuild()
-          }
-        }, enabled: !disabled)
+    sections = [
+      Section(
+        header: String(localized: "automations.mobile.schedule", defaultValue: "Schedule"), rows: [Self.timeZoneRow(form, from: self), grace]),
+      Section(header: String(localized: "automations.mobile.workspace", defaultValue: "Workspace"), rows: workspace),
+      Section(header: String(localized: "automations.mobile.beforeEachRun", defaultValue: "Before each run"), rows: check),
     ]
-    if cadence == .custom {
-      views.append(
-        labeled(
-          String(localized: "automations.mobile.cronOrRRULE", defaultValue: "Cron or RRULE"),
-          field(text: draft.rrule, literal: true, onChange: change { $0.rrule = $1 })))
-    } else {
-      views.append(
-        labeled(
-          cadence == .hourly
-            ? String(localized: "automations.mobile.minuteFromHHMM", defaultValue: "Minute (from HH:MM)")
-            : String(localized: "automations.mobile.timeHHMM24Hour", defaultValue: "Time (HH:MM, 24 hour)"),
-          timeField))
-      if !validTime {
-        views.append(
-          TextLabel(
-            String(localized: "automations.mobile.useATimeSuchAs0900", defaultValue: "Use a time such as 09:00."),
-            size: Typography.bodySize, color: Palette.statusRed, lineHeight: 21, lines: 0))
-      }
-      if cadence == .weekly {
-        views.append(
-          choice(
-            String(localized: "automations.mobile.day", defaultValue: "Day"),
-            Self.weekdays.enumerated().map { index, name in
-              Choice(title: name, selected: index == day) { [weak self] in
-                self?.day = index
-                self?.updateSchedule()
-                self?.rebuild()
-              }
-            }, enabled: !disabled))
-      }
-    }
-    views.append(
-      labeled(
-        String(localized: "automations.mobile.timeZone", defaultValue: "Time zone"),
-        field(text: draft.timezone, literal: true, onChange: change { $0.timezone = $1 })))
-    let summary = meta("\(AutomationWhenRows.label(draft.rrule)) · \(draft.timezone)")
-    summary.tag = 1
-    views.append(summary)
-    views.append(
-      meta(
-        String(
-          localized: "automations.mobile.runsOnTheSelectedHostKeepThatHostAvailableAtTheScheduledTime",
-          defaultValue: "Runs on the selected host. Keep that host available at the scheduled time.")))
-    return views
   }
 
-  private var validTime: Bool { time.range(of: "^(?:[01]\\d|2[0-3]):[0-5]\\d$", options: .regularExpression) != nil }
-
-  /// The preset's cron (buildAutomationCronSchedule); a time that doesn't read empties it.
-  private func updateSchedule() {
-    guard cadence != .custom else { return }
-    guard validTime else {
-      draft.rrule = ""
-      return refreshSummary()
-    }
-    let parts = time.split(separator: ":").compactMap { Int($0) }
-    let (hour, minute) = (parts[0], parts[1])
-    switch cadence {
-    case .hourly: draft.rrule = "\(minute) * * * *"
-    case .daily: draft.rrule = "\(minute) \(hour) * * *"
-    case .weekdays: draft.rrule = "\(minute) \(hour) * * 1-5"
-    case .weekly: draft.rrule = "\(minute) \(hour) * * \(day)"
-    case .custom: break
-    }
-    refreshSummary()
-  }
-
-  private func refreshSummary() {
-    (body.viewWithTag(1) as? TextLabel)?.text = "\(AutomationWhenRows.label(draft.rrule)) · \(draft.timezone)"
-  }
-
-  /// AutomationDraftReview.tsx: the draft as it will be saved.
-  private func review() -> UIView {
-    let card = UIStackView()
-    card.axis = .vertical
-    card.spacing = Spacing.md
-    card.isLayoutMarginsRelativeArrangement = true
-    card.directionalLayoutMargins = .init(top: Spacing.lg, leading: Spacing.lg, bottom: Spacing.lg, trailing: Spacing.lg)
-    card.backgroundColor = Palette.bgPanel
-    card.layer.cornerRadius = 16
-    card.layer.cornerCurve = .continuous
-    card.layer.borderWidth = 1
-    card.layer.borderColor = Palette.borderSubtle.resolvedColor(with: traitCollection).cgColor
-    card.addArrangedSubview(TextLabel(draft.name, size: Typography.titleSize, weight: .semibold, lines: 0))
-    let workspace: String
-    if draft.workspaceMode == "existing" {
-      let match = session.worktrees.first { $0.id == draft.workspaceId }
-      workspace = match.map { $0.displayName.isEmpty ? $0.path : $0.displayName } ?? draft.workspaceId ?? ""
-    } else {
-      workspace = String(localized: "automations.mobile.newWorkspacePerRun", defaultValue: "New workspace per run")
-    }
-    let rows = [
-      (String(localized: "automations.mobile.instructions", defaultValue: "Instructions"), draft.prompt),
-      (
-        String(localized: "automations.mobile.agent", defaultValue: "Agent"),
-        draft.agentId.isEmpty
-          ? String(localized: "automations.mobile.chooseAnAgent", defaultValue: "Choose an agent") : Self.agentName(draft.agentId)
-      ),
-      (
-        String(localized: "automations.mobile.project", defaultValue: "Project"),
-        draft.setup.map { "\($0.label) · \($0.path)" }
-          ?? String(localized: "automations.mobile.savedTarget", defaultValue: "Saved target")
-      ),
-      (String(localized: "automations.mobile.workspace", defaultValue: "Workspace"), workspace),
-      (
-        String(localized: "automations.mobile.schedule", defaultValue: "Schedule"),
-        "\(AutomationWhenRows.label(draft.rrule)) · \(draft.timezone)"
-      ),
-    ]
-    for (label, value) in rows {
-      let pair = UIStackView(arrangedSubviews: [
-        meta(label), TextLabel(value, size: Typography.bodySize, lineHeight: 21, lines: 0),
-      ])
-      pair.axis = .vertical
-      pair.spacing = Spacing.sm
-      card.addArrangedSubview(pair)
-    }
-    return card
-  }
-
-  // MARK: Controls
-
-  private struct Choice {
-    var title: String
-    var subtitle: String? = nil
-    var selected: Bool
-    var enabled = true
-    var action: () -> Void
-  }
-
-  /// A label over a full-width button whose menu picks one (AutomationChoice).
-  private func choice(_ label: String, _ options: [Choice], enabled: Bool) -> UIView {
-    let button = AutomationButton()
-    button.label = options.first(where: \.selected)?.title
-      ?? String(localized: "automations.mobile.choose", defaultValue: "Choose…")
-    button.menu = UIMenu(
-      title: label,
-      children: options.map { option in
-        let action = UIAction(title: option.title, subtitle: option.subtitle, state: option.selected ? .on : .off) { _ in
-          option.action()
-        }
-        if !option.enabled { action.attributes = .disabled }
-        return action
-      })
-    button.isEnabled = enabled && !options.isEmpty
-    return labeled(label, button)
-  }
-
-  private func labeled(_ label: String, _ control: UIView) -> UIView {
-    let stack = UIStackView(arrangedSubviews: [meta(label), control])
-    stack.axis = .vertical
-    stack.spacing = Spacing.sm
-    control.accessibilityLabel = control.accessibilityLabel ?? label
-    return stack
-  }
-
-  private func meta(_ text: String) -> TextLabel {
-    TextLabel(text, size: Typography.metaSize, color: Palette.textSecondary, lineHeight: 18, lines: 0)
-  }
-
-  private func button(_ title: String, action: @escaping () -> Void) -> AutomationButton {
-    let button = AutomationButton()
-    button.label = title
-    button.onPress = action
-    return button
-  }
-
-  /// A text field (AutomationField); literal and numeric ones are typed as written, without corrections.
-  private func field(
-    text: String, multiline: Bool = false, literal: Bool = false, numeric: Bool = false,
-    onChange: @escaping (String) -> Void
-  ) -> OutlinedField {
-    let field = OutlinedField(multiline: multiline, fontSize: Typography.bodySize, minHeight: multiline ? 120 : 44)
-    field.text = text
-    field.onChange = onChange
-    field.isEnabled = !disabled
-    if literal || numeric { field.typeAsWritten() }
-    if numeric { field.textField.keyboardType = .numberPad }
-    return field
-  }
-
-  /// A typed edit, without redrawing the step under the keyboard.
-  private func change(_ apply: @escaping (inout AutomationDraft, String) -> Void) -> (String) -> Void {
-    { [weak self] text in
+  /// A one-line value, typed in an alert.
+  private func textRow(
+    _ title: String, _ value: String, _ empty: String, _ apply: @escaping (inout AutomationDraft, String) -> Void
+  ) -> Row {
+    .value(title: title, value: value.isEmpty ? empty : value, enabled: form.enabled) { [weak self] in
       guard let self else { return }
-      apply(&self.draft, text)
-      if self.error != nil {
-        self.error = nil
-        self.errorLabel.isHidden = self.loadError == nil
-        self.errorLabel.text = self.loadError
+      let alert = UIAlertController(title: title, message: nil, preferredStyle: .alert)
+      alert.addTextField { field in
+        field.text = value
+        field.placeholder = empty
+        field.accessibilityLabel = title
+        field.autocapitalizationType = .none
+        field.autocorrectionType = .no
+        field.smartDashesType = .no
+        field.smartQuotesType = .no
+        field.clearButtonMode = .whileEditing
       }
-      if self.step == 2 { self.refreshSummary() }
+      alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
+      alert.addAction(
+        UIAlertAction(title: String(localized: "common.save", defaultValue: "Save"), style: .default) { [weak self, weak alert] _ in
+          let text = (alert?.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+          self?.form.change { apply(&$0, text) }
+        })
+      self.present(alert, animated: true)
     }
-  }
-
-  private func edited() {
-    error = nil
-    rebuild()
-  }
-
-  private func selectSetup(_ setup: AutomationSetup) {
-    draft.setup = setup
-    draft.workspaceId = nil
-    if setup.isFolder { draft.workspaceMode = "existing" }
-    draft.reuseSession = false
-    draft.agentId = ""
-    edited()
-    loadAgents()
-  }
-
-  private func selectWorkspaceMode(_ mode: String) {
-    draft.workspaceMode = mode
-    draft.reuseSession = false
-    if mode == "new_per_run" { draft.workspaceId = nil }
-    edited()
-  }
-
-  // MARK: Steps, save, run, delete
-
-  /// The official checks for the steps so far, in its words (validateAutomationDraft); nil when it can go on.
-  private func validation() -> String? {
-    if draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-      || draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.agentId.isEmpty
-    {
-      return String(
-        localized: "automations.mobile.addANameInstructionsAndAnAgent", defaultValue: "Add a name, instructions and an agent.")
-    }
-    if draft.workspaceMode == "existing", draft.workspaceId == nil {
-      return String(localized: "automations.mobile.chooseAnExistingWorkspace", defaultValue: "Choose an existing workspace.")
-    }
-    guard step >= 2 else { return nil }
-    if draft.rrule.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, draft.rrule != saved?.rrule {
-      return String(localized: "automations.mobile.enterAValidCronOrRRULESchedule", defaultValue: "Enter a valid cron or RRULE schedule.")
-    }
-    if draft.timezone != saved?.timezone, TimeZone(identifier: draft.timezone) == nil {
-      return String(
-        localized: "automations.mobile.enterAValidTimeZoneSuchAsAmericaLosAngeles",
-        defaultValue: "Enter a valid time zone, such as America/Los_Angeles.")
-    }
-    if draft.grace != saved?.grace, (Int(draft.grace.trimmingCharacters(in: .whitespaces)) ?? -1) < 0 {
-      return String(
-        localized: "automations.mobile.missedRunGraceMustBeZeroOrAPositiveNumberOfMinutes",
-        defaultValue: "Missed-run grace must be zero or a positive number of minutes.")
-    }
-    if draft.precheckCommand != (saved?.precheck ?? "") || draft.precheckTimeout != (saved?.timeout ?? "60"),
-      !draft.precheckCommand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-      !(1...Self.maxPrecheckTimeout).contains(Int(draft.precheckTimeout) ?? 0)
-    {
-      return String(
-        format: String(
-          localized: "automations.mobile.precheckTimeoutRange",
-          defaultValue: "Precheck timeout must be between 1 and %1$@ seconds."),
-        "\(Self.maxPrecheckTimeout)")
-    }
-    return nil
-  }
-
-  private func next() {
-    view.endEditing(true)
-    if let problem = validation() {
-      error = problem
-      return rebuild()
-    }
-    if targets == nil || (automation == nil && draft.setup == nil) {
-      error = String(
-        localized: "automations.mobile.chooseAProjectSetUpOnThisHost", defaultValue: "Choose a project set up on this host.")
-      return rebuild()
-    }
-    error = nil
-    if step < 3 {
-      step += 1
-      rebuild()
-      scroll.setContentOffset(CGPoint(x: 0, y: -scroll.adjustedContentInset.top), animated: false)
-    } else {
-      save()
-    }
-  }
-
-  private func save() {
-    guard let targets else { return }
-    setBusy(true)
-    Task {
-      do {
-        let id: String?
-        if let automation {
-          try await session.api.updateAutomation(automation, draft: draft, original: original, targets: targets)
-          id = automation.id
-        } else {
-          id = try await session.api.createAutomation(draft, targets: targets)
-        }
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        original = draft
-        onSaved(id)
-        navigationController?.popViewController(animated: true)
-      } catch {
-        setBusy(false)
-        self.error = Self.message(error)
-        rebuild()
-      }
-    }
-  }
-
-  private func runNow() {
-    guard let automation else { return }
-    setBusy(true)
-    Task {
-      do {
-        try await session.api.runAutomationNow(automation)
-        setBusy(false)
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        onSaved(nil)
-      } catch {
-        setBusy(false)
-        self.error = Self.message(error)
-        rebuild()
-      }
-    }
-  }
-
-  private func confirmDelete() {
-    guard let automation else { return }
-    let alert = UIAlertController(
-      title: String(localized: "common.delete", defaultValue: "Delete"),
-      message: String(
-        format: String(localized: "automations.mobile.deleteRetained", defaultValue: "Delete “%1$@” and its retained runs?"),
-        automation.name),
-      preferredStyle: .alert)
-    alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
-    alert.addAction(
-      UIAlertAction(title: String(localized: "common.delete", defaultValue: "Delete"), style: .destructive) { [weak self] _ in
-        self?.delete(automation)
-      })
-    present(alert, animated: true)
-  }
-
-  private func delete(_ automation: Automation) {
-    setBusy(true)
-    Task {
-      do {
-        try await session.api.deleteAutomation(automation)
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        original = draft
-        onSaved(nil)
-        navigationController?.popViewController(animated: true)
-      } catch {
-        setBusy(false)
-        self.error = Self.message(error)
-        rebuild()
-      }
-    }
-  }
-
-  private func setBusy(_ busy: Bool) {
-    self.busy = busy
-    navigationItem.rightBarButtonItem?.isEnabled = !busy
-    rebuild()
-  }
-
-  /// Cancel and Back leave, once the owner agrees to drop unsaved edits (useAutomationLeaveGuard).
-  private func cancel() {
-    view.endEditing(true)
-    guard !busy else { return }
-    guard draft != original else {
-      navigationController?.popViewController(animated: true)
-      return
-    }
-    let alert = UIAlertController(
-      title: String(localized: "automations.mobile.discardChangesTitle", defaultValue: "Discard changes?"),
-      message: String(
-        localized: "automations.mobile.discardChangesMessage", defaultValue: "Unsaved edits to this automation will be lost."),
-      preferredStyle: .alert)
-    alert.addAction(
-      UIAlertAction(title: String(localized: "automations.mobile.keepEditing", defaultValue: "Keep editing"), style: .cancel))
-    alert.addAction(
-      UIAlertAction(title: String(localized: "automations.mobile.discard", defaultValue: "Discard"), style: .destructive) {
-        [weak self] _ in self?.navigationController?.popViewController(animated: true)
-      })
-    present(alert, animated: true)
-  }
-
-  /// An agent's name (mobileTuiAgentLabel); a newer host's agent reads as its id.
-  static func agentName(_ id: String) -> String { agentNames[id] ?? id }
-
-  /// The schedule's words (automation-schedule-label.ts formatAutomationSchedule).
-  /// A failed action in the official words.
-  static func message(_ error: Error) -> String {
-    if let error = error as? RPCError { return error.message }
-    if error as? AutomationEditError == .unknownDestination {
-      return String(
-        localized: "orcaios.automation.sshHostUnknown",
-        defaultValue: "This project’s SSH host isn’t available on the desktop. Pick another project.")
-    }
-    if error is ConnectionError {
-      return String(
-        localized: "automations.mobile.hostUnreachable",
-        defaultValue: "Could not reach this host. Reconnect, then refresh to check its current state.")
-    }
-    return String(
-      localized: "automations.mobile.actionFailed", defaultValue: "Could not complete this action on the host. Refresh and try again.")
   }
 }
 
-/// The automation page's button (AutomationControls.tsx AutomationButton): bgRaised, 12 pt corners, 44 pt tall,
-/// a centred 14 pt semibold label; the primary one is textPrimary with bgBase text, a destructive one red text.
-/// With a menu it picks.
-final class AutomationButton: UIButton {
-  var label = "" { didSet { configuration?.attributedTitle = AttributedString(label, attributes: titleAttributes) } }
-  var onPress: (() -> Void)?
-  private let primary: Bool
-  var destructive = false { didSet { configuration?.attributedTitle = AttributedString(label, attributes: titleAttributes) } }
+/// A long list of choices, searched by name; picking one goes back.
+final class AutomationPickerViewController: SettingsPageViewController, UISearchResultsUpdating {
+  private let groups: [(String?, [Option])]
+  private let search = UISearchController(searchResultsController: nil)
+  private var landed = false
 
-  private var titleAttributes: AttributeContainer {
-    AttributeContainer([
-      .font: UIFont.systemFont(ofSize: Typography.bodySize, weight: .semibold),
-      .foregroundColor: destructive ? Palette.statusRed : primary ? Palette.bgBase : Palette.textPrimary,
-    ])
-  }
-
-  override var menu: UIMenu? {
-    didSet { showsMenuAsPrimaryAction = menu != nil }
-  }
-
-  override var isEnabled: Bool {
-    didSet { alpha = isEnabled ? 1 : 0.45 }
-  }
-
-  init(primary: Bool = false) {
-    self.primary = primary
-    super.init(frame: .zero)
-    var configuration = UIButton.Configuration.plain()
-    configuration.background.backgroundColor = primary ? Palette.textPrimary : Palette.bgRaised
-    configuration.background.cornerRadius = 12
-    configuration.contentInsets = .init(top: Spacing.sm, leading: Spacing.lg, bottom: Spacing.sm, trailing: Spacing.lg)
-    configuration.titleLineBreakMode = .byTruncatingTail
-    self.configuration = configuration
-    configurationUpdateHandler = { button in
-      button.alpha = !button.isEnabled ? 0.45 : button.isHighlighted ? Feedback.pressedOpacity : 1
-    }
-    heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-    addAction(UIAction { [weak self] _ in self?.onPress?() }, for: .primaryActionTriggered)
+  init(title: String, groups: [(String?, [Option])]) {
+    self.groups = groups
+    super.init()
+    self.title = title
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    search.searchResultsUpdater = self
+    search.obscuresBackgroundDuringPresentation = false
+    search.searchBar.placeholder = String(localized: "automations.mobile.searchOptions", defaultValue: "Search options")
+    navigationItem.searchController = search
+    navigationItem.hidesSearchBarWhenScrolling = false
+    tableView.keyboardDismissMode = .onDrag
+    draw()
+  }
+
+  override func viewIsAppearing(_ animated: Bool) {
+    super.viewIsAppearing(animated)
+    guard !landed else { return }
+    landed = true
+    let shown = groups.filter { !$0.1.isEmpty }
+    guard let section = shown.firstIndex(where: { $0.1.contains(where: \.selected) }),
+      let row = shown[section].1.firstIndex(where: \.selected), section + row > 0
+    else { return }
+    tableView.layoutIfNeeded()
+    tableView.scrollToRow(at: IndexPath(row: row, section: section), at: .middle, animated: false)
+  }
+
+  func updateSearchResults(for searchController: UISearchController) { draw() }
+
+  private func draw() {
+    let asked = ListSearch(search.searchBar.text ?? "")
+    sections = groups.compactMap { header, options in
+      let found = options.filter { option in
+        guard let asked else { return true }
+        return asked.ranges(in: [option.title, option.subtitle, header].compactMap { $0 }.joined(separator: "\n")) != nil
+      }
+      guard !found.isEmpty else { return nil }
+      return Section(
+        header: header,
+        rows: found.map { option in
+          .check(title: option.title, subtitle: option.subtitle, checked: option.selected) { [weak self] in
+            option.action()
+            self?.navigationController?.popViewController(animated: true)
+          }
+        })
+    }
+    contentUnavailableConfiguration = sections.isEmpty ? UIContentUnavailableConfiguration.search() : nil
+  }
 }

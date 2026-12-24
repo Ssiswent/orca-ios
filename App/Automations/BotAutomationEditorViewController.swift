@@ -73,7 +73,7 @@ final class BotAutomationEditorViewController: SettingsPageViewController {
         name.text = read.name
         prompt.text = read.prompt
       } catch {
-        self.error = AutomationEditorViewController.message(error)
+        self.error = AutomationPresentation.failure(error)
       }
       draw()
     }
@@ -435,7 +435,7 @@ final class BotAutomationEditorViewController: SettingsPageViewController {
         dismiss(animated: true)
       } catch {
         saving = false
-        self.error = AutomationEditorViewController.message(error)
+        self.error = AutomationPresentation.failure(error)
         showError()
       }
     }
