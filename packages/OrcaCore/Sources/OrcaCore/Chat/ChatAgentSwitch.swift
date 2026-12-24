@@ -45,6 +45,8 @@ public struct ChatStatus: Sendable, Equatable {
   public var model: String?
   /// The agent its next message goes to, when another is picked.
   public var stagedTarget: ChatTargetSelection?
+  /// What the host will do by itself about a usage limit that stopped this chat.
+  public var usageLimitContinue: UsageLimitContinue?
 
   init?(_ json: JSONValue) {
     guard let sessionId = json["sessionId"]?.stringValue, let agent = json["agent"]?.stringValue else { return nil }
@@ -54,6 +56,7 @@ public struct ChatStatus: Sendable, Equatable {
     status = json["status"]?.stringValue
     model = json["model"]?.stringValue
     stagedTarget = ChatTargetSelection(json["stagedTargetSelection"])
+    usageLimitContinue = UsageLimitContinue(json["usageLimitContinue"])
   }
 
   /// One frame of the feed over what is held: `snapshot` replaces it, `status` sets a chat, `removed` drops some.

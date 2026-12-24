@@ -21,6 +21,15 @@ public enum HostCapability {
   public static let terminalSource = "agent-session.structured.cli-source.v1"
   public static let chatPlacement = "agentSession.create.tab-placement.v1"
   public static let restartResume = "agent-session.restart-resume.phone.v1"
+  public static let continueInterrupted = "agent-session.continue-interrupted.phone.v1"
+  public static let statusFeed = "agent-session.status-feed.v1"
+  public static let usageLimitAutoContinue = "agent-session.usage-limit-auto-continue.v1"
+  public static let usageLimitCancel = "agent-session.usage-limit-auto-continue.phone-cancel.v1"
+  public static let usageLimitResume = "agent-session.usage-limit-auto-continue.phone-resume.v1"
+  public static let usageLimitContinuation = "agent-session.send-usage-limit-continuation.v1"
+  public static let accountSwitch = "accounts.phone-provider-switch.v1"
+  public static let rewind = "agent-session.rewind.phone.v1"
+  public static let rewindFiles = "agent-session.rewind-files.v1"
   public static let ticketExchange = "pairing.ticket-exchange.v1"
   public static let terminalQueryReply = "terminal.query-reply-input.v1"
 }
@@ -206,8 +215,36 @@ public struct HostAPI: Sendable {
     return list.compactMap(\.stringValue)
   }
 
-  public func createTerminalTab(worktree selector: String) async throws {
-    _ = try await connection.request("session.tabs.createTerminal", ["worktree": .string(selector)])
+  public enum ChatReveal: Sendable, Equatable {
+    case shown(workspaceId: String)
+    /// `gone`, `unknown`, `unsupported` or `unreachable`.
+    case refused(String)
+  }
+
+  /// Brings a chat with no tab back as one, wherever on this host it lives (`agentSession.reveal`).
+  public func revealChat(_ sessionId: String) async -> ChatReveal {
+    do {
+      let reply = try await connection.request(
+        "agentSession.reveal", ["sessionId": .string(sessionId), "navigation": "caller"], timeout: .seconds(15))
+      if reply["ok"]?.boolValue == true, let workspace = reply["workspaceId"]?.stringValue { return .shown(workspaceId: workspace) }
+      let code = reply["refusal"]?["code"]?.stringValue ?? ""
+      let reason = ["agent_session_identity_required": "gone", "structured_agent_session_unsupported": "unsupported"][code]
+      return .refused(reason ?? "unknown")
+    } catch let error as RPCError where ["method_not_found", "forbidden", "invalid_argument"].contains(error.code) {
+      return .refused("unsupported")
+    } catch {
+      return .refused("unreachable")
+    }
+  }
+
+  /// `running` is typed once the shell is ready.
+  public func createTerminalTab(worktree selector: String, running command: String? = nil) async throws {
+    var params: [String: JSONValue] = ["worktree": .string(selector)]
+    if let command {
+      params["startupCommand"] = .string(command)
+      params["startupCommandDelivery"] = "shell-ready"
+    }
+    _ = try await connection.request("session.tabs.createTerminal", .object(params))
   }
 
   /// A browser tab on a blank page (`browser.tabCreate`), shown on the desktop as the workspace's new tab.

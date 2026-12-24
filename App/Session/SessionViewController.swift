@@ -342,6 +342,16 @@ final class SessionViewController: UIViewController, DetailPage {
             working: working, detail: detail)
         }
         chat.onOpenPath = { [weak self] path in self?.openPath(path) }
+        chat.onRunInTerminal = { [weak self] command in
+          guard let self else { return }
+          let selector = self.selector
+          self.run { try await api.createTerminalTab(worktree: selector, running: command) }
+        }
+        chat.onSwitchAccount = { [weak self] in
+          guard let self else { return }
+          self.navigationController?.pushViewController(HostAccountsViewController(session: self.session), animated: true)
+        }
+        chat.onOpenChat = { [weak self] sessionId in self?.openChat(sessionId) }
         if bot != nil {
           chat.onOpenItem = { [weak self] reference in
             guard let self else { return }
@@ -631,6 +641,51 @@ final class SessionViewController: UIViewController, DetailPage {
 
   private func openFiles() {
     navigationController?.pushViewController(FileExplorerViewController(session: session, worktreeId: worktreeId), animated: true)
+  }
+
+  /// Another chat, its tab brought back first when it has none; one in another workspace opens there.
+  func openChat(_ sessionId: String) {
+    if let tab = tabs.agentTab(sessionId: sessionId, paneKey: nil) {
+      show(tab)
+      updateStrip()
+      let api = session.api
+      let selector = selector
+      Task { await api.activateTab(tab.id, worktree: selector) }
+      return
+    }
+    Task {
+      switch await session.api.revealChat(sessionId) {
+      case .shown(let workspaceId) where workspaceId == worktreeId:
+        focusSessionId = sessionId
+        apply(tabs)
+      case .shown(let workspaceId):
+        navigationController?.pushViewController(
+          SessionViewController(session: session, worktreeId: workspaceId, sessionId: sessionId), animated: true)
+      case .refused(let reason):
+        let message =
+          switch reason {
+          case "gone":
+            String(
+              localized: "session.structuredOpen.goneGeneric",
+              defaultValue: "Agent's chat is no longer on this host, so it cannot be reopened here.")
+          case "unsupported":
+            String(
+              localized: "session.structuredOpen.unsupportedGeneric",
+              defaultValue: "Agent's chat can't be reopened until Orca is updated.")
+          case "unreachable":
+            String(
+              localized: "session.structuredOpen.unreachableGeneric",
+              defaultValue: "Agent's chat is not available yet. Retry in a moment.")
+          default:
+            String(
+              localized: "session.structuredOpen.unknownGeneric",
+              defaultValue: "Agent's chat could not be found on this host. Reconnect to its computer and try again.")
+          }
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "common.ok", defaultValue: "OK"), style: .default))
+        present(alert, animated: true)
+      }
+    }
   }
 
   /// Past agent sessions here; what one opens in this workspace shows on this page.

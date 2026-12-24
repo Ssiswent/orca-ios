@@ -7,6 +7,8 @@ import UIKit
 ///   as one card, and a question or approval as a line that opens its sheet;
 /// - a finished turn that answered folds into "Worked for …" above its final answer.
 enum ChatLine: Hashable {
+  /// Above the first row while an older page is read, or when it can't be.
+  case older
   case user(id: String)
   case pending(id: String)
   /// A quiet divider: a message Orca sent itself, such as a new bot's first turn, or a change of agent or model.
@@ -28,8 +30,12 @@ enum ChatLine: Hashable {
   case files(key: String)
   /// A question or approval: a line that opens its sheet.
   case prompt(id: String)
-  /// A status or other note, in the muted style.
+  /// A note, in the muted style.
   case workItem(id: String)
+  /// What the host or the agent's provider reports: a line, or a card when it waits on the person.
+  case status(id: String)
+  /// A plan the agent wrote, or a command's output laid out in columns.
+  case document(id: String)
   case subagent(itemId: String, agentId: String)
   case agentStarted(id: String)
   case agentMail(id: String)
@@ -46,11 +52,22 @@ struct ChatProjection {
     }
   }
 
+  struct Work {
+    var items: [TranscriptItem]
+    var seconds: Int?
+    var running: Bool
+    var verdict: TranscriptItem.Turn.Verdict?
+    /// Epoch ms; the running turn's clock counts from it.
+    var startedAt: Double?
+  }
+
   var lines: [ChatLine] = []
+  /// How many goal checks one row stands for, by the last check's id.
+  var goalChecks: [String: Int] = [:]
   var items: [String: TranscriptItem] = [:]
   var pending: [String: PendingSend] = [:]
   /// Each turn's clock: worked seconds, whether it still runs, whether its work is folded away.
-  var work: [String: (items: [TranscriptItem], seconds: Int?, running: Bool)] = [:]
+  var work: [String: Work] = [:]
   var folded: Set<String> = []
   var runs: [String: Run] = [:]
   /// Each run's viewed images, by run key.
@@ -59,22 +76,43 @@ struct ChatProjection {
   var files: [String: [ChangedFilesView.File]] = [:]
   /// Answers that end their turn: only these show the time and actions.
   var finalAnswers: Set<String> = []
+  /// The live turn has nothing from the agent yet.
+  var awaitsAgent = false
   /// Questions and approvals still waiting, oldest first.
   var waiting: [String] = []
 
   init(
     rows: [ChatRow], expanded: Set<String>, openThoughts: Set<String> = [], openRuns: Set<String> = [],
-    transcript: ChatTranscript, showsQuestionCalls: Bool = false
+    transcript: ChatTranscript, showsQuestionCalls: Bool = false, speaksUp: Bool = false, older: Bool = false
   ) {
-    // Split the stream into turns: each starts at the person's message (or a pending send).
+    if older { lines.append(.older) }
+    // Split the stream into turns: each starts at the person's message (or a pending send), and a row the host
+    // puts in an earlier turn goes there, so a message steered into a running turn doesn't split it.
     struct Turn {
       var key: String
       var head: ChatLine?
       var items: [TranscriptItem] = []
       var seconds: Int?
       var quiet = false
+      /// The host's record of it.
+      var record: String?
+      var running = false
+      var verdict: TranscriptItem.Turn.Verdict?
+      var startedAt: Double?
     }
     var turns: [Turn] = []
+    var checks: (id: String, count: Int)?
+    /// The checks a goal went through read as one row, where the goal changed or the context was cleared.
+    func settleChecks() {
+      guard let done = checks else { return }
+      goalChecks[done.id] = done.count
+      turns.append(Turn(key: done.id, head: .status(id: done.id)))
+      checks = nil
+    }
+    /// The turn the host says a row belongs to; nil when it isn't one on screen.
+    func home(_ item: TranscriptItem) -> Int? {
+      item.turnItemId.flatMap { id in turns.lastIndex { $0.record == id } }
+    }
     for row in rows {
       switch row {
       case .pending(let send):
@@ -90,27 +128,43 @@ struct ChatProjection {
             turns.append(Turn(key: item.id, head: message.tookOver?.goal == nil ? nil : .user(id: item.id)))
             continue
           }
+          if let steered = home(item) {
+            turns[steered].items.append(item)
+            continue
+          }
           let botCreated = message.origin == "bot-created"
           let head: ChatLine = message.agentSenders != nil ? .agentMail(id: item.id)
             : botCreated ? .notice(id: item.id) : .user(id: item.id)
           turns.append(Turn(key: item.id, head: head, quiet: botCreated))
-        case .status where item.harnessSwitch != nil:
-          // Another agent or model from here on: a boundary, never folded into the turn it falls in.
+        case .status where item.notice != nil && Self.boundary(item, inTurn: home(item) != nil):
+          if case .contextCleared? = item.notice?.look { settleChecks() }
           turns.append(Turn(key: item.id, head: .notice(id: item.id)))
+        case .status where item.notice?.look == .hidden:
+          if item.notice?.presentation == "thread-goal" || item.notice?.frame?.kind.contains("thread/goal") == true { settleChecks() }
+        case .status where item.notice?.presentation == "goal-check":
+          checks = (item.id, (checks?.count ?? 0) + 1)
         case .turn(let turn):
-          if let duration = turn.durationMs, !turns.isEmpty {
-            turns[turns.count - 1].seconds = max(1, Int((duration / 1000).rounded(.down)))
-          }
+          let index = turn.userItemId.flatMap { id in turns.lastIndex { $0.key == id } } ?? turns.indices.last
+          guard let index else { continue }
+          turns[index].record = item.id
+          turns[index].running = turn.state == "running"
+          turns[index].verdict = turn.verdict
+          turns[index].startedAt = turn.startedAt
+          if let duration = turn.durationMs { turns[index].seconds = max(1, Int((duration / 1000).rounded(.down))) }
         default:
           if turns.isEmpty { turns.append(Turn(key: item.id)) }
-          turns[turns.count - 1].items.append(item)
+          let index = home(item) ?? turns.count - 1
+          // Of a run of retries only the last says anything.
+          if item.isProviderRetry, turns[index].items.last?.isProviderRetry == true { turns[index].items.removeLast() }
+          turns[index].items.append(item)
         }
       }
     }
+    let liveTurn = transcript.isWorking ? turns.lastIndex(where: \.running) ?? turns.indices.last : nil
 
     for (index, turn) in turns.enumerated() {
       if let head = turn.head { lines.append(head) }
-      let live = index == turns.count - 1 && transcript.isWorking
+      let live = index == liveTurn
       let items = turn.items.filter(Self.draws).filter { item in
         if case .toolCall(let call) = item.body { return showsQuestionCalls || !ToolCategory.isAsk(call) }
         return true
@@ -119,6 +173,8 @@ struct ChatProjection {
         switch item.body {
         case .message(let message) where message.agentSenders != nil:
           return [.agentMail(id: item.id)]
+        case .message(let message) where message.role == "user":
+          return [.user(id: item.id)]
         case .message(let message):
           return message.subagents.map { .subagent(itemId: item.id, agentId: $0.id) }
         case .agentStarted:
@@ -132,7 +188,7 @@ struct ChatProjection {
       let answerIndex =
         items.lastIndex { Self.prose($0).map { !BotQuietResult.strip($0).words.isEmpty } ?? false }
         ?? items.lastIndex { Self.prose($0) != nil }
-      let hasWork = items.indices.contains { $0 != answerIndex }
+      let hasWork = items.indices.contains { $0 != answerIndex && !Self.standsOut(items[$0]) }
       var seconds = turn.seconds
       if seconds == nil, let first = items.first?.observedAt, let last = items.last?.observedAt, last > first {
         seconds = max(1, Int((last - first) / 1000))
@@ -145,9 +201,15 @@ struct ChatProjection {
         finalAnswers.insert(items[answerIndex].id)
         continue
       }
-      let folds = !live && answerIndex != nil && hasWork
+      // A turn cut short folds too: the line above says how it ended.
+      let cut = turn.verdict.map { $0 != .success && $0 != .unconfirmed } ?? false
+      let folds = !live && (answerIndex != nil || cut) && hasWork
+      if live, turn.startedAt != nil, hasWork || answerIndex != nil {
+        work[turn.key] = Work(items: [], running: true, startedAt: turn.startedAt)
+        lines.append(.work(turnKey: turn.key))
+      }
       if folds {
-        work[turn.key] = (items, seconds, false)
+        work[turn.key] = Work(items: items, seconds: seconds, running: false, verdict: turn.verdict)
         lines.append(.work(turnKey: turn.key))
       }
       if folds && !expanded.contains(turn.key) {
@@ -175,8 +237,11 @@ struct ChatProjection {
             waiting.append(item.id)
           }
         }
-        lines.append(.answer(id: items[answerIndex!].id))
-        finalAnswers.insert(items[answerIndex!].id)
+        if let answerIndex {
+          lines.append(.answer(id: items[answerIndex].id))
+          finalAnswers.insert(items[answerIndex].id)
+        }
+        for item in items where Self.standsOut(item) { lines.append(.status(id: item.id)) }
         continue
       }
 
@@ -192,7 +257,7 @@ struct ChatProjection {
           thoughtKey = nil
           filesKey = nil
           lines.append(contentsOf: agentRows)
-          if case .message(let message) = item.body, !message.isSubagentNotice,
+          if case .message(let message) = item.body, !message.isSubagentNotice, message.role != "user",
             message.agentSenders == nil, !message.text.isEmpty {
             if Self.prose(item) != nil {
               lines.append(.answer(id: item.id))
@@ -255,6 +320,12 @@ struct ChatProjection {
           filesKey = nil
           lines.append(.prompt(id: item.id))
           if Self.isWaiting(item) { waiting.append(item.id) }
+        case .status where item.notice != nil:
+          runKey = nil
+          thoughtKey = nil
+          filesKey = nil
+          let documented = item.notice?.look == .plan || item.notice?.look == .commandOutput
+          lines.append(Self.isDivider(item) ? .notice(id: item.id) : documented ? .document(id: item.id) : .status(id: item.id))
         default:
           runKey = nil
           thoughtKey = nil
@@ -279,7 +350,9 @@ struct ChatProjection {
           default: return false
           }
         }()
-        if !tailSpins { lines.append(.working) }
+        // A retry, a stop or a compaction is worth saying even then.
+        if !tailSpins || speaksUp { lines.append(.working) }
+        awaitsAgent = items.isEmpty
       }
     }
     // A thought row's open text follows the whole group, not only its first member. Done once, after every
@@ -350,19 +423,43 @@ struct ChatProjection {
     }
   }
 
+  /// A row that starts the chat over in some way, set between turns. A compaction inside a turn stays there.
+  static func boundary(_ item: TranscriptItem, inTurn: Bool) -> Bool {
+    switch item.notice?.look {
+    case .contextCleared, .forkedFrom, .switched, .moved, .newSession: true
+    case .compacted, .compactionFailed: !inTurn
+    default: false
+    }
+  }
+
+  static func isDivider(_ item: TranscriptItem) -> Bool { boundary(item, inTurn: false) }
+
+  /// What a folded turn still shows under its answer: why it stopped, or what waits on the person.
+  static func standsOut(_ item: TranscriptItem) -> Bool {
+    guard let notice = item.notice, !isDivider(item) else { return false }
+    if notice.orcaStop != nil || notice.look == .usageLimit { return true }
+    return notice.failure != nil && notice.failure?.kind != "providerRetrying" && (notice.tone == .error || notice.failure?.isSetup == true)
+  }
+
   /// Rows that draw nothing are dropped before grouping, so they never split a run.
   private static func draws(_ item: TranscriptItem) -> Bool {
     switch item.body {
     case .message(let message):
       !message.subagents.isEmpty || message.agentSenders != nil || !message.text.isEmpty || !message.imagePaths.isEmpty
     case .other: false
-    case .status(let text, _): !text.isEmpty
+    case .status(let text, _):
+      // The live line already said a retry the host marks so.
+      !(item.isProviderRetry && item.agentId == nil && item.notice?.liveRetryShown == true) && (!text.isEmpty || item.notice?.failure != nil)
     default: true
     }
   }
 }
 
-private enum MessageClock {
+extension TranscriptItem {
+  var isProviderRetry: Bool { notice?.failure?.kind == "providerRetrying" }
+}
+
+enum MessageClock {
   static let formatter: DateFormatter = {
     let formatter = DateFormatter()
     formatter.timeStyle = .short
@@ -531,34 +628,74 @@ final class UserMessageView: UIView {
 /// "Worked for 12s ›" (transcript/tool-results): the agent's work folded into one row, a hairline under it.
 /// A label across the transcript between two hairlines (MobileNativeChatDivider.tsx).
 final class NoticeDividerView: UIView {
-  private let label = TextLabel(size: Typography.metaSize, color: Palette.textMuted)
+  struct Look: Equatable {
+    var text: String
+    var icon: Lucide?
+    /// A second, fainter line.
+    var note: String?
+    var failed = false
+    /// The last part of the words, drawn as something to press.
+    var link: String?
+  }
+
+  private let label = TextLabel(size: Typography.metaSize, color: Palette.textMuted, alignment: .center, lines: 3)
+  private let note = TextLabel(size: Typography.metaSize, color: Palette.textMuted, alignment: .center, lines: 2)
+  private let icon = LucideView(.info, size: 12, strokeWidth: 2, color: Palette.textMuted)
+  private lazy var row = UIStackView(arrangedSubviews: [icon, label])
 
   init() {
     super.init(frame: .zero)
     let left = Hairline()
     let right = Hairline()
-    for view in [left, label, right] as [UIView] { addSubview(view) }
+    row.spacing = Spacing.xs + 2
+    row.alignment = .center
+    let column = UIStackView(arrangedSubviews: [row, note])
+    column.axis = .vertical
+    column.alignment = .center
+    column.spacing = 2
+    column.translatesAutoresizingMaskIntoConstraints = false
+    icon.isHidden = true
+    note.isHidden = true
+    for view in [left, column, right] as [UIView] { addSubview(view) }
     NSLayoutConstraint.activate([
-      label.centerXAnchor.constraint(equalTo: centerXAnchor),
-      label.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.lg),
-      label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Spacing.lg),
+      column.centerXAnchor.constraint(equalTo: centerXAnchor),
+      column.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.lg),
+      column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Spacing.lg),
       left.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg),
-      left.trailingAnchor.constraint(equalTo: label.leadingAnchor, constant: -Spacing.md),
-      left.centerYAnchor.constraint(equalTo: label.centerYAnchor),
-      right.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: Spacing.md),
+      left.trailingAnchor.constraint(equalTo: column.leadingAnchor, constant: -Spacing.md),
+      left.centerYAnchor.constraint(equalTo: column.centerYAnchor),
+      right.leadingAnchor.constraint(equalTo: column.trailingAnchor, constant: Spacing.md),
       right.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg),
-      right.centerYAnchor.constraint(equalTo: label.centerYAnchor),
+      right.centerYAnchor.constraint(equalTo: column.centerYAnchor),
       left.widthAnchor.constraint(greaterThanOrEqualToConstant: Spacing.lg),
       right.widthAnchor.constraint(greaterThanOrEqualToConstant: Spacing.lg),
     ])
+    label.setContentHuggingPriority(.required, for: .horizontal)
     label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    note.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  func show(_ text: String) {
-    label.text = text
-    accessibilityLabel = text
+  func show(_ look: Look) {
+    let color = look.failed ? Palette.statusRed : Palette.textMuted
+    // A label that may wrap asks for more width than one line needs, which would set the icon apart from it.
+    label.numberOfLines = look.text.count > 44 ? 3 : 1
+    label.lineBreakMode = .byTruncatingTail
+    if let link = look.link, let range = look.text.range(of: link, options: .backwards) {
+      label.runs = [
+        (String(look.text[..<range.lowerBound]), color), (link, Palette.textPrimary), (String(look.text[range.upperBound...]), color),
+      ].filter { !$0.0.isEmpty }
+    } else {
+      label.runs = [(look.text, color)]
+    }
+    icon.isHidden = look.icon == nil
+    if let glyph = look.icon { icon.icon = glyph }
+    icon.color = color
+    note.text = look.note
+    note.isHidden = look.note == nil
+    accessibilityLabel = [look.text, look.note].compactMap { $0 }.joined(separator: ", ")
+    accessibilityTraits = look.link == nil ? .staticText : .button
     isAccessibilityElement = true
   }
 
@@ -569,6 +706,10 @@ final class NoticeDividerView: UIView {
       let agentName = NewWorkspaceViewController.agentNames[agent] ?? agent
       return namesAgents ? agentName : model ?? agentName
     }
+    icon.isHidden = true
+    note.isHidden = true
+    label.numberOfLines = 1
+    accessibilityTraits = .staticText
     let from = name(change.fromAgent, change.fromModel)
     let to = name(change.toAgent, change.toModel)
     var facts: [String] = []
@@ -599,17 +740,12 @@ final class NoticeDividerView: UIView {
 final class WorkSummaryView: UIView {
   private let label = TextLabel(size: Typography.bodySize, color: Palette.textSecondary)
   private let chevron = LucideView(.chevronRight, size: 14, strokeWidth: 2, color: Palette.textSecondary)
-  private let spinner = UIActivityIndicatorView(style: .medium)
 
   init() {
     super.init(frame: .zero)
-    spinner.translatesAutoresizingMaskIntoConstraints = false
-    spinner.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
     let line = Hairline()
-    for view in [spinner, label, chevron, line] as [UIView] { addSubview(view) }
+    for view in [label, chevron, line] as [UIView] { addSubview(view) }
     NSLayoutConstraint.activate([
-      spinner.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg - 4),
-      spinner.centerYAnchor.constraint(equalTo: label.centerYAnchor),
       label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg),
       label.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.md),
       chevron.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: Spacing.sm),
@@ -623,19 +759,25 @@ final class WorkSummaryView: UIView {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  func show(seconds: Int?, running: Bool, expanded: Bool) {
-    if running {
-      spinner.startAnimating()
-      label.text = String(localized: "chat.turnStatus.working", defaultValue: "Working…")
+  func show(_ work: ChatProjection.Work, expanded: Bool, waitsOnYou: Bool) {
+    if work.running {
+      let seconds = work.startedAt.map { max(1, Int(Date().timeIntervalSince1970 - $0 / 1000)) }
+      label.text = waitsOnYou
+        ? String(localized: "chat.turnStatus.waitingForYou", defaultValue: "Waiting for you")
+        : seconds.map { String(format: String(localized: "chat.turnStatus.workingFor", defaultValue: "Working for %1$@"), Self.duration($0)) }
+          ?? String(localized: "chat.turnStatus.working", defaultValue: "Working…")
     } else {
-      spinner.stopAnimating()
-      label.text = String(
-        format: String(localized: "chat.turnStatus.workedFor", defaultValue: "Worked for %1$@"),
-        Self.duration(seconds ?? 1))
+      let format =
+        switch work.verdict {
+        case .cancellation, .superseded, .interruption:
+          String(localized: "chat.turnStatus.interruptedAfter", defaultValue: "Interrupted after %1$@")
+        case .failure: String(localized: "chat.turnStatus.failedAfter", defaultValue: "Failed after %1$@")
+        default: String(localized: "chat.turnStatus.workedFor", defaultValue: "Worked for %1$@")
+        }
+      label.text = String(format: format, Self.duration(work.seconds ?? 1))
     }
-    label.transform = running ? CGAffineTransform(translationX: 22, y: 0) : .identity
     chevron.transform = expanded ? CGAffineTransform(rotationAngle: .pi / 2) : .identity
-    chevron.isHidden = running
+    chevron.isHidden = work.running
     // A reused cell can arrive from the other state; lay the chevron out against the new text.
     setNeedsLayout()
   }
@@ -698,9 +840,6 @@ final class WorkItemView: UIView {
     case .diff(let path, _, _):
       icon.icon = .filePen
       label.text = path
-    case .status(let text, _):
-      icon.icon = .info
-      label.text = text
     default:
       icon.icon = .circleDot
       label.text = ""

@@ -16,7 +16,7 @@ final class ChatViewController: UIViewController {
   /// Runs under the navigation bar and the tab strip, which blur it with the soft scroll edge.
   var edgeScrollView: UIScrollView { collection }
   private var dataSource: UICollectionViewDiffableDataSource<Int, ChatLine>!
-  private let composer = ChatComposerView()
+  let composer = ChatComposerView()
   /// What the next message quotes, shown over the composer until sent or dismissed.
   private let quoteBar = ChatQuoteBar()
   private let dock = ChatDockView()
@@ -33,7 +33,7 @@ final class ChatViewController: UIViewController {
   /// Workspace files matching a query, for @ mentions.
   var searchFiles: ((String) async -> [String])?
   private let toBottom = UIButton(configuration: .glass())
-  private var projection = ChatProjection(rows: [], expanded: [], transcript: ChatTranscript()) {
+  private(set) var projection = ChatProjection(rows: [], expanded: [], transcript: ChatTranscript()) {
     didSet { lineIndex = Dictionary(projection.lines.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first }) }
   }
   private var lineIndex: [ChatLine: Int] = [:]
@@ -51,12 +51,19 @@ final class ChatViewController: UIViewController {
   private var openRuns: Set<String> = []
   private var openCalls: Set<String> = []
   private var lastWorking: Bool?
+  /// Ticks each second while a line on screen counts time.
+  private var liveClock: Timer?
   /// Questions this screen already opened on its own; closing one never reopens it unasked.
   private var presentedPrompts: Set<String> = []
-  private var followsBottom = true
+  var followsBottom = true
   private let links = ChatLinkHandler()
   /// Called when the agent starts or stops, or its latest words change: (working, latest text).
   var onActivity: ((Bool, String?) -> Void)?
+  /// Types a command in a new terminal on the computer, such as an agent's login.
+  var onRunInTerminal: ((String) -> Void)?
+  var onSwitchAccount: (() -> Void)?
+  /// Another chat this one names, such as the one it was forked from.
+  var onOpenChat: ((String) -> Void)?
   /// A file path tapped in the transcript, as written there.
   var onOpenPath: ((String) -> Void)?
   var onOpenItem: ((String) -> Void)?
@@ -300,7 +307,7 @@ final class ChatViewController: UIViewController {
     super.updateProperties()
     projection = ChatProjection(
       rows: model.rows, expanded: expanded, openThoughts: openThoughts, openRuns: openRuns, transcript: model.transcript,
-      showsQuestionCalls: model.isTerminalChat)
+      showsQuestionCalls: model.isTerminalChat, speaksUp: liveLineSpeaksUp, older: showsOlder)
     if model.isTerminalChat { updateTerminalStatus() }
     if let open = retrySheet, !(projection.pending[open.id].map(Self.isStuck) ?? false) {
       retrySheet = nil
@@ -348,6 +355,7 @@ final class ChatViewController: UIViewController {
       DispatchQueue.main.async { [weak self] in self?.buzzIfDone() }
     }
     lastWorking = model.isWorking
+    updateLiveClock()
     if !readOnly {
       dock.show(
         // Like background tasks, only what still runs: stopped ones stay in the transcript, not here.
@@ -390,6 +398,47 @@ final class ChatViewController: UIViewController {
     }
   }
 
+  /// The running turn's clock and a retry's countdown move by the second; a usage limit's card changes once,
+  /// when it resets.
+  private func updateLiveClock() {
+    let counts = projection.lines.contains { line in
+      switch line {
+      case .working: model.transcript.retry?.retryAt != nil
+      case .work(let key): projection.work[key]?.running == true
+      default: false
+      }
+    }
+    let reset = model.usageLimit?.resumesAt.map { $0 / 1000 - Date().timeIntervalSince1970 }.flatMap { $0 > 0 ? $0 : nil }
+    guard view.window != nil, counts || reset != nil else {
+      liveClock?.invalidate()
+      liveClock = nil
+      return
+    }
+    let interval = counts ? 1 : min(reset ?? 1, 3600) + 0.5
+    if let liveClock, liveClock.isValid, abs(liveClock.timeInterval - interval) < 5 { return }
+    liveClock?.invalidate()
+    liveClock = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated { self?.tick() }
+    }
+  }
+
+  private func tick() {
+    // Redrawing under a finger would stop the scroll it is making.
+    guard !collection.isDragging, !collection.isDecelerating else { return }
+    var snapshot = dataSource.snapshot()
+    let ticking = snapshot.itemIdentifiers.filter { line in
+      switch line {
+      case .working: true
+      case .work(let key): projection.work[key]?.running == true
+      case .status(let id): id == model.usageLimit?.noticeId
+      default: false
+      }
+    }
+    for case .status(let id) in ticking { heights[.status(id: id)] = nil }
+    snapshot.reconfigureItems(ticking)
+    dataSource.apply(snapshot, animatingDifferences: false)
+  }
+
   private func updateTerminalStatus() {
     let text: String
     switch model.phase {
@@ -405,7 +454,7 @@ final class ChatViewController: UIViewController {
     terminalStatus.isHidden = !projection.lines.isEmpty
   }
 
-  private static func agentName(_ agent: String) -> String { NewWorkspaceViewController.agentNames[agent] ?? agent }
+  static func agentName(_ agent: String) -> String { NewWorkspaceViewController.agentNames[agent] ?? agent }
 
   private func updateModelChip() {
     if let agent = model.agent, agent != lastAgent {
@@ -634,7 +683,7 @@ final class ChatViewController: UIViewController {
   }
 
   /// A link from the transcript, where Settings › Browser says (ask, the in-app browser, or Safari).
-  private func open(_ url: URL) {
+  func open(_ url: URL) {
     links.open(url, from: self, onItem: onOpenItem)
   }
 
@@ -871,6 +920,8 @@ final class ChatViewController: UIViewController {
     case fixed
     case words(String, images: Int, settled: Bool)
     case item(TranscriptItem)
+    case status(ChatNoticeLook)
+    case divider(NoticeDividerView.Look)
     case activity(ActivityLook)
     case call(TranscriptItem.ToolCall)
     case images(Int)
@@ -905,7 +956,13 @@ final class ChatViewController: UIViewController {
       return .work(running: projection.work[key]?.running ?? false)
     case .run, .thoughts, .prompt, .subagent, .agentStarted, .agentMail, .working:
       return activityLook(line).map(RowStamp.activity) ?? .fixed
-    case .notice:
+    case .notice(let id):
+      return projection.items[id].flatMap(dividerLook).map(RowStamp.divider) ?? .fixed
+    case .status(let id):
+      return projection.items[id].map { .status(noticeLook($0)) } ?? .fixed
+    case .document(let id):
+      return projection.items[id].map(RowStamp.item) ?? .fixed
+    case .older:
       return .fixed
     }
   }
@@ -992,6 +1049,8 @@ final class ChatViewController: UIViewController {
 
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
+    liveClock?.invalidate()
+    liveClock = nil
     model.stopWatchingWorkers()
   }
 
@@ -1102,7 +1161,7 @@ final class ChatViewController: UIViewController {
   /// line do; the person's words, the agent's words and cards break it.
   private static func onThread(_ line: ChatLine?) -> Bool {
     switch line {
-    case .run, .thoughts, .thoughtText, .call, .viewedImages, .prompt, .workItem, .subagent, .agentStarted, .working: true
+    case .run, .thoughts, .thoughtText, .call, .viewedImages, .prompt, .workItem, .status, .subagent, .agentStarted, .working: true
     default: false
     }
   }
@@ -1151,29 +1210,6 @@ final class ChatViewController: UIViewController {
     present(ImageViewerController(sources: all, index: start), animated: true)
   }
 
-  private func rewind(to item: TranscriptItem, text: String) {
-    guard !model.isWorking else { return say(String(localized: "chat.rewind.busy", defaultValue: "Available when the chat is idle")) }
-    let alert = UIAlertController(
-      title: String(localized: "chat.rewind.title", defaultValue: "Rewind to here?"),
-      message: String(
-        localized: "chat.rewind.confirmation",
-        defaultValue: "Discard this message and everything after it? The message returns to the composer so you can edit and resend it. File changes on disk stay."),
-      preferredStyle: .alert)
-    alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
-    alert.addAction(
-      UIAlertAction(title: String(localized: "chat.rewind.confirm", defaultValue: "Rewind"), style: .destructive) { [weak self] _ in
-        guard let self else { return }
-        Task {
-          if let refusal = await self.model.rewind(to: item) {
-            self.say(refusal == "unavailable" ? String(localized: "chat.rewind.unavailable", defaultValue: "Wait for the chat to finish connecting.") : refusal)
-          } else {
-            self.composer.setText(text)
-          }
-        }
-      })
-    present(alert, animated: true)
-  }
-
   /// "Scroll this message to top": the row's top under the tab strip.
   private func scrollToTop(_ line: ChatLine) {
     guard let indexPath = dataSource.indexPath(for: line) else { return }
@@ -1217,7 +1253,7 @@ final class ChatViewController: UIViewController {
   /// The sheet offering to resend a message, closed if the message goes on its own meanwhile.
   private var retrySheet: (id: String, sheet: UIAlertController)?
 
-  private func say(_ message: String) {
+  func say(_ message: String) {
     let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
     alert.addAction(UIAlertAction(title: String(localized: "common.ok", defaultValue: "OK"), style: .default))
     present(alert, animated: true)
@@ -1387,7 +1423,8 @@ final class ChatViewController: UIViewController {
       guard let item = projection.items[id], case .message(let message) = item.body else { return nil }
       return ActivityLook(icon: .messageSquareText, text: Self.senderName(message), detail: message.agentMailText ?? message.text, running: false)
     case .working:
-      return ActivityLook(icon: .circleDot, text: String(localized: "chat.turnStatus.working", defaultValue: "Working…"), running: true, opens: false)
+      let live = liveLine
+      return ActivityLook(icon: live.icon, text: live.text, running: live.spins, opens: false)
     default: return nil
     }
   }
@@ -1458,13 +1495,30 @@ final class ChatViewController: UIViewController {
     }
     let work = registration(WorkSummaryView.init) { [weak self] view, line, _ in
       guard let self, case .work(let key) = line, let summary = self.projection.work[key] else { return }
-      view.show(seconds: summary.seconds, running: summary.running, expanded: self.expanded.contains(key))
+      view.show(summary, expanded: self.expanded.contains(key), waitsOnYou: !self.projection.waiting.isEmpty)
     }
     let workItem = registration(WorkItemView.init) { [weak self] view, line, _ in
       guard let self, case .workItem(let id) = line, let item = self.projection.items[id] else { return }
       view.show(item)
       let joins = self.threadJoins(line)
       view.connect(up: joins.up, down: joins.down)
+    }
+    let status = registration(ChatNoticeView.init) { [weak self] view, line, _ in
+      guard let self, case .status(let id) = line, let item = self.projection.items[id] else { return }
+      view.show(self.noticeLook(item))
+      view.onAction = { [weak self] action, button in self?.act(action, on: item, from: button) }
+    }
+    let document = registration(ChatDocumentView.init) { [weak self] view, line, _ in
+      guard let self, case .document(let id) = line, let item = self.projection.items[id], let notice = item.notice else { return }
+      view.onOpenURL = { [weak self] url in self?.open(url) }
+      view.show(notice.text, isPlan: notice.look == .plan, id: id, width: self.collection.bounds.width)
+    }
+    let older = registration(OlderRowView.init) { [weak self] view, _, measuring in
+      view.show(self?.model.olderFailure, animated: !measuring)
+      view.onRetry = { [weak self] in
+        guard let model = self?.model else { return }
+        Task { await model.loadOlder(retrying: true) }
+      }
     }
     let answer = registration({ AnswerView(allowsFork: !terminalReadOnly) }) { [weak self] view, line, measuring in
       guard let self, case .answer(let id) = line, let item = self.projection.items[id],
@@ -1551,12 +1605,11 @@ final class ChatViewController: UIViewController {
       view.connect(up: joins.up, down: joins.down)
     }
     let notice = registration(NoticeDividerView.init) { [weak self] view, line, _ in
-      if case .notice(let id) = line, let change = self?.projection.items[id]?.harnessSwitch {
+      guard let self, case .notice(let id) = line, let item = self.projection.items[id] else { return }
+      if let change = item.harnessSwitch {
         view.show(change)
-      } else if case .notice(let id) = line, case .message(let message)? = self?.projection.items[id]?.body, let taken = message.tookOver {
-        view.show(String(format: String(localized: "chat.notice.tookOver", defaultValue: "Took over %@"), taken.workspace))
-      } else {
-        view.show(String(localized: "chat.notice.botCreated", defaultValue: "Bot created"))
+      } else if let look = self.dividerLook(item) {
+        view.show(look)
       }
     }
     func row(_ line: ChatLine) -> Row {
@@ -1565,6 +1618,9 @@ final class ChatViewController: UIViewController {
       case .user, .pending: user
       case .work: work
       case .workItem: workItem
+      case .status: status
+      case .document: document
+      case .older: older
       case .answer: answer
       case .run, .thoughts, .prompt, .subagent, .agentStarted, .agentMail, .working: activity
       case .thoughtText: thoughtText
@@ -1698,6 +1754,7 @@ final class ChatViewController: UIViewController {
 
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
+    updateLiveClock()
     model.watchWorkers()
     if followsBottom { scrollToBottom(animated: false) }
     if !model.isTerminalChat { watchSendTip() }
@@ -1896,7 +1953,7 @@ extension ChatViewController: UICollectionViewDelegateFlowLayout {
   /// the rows are in place before the reader gets there; it keeps reading while they are still near.
   private func loadOlderNearTop(force: Bool = false) {
     let ahead = max(1600, collection.bounds.height * 3)
-    guard model.transcript.hasOlder, !model.isLoadingOlder, !olderPending,
+    guard model.transcript.hasOlder, !model.isLoadingOlder, !olderPending, model.olderFailure == nil,
       force || collection.contentOffset.y + collection.adjustedContentInset.top < ahead
     else { return }
     olderPending = true
@@ -1932,6 +1989,8 @@ extension ChatViewController: UICollectionViewDelegateFlowLayout {
     case .thoughts: return true
     case .prompt(let id): return projection.items[id].map(ChatProjection.isWaiting) ?? false
     case .pending(let id): return projection.pending[id].map(Self.isStuck) ?? false
+    case .status(let id): return projection.items[id].map { noticeLook($0).opens } ?? false
+    case .notice(let id): return projection.items[id].map(dividerOpens) ?? false
     default: return false
     }
   }
@@ -1973,6 +2032,10 @@ extension ChatViewController: UICollectionViewDelegateFlowLayout {
       if let item = projection.items[id] { presentPrompt(item) }
     case .pending(let id):
       if let send = projection.pending[id] { offerRetry(send) }
+    case .status(let id):
+      if let item = projection.items[id] { openNotice(item) }
+    case .notice(let id):
+      if let item = projection.items[id] { openDivider(item) }
     case .subagent(let itemId, let agentId):
       if let agent = subagent(itemId: itemId, agentId: agentId) { openSubagent(agent) }
     case .agentStarted(let id):

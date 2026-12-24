@@ -613,6 +613,12 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     textView.becomeFirstResponder()
   }
 
+  /// Gives a message back to the field, after anything already written there.
+  func restore(_ message: String) {
+    let typed = textView.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    setText(typed.isEmpty ? message : typed + "\n\n" + message)
+  }
+
   /// Puts text in the field (a rewound message, ready to edit), with the keyboard up.
   func setText(_ value: String) {
     textView.text = value

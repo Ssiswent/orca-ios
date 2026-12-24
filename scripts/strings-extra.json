@@ -195,6 +195,20 @@
       "scrollToBottom": "Scroll to bottom",
       "notice": {
         "tookOver": "Took over {{workspace}}"
+      },
+      "hostStatus": {
+        "dshSandboxKept": "This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, Orca automatically approves requests to run outside it. To work without the sandbox, start a new chat."
+      },
+      "sessionDivider": {
+        "carriedOver": "Carried over",
+        "notCarriedOver": "Not carried over",
+        "earlierMessages": "Earlier messages",
+        "historyNotCarried": "Earlier messages weren’t carried over",
+        "newAgentSession": "New {{agent}} session",
+        "newSession": "New agent session"
+      },
+      "turnStatus": {
+        "waitingForYou": "Waiting for you"
       }
     },
     "home": {
@@ -434,6 +448,20 @@
       "scrollToBottom": "滚动到底部",
       "notice": {
         "tookOver": "已接管 {{workspace}}"
+      },
+      "hostStatus": {
+        "dshSandboxKept": "此聊天保存时开着 DeepSeek Harness 沙盒，因此命令和文件更改会先在沙盒中运行。使用完全访问权限时，Orca 会自动批准在沙盒外运行的请求。如需不使用沙盒，请开始新聊天。"
+      },
+      "sessionDivider": {
+        "carriedOver": "已保留",
+        "notCarriedOver": "未保留",
+        "earlierMessages": "之前的消息",
+        "historyNotCarried": "未带上之前的消息",
+        "newAgentSession": "新的 {{agent}} 会话",
+        "newSession": "新的智能体会话"
+      },
+      "turnStatus": {
+        "waitingForYou": "等待你处理"
       }
     },
     "home": {
@@ -651,6 +679,20 @@
       "scrollToBottom": "捲動到底部",
       "notice": {
         "tookOver": "已接手 {{workspace}}"
+      },
+      "hostStatus": {
+        "dshSandboxKept": "此聊天儲存時開著 DeepSeek Harness 沙盒，因此命令和檔案變更會先在沙盒中執行。使用完整存取權限時，Orca 會自動核准在沙盒外執行的要求。如需不使用沙盒，請開始新聊天。"
+      },
+      "sessionDivider": {
+        "carriedOver": "已保留",
+        "notCarriedOver": "未保留",
+        "earlierMessages": "先前的訊息",
+        "historyNotCarried": "未帶上先前的訊息",
+        "newAgentSession": "新的 {{agent}} 工作階段",
+        "newSession": "新的代理程式工作階段"
+      },
+      "turnStatus": {
+        "waitingForYou": "等待你處理"
       }
     },
     "home": {

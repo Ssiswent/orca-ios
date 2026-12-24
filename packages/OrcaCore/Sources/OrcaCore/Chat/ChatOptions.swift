@@ -43,6 +43,13 @@ public struct ChatOptions: Sendable, Equatable {
   public var goal: Goal?
   /// The host changes goals itself (pause, resume, clear); otherwise only the agent's `/goal clear` does.
   public var goalsChangeable = false
+  /// Whether the conversation can go back to an earlier message, and why not when it can't.
+  public var canRewind = false
+  public var rewindRefusal: String?
+  /// The oldest place the agent's context still reaches; nothing before it can be gone back to.
+  public var contextFloor: TranscriptCursor?
+  /// The chat can move to another of the agent's accounts after a usage limit.
+  public var canSwitchAccount = false
   /// How full the context window is, as last learned (agent-session-context-usage.ts).
   public var contextUsage: ContextUsage?
 
@@ -138,6 +145,12 @@ public struct ChatOptions: Sendable, Equatable {
     fastModeSupported = json["fastModeSupport"]?["supported"]?.boolValue ?? false
     planModeSupported = current?["interactionMode"] != nil
     contextUsage = ContextUsage(json["contextUsage"]?["current"])
+    let rewind = json["rewind"]
+    rewindRefusal = rewind?["supported"]?.boolValue == true ? nil : rewind?["reason"]?.stringValue ?? "unsupported"
+    // An unsettled earlier attempt doesn't take it away: the host settles that one first.
+    canRewind = rewindRefusal == nil || rewindRefusal == "outcome-unknown"
+    contextFloor = (json["contextUsage"]?["contextFloor"] ?? json["threadGoal"]?["contextFloor"]).flatMap(TranscriptCursor.init)
+    canSwitchAccount = json["canSwitchAccount"]?.boolValue ?? false
     goalsChangeable = json["threadGoal"] != nil && json["threadGoal"] != .null
     if let raw = json["threadGoal"]?["current"] ?? json["reportedThreadGoal"]?["current"], let objective = raw["objective"]?.stringValue {
       goal = Goal(

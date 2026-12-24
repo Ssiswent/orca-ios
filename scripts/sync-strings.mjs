@@ -19,7 +19,7 @@ function flatten(object, prefix = '', out = {}) {
   for (const [key, value] of Object.entries(object)) {
     const full = prefix ? `${prefix}.${key}` : key
     if (value && typeof value === 'object') flatten(value, full, out)
-    else if (typeof value === 'string') out[full] = value
+    else if (typeof value === 'string' && value !== '') out[full] = value
   }
   return out
 }
@@ -73,13 +73,24 @@ for (const dir of ['App', 'Shared', 'Widgets']) {
     for (const [, key] of readFileSync(file, 'utf8').matchAll(/localized:\s*"([a-zA-Z][\w]*(?:\.[\w-]+)+)"/g)) used.add(key)
   }
 }
+// Host sentences are matched against these whole groups at run time (App/Session/HostText.swift), not named one by one.
+const GROUPS = ['session.failure.', 'hostCopy.', 'chat.restartNote.', 'chat.hostStatus.', 'chat.turnStatus.', 'chat.notice.notSignedIn']
+for (const key of Object.keys(catalogs.en)) {
+  if (GROUPS.some((group) => key.startsWith(group))) used.add(key.replace(PLURAL, ''))
+}
 const missing = []
 let added = 0
 for (const key of [...used].sort()) {
-  if (catalog.strings[key]) continue
+  // A key already there keeps its words; only a language it lacks is filled in.
+  const known = catalog.strings[key]
+  const filled = (locale) => {
+    const unit = known?.localizations?.[locale]
+    return unit && (unit.variations || unit.stringUnit?.value)
+  }
+  if (known && Object.keys(catalogs).every(filled)) continue
   const english = catalogs.en[key] ?? catalogs.en[`${key}_other`]
   if (english === undefined) {
-    missing.push(key)
+    if (!known) missing.push(key)
     continue
   }
   const order = []
@@ -99,7 +110,13 @@ for (const key of [...used].sort()) {
       values.length === 1 || values.some((value) => !/%\d+\$lld/.test(value))
         ? (plural.other ?? Object.values(plural)[0]) : { variations: { plural } }
   }
-  for (const locale of Object.keys(catalogs)) if (!localizations[locale]) missing.push(`${key} (${locale})`)
+  for (const locale of Object.keys(catalogs)) if (!localizations[locale] && !filled(locale)) missing.push(`${key} (${locale})`)
+  if (known) {
+    const gaps = Object.keys(localizations).filter((locale) => !filled(locale))
+    for (const locale of gaps) known.localizations[locale] = localizations[locale]
+    added += gaps.length > 0 ? 1 : 0
+    continue
+  }
   catalog.strings[key] = { extractionState: 'manual', localizations }
   added += 1
 }

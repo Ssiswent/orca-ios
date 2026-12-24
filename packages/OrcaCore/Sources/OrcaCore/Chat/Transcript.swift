@@ -302,6 +302,24 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     public var state: String
     public var startedAt: Double?
     public var durationMs: Double?
+    /// The provider's own verdict: `success`, `failure`, `cancellation`, `superseded`.
+    public var outcome: String? = nil
+    /// The message that opened it.
+    public var userItemId: String? = nil
+
+    public enum Verdict: String, Sendable {
+      case success, failure, cancellation, superseded, interruption, unconfirmed
+    }
+
+    /// How it ended, from the provider or else from the host's own record; nil while it runs, or unknown.
+    public var verdict: Verdict? {
+      if let known = outcome.flatMap(Verdict.init) { return known }
+      return switch state {
+      case "interrupted": .interruption
+      case "unverifiable": .unconfirmed
+      default: nil
+      }
+    }
   }
 
   public enum Body: Sendable, Equatable {
@@ -331,6 +349,10 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
   public var body: Body
   /// On a goal transition row: the goal it set, or `.cleared` (agent-session-journal-types.ts threadGoal).
   public var goalChange: GoalChange?
+  /// What a status row says beyond its text.
+  public var notice: ChatNotice?
+  /// The turn this row belongs to; nil on the message that opens one.
+  public var turnItemId: String?
   /// On a status row that marks a change of agent or model.
   public var harnessSwitch: HarnessSwitch?
   /// The row starts a fresh context (a /clear): whatever goal was before it no longer holds.
@@ -354,6 +376,8 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     parentAgentId = json["parentAgentId"]?.stringValue
     producerKind = json["producerKind"]?.stringValue
     let rawBody = json["body"]
+    notice = ChatNotice(itemId: id, body)
+    turnItemId = json["turnScope"]?["kind"]?.stringValue == "turn" ? json["turnScope"]?["turnItemId"]?.stringValue : nil
     harnessSwitch = HarnessSwitch(rawBody?["harnessSwitch"])
     clearsContext = rawBody?["contextClear"] != nil && rawBody?["contextClear"] != .null
     switch rawBody?["threadGoal"]?["state"]?.stringValue {
@@ -419,7 +443,8 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     case "turn":
       return .turn(Turn(
         turnId: json["turnId"]?.stringValue ?? "", state: json["state"]?.stringValue ?? "",
-        startedAt: json["startedAt"]?.doubleValue, durationMs: json["durationMs"]?.doubleValue))
+        startedAt: json["startedAt"]?.doubleValue, durationMs: json["durationMs"]?.doubleValue,
+        outcome: json["outcome"]?.stringValue, userItemId: json["userItemId"]?.stringValue))
     default:
       return .other(kind: kind)
     }
@@ -520,6 +545,8 @@ public struct ChatTranscript: Sendable, Equatable {
   public private(set) var hostWorking: Bool?
   /// The ephemeral "what it is doing" line.
   public private(set) var activity: String?
+  /// The provider call the running turn is retrying.
+  public private(set) var retry: ChatRetry?
   /// Work the agent left running in the background (agents, shells, monitors), as the host last listed it.
   public private(set) var backgroundTasks: [BackgroundTask] = []
   public private(set) var subagents: [ChatSubagent] = []
@@ -615,6 +642,7 @@ public struct ChatTranscript: Sendable, Equatable {
   private mutating func clearExtras() {
     hostWorking = nil
     activity = nil
+    retry = nil
     backgroundTasks = []
     stopsBackgroundTasks = false
     queuedMessages = []
@@ -726,6 +754,7 @@ public struct ChatTranscript: Sendable, Equatable {
     // Absent means unchanged; null clears.
     if let activity = frame["activity"] {
       self.activity = activity["text"]?.stringValue
+      retry = ChatRetry(activity["retry"])
     }
     // Absent means unchanged; null clears.
     if let roster = frame["backgroundTasks"] {
