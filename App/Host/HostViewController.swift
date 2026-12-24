@@ -224,6 +224,8 @@ final class HostViewController: UIViewController, OpenRowList {
     // The sheet holds the folds it opened with; the ones on screen are newer.
     var view = view
     view.collapsedGroups = workspaceView.collapsedGroups
+    // How the list is laid out is this phone's own, and leaves the desktop's view as it was.
+    applySnapshot()
     Task { [session] in
       do {
         try await session.setWorkspaceView(view)
@@ -334,7 +336,8 @@ final class HostViewController: UIViewController, OpenRowList {
     namesHosts = Set(listed.flatMap { source in source.rows.map { hostId($0, in: source.id) } }).count > 1
     let plan = WorkspacePlan(
       listed.filter { $0.id.isEmpty || !$0.rows.isEmpty },
-      view: workspaceView.folding(in: listed.map(\.id).filter { !$0.isEmpty }), searching: !query.isEmpty)
+      view: workspaceView.folding(in: listed.map(\.id).filter { !$0.isEmpty }), searching: !query.isEmpty,
+      flat: WorkspaceOptionsViewController.isFlat)
     if let botRows {
       snapshot.appendSections([.bots])
       snapshot.appendItems(botRows.map(Item.bots), toSection: .bots)
@@ -521,7 +524,7 @@ final class HostViewController: UIViewController, OpenRowList {
       guard let self, let (owner, worktree) = self.workspace(id) else { return }
       // Grouped by project, the heading already names the project.
       let projectName =
-        self.workspaceView.groupBy == "repo" ? (owner.repo(id: worktree.repoId)?.displayName ?? worktree.repo) : nil
+        self.workspaceView.groupBy == "repo" && !WorkspaceOptionsViewController.isFlat ? (owner.repo(id: worktree.repoId)?.displayName ?? worktree.repo) : nil
       let placement = self.placements[id]
       var configuration = SimpleWorkspaceRowConfiguration(worktree: worktree, projectName: projectName)
       configuration.depth = placement?.depth ?? 0

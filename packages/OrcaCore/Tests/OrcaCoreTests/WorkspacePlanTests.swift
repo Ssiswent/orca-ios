@@ -42,6 +42,27 @@ import Testing
     #expect(plan(sources, flat).last?.1 == ["a|a", "b|a", "a|b"])
   }
 
+  @Test func aParentStandsWhereTheLatestOfItsFamilyDoes() {
+    func at(_ minutes: Double, _ parent: String? = nil) -> [String: JSONValue] {
+      var json: [String: JSONValue] = ["lastActivityAt": .number(now - minutes * 60_000)]
+      if let parent { json["parentWorktreeId"] = .string(parent) }
+      return json
+    }
+    let rows = [
+      row("main", at(500).merging(["isMainWorktree": true]) { $1 }), row("quiet", at(30)), row("parent", at(900)),
+      row("early", at(60, "parent")), row("busy", at(1, "parent")), row("elsewhere", repo: "s", at(2)),
+    ]
+    var recent = view
+    recent.sortBy = "recent"
+    #expect(plan([.init(rows: rows)], recent).map(\.1) == [["parent", "busy", "early", "quiet", "main"], ["elsewhere"]])
+    let flat = WorkspacePlan([.init(rows: rows)], view: view, flat: true, now: now).sections
+    #expect(flat.map(\.id) == ["all"])
+    #expect(flat[0].rows.map(\.id) == ["busy", "elsewhere", "quiet", "early", "main", "parent"])
+    #expect(flat[0].rows.allSatisfy { $0.depth == 0 && $0.childCount == 0 })
+    // By name a family stays where its parent's name puts it.
+    #expect(plan([.init(rows: rows)], view)[0].1 == ["main", "parent", "busy", "early", "quiet"])
+  }
+
   @Test func foldsWhatTheUserAndTheClockFolded() {
     let old: [String: JSONValue] = ["lastActivityAt": .number(now - 3 * 86_400_000)]
     let rows = [row("parent"), row("child", ["parentWorktreeId": "parent"]), row("old", old), row("older", old)]

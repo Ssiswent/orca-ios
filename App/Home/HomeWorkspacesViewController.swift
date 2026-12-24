@@ -96,8 +96,9 @@ final class HomeWorkspacesViewController: UIViewController, OpenRowList {
       for index in kept.indices { kept[index].rows = kept[index].matching(query) }
     }
     // One computer's name on every row tells nothing.
-    namesComputer = Set(kept.filter { !$0.rows.isEmpty }.map { $0.computer ?? $0.id }).count > 1 && !options.groupByComputer
-    let plan = WorkspacePlan(kept, view: options.view, searching: !query.isEmpty, groupBySource: options.groupByComputer)
+    let flat = WorkspaceOptionsViewController.isFlat
+    namesComputer = Set(kept.filter { !$0.rows.isEmpty }.map { $0.computer ?? $0.id }).count > 1 && (flat || !options.groupByComputer)
+    let plan = WorkspacePlan(kept, view: options.view, searching: !query.isEmpty, groupBySource: options.groupByComputer, flat: flat)
     sections = Dictionary(plan.sections.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     rows = [:]
     var snapshot = NSDiffableDataSourceSnapshot<String, Item>()
@@ -260,7 +261,7 @@ final class HomeWorkspacesViewController: UIViewController, OpenRowList {
     let cell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [weak self] cell, _, id in
       guard let self, let row = self.rows[id], let session = self.session(row.source) else { return }
       let worktree = row.worktree
-      let byProject = self.options.view.groupBy == "repo" && !self.options.groupByComputer && !worktree.isPinned
+      let byProject = !WorkspaceOptionsViewController.isFlat && self.options.view.groupBy == "repo" && !self.options.groupByComputer && !worktree.isPinned
       var configuration = SimpleWorkspaceRowConfiguration(
         worktree: worktree, projectName: byProject ? session.repo(id: worktree.repoId)?.displayName ?? worktree.repo : nil)
       configuration.computer = self.namesComputer ? (session.computer ?? session).name : nil

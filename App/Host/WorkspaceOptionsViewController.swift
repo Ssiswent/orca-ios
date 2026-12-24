@@ -23,7 +23,14 @@ final class WorkspaceOptionsViewController: UITableViewController {
 
   private static let computerGroup = "computer"
 
+  /// Every workspace in one list, the latest first, in place of the groups and the families. Kept on this phone.
+  static var isFlat: Bool {
+    get { UserDefaults.standard.bool(forKey: "orca.workspaces.flat") }
+    set { UserDefaults.standard.set(newValue, forKey: "orca.workspaces.flat") }
+  }
+
   private enum Row {
+    case layout
     case computers
     case projects
     case groupBy
@@ -153,8 +160,13 @@ final class WorkspaceOptionsViewController: UITableViewController {
     if let computers, computers.choices.count > 1 { pages.insert(.computers, at: 0) }
     if clearsProjects { pages.append(.clearProjects) }
     if !pages.isEmpty { sections.append((nil, pages)) }
-    sections.append((String(localized: "hostScreen.workspaceOptionsSheet.groupBy", defaultValue: "Group by"), [.groupBy]))
-    sections.append((nil, workspaceView.groupBy == "repo" && computers?.groups != true ? [.sortBy, .projectOrder] : [.sortBy]))
+    sections.append((String(localized: "orcaios.workspaces.layout", defaultValue: "Child workspaces"), [.layout]))
+    if !Self.isFlat {
+      sections.append((String(localized: "hostScreen.workspaceOptionsSheet.groupBy", defaultValue: "Group by"), [.groupBy]))
+      // By time, projects follow their workspaces.
+      let ordersProjects = workspaceView.groupBy == "repo" && workspaceView.sortBy != "recent" && computers?.groups != true
+      sections.append((nil, ordersProjects ? [.sortBy, .projectOrder] : [.sortBy]))
+    }
     var show: [Row] = [
       .hidden(String(localized: "hostScreen.workspaceOptionsSheet.showSleeping", defaultValue: "Sleeping"), \.hideSleeping)
     ]
@@ -249,6 +261,33 @@ final class WorkspaceOptionsViewController: UITableViewController {
     sections[section].title
   }
 
+  override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+    guard case .layout = sections[section].rows.first else { return nil }
+    return Self.isFlat
+      ? String(localized: "orcaios.workspaces.flatFooter", defaultValue: "Every workspace in one list, the latest first.")
+      : String(localized: "orcaios.workspaces.nestedFooter", defaultValue: "Child workspaces sit under their parent. Sorted by time, a parent moves with the latest of them.")
+  }
+
+  /// A row that is one segmented control.
+  private func segments(_ titles: [String], selected: Int?, in cell: UITableViewCell, pick: @escaping (Int) -> Void) {
+    cell.contentConfiguration = nil
+    cell.selectionStyle = .none
+    let control = UISegmentedControl(items: titles)
+    control.selectedSegmentIndex = selected ?? UISegmentedControl.noSegment
+    control.addAction(
+      UIAction { [weak control] _ in
+        if let index = control?.selectedSegmentIndex, titles.indices.contains(index) { pick(index) }
+      }, for: .valueChanged)
+    control.translatesAutoresizingMaskIntoConstraints = false
+    cell.contentView.addSubview(control)
+    NSLayoutConstraint.activate([
+      control.leadingAnchor.constraint(equalTo: cell.contentView.layoutMarginsGuide.leadingAnchor),
+      control.trailingAnchor.constraint(equalTo: cell.contentView.layoutMarginsGuide.trailingAnchor),
+      control.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: Spacing.sm),
+      control.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -Spacing.sm),
+    ])
+  }
+
   override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
     let cell = tableView.dequeueReusableCell(withIdentifier: "row", for: indexPath)
     cell.accessoryView = nil
@@ -277,39 +316,37 @@ final class WorkspaceOptionsViewController: UITableViewController {
       content.text = String(localized: "hostScreen.workspaceOptionsSheet.projectOrder", defaultValue: "Project order")
       content.secondaryText = Self.projectOrderChoices.first { $0.id == workspaceView.projectOrderBy }?.title
       cell.accessoryType = .disclosureIndicator
+    case .layout:
+      segments(
+        [
+          String(localized: "orcaios.workspaces.nested", defaultValue: "Under parent"),
+          String(localized: "orcaios.workspaces.flat", defaultValue: "One list"),
+        ], selected: Self.isFlat ? 1 : 0, in: cell
+      ) { [weak self] index in
+        guard let self, Self.isFlat != (index == 1) else { return }
+        Self.isFlat = index == 1
+        onChange(workspaceView)
+        rebuild()
+      }
+      return cell
     case .groupBy:
-      cell.contentConfiguration = nil
-      cell.selectionStyle = .none
       var choices = Self.groupByChoices
       if computers?.offersGrouping != false, (computers?.choices.count ?? 0) > 1 || computers?.groups == true {
         choices.append(
           OptionChoice(id: Self.computerGroup, title: String(localized: "homeWorkspaces.groupByComputer", defaultValue: "Computer")))
       }
-      let control = UISegmentedControl(
-        items: choices.map(\.title))
-      control.selectedSegmentIndex = choices.firstIndex {
-        $0.id == (computers?.groups == true ? Self.computerGroup : workspaceView.groupBy)
-      } ?? UISegmentedControl.noSegment
-      control.addAction(
-        UIAction { [weak self, weak control, choices] _ in
-          guard let self, let index = control?.selectedSegmentIndex, choices.indices.contains(index) else { return }
-          if let computers = self.computers {
-            self.computers?.groups = choices[index].id == Self.computerGroup
-            self.setComputers(Set(computers.shown))
-            if choices[index].id == Self.computerGroup { return }
-          }
-          var view = self.workspaceView
-          view.groupBy = choices[index].id
-          self.update(view)
-        }, for: .valueChanged)
-      control.translatesAutoresizingMaskIntoConstraints = false
-      cell.contentView.addSubview(control)
-      NSLayoutConstraint.activate([
-        control.leadingAnchor.constraint(equalTo: cell.contentView.layoutMarginsGuide.leadingAnchor),
-        control.trailingAnchor.constraint(equalTo: cell.contentView.layoutMarginsGuide.trailingAnchor),
-        control.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: Spacing.sm),
-        control.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -Spacing.sm),
-      ])
+      let current = computers?.groups == true ? Self.computerGroup : workspaceView.groupBy
+      segments(choices.map(\.title), selected: choices.firstIndex { $0.id == current }, in: cell) { [weak self] index in
+        guard let self else { return }
+        if let computers = self.computers {
+          self.computers?.groups = choices[index].id == Self.computerGroup
+          self.setComputers(Set(computers.shown))
+          if choices[index].id == Self.computerGroup { return }
+        }
+        var view = self.workspaceView
+        view.groupBy = choices[index].id
+        self.update(view)
+      }
       return cell
     case .clearProjects:
       content.text = String(localized: "hostScreen.workspaceOptionsSheet.clearProjectFilter", defaultValue: "Clear project filter")

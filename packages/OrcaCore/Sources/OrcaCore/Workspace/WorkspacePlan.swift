@@ -83,19 +83,39 @@ public struct WorkspacePlan: Sendable {
   }
 
   /// `sources` hold only rows the filters keep. A search looks inside folded sections and parents, and folds nothing.
+  /// `flat` lists every workspace on its own, the latest first, whatever the view groups and sorts by.
   public init(
-    _ sources: [Source], view: WorkspaceView, searching: Bool = false, groupBySource: Bool = false,
+    _ sources: [Source], view: WorkspaceView, searching: Bool = false, groupBySource: Bool = false, flat: Bool = false,
     now: Double = Date().timeIntervalSince1970 * 1000
   ) {
+    var view = view
+    if flat { view.sortBy = "recent" }
     let sorted = view.sorted(sources.flatMap { source in source.rows.map { (source.id, $0) } }, row: \.1, now: now)
     var rank: [String: Int] = [:]
     for (index, item) in sorted.enumerated() { rank[Self.key(item.1.id, in: item.0)] = index }
-    let roots = sources.flatMap { source in
+    // By activity, a parent stands where the latest of its family does; by name or hand, where it does itself.
+    let byActivity = view.sortBy == "recent" || view.sortBy == "smart"
+    func place(_ root: Root) -> Int {
+      let own = rank[Self.key(root.row.id, in: root.source)] ?? 0
+      guard byActivity else { return own }
+      return root.branch.children.reduce(own) { min($0, place(Root(source: root.source, branch: $1))) }
+    }
+    func ordered(_ roots: [Root]) -> [Root] {
+      roots.map { root -> (Root, Int) in
+        let children = ordered(root.branch.children.map { Root(source: root.source, branch: $0) }).map(\.branch)
+        return (Root(source: root.source, branch: LineageBranch(entry: root.row, children: children)), place(root))
+      }.sorted { $0.1 < $1.1 }.map(\.0)
+    }
+    func alone(_ branch: LineageBranch<Worktree>) -> [LineageBranch<Worktree>] {
+      [LineageBranch(entry: branch.entry, children: [])] + branch.children.flatMap(alone)
+    }
+    let roots = ordered(sources.flatMap { source -> [Root] in
       let hidden = Set(source.repos.filter(\.isHidden).map(\.id))
       let folders = Set(source.repos.filter { $0.isFolder && !$0.isHidden }.map(\.id))
       return Worktree.lineage(sorted.filter { $0.0 == source.id }.map(\.1))
-        .compactMap { Self.shown($0, hidden: hidden, folders: folders) }.map { Root(source: source.id, branch: $0) }
-    }.sorted { (rank[Self.key($0.row.id, in: $0.source)] ?? 0) < (rank[Self.key($1.row.id, in: $1.source)] ?? 0) }
+        .compactMap { Self.shown($0, hidden: hidden, folders: folders) }
+        .flatMap { flat ? alone($0) : [$0] }.map { Root(source: source.id, branch: $0) }
+    })
 
     func append(_ id: String, _ roots: [Root], depth: Int = 0, group: (name: String, count: Int)? = nil) {
       var section = Section(
@@ -119,6 +139,12 @@ public struct WorkspacePlan: Sendable {
       // Folder workspaces sit after the git ones.
       append(id, roots.filter { !$0.row.isFolderWorkspace } + roots.filter { $0.row.isFolderWorkspace })
     }
+    if flat {
+      let pinned = roots.filter(\.row.isPinned)
+      if !pinned.isEmpty { append("pinned", pinned) }
+      if pinned.count < roots.count { append("all", roots.filter { !$0.row.isPinned }) }
+      return
+    }
     if groupBySource {
       for source in sources where source.computer == nil {
         let ids = Set(sources.filter { $0.id == source.id || $0.computer == source.id }.map(\.id))
@@ -131,11 +157,12 @@ public struct WorkspacePlan: Sendable {
     switch view.groupBy {
     case "repo":
       let projects = Dictionary(grouping: rest) { Self.key($0.row.repoId, in: $0.source) }
-      let recent = view.projectOrderBy == "recent"
+      // Projects follow the workspaces in them when those go by time.
+      let recent = view.projectOrderBy == "recent" || view.sortBy == "recent"
       func project(_ id: String, depth: Int = 0) {
         var roots = projects[id] ?? []
-        // A project's own checkout leads its group unless the order is manual (section-order.ts).
-        if view.sortBy != "manual" { roots = roots.filter(\.row.isMainWorktree) + roots.filter { !$0.row.isMainWorktree } }
+        // A project's own checkout leads its group (section-order.ts), unless the order is by hand or by time.
+        if view.sortBy != "manual", view.sortBy != "recent" { roots = roots.filter(\.row.isMainWorktree) + roots.filter { !$0.row.isMainWorktree } }
         append("repo:\(id)", roots, depth: depth)
       }
       let order = Self.projectOrder(rest, sources: sources, recent: recent)
