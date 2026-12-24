@@ -603,7 +603,7 @@ final class HostViewController: UIViewController {
     let session = session
     present(
       NewWorkspaceViewController.sheet(session: session, projects: projects.isEmpty ? session.repos : projects) {
-        [weak self] id in
+        [weak self] session, id in
         self?.navigationController?.pushViewController(SessionViewController(session: session, worktreeId: id), animated: true)
       }, animated: true)
   }

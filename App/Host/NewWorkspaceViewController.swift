@@ -61,6 +61,8 @@ final class NewWorkspaceViewController: UITableViewController {
 
   private let session: HostSession
   private let onCreated: (String) -> Void
+  /// Set where the new workspace may be on a server behind the desktop, whose projects are then offered too.
+  private let onCreatedAnywhere: ((HostSession, String) -> Void)?
   private var repo: Repo?
   /// A project group with a folder, picked in place of a project: the workspace opens that folder.
   private var group: ProjectGroup?
@@ -133,8 +135,10 @@ final class NewWorkspaceViewController: UITableViewController {
   private let parentWorkspace: Parent?
 
   init(
-    session: HostSession, projects: [Repo], start: WorkspaceStart? = nil, parent: Parent? = nil, onCreated: @escaping (String) -> Void
+    session: HostSession, projects: [Repo], start: WorkspaceStart? = nil, parent: Parent? = nil, onCreated: @escaping (String) -> Void,
+    onCreatedAnywhere: ((HostSession, String) -> Void)? = nil
   ) {
+    self.onCreatedAnywhere = onCreatedAnywhere
     initialStart = start
     parentWorkspace = parent
     name = parent?.name ?? ""
@@ -167,9 +171,16 @@ final class NewWorkspaceViewController: UITableViewController {
     session: HostSession, projects: [Repo], start: WorkspaceStart? = nil, parent: Parent? = nil,
     onCreated: @escaping (String) -> Void
   ) -> UIViewController {
-    let navigation = UINavigationController(
-      rootViewController: NewWorkspaceViewController(
-        session: session, projects: projects, start: start, parent: parent, onCreated: onCreated))
+    sheet(NewWorkspaceViewController(session: session, projects: projects, start: start, parent: parent, onCreated: onCreated))
+  }
+
+  /// For a workspace on the desktop or on any server behind it; `onCreated` is told which.
+  static func sheet(session: HostSession, projects: [Repo], onCreatedAnywhere: @escaping (HostSession, String) -> Void) -> UIViewController {
+    sheet(NewWorkspaceViewController(session: session, projects: projects, onCreated: { _ in }, onCreatedAnywhere: onCreatedAnywhere))
+  }
+
+  private static func sheet(_ form: NewWorkspaceViewController) -> UIViewController {
+    let navigation = UINavigationController(rootViewController: form)
     if let sheet = navigation.sheetPresentationController {
       // About the form's own height, as the official drawer opens; the source picker grows it.
       sheet.detents = [.custom(identifier: .form) { min($0.maximumDetentValue, 560) }, .large()]
@@ -906,7 +917,7 @@ final class NewWorkspaceViewController: UITableViewController {
     if note.trimmingCharacters(in: .whitespacesAndNewlines) == (sent ?? "") { note = "" }
     await session.refresh()
     dismiss(animated: true) {
-      self.onCreated(worktreeId)
+      if let anywhere = self.onCreatedAnywhere { anywhere(self.session, worktreeId) } else { self.onCreated(worktreeId) }
       if let notice { Toast.shared.show(notice, lines: 4) }
     }
   }
@@ -919,6 +930,30 @@ final class NewWorkspaceViewController: UITableViewController {
     return session.repos.filter { !$0.isHidden || $0.id == repo?.id }.filter { seen.insert($0.projectKey).inserted }
   }
 
+  /// The desktop's other hosts that take a workspace now, with their projects: the servers behind it, and from one of
+  /// those the desktop itself.
+  private var elsewhere: [(session: HostSession, repo: Repo)] {
+    guard onCreatedAnywhere != nil else { return [] }
+    let computer = session.computer ?? session
+    let servers = HostServers.shown(computer).compactMap { $0.relay == .ready ? computer.session(forServer: $0.id) : nil }
+    return ([computer] + servers).filter { $0 !== session }.flatMap { other in
+      other.repos.filter { !$0.isHidden }.map { (other, $0) }
+    }
+  }
+
+  /// The form for a project of another host: what was typed goes along, what was picked on this one doesn't.
+  private func move(to other: HostSession, _ repo: Repo) {
+    let next = NewWorkspaceViewController(session: other, projects: [repo], onCreated: onCreated, onCreatedAnywhere: onCreatedAnywhere)
+    if !nameAutoManaged { next.name = name }
+    if !note.isEmpty {
+      next.note = note
+      next.optionsOpen = true
+      note = ""
+    }
+    creationFooter.removeFromSuperview()
+    navigationController?.setViewControllers([next], animated: false)
+  }
+
   /// The hosts the picked project is on.
   private var runTargets: [Repo] {
     guard let repo else { return [] }
@@ -928,6 +963,7 @@ final class NewWorkspaceViewController: UITableViewController {
 
   /// Named like the host list's badge: the desktop itself by its platform, an SSH target by its name.
   private func runTargetLabel(_ repo: Repo?) -> String {
+    if let server = session.server { return server.label }
     if let connectionId = repo?.connectionId { return sshLabels[connectionId] ?? connectionId }
     return HostServers.desktopLabel(session)
   }
@@ -979,6 +1015,9 @@ final class NewWorkspaceViewController: UITableViewController {
     let groups =
       AddProjectViewController.isOffered(by: session) && parentWorkspace == nil && initialStart == nil
       ? session.projectGroups.filter { $0.parentPath?.isEmpty == false } : []
+    // A project that is here too is reached from Run on.
+    var seen = Set(projects.map(\.projectKey))
+    let others = elsewhere.filter { seen.insert($0.repo.projectKey).inserted }
     let choices =
       projects.map { project in
         ChoiceListViewController.Choice(
@@ -993,6 +1032,13 @@ final class NewWorkspaceViewController: UITableViewController {
             session.repos.count { $0.groupId == group.id && !$0.isHidden }),
           image: Lucide.folders.image(size: 18), selected: group.id == self.group?.id)
       }
+      + others.map { other in
+        ChoiceListViewController.Choice(
+          title: other.repo.displayName,
+          subtitle: [other.session.server?.label ?? HostServers.desktopLabel(other.session), other.repo.slug].compactMap { $0 }
+            .joined(separator: " · "),
+          image: Self.dot(other.repo.badgeColor), selected: false)
+      }
     push(
       ChoiceListViewController(
         title: String(localized: "components.newWorktreeModalDrawers.project", defaultValue: "Project"),
@@ -1003,20 +1049,39 @@ final class NewWorkspaceViewController: UITableViewController {
             { [weak self] in self?.openAddProject() }
           ) : nil
       ) { [weak self] index in
-        if index < projects.count { self?.select(projects[index]) } else { self?.select(groups[index - projects.count]) }
+        if index < projects.count {
+          self?.select(projects[index])
+        } else if index < projects.count + groups.count {
+          self?.select(groups[index - projects.count])
+        } else {
+          let other = others[index - projects.count - groups.count]
+          self?.move(to: other.session, other.repo)
+        }
       })
   }
 
   private func openRunTargets() {
     let targets = runTargets
+    let others = elsewhere.filter { $0.repo.projectKey == repo?.projectKey }
     let choices = targets.map { target in
       ChoiceListViewController.Choice(
         title: runTargetLabel(target), subtitle: target.path, image: Self.hostIcon(target), selected: target.id == repo?.id)
     }
+      + others.map { other in
+        ChoiceListViewController.Choice(
+          title: other.session.server?.label ?? HostServers.desktopLabel(other.session), subtitle: other.repo.path,
+          image: other.session.server == nil ? Self.hostIcon(other.repo) : Lucide.server.image(size: 18), selected: false)
+      }
     push(
       ChoiceListViewController(
         title: String(localized: "components.newWorktreeModalDrawers.runOn", defaultValue: "Run on"), choices: choices
-      ) { [weak self] index in self?.select(targets[index]) })
+      ) { [weak self] index in
+        if index < targets.count {
+          self?.select(targets[index])
+        } else {
+          self?.move(to: others[index - targets.count].session, others[index - targets.count].repo)
+        }
+      })
   }
 
   private func openAgents() {
@@ -1306,7 +1371,7 @@ final class NewWorkspaceViewController: UITableViewController {
         group.map { $0.connectionId.map { sshLabels[$0] ?? $0 } ?? runTargetLabel(nil) } ?? repo.map(runTargetLabel)
         ?? String(
           localized: "components.newWorktreeProjectTargetFields.selectRunTarget", defaultValue: "Select a run target")
-      content.image = Self.hostIcon(group == nil ? repo : nil)
+      content.image = session.server == nil ? Self.hostIcon(group == nil ? repo : nil) : Lucide.server.image(size: 18)
       // A run target belongs to a project; until one is picked there is nothing to choose. A group has the one.
       enabled = repo != nil && group == nil
     case .repos:

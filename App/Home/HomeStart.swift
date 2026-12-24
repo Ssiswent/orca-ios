@@ -81,7 +81,7 @@ struct HomeStart {
   }
 
   private func newWorkspace(on session: HostSession) {
-    let sheet = NewWorkspaceViewController.sheet(session: session, projects: []) { [weak screen] worktreeId in
+    let sheet = NewWorkspaceViewController.sheet(session: session, projects: []) { [weak screen] session, worktreeId in
       screen?.navigationController?.pushViewController(SessionViewController(session: session, worktreeId: worktreeId), animated: true)
     }
     screen.topPresenter.present(sheet, animated: true)
