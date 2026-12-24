@@ -18,6 +18,11 @@ public struct BotGroup: Decodable, Sendable, Equatable, Identifiable {
     public let avatar: String?
     public let avatarColor: String?
     public let avatarOutfit: String?
+
+    public var face: Bot {
+      let look = ["avatar": avatar, "avatarColor": avatarColor, "avatarOutfit": avatarOutfit]
+      return Bot(face: .object(look.compactMapValues { $0.map(JSONValue.string) }), id: botId, name: name)
+    }
   }
 
   /// Who answers a post that names nobody.
@@ -162,13 +167,69 @@ public struct BotGroupMessage: Decodable, Sendable, Equatable, Identifiable {
     public let id: String?
   }
 
+  /// One member's answer to a post, as the room saved it (bot-group-schema.ts BotGroupTurnSchema).
   public struct Turn: Decodable, Sendable, Equatable {
+    public enum Ending: Sendable, Equatable { case stopped, noReply, continued }
+
     public let operationId: String
+    public let sessionId: String?
     public let botName: String
     public let botId: String?
+    public let agent: String?
+    public let face: Bot
+    /// Its finished words. `replied` tells one that ended without any from one that hasn't ended.
     public let reply: String?
+    public let replied: Bool
     public let answer: String?
     public let error: String?
+    public let failure: BotFailure?
+    /// Its member left the group before it answered.
+    public let revoked: Bool
+    public let outcome: String?
+    public let durationMs: Double?
+    /// The later post that joined it and took its reply from there on.
+    public let continuedBy: String?
+    /// Joined a turn an earlier post opened and keeps, so it shows none of its own.
+    public let openerKeepsTurn: Bool
+    /// It named or wrote to other members, so its silence isn't nothing.
+    public let reachedOthers: Bool
+    /// The rows saved with it, on a turn whose own chat is gone.
+    public let frozenItems: [TranscriptItem]?
+
+    public init(from decoder: Decoder) throws {
+      let json = try JSONValue(from: decoder)
+      guard let operationId = json["operationId"]?.stringValue, let botName = json["botName"]?.stringValue else {
+        throw BotGroupReadError.inconsistentPage
+      }
+      self.operationId = operationId
+      self.botName = botName
+      sessionId = json["sessionId"]?.stringValue
+      botId = json["botId"]?.stringValue
+      agent = json["agent"]?.stringValue
+      face = Bot(face: json, id: botId, name: botName)
+      reply = json["reply"]?.stringValue
+      replied = json["reply"] != nil
+      answer = json["answer"]?.stringValue
+      error = json["error"]?.stringValue
+      failure = BotFailure(json["failure"])
+      revoked = json["revoked"]?.boolValue ?? false
+      let known = ["success", "failure", "cancellation", "interruption", "superseded"]
+      outcome = json["outcome"]?.stringValue.flatMap { known.contains($0) ? $0 : nil }
+      durationMs = json["durationMs"]?.doubleValue.flatMap { $0 >= 0 ? $0 : nil }
+      continuedBy = json["continuedBy"]?.stringValue
+      openerKeepsTurn = json["openerKeepsTurn"]?.boolValue ?? false
+      reachedOthers = ["handedOff", "mailed"].contains { json[$0]?.arrayValue?.isEmpty == false }
+      frozenItems = json["frozenItems"]?.arrayValue.map { $0.compactMap(TranscriptItem.init) }
+    }
+
+    public var hasEnded: Bool { replied || outcome != nil }
+
+    /// Why it ended with no words.
+    public var ending: Ending? {
+      guard replied, reply == nil else { return nil }
+      if continuedBy != nil { return .continued }
+      return ["cancellation", "superseded", "interruption"].contains(outcome) ? .stopped : .noReply
+    }
   }
 
   public struct Peer: Decodable, Sendable, Equatable {
@@ -176,21 +237,53 @@ public struct BotGroupMessage: Decodable, Sendable, Equatable, Identifiable {
     public let told: Bool?
   }
 
+  /// A post's question to a member on a paired computer.
   public struct RemoteAsk: Decodable, Sendable, Equatable {
-    public struct Reply: Decodable, Sendable, Equatable {
-      public let text: String?
-    }
+    public enum Status: Sendable, Equatable { case replied, notice, notSent, unknown, stopped, sending, asked }
 
     public let requestId: String
     public let name: String
+    public let computer: String
     public let environmentId: String?
     public let botId: String?
+    public let face: Bot
     public let error: String?
-    public let reply: Reply?
+    public let failure: BotFailure?
+    public let status: Status
+    public let answer: String?
+    /// The whole answer is on that computer.
+    public let truncated: Bool
+
+    public init(from decoder: Decoder) throws {
+      let json = try JSONValue(from: decoder)
+      guard let requestId = json["requestId"]?.stringValue, let name = json["name"]?.stringValue else {
+        throw BotGroupReadError.inconsistentPage
+      }
+      self.requestId = requestId
+      self.name = name
+      computer = json["computer"]?.stringValue ?? ""
+      environmentId = json["environmentId"]?.stringValue
+      botId = json["botId"]?.stringValue
+      face = Bot(face: json, id: botId, name: name)
+      error = json["error"]?.stringValue
+      failure = BotFailure(json["failure"])
+      let reply = json["reply"]
+      answer = reply?["kind"]?.stringValue == "notice" ? nil : reply?["text"]?.stringValue
+      truncated = reply?["truncated"]?.boolValue ?? false
+      status =
+        if answer != nil { .replied }
+        else if reply?["kind"]?.stringValue == "notice" { .notice }
+        else if json["state"]?.stringValue == "failed" { .notSent }
+        else if json["state"]?.stringValue == "unknown" { .unknown }
+        else if json["stopped"]?.boolValue == true { .stopped }
+        else if json["state"]?.stringValue == "sending" { .sending }
+        else { .asked }
+    }
   }
 
   public struct Image: Decodable, Sendable, Equatable {
     public let name: String
+    public let path: String?
   }
 
   public let id: String
@@ -210,6 +303,25 @@ public struct BotGroupMessage: Decodable, Sendable, Equatable, Identifiable {
   public let mentioned: Bool?
   public let pausedAfter: Int?
   public let rootRequestId: String?
+  let run: Run?
+
+  /// The automation's record of the run that made the post.
+  struct Run: Decodable, Sendable, Equatable {
+    struct Automation: Decodable, Sendable, Equatable { let name: String? }
+    let automation: Automation?
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case id, groupId, threadId, sequence, createdAt, author, text, turns, remoteAsks, images, requester, answeredBy, fromItems
+    case fromReports, mentioned, pausedAfter, rootRequestId
+    case run = "automationRun"
+  }
+
+  /// The automation whose run made the post.
+  public var automationRun: String? { run?.automation?.name }
+
+  /// A person's own words in the room.
+  public var isPersonPost: Bool { author.kind == "owner" && run == nil && fromItems != true && fromReports != true }
 }
 
 public struct BotGroupReply: Decodable, Sendable, Equatable {

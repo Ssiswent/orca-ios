@@ -206,6 +206,9 @@
       "scrollToBottom": "Scroll to bottom",
       "notice": {
         "tookOver": "Took over {{workspace}}"
+      },
+      "automation": {
+        "ran": "Ran"
       }
     },
     "home": {
@@ -456,6 +459,9 @@
       "scrollToBottom": "滚动到底部",
       "notice": {
         "tookOver": "已接管 {{workspace}}"
+      },
+      "automation": {
+        "ran": "已运行"
       }
     },
     "home": {
@@ -684,6 +690,9 @@
       "scrollToBottom": "捲動到底部",
       "notice": {
         "tookOver": "已接手 {{workspace}}"
+      },
+      "automation": {
+        "ran": "已執行"
       }
     },
     "home": {

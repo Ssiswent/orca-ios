@@ -21837,6 +21837,29 @@
         }
       }
     },
+    "bots.failures.groupRemoteCompact": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ runs on %2$@, so it can't be compacted from here."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 在 %2$@ 上运行，无法从此处压缩"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 在 %2$@ 上執行，無法從這裡壓縮。"
+          }
+        }
+      }
+    },
     "bots.failures.groupRemoteUnreachable": {
       "extractionState": "manual",
       "localizations": {
@@ -25564,6 +25587,52 @@
         }
       }
     },
+    "bots.groups.allBotsCount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All bots · %1$lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有 bots · %1$lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有 bots · %1$lld"
+          }
+        }
+      }
+    },
+    "bots.groups.andNames": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ and %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 和 %2$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 和 %2$@"
+          }
+        }
+      }
+    },
     "bots.groups.attachmentUnreadable": {
       "extractionState": "manual",
       "localizations": {
@@ -25690,6 +25759,52 @@
         }
       }
     },
+    "bots.groups.closeThread": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close thread"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭话题"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉討論串"
+          }
+        }
+      }
+    },
+    "bots.groups.closedThreads": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closed threads"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭的话题"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已關閉的討論串"
+          }
+        }
+      }
+    },
     "bots.groups.composerPlaceholder": {
       "extractionState": "manual",
       "localizations": {
@@ -25703,6 +25818,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "给群组发消息，@ 提及 bot"
+          }
+        }
+      }
+    },
+    "bots.groups.continuedInNextMessage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continued with your next message"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在你的下一条消息中继续"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在你的下一則訊息中繼續"
+          }
+        }
+      }
+    },
+    "bots.groups.correctMention": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correct mention"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请修正提及"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更正提及對象"
           }
         }
       }
@@ -26438,6 +26599,29 @@
         }
       }
     },
+    "bots.groups.membersHere": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ are here."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 都在这里"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 都在這裡。"
+          }
+        }
+      }
+    },
     "bots.groups.mention": {
       "extractionState": "manual",
       "localizations": {
@@ -26457,6 +26641,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "提及機器人"
+          }
+        }
+      }
+    },
+    "bots.groups.mentionedCount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld mentioned"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已提及 %1$lld 个"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已提及 %1$lld 個"
           }
         }
       }
@@ -26503,6 +26710,65 @@
           "stringUnit": {
             "state": "translated",
             "value": "輸入群聊訊息…"
+          }
+        }
+      }
+    },
+    "bots.groups.moreCount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld more"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld more"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "还有 %1$lld 个"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "还有 %1$lld 个"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "另外 %1$lld 個"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "另外 %1$lld 個"
+                }
+              }
+            }
           }
         }
       }
@@ -26678,6 +26944,29 @@
         }
       }
     },
+    "bots.groups.noReply": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ended without a reply"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已结束，没有回复"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已結束，未回覆"
+          }
+        }
+      }
+    },
     "bots.groups.notStarted": {
       "extractionState": "manual",
       "localizations": {
@@ -26788,6 +27077,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 已读取其事项的更新"
+          }
+        }
+      }
+    },
+    "bots.groups.peerReadReplyFrom": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ read the reply from %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 已读取 %2$@ 的回复"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 已讀取 %2$@ 的回覆"
           }
         }
       }
@@ -27230,6 +27542,29 @@
         }
       }
     },
+    "bots.groups.starting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在启动…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在啟動…"
+          }
+        }
+      }
+    },
     "bots.groups.stopCouldNotBeConfirmed": {
       "extractionState": "manual",
       "localizations": {
@@ -27266,6 +27601,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "停止 %1$@"
+          }
+        }
+      }
+    },
+    "bots.groups.stoppedBeforeReply": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped before replying"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回复前已停止"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回覆前已停止"
           }
         }
       }
@@ -27340,6 +27698,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "對話"
+          }
+        }
+      }
+    },
+    "bots.groups.unavailableBot": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable bot"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不可用的 bot"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法使用的 bot"
           }
         }
       }
@@ -27454,6 +27835,65 @@
           "stringUnit": {
             "state": "translated",
             "value": "谁来回复你的消息"
+          }
+        }
+      }
+    },
+    "bots.groups.workingCount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld working"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld working"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 个工作中"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 个工作中"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 個執行中"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 個執行中"
+                }
+              }
+            }
           }
         }
       }
@@ -35579,6 +36019,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开 %1$@"
+          }
+        }
+      }
+    },
+    "bots.needs.listSeparator": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ", "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "、"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "、"
           }
         }
       }
@@ -51786,6 +52249,29 @@
         }
       }
     },
+    "bots.usageLimit.continuesAt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continues at %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将于 %1$@ 继续"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將於 %1$@ 繼續"
+          }
+        }
+      }
+    },
     "bots.usageLimit.hitLimit": {
       "extractionState": "manual",
       "localizations": {
@@ -51805,6 +52291,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "已達上限 · %1$@ 重設"
+          }
+        }
+      }
+    },
+    "bots.usageLimit.reachedTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage limit reached"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已达使用上限"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已達使用上限"
+          }
+        }
+      }
+    },
+    "bots.usageLimit.resetsDetail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resets %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置时间：%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重設時間：%1$@"
           }
         }
       }
@@ -56655,6 +57187,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 個問題"
+          }
+        }
+      }
+    },
+    "chat.automation.ran": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ran"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已运行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已執行"
           }
         }
       }
@@ -78672,6 +79227,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "Codex 用量"
+          }
+        }
+      }
+    },
+    "components.native-chat.usageLimitActions.statusUnknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset time unknown."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置时间未知"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重設時間未知。"
           }
         }
       }

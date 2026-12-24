@@ -182,5 +182,6 @@ public struct BotGroupPost: Equatable, Sendable {
     guard images.reduce(0, { $0 + $1.data.count }) <= 64 * 1024 * 1024 else { throw AttachmentError.tooLarge }
   }
 
+  var images: [BotGroupMessage.Image] { zip(imagePaths, imageNames).map { .init(name: $1, path: $0) } }
   var preview: String { ([text] + imageNames).filter { !$0.isEmpty }.joined(separator: "\n") }
 }

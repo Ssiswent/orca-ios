@@ -593,6 +593,14 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
     }
   }
 
+  func collectionView(
+    _ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint
+  ) -> UIContextMenuConfiguration? {
+    guard let key = indexPaths.first.flatMap(dataSource.itemIdentifier), let (group, session) = groups[key] else { return nil }
+    let menu = BotGroupActions.menu(for: group, session: session, from: self)
+    return menu.isEmpty ? nil : UIContextMenuConfiguration(actionProvider: { _ in UIMenu(children: menu) })
+  }
+
   func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
     Haptics.select()
     collectionView.deselectItem(at: indexPath, animated: true)

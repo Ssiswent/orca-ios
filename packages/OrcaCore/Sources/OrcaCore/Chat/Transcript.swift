@@ -308,6 +308,27 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     public var state: String
     public var startedAt: Double?
     public var durationMs: Double?
+    public var completedAt: Double? = nil
+    /// `success`, `failure`, `cancellation`, `interruption`, `superseded`, when the host recorded one.
+    public var outcome: String? = nil
+    /// The user row that opened it.
+    public var userItemId: String? = nil
+    public var steered = false
+
+    public var isRunning: Bool { state == "running" }
+
+    /// How long it worked, in seconds; nil while it runs.
+    public var workedSeconds: Double? {
+      if isRunning { return nil }
+      if let durationMs { return durationMs / 1000 }
+      if let startedAt, let completedAt { return (completedAt - startedAt) / 1000 }
+      return 0
+    }
+  }
+
+  /// A usage limit that stopped a turn, and when it ends if the provider said.
+  public struct UsageLimitStop: Sendable, Equatable {
+    public var resetsAt: Double?
   }
 
   public enum Body: Sendable, Equatable {
@@ -339,6 +360,10 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
   public var goalChange: GoalChange?
   /// On a status row that marks a change of agent or model.
   public var harnessSwitch: HarnessSwitch?
+  /// On the status row a usage limit left behind.
+  public var usageLimit: UsageLimitStop?
+  /// The turn this row belongs to, by that turn row's id, when the host scopes rows.
+  public var turnItemId: String?
   /// The row starts a fresh context (a /clear): whatever goal was before it no longer holds.
   public var clearsContext: Bool
 
@@ -359,7 +384,11 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     agentId = json["agentId"]?.stringValue
     parentAgentId = json["parentAgentId"]?.stringValue
     producerKind = json["producerKind"]?.stringValue
+    if json["turnScope"]?["kind"]?.stringValue == "turn" { turnItemId = json["turnScope"]?["turnItemId"]?.stringValue }
     let rawBody = json["body"]
+    if rawBody?["kind"]?.stringValue == "status", rawBody?["failure"]?["kind"]?.stringValue == "usageLimitReached" {
+      usageLimit = UsageLimitStop(resetsAt: rawBody?["failure"]?["usageLimit"]?["resetsAt"]?.doubleValue)
+    }
     harnessSwitch = HarnessSwitch(rawBody?["harnessSwitch"])
     clearsContext = rawBody?["contextClear"] != nil && rawBody?["contextClear"] != .null
     switch rawBody?["threadGoal"]?["state"]?.stringValue {
@@ -425,7 +454,9 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     case "turn":
       return .turn(Turn(
         turnId: json["turnId"]?.stringValue ?? "", state: json["state"]?.stringValue ?? "",
-        startedAt: json["startedAt"]?.doubleValue, durationMs: json["durationMs"]?.doubleValue))
+        startedAt: json["startedAt"]?.doubleValue, durationMs: json["durationMs"]?.doubleValue,
+        completedAt: json["completedAt"]?.doubleValue, outcome: json["outcome"]?.stringValue,
+        userItemId: json["userItemId"]?.stringValue, steered: json["steered"]?.boolValue ?? false))
     default:
       return .other(kind: kind)
     }
@@ -498,6 +529,12 @@ public struct TranscriptSubmission: Sendable, Equatable {
   /// The journal row the message became, once accepted.
   public var providerItemId: String?
   public var reason: String?
+  /// The queued message it hands off, whose id the sender knows it by.
+  public var queuedMessageId: String?
+  /// The turn it was answered in, by that turn row's id.
+  public var answeredTurnItemId: String?
+  /// It joined a turn another send had opened.
+  public var isSteer = false
 
   init?(_ json: JSONValue) {
     guard let id = json["clientMessageId"]?.stringValue else {
@@ -507,6 +544,9 @@ public struct TranscriptSubmission: Sendable, Equatable {
     dispatchState = json["dispatchState"]?.stringValue ?? "unknown"
     providerItemId = json["providerItemId"]?.stringValue
     reason = json["reason"]?.stringValue
+    queuedMessageId = json["queuedMessageId"]?.stringValue
+    answeredTurnItemId = json["answeredInTurn"]?["turnItemId"]?.stringValue
+    isSteer = json["answeredInTurn"]?["via"]?.stringValue == "steer"
   }
 }
 

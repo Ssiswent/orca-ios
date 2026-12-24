@@ -383,7 +383,7 @@ final class MessageMetaView: UIStackView {
   private let time = TextLabel(size: Typography.metaSize + 1, color: Palette.textMuted, tabular: true)
   private var copyButton: UIButton!
 
-  init(trailing: Bool, actions: [Lucide]) {
+  init(trailing: Bool, actions: [Lucide], replyLabel: String? = nil) {
     super.init(frame: .zero)
     axis = .horizontal
     alignment = .center
@@ -403,9 +403,10 @@ final class MessageMetaView: UIStackView {
         button.accessibilityLabel = String(localized: "common.copy", defaultValue: "Copy")
       } else {
         button.addAction(UIAction { [weak self] _ in self?.onAction?(index) }, for: .primaryActionTriggered)
-        button.accessibilityLabel = Self.label(icon)
+        button.accessibilityLabel = icon == .reply ? replyLabel ?? Self.label(icon) : Self.label(icon)
       }
       addArrangedSubview(button)
+      buttons.append((icon, button))
     }
     if !trailing { addArrangedSubview(UIView()) }
   }
@@ -415,6 +416,12 @@ final class MessageMetaView: UIStackView {
   func set(time milliseconds: Double?) {
     time.text = milliseconds.map(MessageClock.time)
     time.isHidden = milliseconds == nil
+  }
+
+  private var buttons: [(icon: Lucide, button: UIButton)] = []
+
+  func setHidden(_ hidden: Bool, action: Lucide) {
+    for entry in buttons where entry.icon == action { entry.button.isHidden = hidden }
   }
 
   private static func label(_ icon: Lucide) -> String {
@@ -745,20 +752,32 @@ final class AnswerView: UIView {
   }
   var onFork: (() -> Void)?
   var onScrollToTop: (() -> Void)?
+  /// Addresses the next message to whoever wrote this one, in a room.
+  var onReply: (() -> Void)? {
+    didSet { meta.setHidden(onReply == nil, action: .reply) }
+  }
   /// The streamed text grew a line: the row should re-measure.
   var onHeightChange: (() -> Void)? {
     didSet { body.onHeightChange = onHeightChange }
   }
 
-  init(allowsFork: Bool = true) {
-    meta = MessageMetaView(trailing: false, actions: allowsFork ? [.copy, .gitFork, .arrowUp] : [.copy, .arrowUp])
+  init(allowsFork: Bool = true, replyLabel: String? = nil) {
+    meta = MessageMetaView(
+      trailing: false, actions: [.copy] + (allowsFork ? [.gitFork] : []) + (replyLabel == nil ? [] : [.reply]) + [.arrowUp],
+      replyLabel: replyLabel)
     super.init(frame: .zero)
     body.translatesAutoresizingMaskIntoConstraints = false
     addSubview(body)
     addSubview(meta)
     meta.onCopy = { [weak self] in ChatClipboard.copy(self?.raw ?? "") }
     meta.onAction = { [weak self] index in
-      if allowsFork && index == 1 { self?.onFork?() } else { self?.onScrollToTop?() }
+      if allowsFork && index == 1 {
+        self?.onFork?()
+      } else if replyLabel != nil && index == (allowsFork ? 2 : 1) {
+        self?.onReply?()
+      } else {
+        self?.onScrollToTop?()
+      }
     }
     NSLayoutConstraint.activate([
       body.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.sm),
@@ -812,26 +831,6 @@ final class CodeBlockView: UIView {
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-}
-
-/// bot-quiet-result.ts: a bot's answer that ends with NO_REPLY had nothing worth reporting. The marker never
-/// shows; an answer that was only the marker reads "Nothing to report".
-enum BotQuietResult {
-  static let marker = "NO_REPLY"
-  private static let ending = try! NSRegularExpression(pattern: "(?:^|\\s)[`*_]*NO_REPLY[`*_.!]*\\s*$")
-
-  /// The words without their trailing marker(s), and whether there was one.
-  static func strip(_ text: String) -> (words: String, quiet: Bool) {
-    var words = text
-    var quiet = false
-    while let match = ending.firstMatch(in: words, range: NSRange(words.startIndex..., in: words)),
-      let range = Range(match.range, in: words)
-    {
-      quiet = true
-      words = String(words[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-    return (words, quiet)
-  }
 }
 
 enum ChatClipboard {

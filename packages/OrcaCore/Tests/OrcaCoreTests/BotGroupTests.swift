@@ -166,7 +166,7 @@ import Testing
     let receipt = try await api.sendToBotGroup(room, revision: 5, messageId: retry.id, text: retry.post.text)
     let acknowledged = outgoing.acknowledge(receipt)
     #expect(acknowledged == post && outgoing.rows(in: history).count == 1)
-    #expect(outgoing.rows(in: history).last?.content == .owner(text: post.text, time: 1))
+    #expect(outgoing.rows(in: history).last?.content == .owner(text: post.text, images: [], time: 1))
     let sends = host.seenRequests.filter { $0["method"] == "bots.groups.send" }.compactMap { $0["params"] }
     #expect(sends.count == 2)
     #expect(sends.map { $0["revision"] } == [4, 5])
@@ -208,7 +208,7 @@ import Testing
     await eventually("a send awaiting its receipt") { sent.get() != nil }
     let pending = try #require(outgoing.rows(in: initial).last)
     #expect(pending.id == "post:\(key)" && pending.delivery == .sending)
-    #expect(pending.content == .owner(text: text, time: nil))
+    #expect(pending.content == .owner(text: text, images: [], time: nil))
     let request = try #require(sent.get())
     #expect(request["params"]?["threadId"]?.stringValue == thread)
 
@@ -239,7 +239,7 @@ import Testing
     #expect(readAcknowledged == nil)
     let projected = outgoing.rows(in: latest)
     #expect(projected.filter { $0.id == pending.id }.count == 1)
-    #expect(projected.last?.id == "turn:turn")
+    #expect(projected.last?.id == "turn:turn:reply")
     await connection.close()
   }
 
@@ -511,5 +511,42 @@ import Testing
     #expect(session.botGroups.first?.id == "group")
     #expect(host.seenRequests.filter { $0["method"] == "status.get" }.count == 1)
     session.stop()
+  }
+}
+
+@Suite struct BotGroupAudienceTests {
+  private func room(_ mode: JSONValue) throws -> (BotGroup, [Bot]) {
+    let group: BotGroup = try JSONValue.object([
+      "id": "g", "name": "G", "hostId": "local", "revision": 1, "createdAt": 1, "replyMode": mode,
+      "members": [["botId": "sage"], ["botId": "sagebot"], ["botId": "li"]],
+      "remoteMembers": [["name": "Kai", "computer": "Studio", "environmentId": "e", "botId": "k"]],
+    ]).decode()
+    let bots = [("sage", "Sage"), ("sagebot", "Sage Bot"), ("li", "小李")].compactMap { id, name in
+      Bot(["id": .string(id), "name": .string(name), "folderWorkspaceId": "f"])
+    }
+    return (group, bots)
+  }
+
+  @Test func readsWhoADraftReaches() throws {
+    let (group, bots) = try room(["kind": "bot", "botId": "sage"])
+    func words(_ draft: String) -> BotGroupAudience.Words { BotGroupAudience.words(draft, group: group, bots: bots) }
+    #expect(words("hello") == .one("Sage"))
+    #expect(words("@sage bot, look") == .one("Sage Bot"))
+    #expect(words("@Sage look") == .one("Sage"))
+    #expect(words("@小李看一下") == .one("小李"))
+    #expect(words("@Kai and @Sage") == .mentioned(2))
+    #expect(words("@everyone go") == .allCount(4))
+    #expect(words("@Nobody go") == .correctMention)
+    #expect(words("@Nob") == .one("Sage"))
+    #expect(words("mail a@Kai.com `@Kai`") == .one("Sage"))
+    let (all, _) = try room(["kind": "all"])
+    #expect(BotGroupAudience.words("", group: all, bots: bots) == .all)
+  }
+
+  @Test func aReplyEndsANameThatALongerOneContinues() throws {
+    let (group, bots) = try room(["kind": "all"])
+    #expect(BotGroupAudience.replying(to: "sage", draft: "ok", group: group, bots: bots) == "@Sage, ok")
+    #expect(BotGroupAudience.replying(to: "li", draft: "", group: group, bots: bots) == "@小李 ")
+    #expect(BotGroupAudience.replying(to: "gone", draft: "ok", group: group, bots: bots) == "ok")
   }
 }

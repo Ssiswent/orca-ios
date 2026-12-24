@@ -58,6 +58,15 @@ public struct Bot: Sendable, Equatable, Identifiable {
     raw = json
   }
 
+  /// A face for a bot this host doesn't list any more, from the look saved with what it said.
+  init(face json: JSONValue, id: String?, name: String) {
+    var fields = (json.objectValue ?? [:]).filter { $0.key.hasPrefix("avatar") }
+    fields["id"] = .string(id ?? "?")
+    fields["name"] = .string(name)
+    fields["folderWorkspaceId"] = ""
+    self.init(.object(fields))!
+  }
+
   /// The bot's home as the workspace list names it: folder workspaces are listed as `folder:<id>`.
   public var homeWorktreeId: String { "folder:\(folderWorkspaceId)" }
 

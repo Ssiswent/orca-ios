@@ -30,6 +30,15 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
   private var mentionToken: ComposerToken?
   private let links = ChatLinkHandler()
   private var resolvingPath = false
+  private let readers: BotGroupReaders
+  private var reading = BotGroupTranscriptRow.Reading()
+  private var turnReads: [String: Task<Void, Never>] = [:]
+  private var saving = false
+  private var repliesTitle: String?
+  private var repliesMenu: [String] = []
+  private lazy var images = ChatImageLoader(api: session.api, worktreeId: group.folderWorkspaceId.map { "folder:\($0)" } ?? "")
+  private let prompts = BotGroupPromptStrip()
+  private let empty = BotGroupEmptyView()
   #if DEBUG && targetEnvironment(simulator)
   private var preview = false
   private var previewOpensKeyboard = false
@@ -52,7 +61,7 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
   private let table = UITableView(frame: .zero, style: .plain)
   private let status = TextLabel(size: 14, color: Palette.textSecondary, alignment: .center)
   private let composer = ChatComposerView(
-    groupPlaceholder: String(localized: "bots.groups.messagePlaceholder", defaultValue: "Message the group…"))
+    groupPlaceholder: String(localized: "bots.groups.composerPlaceholder", defaultValue: "Message the group, @ to mention a bot"))
   private let input = UIStackView()
   private let suggestions = ChatSuggestionPanel()
   private let toBottom = UIButton(configuration: .glass())
@@ -62,6 +71,7 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
     self.session = session
     self.group = group
     room = BotGroupRoom(groupId: group.id, threadId: threadId)
+    readers = BotGroupReaders(session: session)
     super.init(nibName: nil, bundle: nil)
     hidesBottomBarWhenPushed = true
   }
@@ -91,6 +101,11 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
     table.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(table)
     input.addArrangedSubview(status)
+    input.addArrangedSubview(prompts)
+    prompts.isHidden = true
+    prompts.onOpen = { [weak self] seat in self?.answer(seat) }
+    empty.isHidden = true
+    table.backgroundView = empty
     input.addArrangedSubview(composer)
     input.axis = .vertical
     input.translatesAutoresizingMaskIntoConstraints = false
@@ -133,6 +148,8 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
     ])
     view.keyboardLayoutGuide.usesBottomSafeArea = true
     composer.onSend = { [weak self] text, attachments, _ in self?.send(text, attachments: attachments) }
+    composer.onStop = { [weak self] in self?.stop() }
+    composer.modelChip.configuration?.image = nil
     composer.onError = { [weak self] error in
       self?.attachmentError = error
       self?.updateControls()
@@ -162,7 +179,10 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
     }
     composer.onFullScreen = { [weak self] progress in self?.dim.alpha = 0.22 * progress }
     composer.onHeightChange = { [weak self] in self?.view.setNeedsLayout() }
-    composer.onToken = { [weak self] token in self?.updateMentionSuggestions(token) }
+    composer.onToken = { [weak self] token in
+      self?.updateMentionSuggestions(token)
+      self?.updateReplies()
+    }
     suggestions.onPick = { [weak self] row in
       guard let self, let mentionToken else { return }
       composer.complete(mentionToken, with: row.insert)
@@ -171,6 +191,11 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
     registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (controller: BotGroupViewController, _) in
       controller.chatTextChanged()
     }
+    let draft = ChatDraftStore.load(draftKey)
+    if !draft.text.isEmpty || !draft.attachments.isEmpty { composer.restore(text: draft.text, attachments: draft.attachments) }
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(saveDraft), name: UIApplication.didEnterBackgroundNotification, object: nil)
+    session.watchChatStatuses()
     if let cached = session.cachedBotGroupHistory(room) {
       history = cached
       group = cached.group
@@ -240,8 +265,22 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
     #endif
   }
 
+  private var draftKey: String { "group.\(session.host.id).\(room.threadId ?? room.groupId)" }
+
+  @objc private func saveDraft() {
+    ChatDraftStore.save(draftKey, text: composer.draftText, attachments: composer.attachments)
+  }
+
+  override func viewWillDisappear(_ animated: Bool) {
+    super.viewWillDisappear(animated)
+    saveDraft()
+  }
+
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
+    readers.stop()
+    for read in turnReads.values { read.cancel() }
+    turnReads = [:]
     updates?.cancel()
     updates = nil
     cancelRead()
@@ -270,6 +309,18 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
       cancelRead()
       if history != nil { clearHistory() }
     }
+    if updates != nil, connected, !unavailable, let history { readers.follow(history.group) }
+    if history != nil {
+      reading.live = readers.live(in: history!)
+      render(followTail: true)
+    }
+    let working = group.members.filter { readers.isWorking($0.seat) }.count
+    if composer.isWorking != (working > 0) { composer.setWorking(working > 0) }
+    prompts.show(group.members.compactMap { member in
+      guard let prompt = readers.prompt(member.seat), let seat = member.seat else { return nil }
+      return .init(seat: seat, name: session.bot(id: member.botId)?.name ?? "", title: ChatViewController.promptTitle(prompt.item) ?? "")
+    })
+    updateReplies()
     updateAttachmentAvailability()
     composer.setGroupSendState(available: canSend, sending: outgoing.isSending)
     if unavailable {
@@ -281,12 +332,17 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
     } else if history == nil {
       status.text = String(localized: "bots.groups.loading", defaultValue: "Loading messages…")
     } else {
-      status.text = lines.isEmpty ? String(localized: "orcaios.session.terminalChatEmpty", defaultValue: "No messages yet") : nil
+      status.text = nil
     }
     status.isHidden = status.text == nil
+    empty.isHidden = history == nil || !lines.isEmpty || showsEarlier
+    if !empty.isHidden { empty.show(faces, title: room.threadId == nil ? group.name : nil, group: group.name) }
 
-    let selectedThread = group.threads?.first { $0.id == room.threadId }
-    title = selectedThread.map(threadTitle) ?? group.name
+    title = roomTitle(room.threadId)
+    let total = group.members.count + (group.remoteMembers?.count ?? 0)
+    navigationItem.subtitle = working > 0
+      ? String(localized: "bots.groups.workingCount", defaultValue: "\(working) working")
+      : total > 0 ? String(localized: "bots.groups.memberCount", defaultValue: "\(total) bots") : nil
     let bots = session.bots.bots
     if bots != renderedBots {
       renderedBots = bots
@@ -299,20 +355,217 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
       }
     }))
     updateMentionSuggestions(mentionToken)
-    var items: [UIBarButtonItem] = []
-    if room.threadId == nil, let threads = group.threads, !threads.isEmpty {
-      let threadsItem = UIBarButtonItem(image: Lucide.list.image(size: 20), style: .plain, target: nil, action: nil)
-      threadsItem.menu = UIMenu(children: threads.map { thread in
-        UIAction(title: threadTitle(thread)) { [weak self] _ in
-          guard let self else { return }
-          navigationController?.pushViewController(
-            BotGroupViewController(session: session, group: group, threadId: thread.id), animated: true)
-        }
-      })
-      threadsItem.accessibilityLabel = String(localized: "bots.groups.threads", defaultValue: "Threads")
-      items.append(threadsItem)
+    if navigationItem.titleMenuProvider == nil {
+      // The rooms, under the name (bots/MobileBotGroupRoomBar.tsx).
+      navigationItem.titleMenuProvider = { [weak self] _ in self.map { UIMenu(children: $0.roomMenu()) } }
+      let actions = UIBarButtonItem(image: Lucide.ellipsis.image(size: 20), style: .plain, target: nil, action: nil)
+      actions.accessibilityLabel = String(localized: "bots.groups.groupActions", defaultValue: "Group actions")
+      actions.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.groupMenu() ?? []) }])
+      navigationItem.rightBarButtonItem = actions
     }
-    navigationItem.rightBarButtonItems = items
+  }
+
+  /// The room's faces: its members as the desktop lists them, then those on other computers.
+  private var faces: [Bot] {
+    group.members.compactMap { session.bot(id: $0.botId) } + (group.remoteMembers ?? []).map(\.face)
+  }
+
+  private func roomTitle(_ threadId: String?) -> String {
+    guard let threadId else { return group.name }
+    return group.threads?.first { $0.id == threadId }.map(threadTitle)
+      ?? String(localized: "bots.groups.newThreadTab", defaultValue: "New thread")
+  }
+
+  // MARK: Threads
+
+  private var newThread: UIAction {
+    UIAction(
+      title: String(localized: "bots.groups.newThreadTab", defaultValue: "New thread"),
+      subtitle: String(localized: "bots.groups.newThreadHint", defaultValue: "starts fresh"), image: Lucide.plus.image(size: 18),
+      attributes: session.connectionState == .connected && !saving ? [] : .disabled
+    ) { [weak self] _ in self?.startThread() }
+  }
+
+  private func roomMenu() -> [UIMenuElement] {
+    let closed = BotGroupClosedThreads.ids(hostId: session.host.id.uuidString, groupId: room.groupId)
+    let threads = group.threads ?? []
+    func row(_ threadId: String?, _ icon: Lucide) -> UIAction {
+      UIAction(title: roomTitle(threadId), image: icon.image(size: 18), state: threadId == room.threadId ? .on : .off) { [weak self] _ in
+        self?.openRoom(threadId)
+      }
+    }
+    let open = threads.filter { !closed.contains($0.id) || $0.id == room.threadId }
+    let shut = threads.filter { closed.contains($0.id) && $0.id != room.threadId }
+    var menu: [UIMenuElement] = [
+      UIMenu(options: .displayInline, children: [row(nil, .users)] + open.map { row($0.id, .messageSquareText) })
+    ]
+    if !shut.isEmpty {
+      menu.append(UIMenu(
+        title: String(localized: "bots.groups.closedThreads", defaultValue: "Closed threads"), image: Lucide.archive.image(size: 18),
+        children: shut.map { row($0.id, .messageSquareText) }))
+    }
+    return menu + [UIMenu(options: .displayInline, children: [newThread])]
+  }
+
+  private func groupMenu() -> [UIMenuElement] {
+    var menu: [UIMenuElement] = [newThread]
+    if let threadId = room.threadId {
+      menu.append(UIAction(
+        title: String(localized: "bots.groups.closeThread", defaultValue: "Close thread"), image: Lucide.x.image(size: 18)
+      ) { [weak self] _ in
+        guard let self else { return }
+        // On this phone only; the desktop keeps the thread.
+        BotGroupClosedThreads.set(threadId, closed: true, hostId: session.host.id.uuidString, groupId: room.groupId)
+        openRoom(nil)
+      })
+    }
+    return menu + BotGroupActions.menu(
+      for: group, session: session, from: self, onSaved: { [weak self] saved in self?.apply(saved) },
+      onDeleted: { [weak self] in self?.navigationController?.popViewController(animated: true) })
+  }
+
+  /// Takes this room's place, so Back still leaves the group.
+  private func openRoom(_ threadId: String?) {
+    guard threadId != room.threadId, let navigationController else { return }
+    if let threadId { BotGroupClosedThreads.set(threadId, closed: false, hostId: session.host.id.uuidString, groupId: room.groupId) }
+    var stack = navigationController.viewControllers
+    guard let at = stack.firstIndex(of: self) else { return }
+    stack[at] = BotGroupViewController(session: session, group: group, threadId: threadId)
+    navigationController.setViewControllers(stack, animated: false)
+  }
+
+  private func startThread() {
+    guard !saving else { return }
+    saving = true
+    Task { [weak self, api = session.api, groupId = room.groupId] in
+      do {
+        let made = try await api.newBotGroupThread(groupId: groupId)
+        self?.group = made.group
+        self?.openRoom(made.threadId)
+      } catch {
+        self?.sendError = BotFailureText.text(error)
+      }
+      self?.saving = false
+      self?.updateControls()
+    }
+  }
+
+  private func apply(_ saved: BotGroup) {
+    // Its seats are the room's own, which only a read of this room names.
+    group = saved
+    updateControls()
+    load()
+  }
+
+  // MARK: Who answers
+
+  private func updateReplies() {
+    guard history != nil, session.connectionState == .connected else {
+      if repliesTitle != nil {
+        repliesTitle = nil
+        composer.setModel(title: nil, menu: nil)
+      }
+      return
+    }
+    let bots = session.bots.bots
+    let audience =
+      switch BotGroupAudience.words(composer.draftText, group: group, bots: bots) {
+      case .correctMention: String(localized: "bots.groups.correctMention", defaultValue: "Correct mention")
+      case .all: String(localized: "bots.groups.allBots", defaultValue: "All bots")
+      case .allCount(let count): String(localized: "bots.groups.allBotsCount", defaultValue: "All bots · \(count)")
+      case .onlyMentioned: String(localized: "bots.groups.onlyWhenMentioned", defaultValue: "Only when mentioned")
+      case .one(let name): name
+      case .left: String(localized: "bots.groups.unavailableBot", defaultValue: "Unavailable bot")
+      case .mentioned(let count): String(localized: "bots.groups.mentionedCount", defaultValue: "\(count) mentioned")
+      }
+    let title = String(localized: "bots.groups.repliesValue", defaultValue: "Replies: \(audience)")
+    let members = group.members.compactMap { session.bot(id: $0.botId) }
+    let facts = members.map(\.name) + ["\(String(describing: group.replyMode))"]
+    guard title != repliesTitle || facts != repliesMenu else { return }
+    repliesTitle = title
+    repliesMenu = facts
+    func choice(_ title: String, _ image: UIImage?, _ mode: BotGroup.ReplyMode) -> UIAction {
+      UIAction(title: title, image: image, state: group.replyMode == mode ? .on : .off) { [weak self] _ in self?.setReplies(mode) }
+    }
+    let menu = UIMenu(
+      title: String(localized: "bots.groups.whoAnswers", defaultValue: "Who answers your messages"),
+      children: members.map { choice($0.name, nil, .bot($0.id)) } + [
+        choice(String(localized: "bots.groups.allBots", defaultValue: "All bots"), Lucide.users.image(size: 18), .all),
+        choice(
+          String(localized: "bots.groups.onlyWhenMentioned", defaultValue: "Only when mentioned"), Lucide.atSign.image(size: 18),
+          .mentions),
+      ])
+    composer.setModel(title: title, menu: menu)
+  }
+
+  private func setReplies(_ mode: BotGroup.ReplyMode) {
+    Task { [weak self, api = session.api, group] in
+      do {
+        let saved = try await api.updateBotGroup(group, replyMode: mode)
+        self?.apply(saved)
+      } catch {
+        self?.sendError = BotFailureText.text(error)
+        self?.updateControls()
+      }
+    }
+  }
+
+  private func reply(to botId: String) {
+    composer.setText(BotGroupAudience.replying(to: botId, draft: composer.draftText, group: group, bots: session.bots.bots))
+    composer.focus()
+  }
+
+  // MARK: Stop, and what a member asks
+
+  /// The whole room, or one bot in it.
+  private func stop(_ botId: String? = nil) {
+    Task { [weak self, api = session.api, room] in
+      do {
+        if let refusal = try await api.stopBotGroup(room, botId: botId) {
+          self?.sendError = refusal.isEmpty
+            ? String(localized: "bots.groups.stopCouldNotBeConfirmed", defaultValue: "Stop could not be confirmed.") : refusal
+        }
+      } catch {
+        self?.sendError = BotFailureText.text(error)
+      }
+      // The button waits on the members' own chats; this lets it be tapped again.
+      self?.composer.setWorking(self?.composer.isWorking ?? false)
+      self?.updateControls()
+    }
+  }
+
+  private func answer(_ seat: String) {
+    guard presentedViewController == nil, let (model, item) = readers.prompt(seat) else { return }
+    present(prompt: item, in: model)
+  }
+
+  private func present(prompt item: TranscriptItem, in model: ChatSessionModel) {
+    guard let sheet = PromptSheetController.sheet(item: item, onAnswer: { response in
+      switch response {
+      case .option(let id): await model.respond(to: item, optionId: id)
+      case .answers(let answers): await model.answer(item, with: answers)
+      }
+    }) else { return }
+    present(sheet, animated: true)
+  }
+
+  /// Opens a settled turn's work, reading it once when its bot's chat no longer has it.
+  private func toggleTurn(_ operationId: String) {
+    if reading.expanded.remove(operationId) != nil {
+      turnReads.removeValue(forKey: operationId)?.cancel()
+      return render(followTail: false)
+    }
+    reading.expanded.insert(operationId)
+    render(followTail: false)
+    guard reading.live[operationId]?.items.contains(where: { if case .turn = $0.body { true } else { false } }) != true,
+      reading.fetched[operationId] == nil, turnReads[operationId] == nil, session.connectionState == .connected else { return }
+    turnReads[operationId] = Task { [weak self, api = session.api, room] in
+      let items = try? await api.botGroupTurnRows(room, operationId: operationId)
+      guard let self, !Task.isCancelled else { return }
+      turnReads[operationId] = nil
+      if let items { reading.fetched[operationId] = items } else { reading.expanded.remove(operationId) }
+      render(followTail: false)
+    }
   }
 
   private var canSend: Bool {
@@ -397,7 +650,7 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
       } catch {
         if let self, readId == id, session.lastConnectedAt == connectedAt {
           if let error = error as? RPCError, Self.roomUnavailable(error) { clearHistory() }
-          readError = TasksViewController.message(error)
+          readError = BotFailureText.text(error)
         }
       }
       guard let self, readId == id else { return }
@@ -467,9 +720,9 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
           sendError = String(localized: "bots.groups.unconfirmed", defaultValue: "Send unconfirmed. Tap Send to retry.")
         case let error as RPCError where Self.roomUnavailable(error):
           clearHistory()
-          sendError = TasksViewController.message(error)
+          sendError = BotFailureText.text(error)
         default:
-          sendError = TasksViewController.message(error)
+          sendError = BotFailureText.text(error)
         }
       }
       guard let self else { return }
@@ -490,8 +743,23 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
 
   private func render(followTail: Bool) {
     guard let history else { return }
-    let next = outgoing.rows(in: history)
+    let next = outgoing.rows(in: history, reading: reading)
     guard next != lines || history.hasEarlier != showsEarlier else { return }
+    // A turn being written changes its last rows many times a second; the others keep their cells.
+    if history.hasEarlier == showsEarlier, next.map(\.id) == lines.map(\.id), !updatingRows {
+      let first = showsEarlier ? 1 : 0
+      let changed = next.indices.filter { next[$0] != lines[$0] }
+      lines = next
+      for index in changed { measuredHeights[next[index].id] = nil }
+      updatingRows = true
+      UIView.performWithoutAnimation {
+        table.reconfigureRows(at: changed.map { IndexPath(row: first + $0, section: 0) })
+        table.layoutIfNeeded()
+      }
+      updatingRows = false
+      if followTail, followsTail { scrollToBottom(animated: false) }
+      return updateBottomControl()
+    }
     reloadRows(next, earlier: history.hasEarlier, followTail: followTail)
   }
 
@@ -508,9 +776,19 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
       return lines.indices.contains(index) ? lines[index].id : nil
     }
     let anchorY = visible.map { table.rectForRow(at: $0).minY - table.contentOffset.y }
-    if let next { lines = next }
+    if let next {
+      let previous = Dictionary(lines.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+      // A row's name can come and go with the row above it, so only a whole match keeps its height.
+      let heads = Dictionary(zip(lines.dropFirst(), lines).map { ($0.id, $0.continues($1)) }, uniquingKeysWith: { first, _ in first })
+      for (index, row) in next.enumerated()
+      where previous[row.id] != row || heads[row.id] != (index > 0 ? row.continues(next[index - 1]) : nil) {
+        measuredHeights[row.id] = nil
+      }
+      lines = next
+    } else {
+      measuredHeights.removeAll()
+    }
     if let earlier { showsEarlier = earlier }
-    measuredHeights.removeAll()
     table.reloadData()
     table.layoutIfNeeded()
     let first = showsEarlier ? 1 : 0
@@ -590,31 +868,56 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
   private func configure(_ cell: BotGroupTranscriptCell, row: BotGroupTranscriptRow, index: Int, measuring: Bool) {
     var bot: Bot?
     var remote = false
-    if case let .reply(_, _, botID, _, fromRemote) = row.content {
+    var actions = BotGroupTranscriptCell.Actions()
+    var pictures: [ImageViewerController.Source] = []
+    switch row.content {
+    case let .reply(_, _, botId, _, fromRemote):
       remote = fromRemote
-      if !remote, let botID { bot = renderedBots.first { $0.id == botID } }
+      if !remote, let botId {
+        bot = renderedBots.first { $0.id == botId }
+        actions.reply = { [weak self] in self?.reply(to: botId) }
+      }
+    case .head(let head):
+      if let botId = head.botId {
+        bot = renderedBots.first { $0.id == botId }
+        actions.stop = { [weak self] in self?.stop(botId) }
+        actions.reply = { [weak self] in self?.reply(to: botId) }
+      }
+    case .owner(_, let sent, _):
+      pictures = measuring ? sent.map { _ in .image(UIImage()) } : sent.compactMap(\.path).map { [images] path in
+        images.cached(path).map { .image($0) } ?? .load { await images.image(path) }
+      }
+      actions.openImage = { [weak self] index in
+        self?.present(ImageViewerController(sources: pictures, index: index), animated: true)
+      }
+    default: break
     }
-    let senderWorktree = bot?.homeWorktreeId
     let previous = index > 0 ? lines[index - 1] : nil
     let scale = UIFontMetrics(forTextStyle: .body).scaledValue(for: 17, compatibleWith: traitCollection) / 17
-    cell.configure(
-      row, width: table.bounds.width, showsAuthor: !row.continues(previous), bot: bot, scale: scale, measuring: measuring,
-      openURL: measuring ? nil : { [weak self, weak cell] url in
+    if !measuring {
+      let senderWorktree = bot?.homeWorktreeId
+      actions.openURL = { [weak self, weak cell] url in
         guard let self else { return }
         links.open(url, from: self, anchor: cell, onItem: { [weak self] reference in
           guard let self else { return }
           if remote || session.connectionState != .connected { ChatLinkHandler.showUnavailable(from: self) }
           else { ChatLinkHandler.openBotItem(reference, session: session, from: self) }
         })
-      }, openPath: measuring ? nil : { [weak self] path in
+      }
+      actions.openPath = { [weak self] path in
         guard let self else { return }
         if remote { ChatLinkHandler.showUnavailable(from: self) }
         else { openPath(path, from: senderWorktree) }
-      }, scrollToTop: measuring ? nil : { [weak self] in
+      }
+      actions.scrollToTop = { [weak self] in
         guard let self, let current = lines.firstIndex(where: { $0.id == row.id }) else { return }
         followsTail = false
         table.scrollToRow(at: IndexPath(row: current + (showsEarlier ? 1 : 0), section: 0), at: .top, animated: !UIAccessibility.isReduceMotionEnabled)
-      })
+      }
+    }
+    cell.configure(
+      row, width: table.bounds.width, showsAuthor: !row.continues(previous), bot: bot, session: session, scale: scale, images: pictures,
+      measuring: measuring, actions: actions)
   }
 
   private func openPath(_ path: String, from sender: String?) {
@@ -643,7 +946,22 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
 
   func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
     tableView.deselectRow(at: indexPath, animated: true)
-    if showsEarlier, indexPath.row == 0 { load(earlier: true) }
+    if showsEarlier, indexPath.row == 0 { return load(earlier: true) }
+    let row = lines[indexPath.row - (showsEarlier ? 1 : 0)]
+    switch row.content {
+    case .head(let head) where head.canExpand:
+      followsTail = false
+      toggleTurn(head.operationId)
+    case .tools, .thoughts:
+      followsTail = false
+      if reading.open.remove(row.id) == nil { reading.open.insert(row.id) }
+      render(followTail: false)
+    case .prompt(let item) where ChatProjection.isWaiting(item):
+      if let model = readers.models.values.first(where: { $0.transcript.isActionable(item) && $0.transcript.items.contains { $0.id == item.id } }) {
+        present(prompt: item, in: model)
+      }
+    default: break
+    }
   }
 }
 

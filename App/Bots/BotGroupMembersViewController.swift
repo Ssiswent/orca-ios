@@ -194,7 +194,7 @@ final class BotGroupMembersViewController: SettingsPageViewController, UITextFie
         dismiss(animated: true) { [onDone] in onDone(result) }
       } catch {
         UINotificationFeedbackGenerator().notificationOccurred(.error)
-        self.error = TasksViewController.message(error)
+        self.error = BotFailureText.text(error)
         busy = false
         rebuild()
       }
@@ -236,13 +236,16 @@ final class BotGroupMembersViewController: SettingsPageViewController, UITextFie
 /// A room's own actions, wherever it is listed.
 @MainActor
 enum BotGroupActions {
-  static func menu(for group: BotGroup, session: HostSession, from presenter: UIViewController, onDeleted: @escaping () -> Void = {}) -> [UIMenuElement] {
+  static func menu(
+    for group: BotGroup, session: HostSession, from presenter: UIViewController,
+    onSaved: @escaping (BotGroup) -> Void = { _ in }, onDeleted: @escaping () -> Void = {}
+  ) -> [UIMenuElement] {
     guard session.connectionState == .connected else { return [] }
     return [
       UIAction(
         title: String(localized: "bots.groups.manageMembersMenu", defaultValue: "Manage members…"), image: Lucide.users.image(size: 18)
       ) { [weak presenter] _ in
-        presenter?.present(BotGroupMembersViewController.sheet(session: session, group: group) { _ in }, animated: true)
+        presenter?.present(BotGroupMembersViewController.sheet(session: session, group: group, onDone: onSaved), animated: true)
       },
       UIAction(
         title: String(localized: "bots.groups.deleteGroupMenu", defaultValue: "Delete group…"), image: Lucide.trash2.image(size: 18),
@@ -262,7 +265,7 @@ enum BotGroupActions {
                 onDeleted()
                 await session.refresh()
               } catch {
-                Toast.shared.show(TasksViewController.message(error), kind: .error)
+                Toast.shared.show(BotFailureText.text(error), kind: .error)
               }
             }
           })
