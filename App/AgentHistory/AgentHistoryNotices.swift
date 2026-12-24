@@ -92,6 +92,7 @@ final class AgentHistoryNoticeView: UIView {
     case .spinner:
       let spinner = UIActivityIndicatorView(style: .medium)
       spinner.startAnimating()
+      spinner.keepWidth()
       row.addArrangedSubview(spinner)
     case .warning:
       row.addArrangedSubview(LucideView(.triangleAlert, size: 14, strokeWidth: 2.2, color: Palette.statusAmber))

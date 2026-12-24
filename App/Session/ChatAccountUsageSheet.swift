@@ -42,6 +42,7 @@ final class ChatAccountUsageSheet: UIViewController {
     let loading = TextLabel(
       String(format: String(localized: "components.native-chat.usage.loading", defaultValue: "Loading %1$@ usage…"), provider),
       size: Typography.bodySize, color: Palette.textMuted)
+    spinner.keepWidth()
     let row = UIStackView(arrangedSubviews: [spinner, loading, UIView()])
     row.spacing = Spacing.sm
     draw([row])

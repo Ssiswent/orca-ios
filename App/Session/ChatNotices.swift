@@ -509,6 +509,7 @@ final class OlderRowView: UIView {
     retry.configuration?.buttonSize = .small
     retry.configuration?.baseForegroundColor = Palette.textPrimary
     retry.addAction(UIAction { [weak self] _ in self?.onRetry?() }, for: .primaryActionTriggered)
+    spinner.keepWidth()
     let row = UIStackView(arrangedSubviews: [spinner, label, retry])
     row.spacing = Spacing.md
     row.alignment = .center

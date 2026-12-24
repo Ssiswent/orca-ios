@@ -31,6 +31,7 @@ final class TerminalOverlay: UIView {
     super.init(frame: .zero)
     pill.cornerConfiguration = .capsule()
     spinner.hidesWhenStopped = false
+    spinner.keepWidth()
     let row = UIStackView(arrangedSubviews: [spinner, loading])
     row.spacing = Spacing.sm
     row.translatesAutoresizingMaskIntoConstraints = false

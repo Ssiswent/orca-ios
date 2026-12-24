@@ -192,6 +192,7 @@ final class ActivityRowView: UIView {
   init() {
     row = UIStackView(arrangedSubviews: [spinner, icon, logo, label, detail, mark, chevron, UIView(), value, endChevron])
     super.init(frame: .zero)
+    spinner.keepWidth()
     spinner.transform = CGAffineTransform(scaleX: 0.65, y: 0.65)
     spinner.hidesWhenStopped = true
     logo.contentMode = .scaleAspectFit

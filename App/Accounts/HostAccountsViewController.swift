@@ -720,6 +720,7 @@ private final class AccountRow: PressableControl {
       let spinner = UIActivityIndicatorView(style: .medium)
       spinner.color = Palette.textSecondary
       spinner.startAnimating()
+      spinner.keepWidth()
       row.addArrangedSubview(spinner)
     }
     if let action {

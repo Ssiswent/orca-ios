@@ -33,6 +33,7 @@ final class ChatDictationStrip: UIView {
     retry.addAction(UIAction { _ in dictation.retry() }, for: .primaryActionTriggered)
     let words = UIStackView(arrangedSubviews: [note, kept])
     words.axis = .vertical
+    spinner.keepWidth()
     let row = UIStackView(arrangedSubviews: [cancel, levels, words, time, place, spinner, stop, retry])
     row.alignment = .center
     row.spacing = Spacing.sm

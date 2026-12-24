@@ -333,6 +333,7 @@ final class TerminalToolbar: UIView, UIInputViewAudioFeedback {
     statusLabel.lineBreakMode = .byTruncatingHead
     statusCancel.accessibilityLabel = String(localized: "dictation.controls.cancel", defaultValue: "Cancel dictation")
     statusCancel.onPress = { [weak self] in self?.onCancelStatus?() }
+    statusSpinner.keepWidth()
     let line = UIStackView(arrangedSubviews: [statusCancel, statusSpinner, statusLabel])
     line.spacing = Spacing.sm
     line.alignment = .center

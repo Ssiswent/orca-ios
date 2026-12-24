@@ -49,6 +49,7 @@ final class DictationPill: UIView {
     let names = UIStackView(arrangedSubviews: [name, line])
     names.axis = .vertical
     names.spacing = 1
+    spinner.keepWidth()
     let row = UIStackView(arrangedSubviews: [levels, alert, names, cancel, stop, spinner, retry])
     row.alignment = .center
     row.spacing = Spacing.md

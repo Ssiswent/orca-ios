@@ -42,6 +42,7 @@ private final class SharedAgentRowView: RowContentView, UIContentView {
     text.axis = .vertical
     text.spacing = 3
     text.alignment = .leading
+    spinner.keepWidth()
     let trailing = UIStackView(arrangedSubviews: [time, view, spinner])
     trailing.alignment = .center
     for label in [name, line] { label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal) }

@@ -328,6 +328,7 @@ final class WorkspaceSectionHeader: UICollectionReusableView {
     add.translatesAutoresizingMaskIntoConstraints = false
     add.accessibilityLabel = String(localized: "bots.new.title", defaultValue: "New bot")
     add.addAction(UIAction { [weak self] _ in self?.onAdd?() }, for: .primaryActionTriggered)
+    spinner.keepWidth()
     let row = UIStackView(arrangedSubviews: [title, count, needsYou, spinner])
     row.spacing = 6
     row.alignment = .center

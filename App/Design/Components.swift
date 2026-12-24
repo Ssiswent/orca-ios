@@ -303,6 +303,12 @@ class PressableControl: UIControl {
   }
 }
 
+extension UIActivityIndicatorView {
+  /// Beside words too long for their line, a spinner is squeezed as readily as they are: it keeps drawing at full size
+  /// in no width at all, and the words slide under it.
+  func keepWidth() { setContentCompressionResistancePriority(.required, for: .horizontal) }
+}
+
 extension UIView {
   /// Animates like the official Reanimated press transitions: 90 ms in, 160 ms out, ease-out.
   func animatePress(_ pressed: Bool, scale: CGFloat? = nil, opacity: CGFloat? = nil) {

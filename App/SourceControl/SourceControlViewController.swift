@@ -1943,6 +1943,7 @@ final class SourceControlFeedbackView: UIView {
     backgroundColor = Palette.bgBase
     let spinner = UIActivityIndicatorView(style: .medium)
     spinner.startAnimating()
+    spinner.keepWidth()
     reconnecting.addArrangedSubview(spinner)
     reconnecting.addArrangedSubview(
       TextLabel(
@@ -2248,6 +2249,7 @@ final class GitFileCell: UITableViewCell {
     text.axis = .vertical
     text.alignment = .leading
     text.spacing = 2
+    spinner.keepWidth()
     let row = UIStackView(arrangedSubviews: [statusLabel, text, statsLabel, toggle, spinner])
     row.alignment = .center
     row.spacing = Spacing.sm

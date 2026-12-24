@@ -263,6 +263,7 @@ final class ChatQueueView: ChatTrayCard {
     if row.isSending {
       let spinner = UIActivityIndicatorView(style: .medium)
       spinner.startAnimating()
+      spinner.keepWidth()
       line.addArrangedSubview(spinner)
       line.setCustomSpacing(Spacing.sm, after: column)
       return line
