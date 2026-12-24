@@ -249,6 +249,8 @@ public struct BotGitHubState: Sendable, Equatable {
   public var linked: Bool
   public var accounts: [Account]
   public var installations: [Installation]
+  /// Its cloud links more than one login.
+  public var severalAccounts: Bool
   public var ipAllowListBlocked: Bool
   /// The computer's `gh`: `signed-in`, `signed-out` or `missing`.
   public var gh: String?
@@ -260,6 +262,7 @@ public struct BotGitHubState: Sendable, Equatable {
       return Installation(
         installationId: id, login: login, repositories: entry["repositories"]?.arrayValue?.compactMap { $0["fullName"]?.stringValue })
     }
+    severalAccounts = json["accounts"]?.arrayValue != nil
     accounts = (json["accounts"]?.arrayValue ?? []).compactMap { entry in
       guard let userId = entry["userId"]?.stringValue, let login = entry["login"]?.stringValue else { return nil }
       return Account(

@@ -16359,6 +16359,52 @@
         }
       }
     },
+    "bots.apps.added": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已添加"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已新增"
+          }
+        }
+      }
+    },
+    "bots.apps.all": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All apps"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有应用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有應用程式"
+          }
+        }
+      }
+    },
     "bots.apps.allShort": {
       "extractionState": "manual",
       "localizations": {
@@ -16593,6 +16639,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "连接 Composio"
+          }
+        }
+      }
+    },
+    "bots.apps.composio.keyOnHost": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stored on %1$@; bots never see it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存在 %1$@ 上；bots 永远看不到"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存在 %1$@；bots 永遠看不到。"
           }
         }
       }
@@ -17230,6 +17299,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法登录 %1$@"
+          }
+        }
+      }
+    },
+    "bots.apps.filter": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "筛选"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "篩選"
+          }
+        }
+      }
+    },
+    "bots.apps.filterActive": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter, %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "筛选，%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "篩選，%1$@"
           }
         }
       }
@@ -19926,6 +20041,29 @@
         }
       }
     },
+    "bots.composio.viaComposioLine": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Via Composio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过 Composio"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透過 Composio"
+          }
+        }
+      }
+    },
     "bots.connect.account": {
       "extractionState": "manual",
       "localizations": {
@@ -20045,6 +20183,29 @@
         }
       }
     },
+    "bots.connect.openSignInPage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open sign-in page"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开登录页面"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟登入頁面"
+          }
+        }
+      }
+    },
     "bots.connect.opensOnHost": {
       "extractionState": "manual",
       "localizations": {
@@ -20079,6 +20240,29 @@
         }
       }
     },
+    "bots.connect.signInTo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录 %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登入 %1$@"
+          }
+        }
+      }
+    },
     "bots.connect.signedInAs": {
       "extractionState": "manual",
       "localizations": {
@@ -20092,6 +20276,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "已以 %1$@ 身份登录"
+          }
+        }
+      }
+    },
+    "bots.connect.turnOnShort": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟用"
+          }
+        }
+      }
+    },
+    "bots.connect.updatesWhenDone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This updates when you finish."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成后这里会自动更新"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成後這裡會自動更新。"
           }
         }
       }
@@ -20530,6 +20760,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "管理"
+          }
+        }
+      }
+    },
+    "bots.connectors.manageOn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage on %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 %1$@ 上管理"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 %1$@ 上管理"
           }
         }
       }
@@ -24091,6 +24344,29 @@
         }
       }
     },
+    "bots.github.account.reconnect": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新连接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新連線"
+          }
+        }
+      }
+    },
     "bots.github.account.unlink": {
       "extractionState": "manual",
       "localizations": {
@@ -24210,6 +24486,52 @@
         }
       }
     },
+    "bots.github.connect.handoffPick": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in and choose the repositories."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录并选择仓库"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登入並選擇存放庫。"
+          }
+        }
+      }
+    },
+    "bots.github.connect.ipAllowList": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your organization's IP allow list blocks Orca. In your GitHub organization settings, under IP allow list, turn on \"Enable IP allow list configuration for installed GitHub Apps\"."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你所在组织的 IP 允许列表阻止了 Orca。请在 GitHub 组织设置的“IP 允许列表”下开启“Enable IP allow list configuration for installed GitHub Apps”。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的組織的 IP 允許清單封鎖了 Orca。請在 GitHub 組織設定的「IP allow list」下，開啟「Enable IP allow list configuration for installed GitHub Apps」。"
+          }
+        }
+      }
+    },
     "bots.github.connect.notInstalled": {
       "extractionState": "manual",
       "localizations": {
@@ -24240,6 +24562,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "登录并选择 %1$@ 可以在哪些仓库中工作"
+          }
+        }
+      }
+    },
+    "bots.github.connect.pickSubtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the repositories it can work in"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择它可以使用的仓库"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇它可以使用的存放庫"
           }
         }
       }
@@ -24278,6 +24623,29 @@
         }
       }
     },
+    "bots.github.connect.signIn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to GitHub"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录 GitHub"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登入 GitHub"
+          }
+        }
+      }
+    },
     "bots.github.connect.turnOn": {
       "extractionState": "manual",
       "localizations": {
@@ -24312,6 +24680,29 @@
         }
       }
     },
+    "bots.github.connection.addAnotherAccount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add another account"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加另一个账户"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增另一個帳戶"
+          }
+        }
+      }
+    },
     "bots.github.connection.finishSetup": {
       "extractionState": "manual",
       "localizations": {
@@ -24325,6 +24716,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "完成设置"
+          }
+        }
+      }
+    },
+    "bots.github.connection.refresh": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新整理"
           }
         }
       }
@@ -24444,6 +24858,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "此登录是从另一个 Orca 账户发起的。请从当前账户重新使用 GitHub 登录"
+          }
+        }
+      }
+    },
+    "bots.github.ghSignedOut.copy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制 %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製 %1$@"
+          }
+        }
+      }
+    },
+    "bots.github.ghSignedOut.line": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gh is signed out on %1$@. Run gh auth login there."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gh 已退出登录（%1$@），请在该电脑上运行 gh auth login"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 上的 gh 未登入。請在該主機上執行 gh auth login。"
           }
         }
       }
@@ -24788,6 +25248,52 @@
         }
       }
     },
+    "bots.google.accounts": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accounts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账户"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帳戶"
+          }
+        }
+      }
+    },
+    "bots.google.addAccount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add another account"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加另一个账户"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增另一個帳戶"
+          }
+        }
+      }
+    },
     "bots.google.adminRequest": {
       "extractionState": "manual",
       "localizations": {
@@ -25026,6 +25532,213 @@
         }
       }
     },
+    "bots.google.defaultBadge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預設"
+          }
+        }
+      }
+    },
+    "bots.google.disconnect.confirm": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "断开连接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中斷連線"
+          }
+        }
+      }
+    },
+    "bots.google.disconnect.promotes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ becomes the default."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 将成为默认账户"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 將成為預設帳戶。"
+          }
+        }
+      }
+    },
+    "bots.google.disconnect.removeFromHost": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从 %1$@ 移除"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從 %1$@ 移除"
+          }
+        }
+      }
+    },
+    "bots.google.disconnect.removeNote": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots stop using this account here. Bot settings stay, so Connect Google turns it back on."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots 将停止在此处使用此账户。Bot 设置会保留，之后点击“连接 Google”即可重新开启"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bots 將停止在此處使用此帳戶。bot 設定會保留，之後點選「連線 Google」即可重新開啟。"
+          }
+        }
+      }
+    },
+    "bots.google.disconnect.removeOneNote": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots stop using this account here."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots 将停止在此处使用此账户"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bots 將停止在此處使用此帳戶。"
+          }
+        }
+      }
+    },
+    "bots.google.disconnect.revoke": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove and revoke at Google"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除并在 Google 撤销授权"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除並在 Google 撤銷授權"
+          }
+        }
+      }
+    },
+    "bots.google.disconnect.revokeNote": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots stop using this account here, and Google cancels Orca’s access everywhere it was allowed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots 将停止在此处使用此账户，Google 也会在所有已授权的地方撤销 Orca 的访问权限"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bots 將停止在此處使用此帳戶，Google 也會在所有已授權的地方撤銷 Orca 的存取權限。"
+          }
+        }
+      }
+    },
+    "bots.google.disconnect.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnect %1$@?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要断开 %1$@ 的连接吗？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要中斷 %1$@ 的連線嗎？"
+          }
+        }
+      }
+    },
     "bots.google.file.notAFile": {
       "extractionState": "manual",
       "localizations": {
@@ -25039,6 +25752,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "该文件不是 Google 应用文件，请换一个文件试试"
+          }
+        }
+      }
+    },
+    "bots.google.fix.allowAgain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再次允许"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再次允許"
           }
         }
       }
@@ -25094,6 +25830,29 @@
         }
       }
     },
+    "bots.google.handoff": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick your account and choose Allow."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择你的账户，然后点击“允许”"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇你的帳戶，然後選擇「允許」。"
+          }
+        }
+      }
+    },
     "bots.google.headline.connected": {
       "extractionState": "manual",
       "localizations": {
@@ -25124,6 +25883,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "Google 访问权限已失效。请重新连接"
+          }
+        }
+      }
+    },
+    "bots.google.headline.endedOnHost": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google access ended. Sign in again on %1$@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 访问已结束。请在 %1$@ 上重新登录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 存取已結束。請在 %1$@ 上重新登入。"
+          }
+        }
+      }
+    },
+    "bots.google.headline.noDefault": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a default account"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择默认账户"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇預設帳戶"
           }
         }
       }
@@ -25281,6 +26086,29 @@
         }
       }
     },
+    "bots.google.hostChoice.soon": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soon"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "即将推出"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "即將推出"
+          }
+        }
+      }
+    },
     "bots.google.hostChoice.stepApp": {
       "extractionState": "manual",
       "localizations": {
@@ -25400,6 +26228,29 @@
         }
       }
     },
+    "bots.google.reconnect": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新连接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新連線"
+          }
+        }
+      }
+    },
     "bots.google.retry": {
       "extractionState": "manual",
       "localizations": {
@@ -25413,6 +26264,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "重试"
+          }
+        }
+      }
+    },
+    "bots.google.row.signedOut": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signed out by Google"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已被 Google 退出登录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已被 Google 登出"
           }
         }
       }
@@ -25434,6 +26308,75 @@
         }
       }
     },
+    "bots.google.setDefault": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set as default"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设为默认"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設為預設"
+          }
+        }
+      }
+    },
+    "bots.google.shareButton": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share setup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享配置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享設定"
+          }
+        }
+      }
+    },
+    "bots.google.signIn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to Google"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录 Google"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登入 Google"
+          }
+        }
+      }
+    },
     "bots.google.signInOnHost": {
       "extractionState": "manual",
       "localizations": {
@@ -25451,6 +26394,29 @@
         }
       }
     },
+    "bots.google.signInRun.failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Google sign-in failed. Try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 登录失败。请重试"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 登入失敗。請再試一次。"
+          }
+        }
+      }
+    },
     "bots.google.state.adminBlocked": {
       "extractionState": "manual",
       "localizations": {
@@ -25464,6 +26430,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "已被你公司的 Google 管理员阻止"
+          }
+        }
+      }
+    },
+    "bots.google.state.allowOnHost": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow again on %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 %1$@ 上再次允许"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 %1$@ 上重新允許"
           }
         }
       }
@@ -25566,6 +26555,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "要为 %1$@ 开启 Google 吗？"
+          }
+        }
+      }
+    },
+    "bots.google.turnOn.warning": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ will be able to have %2$@ read and send your email, calendar and files."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 将可以让 %2$@ 读取和发送你的邮件、日历与文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 將可以讓 %2$@ 讀取和傳送你的郵件、行事曆與檔案。"
           }
         }
       }
@@ -33976,6 +34988,29 @@
         }
       }
     },
+    "bots.linear.account.reconnect": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新连接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新連線"
+          }
+        }
+      }
+    },
     "bots.linear.account.unlink": {
       "extractionState": "manual",
       "localizations": {
@@ -34061,6 +35096,29 @@
         }
       }
     },
+    "bots.linear.connect.handoffPick": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick the workspace and choose Authorize."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择工作区并点击 Authorize"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇工作區並點選 Authorize。"
+          }
+        }
+      }
+    },
     "bots.linear.connect.pick": {
       "extractionState": "manual",
       "localizations": {
@@ -34078,6 +35136,29 @@
         }
       }
     },
+    "bots.linear.connect.pickSubtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick the workspace %1$@ works in"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择 %1$@ 工作的工作区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇 %1$@ 工作的工作區"
+          }
+        }
+      }
+    },
     "bots.linear.connect.pickWorkspace": {
       "extractionState": "manual",
       "localizations": {
@@ -34091,6 +35172,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "登录并选择 %1$@ 要在其中工作的 Linear 工作区"
+          }
+        }
+      }
+    },
+    "bots.linear.connect.signIn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to Linear"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录 Linear"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登入 Linear"
           }
         }
       }
@@ -34516,6 +35620,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "或添加标签"
+          }
+        }
+      }
+    },
+    "bots.linear.setup.orLabelLine": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Or add the label %1$@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "或添加标签 %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "或新增標籤 %1$@。"
           }
         }
       }
@@ -36186,6 +37313,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 需要你重新登录或修复连接。"
+          }
+        }
+      }
+    },
+    "bots.needs.connectorFix": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in or fix it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录或修复"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登入或修正"
           }
         }
       }
@@ -43323,6 +44473,29 @@
         }
       }
     },
+    "bots.slack.errors.orcaLimit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca can’t add more bots to this Slack workspace right now. You can still connect only this one."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 目前无法在此 Slack 工作区添加更多机器人。你仍可以仅连接这一个。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 目前無法在此 Slack 工作區加入更多 bot。你仍可只連接這一個。"
+          }
+        }
+      }
+    },
     "bots.slack.errors.rateLimited": {
       "extractionState": "manual",
       "localizations": {
@@ -43353,6 +44526,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "Slack 拒绝设置该应用"
+          }
+        }
+      }
+    },
+    "bots.slack.errors.slackRefusedReason": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack refused to set up the app: %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack 拒绝设置该应用：%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack 拒絕設定該應用程式：%1$@"
           }
         }
       }
@@ -43442,6 +44638,167 @@
         }
       }
     },
+    "bots.slack.orca.adding": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adding %1$@ to Slack…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在将 %1$@ 添加到 Slack…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在將 %1$@ 加入 Slack…"
+          }
+        }
+      }
+    },
+    "bots.slack.orca.already": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ already has Orca in Slack. Press Allow there to add %2$@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 的 Slack 已有 Orca。请在 Slack 中点击“允许”以添加 %2$@。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 的 Slack 已有 Orca。請在 Slack 中按「允許」以加入 %2$@。"
+          }
+        }
+      }
+    },
+    "bots.slack.orca.continue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue in Slack"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Slack 中继续"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Slack 中繼續"
+          }
+        }
+      }
+    },
+    "bots.slack.orca.only": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect only %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅连接 %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只連接 %1$@"
+          }
+        }
+      }
+    },
+    "bots.slack.orca.ownApproval": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack wants %1$@ approved separately."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack 要求单独批准 %1$@。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack 要求單獨核准 %1$@。"
+          }
+        }
+      }
+    },
+    "bots.slack.orca.waitingDetail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish in Slack. If an admin has to approve Orca, come back here once they do."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在 Slack 中完成操作。如果需要管理员批准 Orca，请在批准后返回此处。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在 Slack 中完成設定。如果需要管理員核准 Orca，請在核准後返回此處。"
+          }
+        }
+      }
+    },
+    "bots.slack.postAs.approve": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approve in Slack"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Slack 中批准"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Slack 中核准"
+          }
+        }
+      }
+    },
     "bots.slack.postAs.changeOn": {
       "extractionState": "manual",
       "localizations": {
@@ -43459,6 +44816,75 @@
         }
       }
     },
+    "bots.slack.postAs.linePlain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you reply to a Slack thread from Orca, it posts as %1$@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你从 Orca 回复 Slack 话题时，会以 %1$@ 的身份发布"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你從 Orca 回覆 Slack 討論串時，會以 %1$@ 的身分發布。"
+          }
+        }
+      }
+    },
+    "bots.slack.postAs.orcaUser": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca user"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 用户"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 使用者"
+          }
+        }
+      }
+    },
+    "bots.slack.postAs.sample": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ship it after that"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "那之后就发布吧"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "那之後就發布吧"
+          }
+        }
+      }
+    },
     "bots.slack.postAs.title": {
       "extractionState": "manual",
       "localizations": {
@@ -43472,6 +44898,305 @@
           "stringUnit": {
             "state": "translated",
             "value": "发布身份"
+          }
+        }
+      }
+    },
+    "bots.slack.postAs.viaOrca": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (via Orca)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@（通过 Orca）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@（透過 Orca）"
+          }
+        }
+      }
+    },
+    "bots.slack.postAs.waiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switching to %1$@ needs approval in Slack."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换为 %1$@ 需要在 Slack 中获得批准"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切換為 %1$@ 需要在 Slack 中獲得核准。"
+          }
+        }
+      }
+    },
+    "bots.slack.postAs.waitingOn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switching to %1$@ needs %2$@ to approve in Slack."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换为 %1$@ 需要 %2$@ 在 Slack 中批准"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切換為 %1$@ 需要 %2$@ 在 Slack 中核准。"
+          }
+        }
+      }
+    },
+    "bots.slack.problem.code": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "错误代码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代碼"
+          }
+        }
+      }
+    },
+    "bots.slack.problem.computer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电脑"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "電腦"
+          }
+        }
+      }
+    },
+    "bots.slack.problem.expired": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack sign-in didn’t finish."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack 登录未完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack 登入沒有完成。"
+          }
+        }
+      }
+    },
+    "bots.slack.problem.expiredNext": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Slack link expired before anyone approved the connection."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack 链接在有人批准连接前已过期"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack 連結在有人核准連線前就過期了。"
+          }
+        }
+      }
+    },
+    "bots.slack.problem.otherUser": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A different Slack account approved the connection."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一个 Slack 账号批准了此连接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連線是由另一個 Slack 帳戶核准的。"
+          }
+        }
+      }
+    },
+    "bots.slack.problem.otherUserNext": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Someone signed in to another Slack account approved the Slack link, so %1$@ can’t act as you. Get a new link and approve it while signed in to your own Slack account."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录了另一个 Slack 账号的人批准了 Slack 链接，因此 %1$@ 无法以你的身份操作。请获取新链接，并在登录你自己的 Slack 账号后批准"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有人用另一個 Slack 帳戶核准了連線，因此 %1$@ 無法以你的身分操作。請取得新連結，再用你自己的 Slack 帳戶登入並核准連線。"
+          }
+        }
+      }
+    },
+    "bots.slack.problem.workspace": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workspace"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作區"
+          }
+        }
+      }
+    },
+    "bots.slack.reconnect.continue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "繼續"
+          }
+        }
+      }
+    },
+    "bots.slack.reconnect.stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack stopped accepting the token %1$@ uses."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack 已不再接受 %1$@ 使用的令牌"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack 已不再接受 %1$@ 使用的權杖。"
+          }
+        }
+      }
+    },
+    "bots.slack.reconnect.whyNeeded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca has no working Slack token for this workspace."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 没有此工作区可用的 Slack 令牌"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 沒有此工作區可用的 Slack 權杖。"
           }
         }
       }
@@ -43506,6 +45231,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新设置"
+          }
+        }
+      }
+    },
+    "bots.slack.setup.another": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect another workspace"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接其他工作区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連線其他工作區"
           }
         }
       }
@@ -43591,6 +45339,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "连接其他 Slack 工作区"
+          }
+        }
+      }
+    },
+    "bots.slack.setup.continue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue setup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "繼續設定"
           }
         }
       }
@@ -43693,6 +45464,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "批准它的是另一个 Slack 账户。请获取新链接，并以你本人的身份批准"
+          }
+        }
+      }
+    },
+    "bots.slack.setup.pick": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a Slack workspace."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择一个 Slack 工作区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇一個 Slack 工作區。"
+          }
+        }
+      }
+    },
+    "bots.slack.setup.prepare": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue to set up this bot’s Slack app, then approve it in Slack."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续设置此 bot 的 Slack 应用，然后在 Slack 中批准。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請繼續設定此 bot 的 Slack 應用程式，然後在 Slack 中核准。"
           }
         }
       }
@@ -44037,6 +45854,29 @@
         }
       }
     },
+    "bots.slack.token.step2Title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick the workspace"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择工作区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇工作區"
+          }
+        }
+      }
+    },
     "bots.slack.token.step3": {
       "extractionState": "manual",
       "localizations": {
@@ -44050,6 +45890,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "复制 Refresh Token 并粘贴到下方"
+          }
+        }
+      }
+    },
+    "bots.slack.token.step3Title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste the Refresh Token"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "粘贴 Refresh Token"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "貼上 Refresh Token"
           }
         }
       }
@@ -54619,6 +56482,29 @@
         }
       }
     },
+    "bots.webhooks.needsNewerOrca": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webhooks need a newer version."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webhook 需要更新的版本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webhook 需要更新的版本。"
+          }
+        }
+      }
+    },
     "bots.webhooks.noCalls": {
       "extractionState": "manual",
       "localizations": {
@@ -54937,6 +56823,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "Webhook 已恢復"
+          }
+        }
+      }
+    },
+    "bots.webhooks.rotate.action": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rotate"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轮换"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輪換"
           }
         }
       }
@@ -55437,6 +57346,52 @@
         }
       }
     },
+    "bots.webhooks.secret.copyInto": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy it into %1$@’s webhook settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请将其复制到 %1$@ 的 Webhook 设置中"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請將其複製到 %1$@ 的 Webhook 設定中。"
+          }
+        }
+      }
+    },
+    "bots.webhooks.secret.create": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创建"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建立"
+          }
+        }
+      }
+    },
     "bots.webhooks.secret.done": {
       "extractionState": "manual",
       "localizations": {
@@ -55736,6 +57691,29 @@
         }
       }
     },
+    "bots.webhooks.secret.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signing secret"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "签名密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "簽名金鑰"
+          }
+        }
+      }
+    },
     "bots.webhooks.setUpDraft": {
       "extractionState": "manual",
       "localizations": {
@@ -55824,6 +57802,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "啟動"
+          }
+        }
+      }
+    },
+    "bots.webhooks.startsAutomation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@” · %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@” · %2$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%1$@」· %2$@"
           }
         }
       }
@@ -93498,6 +95499,535 @@
         }
       }
     },
+    "hostCopy.desktopClientSteps": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Google Cloud Console, open Credentials (%1$@), choose Create credentials › OAuth client ID › Desktop app, then click Download JSON in the \"OAuth client created\" dialog."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Google Cloud Console 中打开“凭据”（%1$@），选择“创建凭据”›“OAuth 客户端 ID”›“桌面应用”，然后在“已创建 OAuth 客户端”对话框中点击“下载 JSON”。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Google Cloud Console 中開啟「憑證」（%1$@），選擇「建立憑證」›「OAuth 用戶端 ID」›「電腦版應用程式」，然後在「已建立 OAuth 用戶端」對話方塊中按一下「下載 JSON」。"
+          }
+        }
+      }
+    },
+    "hostCopy.googleClientFileDamaged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Desktop app client file is damaged. %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此桌面应用客户端文件已损坏。%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個電腦版應用程式用戶端檔案已損壞。%1$@"
+          }
+        }
+      }
+    },
+    "hostCopy.googleClientFileNoSecret": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Desktop app client file has no client secret. Google includes it only in the file you download right after creating a client. %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此桌面应用客户端文件不包含客户端密钥。Google 仅在创建客户端后立即下载的文件中包含该密钥。%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個電腦版應用程式用戶端檔案沒有用戶端密鑰。Google 只會在你建立用戶端後立即下載的檔案中附上密鑰。%1$@"
+          }
+        }
+      }
+    },
+    "hostCopy.googleClientFileNotClient": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This isn't a Google client file. %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这不是 Google 客户端文件。%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這不是 Google 用戶端檔案。%1$@"
+          }
+        }
+      }
+    },
+    "hostCopy.googleClientFileNotJson": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This isn't a Google client file (it isn't JSON). %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这不是 Google 客户端文件（不是 JSON 格式）。%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這不是 Google 用戶端檔案（不是 JSON）。%1$@"
+          }
+        }
+      }
+    },
+    "hostCopy.googleClientFileNotOAuth": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This isn't a Google OAuth client file. %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这不是 Google OAuth 客户端文件。%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這不是 Google OAuth 用戶端檔案。%1$@"
+          }
+        }
+      }
+    },
+    "hostCopy.googleClientFileSavedSignIn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a saved Google sign-in, not a client file. Don't share it; Orca signs you in itself. %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是已保存的 Google 登录信息，而非客户端文件。请勿分享；Orca 会自行替你登录。%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這是已儲存的 Google 登入資訊，不是用戶端檔案。請勿分享；Orca 會自行為你登入。%1$@"
+          }
+        }
+      }
+    },
+    "hostCopy.googleClientFileServiceAccount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a service-account key, which can't sign a person in. Choose a Desktop app client instead. %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是服务账号密钥，无法用于个人登录。请改选桌面应用客户端。%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這是服務帳戶金鑰，無法讓使用者登入。請改選電腦版應用程式用戶端。%1$@"
+          }
+        }
+      }
+    },
+    "hostCopy.googleClientFileTooLarge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file is too large to be a Google client file. %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此文件过大，不是有效的 Google 客户端文件。%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個檔案太大，不可能是 Google 用戶端檔案。%1$@"
+          }
+        }
+      }
+    },
+    "hostCopy.googleClientFileWebClient": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a Web app client. Choose a Desktop app client. %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是 Web 应用客户端。请选择桌面应用客户端。%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這是網頁應用程式用戶端。請選擇電腦版應用程式用戶端。%1$@"
+          }
+        }
+      }
+    },
+    "hostCopy.googleReadinessUnreachable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't reach Google."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接到 Google。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法連線至 Google。"
+          }
+        }
+      }
+    },
+    "hostCopy.googleSignInCancelled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Google sign-in was cancelled."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 登录已取消。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 登入已取消。"
+          }
+        }
+      }
+    },
+    "hostCopy.googleSignInExpired": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Google sign-in expired. Start again in Orca."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 登录已过期。请在 Orca 中重新开始。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 登入已過期。請在 Orca 中重新開始。"
+          }
+        }
+      }
+    },
+    "hostCopy.googleSignInFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Google sign-in failed. Start again in Orca."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 登录失败。请在 Orca 中重新开始。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 登入失敗。請在 Orca 中重新開始。"
+          }
+        }
+      }
+    },
+    "hostCopy.googleSignInInvalidClient": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google rejected this app’s client secret. Download the client file again and import it in Orca."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 拒绝了此应用的客户端密钥。请重新下载客户端文件并将其导入 Orca。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 拒絕了此應用程式的用戶端密鑰。請重新下載用戶端檔案，並匯入 Orca。"
+          }
+        }
+      }
+    },
+    "hostCopy.googleSignInInvalidGrant": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google says this sign-in was already used or has expired. Start again in Orca."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 表示此登录已被使用或已过期。请在 Orca 中重新开始。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 表示這次登入已使用過或已過期。請在 Orca 中重新開始。"
+          }
+        }
+      }
+    },
+    "hostCopy.googleSignInNetwork": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca couldn’t reach Google from this computer. Check your VPN, proxy or HTTPS inspection, then try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 无法从此电脑连接到 Google。请检查你的 VPN、代理或 HTTPS 检查设置，然后再试一次。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 無法從這部電腦連線至 Google。請檢查你的 VPN、代理或 HTTPS 檢查設定，然後再試一次。"
+          }
+        }
+      }
+    },
+    "hostCopy.googleSignInNoAccount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google didn’t say which account signed in. Try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 未返回已登录的账号。请重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 未告知登入的是哪個帳戶。請再試一次。"
+          }
+        }
+      }
+    },
+    "hostCopy.googleSignInNoRefreshToken": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google didn’t return a lasting sign-in. Try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 未返回持久登录凭据。请重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 未傳回可長期使用的登入資訊。請再試一次。"
+          }
+        }
+      }
+    },
+    "hostCopy.googleSignInNotStarted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Google sign-in did not start."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 登录未能启动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 登入未能開始。"
+          }
+        }
+      }
+    },
+    "hostCopy.googleSignInPortUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca couldn't open a local port for Google to return to."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 无法打开本地端口以接收 Google 的回调。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 無法開啟本機連接埠供 Google 返回。"
+          }
+        }
+      }
+    },
+    "hostCopy.googleSignInRefused": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google didn’t finish the sign-in. Start again in Orca."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 未完成登录。请在 Orca 中重新开始。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 未完成登入。請在 Orca 中重新開始。"
+          }
+        }
+      }
+    },
+    "hostCopy.googleSignInSaveFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca couldn’t save the Google account on this computer. Try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 无法在此电脑上保存 Google 账号。请重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 無法在這部電腦上儲存 Google 帳戶。請再試一次。"
+          }
+        }
+      }
+    },
     "hostMutation.renameOffline": {
       "extractionState": "manual",
       "localizations": {
@@ -94158,6 +96688,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "隱藏側邊欄"
+          }
+        }
+      }
+    },
+    "hostScreen.hostScreenHeader.mcpServers": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP servers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP 服务器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP 伺服器"
           }
         }
       }

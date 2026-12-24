@@ -117,6 +117,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       openWorkspace(url)
       return
     }
+    if let link = ConnectorReturnLink(url) {
+      ConnectorReturns.shared.receive(link)
+      return
+    }
     if let link = BotDeepLink(url), let tabs = window?.rootViewController as? HomeTabController {
       BotLinkRouter.shared.open(link, in: tabs)
       return

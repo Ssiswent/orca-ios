@@ -16,6 +16,8 @@ final class BotToolsModel {
   /// The last check's answer.
   private(set) var problems: [String: ToolProblem] = [:]
   private(set) var checking = false
+  /// A check answered since the tools were read.
+  private(set) var checked = false
   @ObservationIgnored private var used = false
   @ObservationIgnored private var reading = 0
   @ObservationIgnored private var check = 0
@@ -70,8 +72,8 @@ final class BotToolsModel {
     stopCheck()
     let scope: Scope = openPages.values.contains(.all) ? .all : .apps
     // Only servers whose state isn't already known are checked for apps.
-    let checked = scope == .all ? own : own.filter { $0.isURL && !$0.isComposio && $0.signIn == nil && !$0.keyMissing }
-    guard !checked.isEmpty else {
+    let asked = scope == .all ? own : own.filter { $0.isURL && !$0.isComposio && $0.signIn == nil && !$0.keyMissing }
+    guard !asked.isEmpty else {
       problems = [:]
       return
     }
@@ -85,12 +87,13 @@ final class BotToolsModel {
       } catch {
         let text = String(localized: "bots.tools.checkUnfinished", defaultValue: "The check did not finish. Check again to retry.")
         found = Dictionary(
-          uniqueKeysWithValues: checked.filter { $0.signIn == nil && !$0.keyMissing }.map {
+          uniqueKeysWithValues: asked.filter { $0.signIn == nil && !$0.keyMissing }.map {
             ($0.name, ToolProblem(kind: .unconfirmed, detail: text))
           })
       }
       guard mine == check else { return }
       checking = false
+      self.checked = true
       problems = found
     }
   }

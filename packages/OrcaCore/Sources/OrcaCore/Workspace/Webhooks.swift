@@ -62,6 +62,8 @@ public struct Webhook: Sendable, Equatable, Identifiable {
   public var sender: Sender?
   public var lastCall: LastCall?
   public var hostOnline: Bool
+  /// The bot's computer is too old for its hooks.
+  public var hostNeedsUpdate: Bool
   public var automation: String
   /// Nothing else starts its automation, so deleting it deletes both.
   public var deletesAutomation: Bool
@@ -86,7 +88,8 @@ public struct Webhook: Sendable, Equatable, Identifiable {
     lastCall = json["lastCall"].flatMap { call in
       call["at"]?.doubleValue.map { LastCall(at: $0, signed: call["signatureValid"]?.boolValue ?? false) }
     }
-    hostOnline = json["host"] != "offline"
+    hostOnline = json["host"].map { $0 == "online" } ?? true
+    hostNeedsUpdate = json["host"] == "host_needs_update"
     deletesAutomation = json["deletesAutomation"]?.boolValue ?? false
     resultsTo = ResultsTo(json["resultsTo"])
     let filters = json["filters"]

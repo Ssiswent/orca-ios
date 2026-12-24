@@ -218,7 +218,7 @@ enum BotPersonFace {
       if kind == "role" {
         UIColor(hex: 0x5865f2).setFill()
         UIBezierPath(ovalIn: bounds.insetBy(dx: 11, dy: 11)).fill()
-      } else if let glyph: Lucide = kind == "app" ? .bot : kind == "group" ? .users : nil {
+      } else if let glyph: Lucide = kind == "app" ? .bot : kind == "group" ? .users : kind == "computer" ? .laptop : nil {
         glyph.image(size: 16, strokeWidth: 2.2).withTintColor(Palette.textSecondary, renderingMode: .alwaysOriginal)
           .draw(in: bounds.insetBy(dx: 8, dy: 8))
       } else {

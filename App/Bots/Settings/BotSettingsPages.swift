@@ -3,7 +3,7 @@ import UIKit
 
 /// A page of a bot's Settings that something outside opens straight away.
 enum BotSettingsPage {
-  case root, identity, agent, permissions, computer, lookAround, tidyUp, stale, whoCanAsk, soul, memory, skills, tools
+  case root, identity, agent, permissions, computer, lookAround, tidyUp, stale, connectors, whoCanAsk, soul, memory, skills, tools
 
   @MainActor func controller(_ route: BotRoute) -> UIViewController {
     switch self {
@@ -15,6 +15,7 @@ enum BotSettingsPage {
     case .lookAround: BotLookAroundViewController(route: route)
     case .tidyUp: BotTidyUpViewController(route: route)
     case .stale: BotStaleViewController(route: route)
+    case .connectors: BotConnectorsViewController(route: route)
     case .whoCanAsk: BotWhoCanAskViewController(route: route)
     case .soul: BotSoulViewController(route: route)
     case .memory: BotMemoryViewController(route: route)
@@ -52,7 +53,15 @@ class BotSettingsPageController: SettingsActionPageController {
   func refresh() {
     guard isViewLoaded, let bot = route.bot else { return }
     decor = [:]
+    let typing = sections.flatMap(\.rows).lazy.compactMap { row -> BotFieldCell? in
+      if case .custom(let cell) = row { cell as? BotFieldCell } else { nil }
+    }.first { $0.field.isFirstResponder }
     sections = (route.online ? [] : [offlineSection]) + build(bot)
+    // A reload takes the keyboard from the field being typed in.
+    if let typing {
+      tableView.layoutIfNeeded()
+      if typing.window != nil { typing.field.becomeFirstResponder() }
+    }
   }
 
   func build(_ bot: Bot) -> [Section] { [] }
@@ -207,6 +216,7 @@ final class BotSettingsViewController: BotSettingsPageController {
     title = String(localized: "bots.sheet.settings", defaultValue: "Settings")
     route.home.open()
     route.tools.read()
+    route.connectors.readHooks()
     Task {
       tidied = try? await session.api.botTidyUp(botId: route.botId)
       refresh()
@@ -273,6 +283,12 @@ final class BotSettingsViewController: BotSettingsPageController {
         title: String(localized: "bots.settings.whoCanAsk", defaultValue: "Who can ask"),
         subtitle: BotSettingsText.whoCanAsk(bot.members, requests: requests), navigates: true
       ) { [weak self] in self?.open(.whoCanAsk) }, at: 0)
+    let connectors = bot.connectorServices + (route.connectors.hooks?.isEmpty == false ? [ConnectorText.webhooks] : [])
+    access.insert(
+      .value(
+        title: String(localized: "settings.bots.connectors", defaultValue: "Connectors"),
+        subtitle: connectors.isEmpty ? nil : connectors.joined(separator: ", "), navigates: true
+      ) { [weak self] in self?.open(.connectors) }, at: 0)
 
     var sections = [Section(rows: [.custom(identityCell)])]
     sections.append(Section(header: String(localized: "bots.settings.agent", defaultValue: "Agent"), rows: agentRows))

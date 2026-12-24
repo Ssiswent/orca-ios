@@ -8,6 +8,10 @@ class SettingsActionPageController: SettingsPageViewController {
     /// Lines the subtitle may take; 0 for all of it.
     var lines = 1
     var code = false
+    /// The title's and the icon's colour, as a row that opens a page elsewhere wears.
+    var titleColor: UIColor? = nil
+    /// Puts a picture in once the cell is made.
+    var fill: ((UITableViewCell) -> Void)? = nil
     /// A control at the row's end: a button or a ⋯ menu.
     var accessory: UIView? = nil
   }
@@ -71,11 +75,16 @@ class SettingsActionPageController: SettingsPageViewController {
       content.imageProperties.maximumSize = CGSize(width: 24, height: 24)
       content.imageProperties.cornerRadius = Radius.mark
     }
+    if let color = decor.titleColor {
+      content.textProperties.color = color
+      content.imageProperties.tintColor = color
+    }
     if let color = decor.lineColor { content.secondaryTextProperties.color = color }
     content.secondaryTextProperties.numberOfLines = decor.lines
     if decor.code { content.secondaryTextProperties.font = .monospacedSystemFont(ofSize: 12, weight: .regular) }
     cell.contentConfiguration = content
     if let accessory = decor.accessory { cell.accessoryView = accessory }
+    decor.fill?(cell)
     return cell
   }
 }

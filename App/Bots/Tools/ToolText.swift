@@ -113,4 +113,35 @@ enum ToolText {
     default: nil
     }
   }
+
+  /// What one of Composio's popular apps holds.
+  static func line(ofComposio slug: String) -> String? {
+    switch slug {
+    case "outlook": String(localized: "bots.apps.composioLine.outlook", defaultValue: "Mail, calendar and contacts")
+    case "microsoft_teams": String(localized: "bots.apps.composioLine.microsoft_teams", defaultValue: "Chats, channels and meetings")
+    case "notion": String(localized: "bots.apps.composioLine.notion", defaultValue: "Pages, databases and comments")
+    case "jira": String(localized: "bots.apps.composioLine.jira", defaultValue: "Issues, projects and sprints")
+    case "hubspot": String(localized: "bots.apps.composioLine.hubspot", defaultValue: "Contacts, companies, deals and tickets")
+    case "salesforce": String(localized: "bots.apps.composioLine.salesforce", defaultValue: "Accounts, leads and opportunities")
+    case "asana": String(localized: "bots.apps.composioLine.asana", defaultValue: "Tasks, projects and comments")
+    case "airtable": String(localized: "bots.apps.composioLine.airtable", defaultValue: "Bases, tables and records")
+    case "zendesk": String(localized: "bots.apps.composioLine.zendesk", defaultValue: "Tickets, users and help center articles")
+    case "figma": String(localized: "bots.apps.composioLine.figma", defaultValue: "Files, comments and components")
+    case "stripe": String(localized: "bots.apps.composioLine.stripe", defaultValue: "Payments, customers and invoices")
+    case "dropbox": String(localized: "bots.apps.composioLine.dropbox", defaultValue: "Files and folders")
+    case "one_drive": String(localized: "bots.apps.composioLine.one_drive", defaultValue: "Files and folders")
+    case "confluence": String(localized: "bots.apps.composioLine.confluence", defaultValue: "Pages, spaces and comments")
+    case "clickup": String(localized: "bots.apps.composioLine.clickup", defaultValue: "Tasks, lists and docs")
+    case "monday": String(localized: "bots.apps.composioLine.monday", defaultValue: "Boards, items and updates")
+    case "intercom": String(localized: "bots.apps.composioLine.intercom", defaultValue: "Conversations, contacts and articles")
+    case "zoom": String(localized: "bots.apps.composioLine.zoom", defaultValue: "Meetings, recordings and transcripts")
+    case "calendly": String(localized: "bots.apps.composioLine.calendly", defaultValue: "Events, invitees and booking links")
+    case "trello": String(localized: "bots.apps.composioLine.trello", defaultValue: "Boards, lists and cards")
+    case "sentry": String(localized: "bots.apps.composioLine.sentry", defaultValue: "Issues, events and releases")
+    case "box": String(localized: "bots.apps.composioLine.box", defaultValue: "Files and folders")
+    case "miro": String(localized: "bots.apps.composioLine.miro", defaultValue: "Boards, sticky notes and frames")
+    case "reddit": String(localized: "bots.apps.composioLine.reddit", defaultValue: "Posts, comments and subreddits")
+    default: nil
+    }
+  }
 }

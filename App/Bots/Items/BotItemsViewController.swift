@@ -28,6 +28,7 @@ final class BotItemsViewController: UITableViewController {
     case ask(BotAsk)
     case item(BotItem)
     case access(BotAccessRequest)
+    case connector(BotConnectorEntry)
     case more(Int)
     case automation(BotAutomationRow)
     case wait(BotAutomationRow)
@@ -97,6 +98,8 @@ final class BotItemsViewController: UITableViewController {
     super.viewWillAppear(animated)
     visible = true
     model.start()
+    route.connectors.watch()
+    route.tools.read()
     // Ages, snoozes that end and the switch to Stale move with the clock.
     ticking = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.rebuild() }
@@ -161,7 +164,8 @@ final class BotItemsViewController: UITableViewController {
     var rows = selecting ? [] : model.asks.map(Row.ask)
     rows += items.map(Row.item)
     guard !selecting else { return rows }
-    return rows + model.accessRequests.map(Row.access)
+    rows += model.accessRequests.map(Row.access)
+    return rows + (bot.map(route.connectors.needs) ?? []).map(Row.connector)
   }
 
   /// Five rows, then Show N more; approvals never fold.
@@ -526,6 +530,14 @@ final class BotItemsViewController: UITableViewController {
       }
       cell.contentConfiguration = row
       cell.accessibilityLabel = Self.actionFor(String(localized: "bots.accessRequest.review", defaultValue: "Review"), title)
+    case .connector(let connector):
+      let title = ConnectorText.titled(connector.service, connector.place)
+      var row = BotItemRowConfiguration(glyph: .image(Lucide.plug.image(size: 17), Palette.agentQuestion), title: title)
+      row.line =
+        route.connectors.needsUpdate(connector)
+        ? SlackText.updateNeededText : String(localized: "bots.needs.connectorFix", defaultValue: "Sign in or fix it")
+      cell.contentConfiguration = row
+      cell.accessibilityLabel = Self.actionFor(String(localized: "bots.needs.open", defaultValue: "Open"), title)
     case .more(let count):
       var content = UIListContentConfiguration.cell()
       content.text = String(localized: "bots.items.group.showMore", defaultValue: "Show \(count) more")
@@ -692,6 +704,9 @@ final class BotItemsViewController: UITableViewController {
     case .access(let request):
       Haptics.select()
       review(request)
+    case .connector(let connector):
+      Haptics.select()
+      BotConnectorsViewController.open(connector, route: route, from: navigationController)
     case .newAutomation:
       Haptics.select()
       onDraft?(String(localized: "bots.automations.newDraft", defaultValue: "Set up an automation that "))

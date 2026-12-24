@@ -229,6 +229,13 @@
     },
     "session": {
       "openingWorkspace": "Opening workspace"
+    },
+    "bots": {
+      "google": {
+        "turnOn": {
+          "warning": "{{who}} will be able to have {{name}} read and send your email, calendar and files."
+        }
+      }
     }
   },
   "zh": {
@@ -482,6 +489,13 @@
     },
     "session": {
       "openingWorkspace": "正在打开工作区"
+    },
+    "bots": {
+      "google": {
+        "turnOn": {
+          "warning": "{{who}} 将可以让 {{name}} 读取和发送你的邮件、日历与文件。"
+        }
+      }
     }
   },
   "zh-Hant": {
@@ -713,6 +727,13 @@
     },
     "session": {
       "openingWorkspace": "正在開啟工作區"
+    },
+    "bots": {
+      "google": {
+        "turnOn": {
+          "warning": "{{who}} 將可以讓 {{name}} 讀取和傳送你的郵件、行事曆與檔案。"
+        }
+      }
     }
   }
 }

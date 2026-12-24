@@ -372,7 +372,7 @@ final class ToolSignInViewController: SettingsPageViewController {
 }
 
 /// A numbered step, ticked once it is done.
-private final class StepCell: UITableViewCell {
+final class StepCell: UITableViewCell {
   init(number: Int, done: Bool, title: String, detail: String) {
     super.init(style: .default, reuseIdentifier: nil)
     backgroundColor = Palette.bgRaised
