@@ -14,6 +14,7 @@ final class AppModel {
   private(set) var loaded = false
   /// Set when the Keychain could not be read (a locked phone right after a restart).
   private(set) var credentialsUnavailable = false
+  @ObservationIgnored private var botGroupsForeground = true
 
   @ObservationIgnored private var loadingHosts = false
   @ObservationIgnored private let store = PairedHostStore()
@@ -91,6 +92,11 @@ final class AppModel {
     for session in sessions.values { session.nudge() }
   }
 
+  func setBotGroupsForeground(_ foreground: Bool) {
+    botGroupsForeground = foreground
+    for session in sessions.values { session.setBotGroupsForeground(foreground) }
+  }
+
   private func startSession(for host: PairedHost) {
     guard sessions[host.id] == nil else { return }
     let id = host.id
@@ -107,6 +113,7 @@ final class AppModel {
       }
     }
     sessions[host.id] = session
+    session.setBotGroupsForeground(botGroupsForeground)
     session.start()
   }
 }
