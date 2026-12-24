@@ -6,6 +6,12 @@ extension BotSettingsViewController {
   func accessRows(_ bot: Bot) -> [Row] {
     [
       .value(
+        title: String(localized: "bots.tools.title", defaultValue: "Tools"),
+        subtitle: route.tools.failed
+          ? String(localized: "bots.settings.readFailed", defaultValue: "Couldn’t load")
+          : route.tools.line(agent: BotRowText.agentName(bot.agent)) ?? " ", navigates: true
+      ) { [weak self] in self?.open(.tools) },
+      .value(
         title: String(localized: "bots.skills.title", defaultValue: "Skills"),
         value: route.home.skills.map {
           $0.sourceCount > 0 ? String($0.sourceCount) : String(localized: "bots.settings.none", defaultValue: "None")

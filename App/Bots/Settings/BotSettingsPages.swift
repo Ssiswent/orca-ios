@@ -3,7 +3,7 @@ import UIKit
 
 /// A page of a bot's Settings that something outside opens straight away.
 enum BotSettingsPage {
-  case root, identity, agent, permissions, computer, lookAround, tidyUp, stale, whoCanAsk, soul, memory, skills
+  case root, identity, agent, permissions, computer, lookAround, tidyUp, stale, whoCanAsk, soul, memory, skills, tools
 
   @MainActor func controller(_ route: BotRoute) -> UIViewController {
     switch self {
@@ -19,13 +19,14 @@ enum BotSettingsPage {
     case .soul: BotSoulViewController(route: route)
     case .memory: BotMemoryViewController(route: route)
     case .skills: BotSkillsViewController(route: route)
+    case .tools: BotToolsViewController(route: route)
     }
   }
 }
 
 /// A Settings page of one bot: it follows the bot as saves and its desktop change it, says when the desktop is
 /// away, and locks while a save runs.
-class BotSettingsPageController: SettingsPageViewController {
+class BotSettingsPageController: SettingsActionPageController {
   let route: BotRoute
 
   init(route: BotRoute) {
@@ -50,10 +51,14 @@ class BotSettingsPageController: SettingsPageViewController {
   /// Draws the page again from what it reads now.
   func refresh() {
     guard isViewLoaded, let bot = route.bot else { return }
+    decor = [:]
     sections = (route.online ? [] : [offlineSection]) + build(bot)
   }
 
   func build(_ bot: Bot) -> [Section] { [] }
+
+  /// The table section `build`'s first one becomes.
+  var firstSection: Int { route.online ? 0 : 1 }
 
   private var offlineSection: Section {
     Section(rows: [
@@ -66,8 +71,6 @@ class BotSettingsPageController: SettingsPageViewController {
     ])
   }
 
-  func push(_ page: UIViewController) { navigationController?.pushViewController(page, animated: true) }
-
   /// Saves and stays; the page redraws with what the desktop answered, or as it was.
   func save(_ updates: JSONValue) {
     Task {
@@ -79,25 +82,6 @@ class BotSettingsPageController: SettingsPageViewController {
   /// Saves a choice, then goes back to the page it was picked from.
   func saveAndReturn(_ updates: JSONValue) {
     Task { if await route.save(updates) { navigationController?.popViewController(animated: true) } else { refresh() } }
-  }
-
-  /// A confirm pointing at the row that asked.
-  func confirm(title: String, message: String?, action: String, destructive: Bool = true, at row: UIView?, run: @escaping () -> Void) {
-    let sheet = UIAlertController(title: title, message: message, preferredStyle: .actionSheet)
-    sheet.addAction(UIAlertAction(title: action, style: destructive ? .destructive : .default) { _ in run() })
-    sheet.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
-    let source = row ?? view!
-    sheet.popoverPresentationController?.sourceView = source
-    sheet.popoverPresentationController?.sourceRect = source.bounds
-    present(sheet, animated: true)
-  }
-
-  /// The cell last tapped, for a confirm to point at.
-  private(set) weak var tapped: UITableViewCell?
-
-  override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-    tapped = tableView.cellForRow(at: indexPath)
-    super.tableView(tableView, didSelectRowAt: indexPath)
   }
 }
 
@@ -222,6 +206,7 @@ final class BotSettingsViewController: BotSettingsPageController {
     super.viewDidLoad()
     title = String(localized: "bots.sheet.settings", defaultValue: "Settings")
     route.home.open()
+    route.tools.read()
     Task {
       tidied = try? await session.api.botTidyUp(botId: route.botId)
       refresh()
@@ -287,7 +272,7 @@ final class BotSettingsViewController: BotSettingsPageController {
       .value(
         title: String(localized: "bots.settings.whoCanAsk", defaultValue: "Who can ask"),
         subtitle: BotSettingsText.whoCanAsk(bot.members, requests: requests), navigates: true
-      ) { [weak self] in self?.open(.whoCanAsk) }, at: min(1, access.count))
+      ) { [weak self] in self?.open(.whoCanAsk) }, at: 0)
 
     var sections = [Section(rows: [.custom(identityCell)])]
     sections.append(Section(header: String(localized: "bots.settings.agent", defaultValue: "Agent"), rows: agentRows))

@@ -17234,6 +17234,29 @@
         }
       }
     },
+    "bots.apps.line.airtable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Query and edit bases, tables and records"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查询和编辑 Base、数据表和记录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查詢及編輯 Base、資料表和記錄"
+          }
+        }
+      }
+    },
     "bots.apps.line.atlassian": {
       "extractionState": "manual",
       "localizations": {
@@ -17253,6 +17276,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jira 議題和 Confluence 頁面"
+          }
+        }
+      }
+    },
+    "bots.apps.line.clickup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage tasks, lists and docs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理任务、列表和文档"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理任務、清單和文件"
           }
         }
       }
@@ -17391,6 +17437,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "以你的身分使用 Gmail、日曆和雲端硬碟"
+          }
+        }
+      }
+    },
+    "bots.apps.line.granola": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search meeting notes and transcripts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索会议笔记和转录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜尋會議筆記和逐字稿"
+          }
+        }
+      }
+    },
+    "bots.apps.line.intercom": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search conversations, contacts and articles"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索对话、联系人和文章"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜尋對話、聯絡人和文章"
           }
         }
       }
@@ -17602,6 +17694,29 @@
         }
       }
     },
+    "bots.apps.line.todoist": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add, sort and complete tasks"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加、整理和完成任务"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增、排序和完成任務"
+          }
+        }
+      }
+    },
     "bots.apps.line.vercel": {
       "extractionState": "manual",
       "localizations": {
@@ -17621,6 +17736,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "查看部署並閱讀其記錄"
+          }
+        }
+      }
+    },
+    "bots.apps.line.zapier": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run actions in the apps you set up in Zapier"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在你于 Zapier 中设置的应用里执行操作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在你於 Zapier 設定的應用程式中執行動作"
           }
         }
       }
@@ -50081,6 +50219,29 @@
         }
       }
     },
+    "bots.tools.argument": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Argument"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "参数"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引數"
+          }
+        }
+      }
+    },
     "bots.tools.argumentLabel": {
       "extractionState": "manual",
       "localizations": {
@@ -50294,6 +50455,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "编辑工具"
+          }
+        }
+      }
+    },
+    "bots.tools.emptyArgument": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空白"
           }
         }
       }
@@ -50562,6 +50746,29 @@
         }
       }
     },
+    "bots.tools.header": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Header"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求头"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標頭"
+          }
+        }
+      }
+    },
     "bots.tools.headerName": {
       "extractionState": "manual",
       "localizations": {
@@ -50626,6 +50833,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "隐藏"
+          }
+        }
+      }
+    },
+    "bots.tools.hostMcpServers": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your MCP servers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的 MCP 服务器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的 MCP 伺服器"
           }
         }
       }
@@ -50699,6 +50929,29 @@
         }
       }
     },
+    "bots.tools.keyMissing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved key is missing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到已保存的密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到已儲存的金鑰"
+          }
+        }
+      }
+    },
     "bots.tools.keyPlaceholder": {
       "extractionState": "manual",
       "localizations": {
@@ -50712,6 +50965,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "名称"
+          }
+        }
+      }
+    },
+    "bots.tools.lostLogin": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved sign-in or key is missing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存的登录信息或密钥缺失"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少已儲存的登入資訊或金鑰"
           }
         }
       }
@@ -50911,6 +51187,29 @@
         }
       }
     },
+    "bots.tools.removeArgument": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove argument"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除参数"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除引數"
+          }
+        }
+      }
+    },
     "bots.tools.removeArgumentLabel": {
       "extractionState": "manual",
       "localizations": {
@@ -50941,6 +51240,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除请求头 %1$@"
+          }
+        }
+      }
+    },
+    "bots.tools.removeHeaderRow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove header"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除请求头"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除標頭"
           }
         }
       }
@@ -51027,6 +51349,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除变量 %1$@"
+          }
+        }
+      }
+    },
+    "bots.tools.removeVariableRow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove variable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除变量"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除變數"
           }
         }
       }
@@ -51720,6 +52065,29 @@
         }
       }
     },
+    "bots.tools.signInNeedsNewerOrca": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signing in to apps needs a newer version."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录应用需要更新的版本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登入應用程式需要更新的版本。"
+          }
+        }
+      }
+    },
     "bots.tools.signInOrca": {
       "extractionState": "manual",
       "localizations": {
@@ -51848,6 +52216,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "Streamable HTTP · localhost 指此 bot 所在的电脑"
+          }
+        }
+      }
+    },
+    "bots.tools.trust": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only add software you trust."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只添加你信任的软件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只新增你信任的軟體。"
           }
         }
       }
@@ -52018,6 +52409,29 @@
         }
       }
     },
+    "bots.tools.valueNew": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New value"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新值"
+          }
+        }
+      }
+    },
     "bots.tools.valuePlaceholder": {
       "extractionState": "manual",
       "localizations": {
@@ -52031,6 +52445,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "值"
+          }
+        }
+      }
+    },
+    "bots.tools.valueSaved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存"
+          }
+        }
+      }
+    },
+    "bots.tools.variable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Variable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "变量"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "變數"
           }
         }
       }

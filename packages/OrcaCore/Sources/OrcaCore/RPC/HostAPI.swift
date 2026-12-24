@@ -29,6 +29,7 @@ public enum HostCapability {
 extension HostCapability {
   public static let botCreate = "bots.create.v1"
   public static let botItems = "bots.items.v1"
+  public static let mcpServers = "mcp-servers.v1"
   public static let botToolSignIn = "bots.tools.owned-sign-in.v1"
   public static let botConnectors = "bots.connectors.v1"
   public static let botTemplates = "bots.templates.v2"
