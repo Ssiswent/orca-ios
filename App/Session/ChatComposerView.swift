@@ -39,6 +39,8 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   var onPickFiles: (() -> Void)?
   /// An image chip was tapped: the images waiting to go, and which one.
   var onOpenImages: (([UIImage], Int) -> Void)?
+  /// A text chip was tapped: its name and what it holds.
+  var onOpenText: ((String, String) -> Void)?
   /// Something the composer can't do, said by its screen.
   var onError: ((String) -> Void)?
   var onAttachmentEdit: (() -> Void)?
@@ -839,6 +841,19 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     }
   }
 
+  /// The same, saying what couldn't be read.
+  func attach(_ load: @escaping () async -> AttachmentIntake.Loaded) {
+    reading += 1
+    refresh()
+    Task {
+      let loaded = await load()
+      reading -= 1
+      add(loaded.attachments)
+      if let failure = loaded.failure { onError?(failure.words) }
+      refresh()
+    }
+  }
+
   static let unreadableAttachment = String(localized: "bots.groups.attachmentUnreadable", defaultValue: "Couldn’t open the attachment. Check the file and its size, then try again.")
 
   private func startUpload(_ attachment: OutgoingAttachment) {
@@ -898,7 +913,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   }
 
   private func take(_ providers: [NSItemProvider]) {
-    adding { await AttachmentIntake.load(providers) }
+    attach { await AttachmentIntake.load(providers) }
   }
 
   /// One row of the attach card.
@@ -1054,9 +1069,15 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       open.pin(to: chip)
     } else {
       let icon = LucideView(.fileText, size: 16, strokeWidth: 2, color: Palette.textSecondary)
-      let name = TextLabel(attachment.name, size: 13, color: Palette.textPrimary)
+      let title = attachment.name == AttachmentIntake.pastedTextName
+        ? String(localized: "chat.textAttachmentPreview.pastedText", defaultValue: "Pasted text") : attachment.name
+      let name = TextLabel(title, size: 13, color: Palette.textPrimary, lines: 1)
       name.lineBreakMode = .byTruncatingMiddle
-      let row = UIStackView(arrangedSubviews: [icon, name])
+      let facts = TextLabel(AttachmentIntake.facts(attachment), size: 11, color: Palette.textMuted, lines: 1)
+      facts.isHidden = (facts.text ?? "").isEmpty
+      let words = UIStackView(arrangedSubviews: [name, facts])
+      words.axis = .vertical
+      let row = UIStackView(arrangedSubviews: [icon, words])
       row.spacing = 6
       row.alignment = .center
       row.translatesAutoresizingMaskIntoConstraints = false
@@ -1067,6 +1088,13 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
         row.centerYAnchor.constraint(equalTo: chip.centerYAnchor),
         chip.widthAnchor.constraint(lessThanOrEqualToConstant: 200),
       ])
+      if let text = AttachmentIntake.text(of: attachment) {
+        let open = UIButton(primaryAction: UIAction { [weak self] _ in self?.onOpenText?(title, text) })
+        open.accessibilityLabel = title
+        open.translatesAutoresizingMaskIntoConstraints = false
+        chip.addSubview(open)
+        open.pin(to: chip)
+      }
     }
     chip.heightAnchor.constraint(equalToConstant: 48).isActive = true
     var close = UIButton.Configuration.filled()

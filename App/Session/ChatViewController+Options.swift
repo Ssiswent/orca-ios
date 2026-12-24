@@ -145,6 +145,9 @@ extension ChatViewController {
       case .plan: self?.change("interactionMode", "default")
       }
     }
+    composer.onOpenText = { [weak self] name, text in
+      self?.present(UINavigationController(rootViewController: TextAttachmentPreview(name: name, text: text)), animated: true)
+    }
     composer.moreAttachChoices = { [weak self] in self?.attachExtras() ?? [] }
     composer.onHiddenCharacters = { [weak self] removed in
       guard let self else { return }

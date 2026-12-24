@@ -673,7 +673,7 @@ extension BotGroupViewController: PHPickerViewControllerDelegate, UIImagePickerC
     picker.dismiss(animated: true)
     guard !results.isEmpty else { return }
     let providers = results.map(\.itemProvider)
-    composer.adding(expectedCount: providers.count) { await AttachmentIntake.load(providers) }
+    composer.adding(expectedCount: providers.count) { await AttachmentIntake.load(providers).attachments }
   }
 
   func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
@@ -691,7 +691,7 @@ extension BotGroupViewController: PHPickerViewControllerDelegate, UIImagePickerC
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
     guard !urls.isEmpty else { return }
     composer.adding(expectedCount: urls.count) {
-      await Task.detached { urls.compactMap { AttachmentIntake.attachment(fromFile: $0) } }.value
+      await Task.detached { AttachmentIntake.read(files: urls).attachments }.value
     }
   }
 }

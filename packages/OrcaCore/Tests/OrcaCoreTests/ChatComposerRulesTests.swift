@@ -116,3 +116,67 @@ import Testing
     #expect(Self.make("codex", current: ["permissionMode": "accept-edits"]) == nil)
   }
 }
+
+@MainActor
+@Suite struct ChatMCPPanelTests {
+  static func reply(_ servers: [JSONValue], signIn: JSONValue? = nil) -> JSONValue {
+    var reply: [String: JSONValue] = ["status": "ok", "servers": .array(servers)]
+    if let signIn { reply["signIn"] = signIn }
+    return .object(reply)
+  }
+
+  static let figma: JSONValue = ["name": "claude.ai Figma", "status": "needs-auth", "source": "claudeai", "canSignIn": true]
+  static let orca: JSONValue = ["name": "tickets", "status": "failed", "source": "orca", "orcaChange": "removed"]
+
+  @Test func opensOnlyWebPagesAndEndsWithTheServer() async {
+    let panel = ChatMCPPanel { _ in ["status": "unsupported"] }
+    panel.apply(Self.reply([Self.figma], signIn: ["server": "claude.ai Figma", "url": "javascript:1", "finish": "callback"]), to: nil)
+    #expect(panel.signIn == nil)
+    panel.apply(Self.reply([Self.figma], signIn: ["server": "claude.ai Figma", "url": "https://a.b", "finish": "callback"]), to: nil)
+    #expect(panel.signIn?.isExternal == false)
+    // A failed look keeps the list and the sign-in it watches.
+    panel.apply(nil, to: nil)
+    #expect(panel.signIn != nil && panel.phase == .ready)
+    panel.apply(Self.reply([["name": "claude.ai Figma", "status": "connected"]]), to: nil)
+    #expect(panel.signIn == nil)
+    panel.close()
+  }
+
+  @Test func namesAndGroupsServers() {
+    let panel = ChatMCPPanel { _ in [:] }
+    panel.apply(Self.reply([Self.figma, Self.orca]), to: nil)
+    #expect(panel.groups.map(\.source) == ["orca", "claudeai"])
+    #expect(panel.servers.map(\.displayName) == ["Figma", "tickets"])
+    #expect(panel.servers.last?.shownStatus == .notStarted)
+  }
+}
+
+@Suite struct DockedTasksTests {
+  static func plan(_ id: String, _ status: String, sequence: Int) -> JSONValue {
+    [
+      "itemId": .string(id), "revision": 1, "sequence": .number(Double(sequence)),
+      "body": [
+        "kind": "tool-call", "name": "TodoWrite", "state": "completed",
+        "input": ["todos": [["content": "Run the tests", "status": .string(status)]]],
+      ],
+    ]
+  }
+
+  static func words(_ id: String, sequence: Int) -> JSONValue {
+    [
+      "itemId": .string(id), "revision": 1, "sequence": .number(Double(sequence)),
+      "body": ["kind": "message", "role": "user", "blocks": [["type": "text", "text": "next"]]],
+    ]
+  }
+
+  @Test func aFinishedPlanLeavesWithTheNextMessage() {
+    func docked(_ items: [JSONValue]) -> ChatTasks? {
+      var transcript = ChatTranscript()
+      transcript.apply(ChatSessionModelTests.snapshot(items: items))
+      return transcript.dockedTasks
+    }
+    #expect(docked([Self.plan("a", "in_progress", sequence: 1), Self.words("b", sequence: 2)])?.entries.count == 1)
+    #expect(docked([Self.plan("a", "completed", sequence: 1)])?.completed == 1)
+    #expect(docked([Self.plan("a", "completed", sequence: 1), Self.words("b", sequence: 2)]) == nil)
+  }
+}

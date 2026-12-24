@@ -1278,7 +1278,7 @@ final class ChatViewController: UIViewController {
     panel.onAdd = { [weak self] results in
       guard let self else { return }
       let providers = results.map(\.itemProvider)
-      self.composer.adding { await AttachmentIntake.load(providers) }
+      self.composer.attach { await AttachmentIntake.load(providers) }
       self.hidePhotoPanel()
     }
     panel.onExpand = { [weak self] chosen in
@@ -2194,7 +2194,7 @@ extension ChatViewController: PHPickerViewControllerDelegate, UIImagePickerContr
   func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
     picker.dismiss(animated: true)
     let providers = results.map(\.itemProvider)
-    composer.adding { await AttachmentIntake.load(providers) }
+    composer.attach { await AttachmentIntake.load(providers) }
   }
 
   func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
@@ -2210,6 +2210,6 @@ extension ChatViewController: PHPickerViewControllerDelegate, UIImagePickerContr
   }
 
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-    composer.add(urls.compactMap { AttachmentIntake.attachment(fromFile: $0) })
+    composer.attach { await Task.detached { AttachmentIntake.read(files: urls) }.value }
   }
 }

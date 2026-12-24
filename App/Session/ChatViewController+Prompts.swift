@@ -97,7 +97,7 @@ private final class AnswerFilePicker: NSObject, UIDocumentPickerDelegate {
   }
 
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-    done?.resume(returning: urls.compactMap { AttachmentIntake.attachment(fromFile: $0) })
+    done?.resume(returning: AttachmentIntake.read(files: urls).attachments)
     done = nil
   }
 
