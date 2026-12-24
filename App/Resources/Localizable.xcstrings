@@ -16960,6 +16960,52 @@
         }
       }
     },
+    "automations.mobile.noAutomations": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No automations yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有自动化"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚無自動化"
+          }
+        }
+      }
+    },
+    "automations.mobile.noAutomationsHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schedule an agent to work on this computer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安排智能体在这台电脑上按计划工作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排定代理程式在這台電腦上工作。"
+          }
+        }
+      }
+    },
     "automations.mobile.noMatchingRunsInTheLoadedHistoryLoadMoreToContinue": {
       "extractionState": "manual",
       "localizations": {
@@ -107468,6 +107514,52 @@
         }
       }
     },
+    "home.automationsTab.loading": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading automations…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在加载自动化…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在載入自動化…"
+          }
+        }
+      }
+    },
+    "home.automationsTab.needsNewerOrca": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automations need a newer version."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动化需要较新的版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動化需要較新版本的 Orca。"
+          }
+        }
+      }
+    },
     "home.automationsTab.newAutomation": {
       "extractionState": "manual",
       "localizations": {
@@ -107510,6 +107602,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "尚無自動化"
+          }
+        }
+      }
+    },
+    "home.automationsTab.pairComputer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pair a computer to view and run automations."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先配对一台电脑，才能查看和运行自动化"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先配對電腦，才能檢視及執行自動化。"
           }
         }
       }
@@ -109678,6 +109793,29 @@
         }
       }
     },
+    "home.usage.addAccountsOnComputer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add accounts in Orca on your computer, in Settings → Accounts."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在电脑上 Orca 的“设置 → 账户”中添加账户"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在電腦上的 Orca 中，前往「設定」→「帳戶」新增帳戶。"
+          }
+        }
+      }
+    },
     "home.usage.connectDesktop": {
       "extractionState": "manual",
       "localizations": {
@@ -109743,6 +109881,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "開啟這台電腦的帳戶"
+          }
+        }
+      }
+    },
+    "home.usage.openComputerAccountsHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens this computer’s accounts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开此电脑的账户"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟這台電腦的帳戶"
+          }
+        }
+      }
+    },
+    "home.usage.pairComputer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pair a computer to see agent account usage."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先配对一台电脑，才能查看智能体账户使用情况"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先配對電腦，才能查看代理程式帳戶用量。"
           }
         }
       }
