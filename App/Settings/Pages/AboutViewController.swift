@@ -213,6 +213,9 @@ private final class LicensesViewController: SettingsPageViewController {
     ("LRUCache", "MIT", "https://github.com/nicklockwood/LRUCache"),
     ("DisplayLink", "MIT", "https://github.com/Lakr233/DisplayLink"),
     ("swift-collections", "Apache 2.0", "https://github.com/apple/swift-collections"),
+    ("JetBrains Mono", "OFL 1.1", "https://github.com/JetBrains/JetBrainsMono/blob/master/OFL.txt"),
+    ("Fira Code", "OFL 1.1", "https://github.com/tonsky/FiraCode/blob/master/LICENSE"),
+    ("Geist Mono", "OFL 1.1", "https://github.com/vercel/geist-font/blob/main/LICENSE.txt"),
     ("Lucide", "ISC", "https://github.com/lucide-icons/lucide/blob/main/LICENSE"),
   ]
 

@@ -194,6 +194,8 @@ final class LockedBox<Value: Sendable>: @unchecked Sendable {
         socket.binary(Self.frame(3, stream: stream, "screen-\(socket.serial)"))
         socket.binary(Self.frame(4, stream: stream))
         socket.binary(Self.frame(1, stream: stream, "$ "))
+      case "terminal.updateViewport":
+        socket.succeed(request, ["updated": true, "applied": true])
       default:
         socket.succeed(request, ["send": ["accepted": true]])
       }
@@ -214,22 +216,24 @@ final class LockedBox<Value: Sendable>: @unchecked Sendable {
     let subscribe = try #require(host.seenRequests.first { $0["method"] == "terminal.subscribe" })
     #expect(subscribe["params"]?["viewport"] == ["cols": 40, "rows": 20])
     #expect(subscribe["params"]?["client"] == ["id": "phone-1", "type": "mobile"])
-    #expect(subscribe["params"]?["capabilities"] == ["terminalBinaryStream": 1])
+    #expect(subscribe["params"]?["capabilities"] == ["terminalBinaryStream": 1, "outputAck": 1])
+    #expect(subscribe["params"]?["intent"] == "user")
 
     model.send("ls")
-    model.send("\r")
+    model.send("\u{1b}[A")
     model.resize(cols: 50, rows: 30)
     await eventually("input and resize") {
       host.seenRequests.filter { $0["method"] == "terminal.send" }.count == 2
         && host.seenRequests.contains { $0["method"] == "terminal.updateViewport" }
     }
-    #expect(host.seenRequests.filter { $0["method"] == "terminal.send" }.map { $0["params"]?["text"] } == ["ls", "\r"])
+    #expect(host.seenRequests.filter { $0["method"] == "terminal.send" }.map { $0["params"]?["text"] } == ["ls", "\u{1b}[A"])
 
     // After a drop the replayed subscription carries the new size and brings a fresh screen.
     host.lastSocket?.drop()
     await eventually("the replayed screen") { log.suffix(2) == ["snapshot:screen-2", "output:$ "] }
     let replay = try #require(host.seenRequests.last { $0["method"] == "terminal.subscribe" })
     #expect(replay["params"]?["viewport"] == ["cols": 50, "rows": 30])
+    #expect(replay["params"]?["intent"] == nil)
 
     model.stop()
     try await Task.sleep(for: .milliseconds(30))

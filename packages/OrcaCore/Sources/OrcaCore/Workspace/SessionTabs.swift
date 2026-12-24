@@ -22,6 +22,8 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
   /// For terminal tabs running an agent CLI.
   public var launchAgent: String?
   public private(set) var terminalChat: TerminalChatSource?
+  /// The agent running in a terminal tab now, with what it is doing; nil for a shell.
+  public private(set) var terminalAgent: TerminalAgent?
   public private(set) var prefersTerminalChat = false
   private var terminalAgentReported = false
   /// For a terminal tab: the desktop tab its pane sits in. Placing a new tab names this one.
@@ -32,6 +34,8 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
   public private(set) var isFork = false
   /// The desktop's terminal palette (xterm theme keys: background, foreground, cursor, black … brightWhite).
   public var terminalColors: [String: String]?
+  /// How far the desktop pushes dim text apart from its background.
+  public private(set) var terminalMinimumContrast: Double?
   /// For browser tabs: the page's address and navigation state, which change without changing the tab.
   public var browser: BrowserTabState?
 
@@ -46,11 +50,13 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
     if case .object(let colors)? = json["terminalTheme"]?["theme"] {
       terminalColors = colors.compactMapValues(\.stringValue)
     }
+    terminalMinimumContrast = json["terminalTheme"]?["minimumContrastRatio"]?.doubleValue
     let fallbackTitle = json["title"]?.stringValue ?? ""
     switch type {
     case "terminal":
       kind = .terminal(handle: json["terminal"]?.stringValue)
       terminalChat = TerminalChatSource(tab: json)
+      terminalAgent = TerminalAgent(tab: json)
       parentTabId = json["parentTabId"]?.stringValue
       conversation = TerminalConversation(tab: json)
       prefersTerminalChat = json["viewMode"]?.stringValue == "chat"

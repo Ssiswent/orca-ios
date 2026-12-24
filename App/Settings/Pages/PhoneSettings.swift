@@ -1,3 +1,4 @@
+import OrcaCore
 import UIKit
 
 extension Notification.Name {
@@ -12,22 +13,66 @@ enum PhoneSettings {
     case system
     case menlo
     case courierNew = "courier-new"
+    case jetBrainsMono = "jetbrains-mono"
+    case firaCode = "fira-code"
+    case geistMono = "geist-mono"
+
+    static let onDevice: [TerminalFont] = [.system, .menlo, .courierNew]
+    static let included: [TerminalFont] = [.jetBrainsMono, .firaCode, .geistMono]
 
     var title: String {
       switch self {
       case .system: "SF Mono"
       case .menlo: "Menlo"
       case .courierNew: "Courier New"
+      case .jetBrainsMono: "JetBrains Mono"
+      case .firaCode: "Fira Code"
+      case .geistMono: "Geist Mono"
       }
     }
 
+    /// The files of a font that comes with the app; its accented letters are in the second.
+    private var files: [String] {
+      switch self {
+      case .jetBrainsMono: ["JetBrainsMono-Latin", "JetBrainsMono-LatinExt"]
+      case .firaCode: ["FiraCode-Latin", "FiraCode-LatinExt"]
+      case .geistMono: ["GeistMono-Latin", "GeistMono-LatinExt"]
+      default: []
+      }
+    }
+
+    private static let registered: Void = {
+      for name in included.flatMap(\.files) {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "ttf") else { continue }
+        CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+      }
+    }()
+
+    /// Family names in the order to look for a character.
+    var families: [String] {
+      if case .system = self { return [UIFont.monospacedSystemFont(ofSize: 13, weight: .regular).familyName] }
+      _ = Self.registered
+      return files.isEmpty ? [title] : [title, title + " Ext"]
+    }
+
+    /// Whether the font has every weight; the others only have regular and bold.
+    var isVariable: Bool { self == .system || !files.isEmpty }
+
     /// The font at `size`; `weight` is the official 300/400/500 scale.
     func font(size: CGFloat, weight: Int) -> UIFont {
-      let uiWeight: UIFont.Weight = weight <= 300 ? .light : weight >= 500 ? .medium : .regular
+      let uiWeight: UIFont.Weight = weight <= 300 ? .light : weight >= 700 ? .bold : weight >= 500 ? .medium : .regular
+      let system = UIFont.monospacedSystemFont(ofSize: size, weight: uiWeight)
       switch self {
-      case .system: return .monospacedSystemFont(ofSize: size, weight: uiWeight)
-      case .menlo: return UIFont(name: "Menlo-Regular", size: size) ?? .monospacedSystemFont(ofSize: size, weight: uiWeight)
-      case .courierNew: return UIFont(name: "CourierNewPSMT", size: size) ?? .monospacedSystemFont(ofSize: size, weight: uiWeight)
+      case .system: return system
+      case .menlo: return UIFont(name: weight >= 600 ? "Menlo-Bold" : "Menlo-Regular", size: size) ?? system
+      case .courierNew: return UIFont(name: weight >= 600 ? "CourierNewPS-BoldMT" : "CourierNewPSMT", size: size) ?? system
+      default:
+        let axis = 0x7767_6874  // 'wght'
+        let descriptor = UIFontDescriptor(fontAttributes: [
+          .family: families[0], UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [axis: weight],
+        ])
+        let font = UIFont(descriptor: descriptor, size: size)
+        return font.familyName == families[0] ? font : system
       }
     }
   }
@@ -74,6 +119,25 @@ enum PhoneSettings {
     set { set(newValue, "terminalFontWeight") }
   }
 
+  // MARK: Typing in a terminal
+
+  /// Whether typed characters show before the host echoes them.
+  static var predictiveEcho: PredictiveEcho.Mode {
+    get { string("terminalPredictiveEchoMode").flatMap(PredictiveEcho.Mode.init) ?? .off }
+    set { set(newValue.rawValue, "terminalPredictiveEchoMode") }
+  }
+
+  static var predictiveEchoStyle: PredictiveEcho.Style {
+    get { string("terminalPredictiveEchoStyle").flatMap(PredictiveEcho.Style.init) ?? .underline }
+    set { set(newValue.rawValue, "terminalPredictiveEchoStyle") }
+  }
+
+  /// How two terminals share the screen.
+  static var terminalSplitLayout: TerminalPaneLayout {
+    get { string("terminalSplitLayout").flatMap(TerminalPaneLayout.init) ?? .auto }
+    set { set(newValue.rawValue, "terminalSplitLayout") }
+  }
+
   static func resetTerminalFont() {
     remove(["terminalFontSize", "terminalFont", "terminalLineHeight", "terminalFontWeight"])
   }
@@ -114,7 +178,8 @@ enum PhoneSettings {
 
   /// Every key this enum stores, for a reset.
   static let allNames = [
-    "terminalFontSize", "terminalFont", "terminalLineHeight", "terminalFontWeight", "openSessionsInChat",
+    "terminalFontSize", "terminalFont", "terminalLineHeight", "terminalFontWeight",
+    "terminalPredictiveEchoMode", "terminalPredictiveEchoStyle", "terminalSplitLayout", "openSessionsInChat",
     "linkOpenMode", "dictationEngine",
   ]
 

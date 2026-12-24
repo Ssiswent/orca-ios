@@ -2,8 +2,8 @@ import OrcaCore
 import SwiftUI
 import UIKit
 
-/// Settings › Terminal (app/terminal-settings.tsx): the font and the key row on their own pages, and per desktop
-/// whether a terminal goes back to desktop size when the phone leaves it.
+/// Settings › Terminal (app/terminal-settings.tsx): the way to the font and the key row, how typing shows, and per
+/// desktop whether a terminal goes back to desktop size when the phone leaves it.
 final class TerminalSettingsViewController: SettingsPageViewController {
   /// The official choices for "when you leave the app": nil keeps the phone's size.
   private static let restoreChoices: [Double?] = [nil, 60_000, 5 * 60_000, 30 * 60_000]
@@ -18,7 +18,7 @@ final class TerminalSettingsViewController: SettingsPageViewController {
     title = String(localized: "app.terminalSettings.title", defaultValue: "Terminal")
   }
 
-  // Follows the desktops' connections, and shows the font picked on the page it opened.
+  // Follows the desktops' connections.
   override func updateProperties() {
     super.updateProperties()
     _ = model.orderedHosts.map { model.session(for: $0.id)?.connectionState }
@@ -28,29 +28,86 @@ final class TerminalSettingsViewController: SettingsPageViewController {
 
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
+    // The font may have changed on the page below.
     rebuild()
   }
 
   private func rebuild() {
+    let hosts = model.orderedHosts
     sections = [
       Section(rows: [
         .value(
           title: String(localized: "app.terminalSettings.fontAndSize", defaultValue: "Font and size"),
-          value: "\(PhoneSettings.terminalFont.title), \(TerminalFontSettingsViewController.points(PhoneSettings.terminalFontSize))",
+          value: PhoneSettings.terminalFont.title + ", " + TerminalFontSettingsViewController.points(PhoneSettings.terminalFontSize),
           navigates: true
         ) { [weak self] in
           self?.navigationController?.pushViewController(TerminalFontSettingsViewController(), animated: true)
         },
-        // iGhostVT's editor for the bar above the keyboard.
         .value(title: String(localized: "app.terminalSettings.keyRow", defaultValue: "Key row"), navigates: true) { [weak self] in
           self?.navigationController?.pushViewController(UIHostingController(rootView: KeyboardBarSettingsView()), animated: true)
         },
       ]),
+      typingSection(),
       Section(
-        header: String(localized: "app.terminalSettings.leaveAppHeading", defaultValue: "WHEN YOU LEAVE THE APP"),
-        footer: String(localized: "app.terminalSettings.leaveAppFooter", defaultValue: "Timers restore desktop size."),
+        header: String(localized: "app.terminalSettings.leaveAppHeading", defaultValue: "When you leave the app"),
+        footer: hosts.isEmpty
+          ? nil : String(localized: "app.terminalSettings.leaveAppFooter", defaultValue: "Timers restore desktop size."),
         rows: hostRows()),
     ]
+  }
+
+  private func typingSection() -> Section {
+    let mode = PhoneSettings.predictiveEcho
+    let style = PhoneSettings.predictiveEchoStyle
+    return Section(
+      header: String(localized: "app.terminalSettings.typingHeading", defaultValue: "Typing"),
+      footer: String(localized: "app.terminalSettings.predictiveEchoFooter", defaultValue: "Shows typing before the host replies."),
+      rows: [
+        .menu(
+          title: String(localized: "app.terminalSettings.predictiveEcho", defaultValue: "Predictive local echo"), value: Self.name(mode),
+          options: PredictiveEcho.Mode.allCases.map { choice in
+            Option(title: Self.name(choice), subtitle: Self.detail(choice), selected: choice == mode) { [weak self] in
+              PhoneSettings.predictiveEcho = choice
+              self?.rebuild()
+            }
+          }),
+        .menu(
+          title: String(localized: "app.terminalSettings.predictiveEchoStyle", defaultValue: "Predicted text style"), value: Self.name(style),
+          options: PredictiveEcho.Style.allCases.map { choice in
+            Option(title: Self.name(choice), selected: choice == style) { [weak self] in
+              PhoneSettings.predictiveEchoStyle = choice
+              self?.rebuild()
+            }
+          }),
+      ])
+  }
+
+  private static func name(_ mode: PredictiveEcho.Mode) -> String {
+    switch mode {
+    case .off: String(localized: "app.terminalSettings.predictiveEchoOff", defaultValue: "Off")
+    case .auto: String(localized: "app.terminalSettings.predictiveEchoAuto", defaultValue: "Auto")
+    case .always: String(localized: "app.terminalSettings.predictiveEchoAlways", defaultValue: "Always")
+    }
+  }
+
+  private static func detail(_ mode: PredictiveEcho.Mode) -> String {
+    switch mode {
+    case .off:
+      String(localized: "app.terminalSettings.predictiveEchoOffDetail", defaultValue: "Wait for the host to echo every keystroke.")
+    case .auto:
+      String(
+        localized: "app.terminalSettings.predictiveEchoAutoDetail", defaultValue: "Predict typing automatically on high-latency links.")
+    case .always:
+      String(localized: "app.terminalSettings.predictiveEchoAlwaysDetail", defaultValue: "Predict typing once the prompt confirms echo.")
+    }
+  }
+
+  private static func name(_ style: PredictiveEcho.Style) -> String {
+    switch style {
+    case .underline: String(localized: "app.terminalSettings.predictiveEchoStyleUnderline", defaultValue: "Underline")
+    case .dim: String(localized: "app.terminalSettings.predictiveEchoStyleDim", defaultValue: "Dim")
+    case .none: String(localized: "app.terminalSettings.predictiveEchoStyleNone", defaultValue: "None")
+    }
   }
 
   private func hostRows() -> [Row] {
@@ -58,18 +115,15 @@ final class TerminalSettingsViewController: SettingsPageViewController {
     guard !hosts.isEmpty else {
       return [
         .value(
-          title: String(
-            localized: "app.terminalSettings.noComputers", defaultValue: "No computers paired yet."))
+          title: String(localized: "app.terminalSettings.noComputers", defaultValue: "No computers paired yet."))
       ]
     }
     return hosts.map { host in
       let session = model.session(for: host.id)
       let name = session?.name ?? host.name
-      let connected = session?.connectionState == .connected
-      guard connected else {
+      guard session?.connectionState == .connected else {
         return .value(
-          icon: .smartphone, title: name, value: String(localized: "app.terminalSettings.offline", defaultValue: "Offline"),
-          enabled: false)
+          icon: .smartphone, title: name, value: String(localized: "app.terminalSettings.offline", defaultValue: "Offline"), enabled: false)
       }
       guard let saved = restoreMs[host.id] else {
         return .value(icon: .smartphone, title: name, value: "…", enabled: false)
@@ -93,6 +147,7 @@ final class TerminalSettingsViewController: SettingsPageViewController {
       loading.insert(host.id)
       Task {
         let ms = try? await session.api.terminalAutoRestoreFit()
+        loading.remove(host.id)
         restoreMs[host.id] = .some(ms)
         rebuild()
       }
@@ -136,13 +191,14 @@ final class TerminalSettingsViewController: SettingsPageViewController {
   }
 }
 
-/// Settings › Terminal › Font and size (app/terminal-font-settings.tsx).
-private final class TerminalFontSettingsViewController: SettingsPageViewController {
+/// Settings › Terminal › Font and size (app/terminal-font-settings.tsx), under a preview of the result.
+final class TerminalFontSettingsViewController: SettingsPageViewController {
   private let preview = TerminalPreviewView()
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    title = String(localized: "app.terminalSettings.fontAndSize", defaultValue: "Font and size")
+    // A sheet over a terminal names it by what it is opened for.
+    if title == nil { title = String(localized: "app.terminalSettings.fontAndSize", defaultValue: "Font and size") }
     preview.frame.size.height = TerminalPreviewView.height + Spacing.sm + Spacing.xs
     tableView.tableHeaderView = preview
     rebuild()
@@ -150,27 +206,13 @@ private final class TerminalFontSettingsViewController: SettingsPageViewControll
 
   private func rebuild() {
     preview.apply(size: PhoneSettings.terminalFontSize, columnsWidth: columnsWidth)
-    let font = PhoneSettings.terminalFont
     let lineHeights = PhoneSettings.terminalLineHeights
     let weights = PhoneSettings.terminalWeights
     let size = PhoneSettings.terminalFontSize
     sections = [
       Section(
-        footer: String(
-          localized: "app.terminalSettings.pinchFooter", defaultValue: "Pinch in a terminal to change the size."),
+        footer: String(localized: "app.terminalSettings.pinchFooter", defaultValue: "Pinch in a terminal to change the size."),
         rows: [
-          .menu(
-            title: String(localized: "app.terminalSettings.font", defaultValue: "Font"), value: font.title,
-            options: PhoneSettings.TerminalFont.allCases.map { choice in
-              Option(
-                title: choice.title,
-                subtitle: choice == .system ? String(localized: "app.terminalSettings.defaultFont", defaultValue: "Default") : nil,
-                selected: choice == font
-              ) { [weak self] in
-                PhoneSettings.terminalFont = choice
-                self?.rebuild()
-              }
-            }),
           .slider(
             title: String(localized: "app.terminalSettings.size", defaultValue: "Size"), value: Self.points(size),
             range: PhoneSettings.terminalFontSizeRange, current: size, stepper: true,
@@ -207,6 +249,9 @@ private final class TerminalFontSettingsViewController: SettingsPageViewControll
               self?.rebuild()
             }),
         ]),
+      fonts(PhoneSettings.TerminalFont.onDevice, header: String(localized: "app.terminalSettings.fontsOnDevice", defaultValue: "On this device")),
+      fonts(
+        PhoneSettings.TerminalFont.included, header: String(localized: "app.terminalSettings.fontsIncluded", defaultValue: "Included with Orca")),
       Section(rows: [
         .button(title: String(localized: "app.terminalSettings.resetFont", defaultValue: "Reset font settings")) {
           [weak self] in
@@ -215,6 +260,25 @@ private final class TerminalFontSettingsViewController: SettingsPageViewControll
         }
       ]),
     ]
+  }
+
+  private func fonts(_ fonts: [PhoneSettings.TerminalFont], header: String) -> Section {
+    Section(
+      header: header,
+      rows: fonts.map { font in
+        .check(
+          title: font.title,
+          subtitle: font == .system ? String(localized: "app.terminalSettings.defaultFont", defaultValue: "Default") : nil,
+          checked: font == PhoneSettings.terminalFont
+        ) { [weak self] in
+          PhoneSettings.terminalFont = font
+          self?.rebuild()
+        }
+      })
+  }
+
+  static func points(_ size: Double) -> String {
+    String(format: String(localized: "app.terminalSettings.sizePoints", defaultValue: "%1$@ pt"), "\(Int(size))")
   }
 
   /// The width a terminal gets on this phone, which the preview counts columns for: the whole window.
@@ -226,10 +290,6 @@ private final class TerminalFontSettingsViewController: SettingsPageViewControll
     super.viewDidAppear(animated)
     // The window is known only now; the first pass counted on the table's width.
     preview.apply(size: PhoneSettings.terminalFontSize, columnsWidth: columnsWidth)
-  }
-
-  static func points(_ size: Double) -> String {
-    String(format: String(localized: "app.terminalSettings.sizePoints", defaultValue: "%1$@ pt"), "\(Int(size))")
   }
 }
 

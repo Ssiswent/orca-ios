@@ -25,6 +25,7 @@ final class Dictation {
     let api: HostAPI?
     let worktreeId: String?
     private let onText: (String) -> Void
+    let onListening: () -> Void
     let onEnd: (Failure?) -> Void
     private(set) var hasText = false
     var engine: Engine?
@@ -36,8 +37,12 @@ final class Dictation {
     var stopping = false
     var audio: Task<Void, Never>?
 
-    init(api: HostAPI?, worktreeId: String?, onText: @escaping (String) -> Void, onEnd: @escaping (Failure?) -> Void) {
+    init(
+      api: HostAPI?, worktreeId: String?, onListening: @escaping () -> Void, onText: @escaping (String) -> Void,
+      onEnd: @escaping (Failure?) -> Void
+    ) {
       self.api = api
+      self.onListening = onListening
       self.worktreeId = worktreeId
       self.onText = onText
       self.onEnd = onEnd
@@ -78,12 +83,13 @@ final class Dictation {
 
   // MARK: Start
 
-  /// Starts listening. `onText` receives the whole transcript each time it changes; `onEnd` comes once, after the last text.
+  /// Starts listening; `onListening` comes when the microphone is open. `onText` receives the whole transcript each time it changes; `onEnd` comes once, after the last text.
   func start(
-    api: HostAPI?, worktreeId: String?, onText: @escaping (String) -> Void, onEnd: @escaping (Failure?) -> Void
+    api: HostAPI?, worktreeId: String?, onListening: @escaping () -> Void = {}, onText: @escaping (String) -> Void,
+    onEnd: @escaping (Failure?) -> Void
   ) {
     cancel()
-    let run = Run(api: api, worktreeId: worktreeId, onText: onText, onEnd: onEnd)
+    let run = Run(api: api, worktreeId: worktreeId, onListening: onListening, onText: onText, onEnd: onEnd)
     self.run = run
     Task {
       do {
@@ -145,6 +151,7 @@ final class Dictation {
       for await pcm in audio { await self?.heard(pcm, run) }
     }
     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    run.onListening()
     watchSilence(run, setup)
     if let host { try await open(host, run) }
   }
