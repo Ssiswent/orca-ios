@@ -423,7 +423,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     table.isHidden = hubTab != .changes || !ready
     cleanState.isHidden = hubTab != .changes || !ready || sections.contains { $0.count > 0 } || status?.isCapped == true
     segments.setTitle(
-      prController.eligibility?.provider == "gitlab"
+      prController.isGitLab
         ? String(localized: "sourceControl.hubTab.mergeRequest", defaultValue: "Merge request")
         : String(localized: "sourceControl.hubTab.pullRequest", defaultValue: "Pull request"), forSegmentAt: 1)
     prView.isHidden = hubTab != .pr || !ready
@@ -592,7 +592,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   private var reviewInput: SourceControlNextStep.Review {
     switch prController.state {
     case .idle, .loading: return hasBranch ? .loading : .none
-    case .none, .error: return .none
+    case .none, .error, .blocked: return .none
     case .ready(let pr):
       let checks = prController.checks
       return .github(pr, failedChecks: checks.filter(\.isBroken).count, pendingChecks: PullRequestCheck.summarize(checks).pending)
@@ -671,10 +671,15 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
         label: Self.mergeLabel(prController.pr?.mergeMethods.defaultMethod ?? "squash"), icon: .gitMerge, tone: .merge,
         enabled: true, loading: prController.isBusy(.merge), reason: nil
       ) { [weak self] in self?.openMergeSheet() }
+    case .mergeBlocked("draft") where prController.pr.map(canMarkReady) == true:
+      bar.showButton(
+        label: String(localized: "pullRequest.prActionsSection.markReadyButton", defaultValue: "Ready for review"), icon: .eye,
+        enabled: true, loading: prController.isBusy(.draft), reason: nil
+      ) { [weak self] in self?.prController.setDraft(false) }
     case .mergeBlocked(let mergeState):
       bar.showButton(
         label: String(localized: "sourceControl.nextStep.merge", defaultValue: "Merge"), icon: .gitMerge, tone: .merge,
-        enabled: false, loading: false, reason: Self.mergeStateHint(mergeState).map { (nil, $0) }
+        enabled: false, loading: false, reason: Self.mergeStateHint(mergeState, gitLab: prController.isGitLab).map { (nil, $0) }
       ) {}
     case .merged:
       bar.showMerged(base: prController.pr?.baseRefName)
@@ -776,7 +781,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   /// Create pull request, or Push & create when the branch needs a push first; disabled with why when it can't.
   private func showCreateReview(pushFirst: Bool, enabled: Bool) {
     let review =
-      prController.eligibility?.provider == "gitlab"
+      prController.isGitLab
       ? String(localized: "sourceControl.hostedReview.mrCopy.reviewLabel", defaultValue: "merge request")
       : String(localized: "sourceControl.hostedReview.prCopy.reviewLabel", defaultValue: "pull request")
     let label =
@@ -806,12 +811,13 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
       }
       return String(localized: "sourceControl.nextStep.waitingOnReview", defaultValue: "Waiting on review")
     }
-    return Self.mergeStateHint(mergeState) ?? ""
+    return Self.mergeStateHint(mergeState, gitLab: prController.isGitLab) ?? ""
   }
 
   /// Why a PR can't merge yet, in desktop's words (pr-actions-state.ts prMergeStateCopy).
-  static func mergeStateHint(_ kind: String) -> String? {
-    switch kind {
+  static func mergeStateHint(_ kind: String, gitLab: Bool) -> String? {
+    if gitLab { return gitLabMergeStateHint(kind) }
+    return switch kind {
     case "merged": String(localized: "pullRequest.prActionsState.mergedHint", defaultValue: "This pull request is already merged")
     case "closed": String(localized: "pullRequest.prActionsState.closedHint", defaultValue: "This pull request is closed")
     case "draft": String(localized: "pullRequest.prActionsState.draftHint", defaultValue: "This pull request is still a draft")
@@ -834,6 +840,41 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     case "merge_status_unavailable":
       String(
         localized: "pullRequest.prActionsState.mergeStatusUnavailableHint", defaultValue: "Merge status is unavailable for this PR")
+    default: nil
+    }
+  }
+
+  private static func gitLabMergeStateHint(_ kind: String) -> String? {
+    switch kind {
+    case "merged": String(localized: "pullRequest.gitlabMergeState.mergedHint", defaultValue: "This merge request is already merged")
+    case "closed": String(localized: "pullRequest.gitlabMergeState.closedHint", defaultValue: "This merge request is closed")
+    case "draft": String(localized: "pullRequest.gitlabMergeState.draftHint", defaultValue: "This merge request is still a draft")
+    case "conflicts": String(localized: "pullRequest.gitlabMergeState.conflictsHint", defaultValue: "GitLab reports merge conflicts")
+    case "review_required":
+      String(
+        localized: "pullRequest.gitlabMergeState.approvalRequiredHint",
+        defaultValue: "GitLab requires approval before this MR can merge")
+    case "changes_requested":
+      String(
+        localized: "pullRequest.gitlabMergeState.changesRequestedHint",
+        defaultValue: "A reviewer requested changes on this merge request")
+    case "unresolved_threads":
+      String(
+        localized: "pullRequest.gitlabMergeState.unresolvedThreadsHint",
+        defaultValue: "GitLab requires unresolved discussions to be resolved before merge")
+    case "checks_must_pass":
+      String(
+        localized: "pullRequest.gitlabMergeState.checksMustPassHint",
+        defaultValue: "GitLab requires the pipeline to succeed before this MR can merge")
+    case "checks_running": String(localized: "pullRequest.gitlabMergeState.checksRunningHint", defaultValue: "The pipeline is still running")
+    case "behind": String(localized: "pullRequest.prActionsState.behindHint", defaultValue: "Update the branch before merging")
+    case "blocked":
+      String(localized: "pullRequest.gitlabMergeState.blockedHint", defaultValue: "GitLab reports this merge request is blocked")
+    case "checking":
+      String(
+        localized: "pullRequest.gitlabMergeState.checkingHint", defaultValue: "GitLab is still computing this merge request status")
+    case "unreported":
+      String(localized: "pullRequest.gitlabMergeState.unreportedHint", defaultValue: "GitLab has not reported a final merge status")
     default: nil
     }
   }
@@ -1002,7 +1043,9 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     if let url = URL(string: pr.url), !pr.url.isEmpty {
       web.append(
         UIAction(
-          title: String(localized: "pullRequest.menu.openOnGitHub", defaultValue: "Open on GitHub"),
+          title: pr.isGitLab
+            ? String(localized: "pullRequest.menu.openOnGitLab", defaultValue: "Open on GitLab")
+            : String(localized: "pullRequest.menu.openOnGitHub", defaultValue: "Open on GitHub"),
           image: Lucide.externalLink.image(size: 18)
         ) { _ in UIApplication.shared.open(url) })
       web.append(
@@ -1026,40 +1069,50 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
           attributes: prController.isBusy(.autoMerge) ? .disabled : [], state: on ? .on : .off
         ) { [weak self] _ in self?.prController.setAutoMerge(!on) })
     }
-    if pr.state == "draft" {
+    if pr.state == "draft", canMarkReady(pr) {
       edit.append(
         UIAction(
           title: String(localized: "pullRequest.prActionsSection.markReadyButton", defaultValue: "Ready for review"),
           image: Lucide.eye.image(size: 18)
         ) { [weak self] _ in self?.prController.setDraft(false) })
-    } else if pr.state == "open" {
+    } else if pr.state == "open", !pr.isGitLab, session.status?.supports(HostCapability.markPullRequestDraft) == true {
       edit.append(
         UIAction(
           title: String(localized: "pullRequest.menu.markDraft", defaultValue: "Mark as draft"),
           image: Lucide.gitPullRequestDraft.image(size: 18)
         ) { [weak self] _ in self?.prController.setDraft(true) })
     }
-    var manage: [UIMenuElement] = [
-      refresh,
-      UIAction(
-        title: String(localized: "pullRequest.menu.unlink", defaultValue: "Unlink from workspace"), image: Lucide.unlink.image(size: 18),
-        attributes: prController.isBusy(.unlink) ? .disabled : []
-      ) { [weak self] _ in self?.confirmPullRequest(.unlink) },
-    ]
+    var manage: [UIMenuElement] = [refresh]
+    // GitLab has no way to keep branch discovery from finding it again, so only a link the user made comes off.
+    if !pr.isGitLab || prController.linkedPR != nil {
+      manage.append(
+        UIAction(
+          title: String(localized: "pullRequest.menu.unlink", defaultValue: "Unlink from workspace"),
+          image: Lucide.unlink.image(size: 18), attributes: prController.isBusy(.unlink) ? .disabled : []
+        ) { [weak self] _ in self?.confirmPullRequest(.unlink) })
+    }
     if pr.isOpen {
       manage.append(
         UIAction(
-          title: String(localized: "pullRequest.menu.close", defaultValue: "Close pull request"),
+          title: pr.isGitLab
+            ? String(localized: "pullRequest.menu.closeMr", defaultValue: "Close merge request")
+            : String(localized: "pullRequest.menu.close", defaultValue: "Close pull request"),
           image: Lucide.gitPullRequestClosed.image(size: 18), attributes: .destructive
         ) { [weak self] _ in self?.confirmPullRequest(.close) })
     } else if pr.state == "closed" {
       manage.append(
         UIAction(
-          title: String(localized: "pullRequest.prActionsSection.reopenAccessibilityLabel", defaultValue: "Reopen pull request"),
+          title: pr.isGitLab
+            ? String(localized: "pullRequest.menu.reopenMr", defaultValue: "Reopen merge request")
+            : String(localized: "pullRequest.prActionsSection.reopenAccessibilityLabel", defaultValue: "Reopen pull request"),
           image: Lucide.gitPullRequest.image(size: 18)
         ) { [weak self] _ in self?.confirmPullRequest(.reopen) })
     }
     return [web, edit, manage].filter { !$0.isEmpty }.map { UIMenu(options: .displayInline, children: $0) }
+  }
+
+  private func canMarkReady(_ pr: PullRequestInfo) -> Bool {
+    session.status?.supports(pr.isGitLab ? HostCapability.markMergeRequestReady : HostCapability.markPullRequestReady) == true
   }
 
   /// Switch branch: the local branches with a search, over this screen.
@@ -1305,14 +1358,21 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
 
   /// Links a PR by number or GitHub URL (MobileLinkPrForm.tsx); an issue URL is not a PR link.
   private func linkPullRequest() {
+    let gitLab = prController.isGitLab
     let alert = UIAlertController(
-      title: String(localized: "pullRequest.linkPrForm.title", defaultValue: "Link existing pull request"),
-      message: String(localized: "pullRequest.linkPrForm.referenceLabel", defaultValue: "PR number or GitHub URL"),
+      title: gitLab
+        ? String(localized: "pullRequest.linkMrForm.title", defaultValue: "Link existing merge request")
+        : String(localized: "pullRequest.linkPrForm.title", defaultValue: "Link existing pull request"),
+      message: gitLab
+        ? String(localized: "pullRequest.linkMrForm.referenceLabel", defaultValue: "MR number or GitLab URL")
+        : String(localized: "pullRequest.linkPrForm.referenceLabel", defaultValue: "PR number or GitHub URL"),
       preferredStyle: .alert)
     let link = UIAlertAction(
-      title: String(localized: "pullRequest.linkPrForm.linkButton", defaultValue: "Link pull request"), style: .default
+      title: gitLab
+        ? String(localized: "pullRequest.linkMrForm.linkButton", defaultValue: "Link merge request")
+        : String(localized: "pullRequest.linkPrForm.linkButton", defaultValue: "Link pull request"), style: .default
     ) { [weak self, weak alert] _ in
-      guard let self, let number = Self.pullRequestNumber(alert?.textFields?.first?.text ?? "") else { return }
+      guard let self, let number = Self.pullRequestNumber(alert?.textFields?.first?.text ?? "", gitLab: gitLab) else { return }
       Task {
         if !(await self.prController.link(number)) { self.updateBar() }
         self.reload(refresh: true)
@@ -1320,29 +1380,34 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     }
     link.isEnabled = false
     alert.addTextField { field in
-      field.placeholder = String(
-        localized: "pullRequest.linkPrForm.referencePlaceholder", defaultValue: "#123 or https://github.com/owner/repo/pull/123")
+      field.placeholder =
+        gitLab
+        ? String(
+          localized: "pullRequest.linkMrForm.referencePlaceholder",
+          defaultValue: "!123 or https://gitlab.com/group/project/-/merge_requests/123")
+        : String(
+          localized: "pullRequest.linkPrForm.referencePlaceholder", defaultValue: "#123 or https://github.com/owner/repo/pull/123")
       field.autocapitalizationType = .none
       field.autocorrectionType = .no
       field.keyboardType = .URL
       field.addAction(
-        UIAction { [weak field] _ in link.isEnabled = Self.pullRequestNumber(field?.text ?? "") != nil }, for: .editingChanged)
+        UIAction { [weak field] _ in link.isEnabled = Self.pullRequestNumber(field?.text ?? "", gitLab: gitLab) != nil }, for: .editingChanged)
     }
     alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
     alert.addAction(link)
     present(alert, animated: true)
   }
 
-  /// `#123`, `123`, or a GitHub (or Enterprise) `/pull/123` URL; nil for anything else.
-  static func pullRequestNumber(_ input: String) -> Int? {
+  /// `#123` (`!123` on GitLab), `123`, or the review's URL on any host; nil for anything else.
+  static func pullRequestNumber(_ input: String, gitLab: Bool = false) -> Int? {
     let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
-    if let match = text.range(of: "^#?(\\d+)$", options: .regularExpression) {
-      return Int(text[match].trimmingCharacters(in: CharacterSet(charactersIn: "#"))).flatMap { $0 > 0 ? $0 : nil }
+    if text.range(of: gitLab ? "^!?\\d+$" : "^#?\\d+$", options: .regularExpression) != nil {
+      return Int(text.trimmingCharacters(in: CharacterSet(charactersIn: "#!"))).flatMap { $0 > 0 ? $0 : nil }
     }
     guard let url = URL(string: text), url.scheme?.hasPrefix("http") == true else { return nil }
     let parts = url.path.split(separator: "/")
-    guard parts.count >= 4, parts[2] == "pull" else { return nil }
-    return Int(parts[3]).flatMap { $0 > 0 ? $0 : nil }
+    guard let kind = parts.lastIndex(of: gitLab ? "merge_requests" : "pull"), kind >= 2, parts.count > kind + 1 else { return nil }
+    return Int(parts[kind + 1]).flatMap { $0 > 0 ? $0 : nil }
   }
 
   private func editTitle() {
@@ -1380,25 +1445,42 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
       switch kind {
       case .close:
         (
-          String(localized: "pullRequest.prActionsSection.closeConfirmTitle", defaultValue: "Close pull request?"),
+          pr.isGitLab
+            ? String(localized: "pullRequest.prActionsSection.closeMrConfirmTitle", defaultValue: "Close merge request?")
+            : String(localized: "pullRequest.prActionsSection.closeConfirmTitle", defaultValue: "Close pull request?"),
           String(
-            format: String(
-              localized: "pullRequest.prActionsSection.closeConfirmMessage", defaultValue: "#%1$@ will be closed without merging."),
+            format: pr.isGitLab
+              ? String(
+                localized: "pullRequest.prActionsSection.closeMrConfirmMessage", defaultValue: "!%1$@ will be closed without merging.")
+              : String(
+                localized: "pullRequest.prActionsSection.closeConfirmMessage", defaultValue: "#%1$@ will be closed without merging."),
             number),
           String(localized: "common.close", defaultValue: "Close"), .destructive
         )
       case .reopen:
         (
-          String(localized: "pullRequest.prActionsSection.reopenConfirmTitle", defaultValue: "Reopen pull request?"),
-          String(format: String(localized: "pullRequest.prActionsSection.reopenConfirmMessage", defaultValue: "#%1$@ will be reopened."), number),
+          pr.isGitLab
+            ? String(localized: "pullRequest.prActionsSection.reopenMrConfirmTitle", defaultValue: "Reopen merge request?")
+            : String(localized: "pullRequest.prActionsSection.reopenConfirmTitle", defaultValue: "Reopen pull request?"),
+          String(
+            format: pr.isGitLab
+              ? String(localized: "pullRequest.prActionsSection.reopenMrConfirmMessage", defaultValue: "!%1$@ will be reopened.")
+              : String(localized: "pullRequest.prActionsSection.reopenConfirmMessage", defaultValue: "#%1$@ will be reopened."), number),
           String(localized: "pullRequest.prActionsSection.reopenButton", defaultValue: "Reopen"), .default
         )
       case .unlink:
         (
-          String(localized: "pullRequest.tab.unlinkConfirmTitle", defaultValue: "Unlink pull request?"),
+          pr.isGitLab
+            ? String(localized: "pullRequest.tab.unlinkMrConfirmTitle", defaultValue: "Unlink merge request?")
+            : String(localized: "pullRequest.tab.unlinkConfirmTitle", defaultValue: "Unlink pull request?"),
           String(
-            format: String(
-              localized: "pullRequest.tab.unlinkConfirmMessage", defaultValue: "#%1$@ stays open on GitHub; this workspace stops tracking it."),
+            format: pr.isGitLab
+              ? String(
+                localized: "pullRequest.tab.unlinkMrConfirmMessage",
+                defaultValue: "!%1$@ stays open on GitLab; this workspace stops tracking it.")
+              : String(
+                localized: "pullRequest.tab.unlinkConfirmMessage",
+                defaultValue: "#%1$@ stays open on GitHub; this workspace stops tracking it."),
             number),
           String(localized: "pullRequest.prActionsSection.unlinkButton", defaultValue: "Unlink"), .destructive
         )

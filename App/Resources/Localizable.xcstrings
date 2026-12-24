@@ -76362,6 +76362,29 @@
         }
       }
     },
+    "components.prSidebar.loadingMr": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading merge request…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在加载合并请求…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在載入合併請求…"
+          }
+        }
+      }
+    },
     "components.prSidebar.notPermitted": {
       "extractionState": "manual",
       "localizations": {
@@ -76381,6 +76404,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "無存取權限：尚未連結 GitHub 帳戶。"
+          }
+        }
+      }
+    },
+    "components.prSidebar.notPermittedGitLab": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not permitted — your GitLab account is not connected."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无权限——你的 GitLab 账户未连接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有權限：你的 GitLab 帳戶尚未連線。"
           }
         }
       }
@@ -96334,6 +96380,29 @@
         }
       }
     },
+    "pullRequest.checksSection.emptyJobLog": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No job log available yet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无可用的作业日志。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚無工作記錄。"
+          }
+        }
+      }
+    },
     "pullRequest.checksSection.failing": {
       "extractionState": "manual",
       "localizations": {
@@ -97662,6 +97731,29 @@
         }
       }
     },
+    "pullRequest.emptyState.titleMr": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No merge request yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无合并请求"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚無合併請求"
+          }
+        }
+      }
+    },
     "pullRequest.gates.allThreadsResolved": {
       "extractionState": "manual",
       "localizations": {
@@ -98306,6 +98398,443 @@
         }
       }
     },
+    "pullRequest.gitlabActions.noRetryableJobs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No retryable failed GitLab jobs found."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到可重试的失败 GitLab 作业。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到可重試的失敗 GitLab 工作。"
+          }
+        }
+      }
+    },
+    "pullRequest.gitlabActions.reviewerIdMissing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to resolve GitLab reviewer user ID."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法解析 GitLab 评审者用户 ID。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法解析 GitLab 審查者使用者 ID。"
+          }
+        }
+      }
+    },
+    "pullRequest.gitlabMergeState.approvalRequiredHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitLab requires approval before this MR can merge"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitLab 要求批准后才能合并此 MR"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitLab 要求先取得核准才能合併此 MR"
+          }
+        }
+      }
+    },
+    "pullRequest.gitlabMergeState.blockedHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitLab reports this merge request is blocked"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitLab 报告此合并请求已被阻止"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitLab 回報此合併請求已受阻"
+          }
+        }
+      }
+    },
+    "pullRequest.gitlabMergeState.changesRequestedHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A reviewer requested changes on this merge request"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "评审者要求修改此合并请求"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "審查者已要求修改此合併請求"
+          }
+        }
+      }
+    },
+    "pullRequest.gitlabMergeState.checkingHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitLab is still computing this merge request status"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitLab 仍在计算此合并请求的状态"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitLab 仍在計算此合併請求的狀態"
+          }
+        }
+      }
+    },
+    "pullRequest.gitlabMergeState.checksMustPassHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitLab requires the pipeline to succeed before this MR can merge"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitLab 要求流水线成功后才能合并此 MR"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitLab 要求管線成功後才能合併此 MR"
+          }
+        }
+      }
+    },
+    "pullRequest.gitlabMergeState.checksRunningHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The pipeline is still running"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "流水线仍在运行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管線仍在執行中"
+          }
+        }
+      }
+    },
+    "pullRequest.gitlabMergeState.closedHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This merge request is closed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此合并请求已关闭"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此合併請求已關閉"
+          }
+        }
+      }
+    },
+    "pullRequest.gitlabMergeState.conflictsHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitLab reports merge conflicts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitLab 报告存在合并冲突"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitLab 回報存在合併衝突"
+          }
+        }
+      }
+    },
+    "pullRequest.gitlabMergeState.draftHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This merge request is still a draft"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此合并请求仍为草稿"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此合併請求仍為草稿"
+          }
+        }
+      }
+    },
+    "pullRequest.gitlabMergeState.mergeConfirmMessage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This will merge !%1$@ into its base branch."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这将把 !%1$@ 合并到其基准分支。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這會將 !%1$@ 合併至其基礎分支。"
+          }
+        }
+      }
+    },
+    "pullRequest.gitlabMergeState.mergedHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This merge request is already merged"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此合并请求已合并"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此合併請求已合併"
+          }
+        }
+      }
+    },
+    "pullRequest.gitlabMergeState.unreportedHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitLab has not reported a final merge status"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitLab 尚未报告最终合并状态"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitLab 尚未回報最終合併狀態"
+          }
+        }
+      }
+    },
+    "pullRequest.gitlabMergeState.unresolvedThreadsHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitLab requires unresolved discussions to be resolved before merge"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitLab 要求合并前先解决所有未解决的讨论"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitLab 要求合併前必須解決所有未解決的討論"
+          }
+        }
+      }
+    },
+    "pullRequest.linkMrForm.linkButton": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link merge request"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关联合并请求"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連結合併請求"
+          }
+        }
+      }
+    },
+    "pullRequest.linkMrForm.referenceLabel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MR number or GitLab URL"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MR 编号或 GitLab URL"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MR 編號或 GitLab 網址"
+          }
+        }
+      }
+    },
+    "pullRequest.linkMrForm.referencePlaceholder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!123 or https://gitlab.com/group/project/-/merge_requests/123"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!123 或 https://gitlab.com/group/project/-/merge_requests/123"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!123 或 https://gitlab.com/group/project/-/merge_requests/123"
+          }
+        }
+      }
+    },
+    "pullRequest.linkMrForm.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link existing merge request"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关联已有合并请求"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連結現有合併請求"
+          }
+        }
+      }
+    },
     "pullRequest.linkPrForm.linkButton": {
       "extractionState": "manual",
       "localizations": {
@@ -98478,6 +99007,29 @@
         }
       }
     },
+    "pullRequest.menu.closeMr": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close merge request"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭合并请求"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉合併請求"
+          }
+        }
+      }
+    },
     "pullRequest.menu.copied": {
       "extractionState": "manual",
       "localizations": {
@@ -98563,6 +99115,29 @@
         }
       }
     },
+    "pullRequest.menu.openOnGitLab": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open on GitLab"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 GitLab 上打开"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 GitLab 上開啟"
+          }
+        }
+      }
+    },
     "pullRequest.menu.refresh": {
       "extractionState": "manual",
       "localizations": {
@@ -98576,6 +99151,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "刷新"
+          }
+        }
+      }
+    },
+    "pullRequest.menu.reopenMr": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen merge request"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新打开合并请求"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新開啟合併請求"
           }
         }
       }
@@ -98682,6 +99280,29 @@
         }
       }
     },
+    "pullRequest.mergeSheet.titleMr": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge !%1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合并 !%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合併 !%1$@"
+          }
+        }
+      }
+    },
     "pullRequest.prActionsSection.closeConfirmMessage": {
       "extractionState": "manual",
       "localizations": {
@@ -98724,6 +99345,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "要關閉 PR 嗎？"
+          }
+        }
+      }
+    },
+    "pullRequest.prActionsSection.closeMrConfirmMessage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!%1$@ will be closed without merging."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!%1$@ 将直接关闭而不合并。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!%1$@ 將會直接關閉而不合併。"
+          }
+        }
+      }
+    },
+    "pullRequest.prActionsSection.closeMrConfirmTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close merge request?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭此合并请求？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要關閉此合併請求嗎？"
           }
         }
       }
@@ -98873,6 +99540,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "要重新開啟 PR 嗎？"
+          }
+        }
+      }
+    },
+    "pullRequest.prActionsSection.reopenMrConfirmMessage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!%1$@ will be reopened."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!%1$@ 将被重新打开。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!%1$@ 將會重新開啟。"
+          }
+        }
+      }
+    },
+    "pullRequest.prActionsSection.reopenMrConfirmTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen merge request?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新打开此合并请求？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要重新開啟此合併請求嗎？"
           }
         }
       }
@@ -100835,6 +101548,29 @@
         }
       }
     },
+    "pullRequest.prSidebarCreateEmptyState.branchNotLinkedMr": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ is not linked to an open MR."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 未关联到打开的 MR。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 尚未連結至開啟中的 MR。"
+          }
+        }
+      }
+    },
     "pullRequest.prSidebarCreateEmptyState.branchRequired": {
       "extractionState": "manual",
       "localizations": {
@@ -100875,6 +101611,29 @@
         }
       }
     },
+    "pullRequest.prSidebarCreateEmptyState.currentBranchNotLinkedMr": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current branch is not linked to an open MR."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前分支未关联到打开的 MR。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前的分支尚未連結至開啟中的 MR。"
+          }
+        }
+      }
+    },
     "pullRequest.prSidebarCreateEmptyState.linkExistingPullRequest": {
       "extractionState": "manual",
       "localizations": {
@@ -100894,6 +101653,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "連結 PR"
+          }
+        }
+      }
+    },
+    "pullRequest.prSidebarCreateEmptyState.linkedMrUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linked MR !%1$@ unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关联的 MR !%1$@ 不可用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法取得已連結的 MR !%1$@"
           }
         }
       }
@@ -100940,6 +101722,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "請重新整理以再次檢查，或為此分支建立新的 PR。"
+          }
+        }
+      }
+    },
+    "pullRequest.prSidebarCreateEmptyState.refreshOrCreateMr": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh to check again, or create a new MR for this branch."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新以重新检查，或为此分支创建新的 MR。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新整理以再次檢查，或為此分支建立新的 MR。"
           }
         }
       }
@@ -101460,6 +102265,29 @@
         }
       }
     },
+    "pullRequest.screens.comment": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comment"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "评论"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "留言"
+          }
+        }
+      }
+    },
     "pullRequest.screens.commentActions": {
       "extractionState": "manual",
       "localizations": {
@@ -101473,6 +102301,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "此评论的更多操作"
+          }
+        }
+      }
+    },
+    "pullRequest.screens.commentOnMr": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comment on !%1$@…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "评论 !%1$@…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 !%1$@ 留言…"
           }
         }
       }
@@ -101851,6 +102702,52 @@
         }
       }
     },
+    "pullRequest.screens.previewNoText": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code or images only"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅包含代码或图片"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅有程式碼或圖片"
+          }
+        }
+      }
+    },
+    "pullRequest.screens.previewSuggestion": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggested change"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建议的更改"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建議的變更"
+          }
+        }
+      }
+    },
     "pullRequest.screens.queued": {
       "extractionState": "manual",
       "localizations": {
@@ -101915,6 +102812,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新运行"
+          }
+        }
+      }
+    },
+    "pullRequest.screens.rerunFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rerun failed checks"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新运行失败的检查"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新執行失敗的檢查"
           }
         }
       }
@@ -102034,6 +102954,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "轻微"
+          }
+        }
+      }
+    },
+    "pullRequest.screens.showAll": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示全部"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示全部"
           }
         }
       }
@@ -102405,6 +103348,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "取消关联 PR？"
+          }
+        }
+      }
+    },
+    "pullRequest.tab.unlinkMrConfirmMessage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!%1$@ stays open on GitLab; this workspace stops tracking it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!%1$@ 会在 GitLab 上保持打开状态；此工作区将停止跟踪它。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!%1$@ 在 GitLab 上會維持開啟；此工作區將停止追蹤它。"
+          }
+        }
+      }
+    },
+    "pullRequest.tab.unlinkMrConfirmTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlink merge request?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消关联合并请求？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要取消連結合併請求嗎？"
           }
         }
       }
@@ -110944,6 +111933,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "無法重新整理提取要求。"
+          }
+        }
+      }
+    },
+    "session.prActionsEngine.refreshFailedMr": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to refresh merge request."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新合并请求失败。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法重新整理合併請求。"
           }
         }
       }

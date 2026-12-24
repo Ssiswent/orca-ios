@@ -208,6 +208,8 @@ public struct SourceControlSettings: Sendable, Equatable {
   public var comparesUpstream = false
   public var showsWhitespace = false
   public var writesWithAI = true
+  /// Logins the user marked as bots on the desktop, lowercased.
+  public var botAuthors: Set<String> = []
 
   public init() {}
 
@@ -215,6 +217,7 @@ public struct SourceControlSettings: Sendable, Equatable {
     stagedFirst = settings?["sourceControlGroupOrder"]?.stringValue == "staged-first"
     comparesUpstream = settings?["sourceControlCompareAgainstUpstream"]?.boolValue == true
     showsWhitespace = settings?["diffShowWhitespace"]?.boolValue == true
+    botAuthors = Set((settings?["prBotAuthorOverrides"]?.arrayValue ?? []).compactMap { $0.stringValue?.lowercased() })
     writesWithAI = settings?["sourceControlAi"]?["enabled"]?.boolValue ?? true
   }
 }

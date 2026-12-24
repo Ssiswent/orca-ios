@@ -12,11 +12,21 @@ final class PullRequestController {
     case none(orphanLinkedPR: Int?)
     case ready(PullRequestInfo)
     case error(String)
+    /// The host's account can't read this PR; reading again won't change that.
+    case blocked(String)
+  }
+
+  /// What is known about one check's run.
+  enum CheckDetail {
+    case loading
+    case loaded(PullRequestCheckRunDetails?)
+    case failed(String)
   }
 
   /// One thing being written, so its button can spin.
   enum Busy: Hashable {
     case merge, autoMerge, state, draft, title, body, rerun, link, unlink, comment, agent
+    case editComment(Int), deleteComment(Int)
     case reviewer(String)
     case reply(String)
     case resolve(String)
@@ -36,7 +46,14 @@ final class PullRequestController {
   /// What the last agent launch said: started, or why it didn't.
   private(set) var agentNotice: (text: String, failed: Bool)?
   private(set) var busy = Set<Busy>()
+  /// The PR or MR number the workspace itself links.
   private(set) var linkedPR: Int?
+  /// A PR is still on show, but the last read of it failed.
+  private(set) var refreshFailed = false
+  private(set) var checkDetails: [String: CheckDetail] = [:]
+  /// Where the repo's reviews live: `github`, `gitlab`, or another service this app can only open them on.
+  private(set) var provider: String?
+  private var botAuthors: Set<String> = []
   private var branch: String?
   private var headSha: String?
   private var lastStatus: GitStatus?
@@ -51,6 +68,7 @@ final class PullRequestController {
 
   private var api: HostAPI { session.api }
   var pr: PullRequestInfo? { if case .ready(let pr) = state { pr } else { nil } }
+  var isGitLab: Bool { pr?.isGitLab ?? (provider == "gitlab") }
 
   /// Calls `change` after every state change until the returned token is dropped.
   func observe(_ change: @escaping () -> Void) -> PRObservation {
@@ -91,13 +109,27 @@ final class PullRequestController {
     lastStatus = gitStatus
     let hasUncommitted = !(gitStatus?.entries.isEmpty ?? true)
     let upstream = gitStatus?.upstream
+    let known = provider
     loadTask = Task { [weak self] in
       let link = try? await api.worktreeReviewLink(worktreeId: worktreeId)
+      var provider = known
+      if provider == nil { provider = await api.reviewProvider(worktreeId: worktreeId) }
+      let linked = provider == "gitlab" ? link?.linkedMR : link?.linkedPR
       do {
-        let lookup = try await api.pullRequestForBranch(
-          worktreeId: worktreeId, branch: branch, linkedPR: link?.linkedPR, headSha: headSha, refresh: refresh)
+        let lookup: PullRequestLookup =
+          switch provider {
+          case "gitlab":
+            try await api.mergeRequestForBranch(
+              worktreeId: worktreeId, branch: branch, linkedMR: linked, headSha: headSha, refresh: refresh)
+          case "github", "unsupported", nil:
+            try await api.pullRequestForBranch(
+              worktreeId: worktreeId, branch: branch, linkedPR: linked, headSha: headSha, refresh: refresh)
+          default: .none(retryAfter: nil)
+          }
         guard !Task.isCancelled, let self else { return }
-        linkedPR = link?.linkedPR
+        self.provider = provider
+        linkedPR = linked
+        refreshFailed = false
         switch lookup {
         case .found(let pr):
           let previous = self.pr?.number
@@ -105,11 +137,12 @@ final class PullRequestController {
           if previous != pr.number {
             details = nil
             checks = []
+            checkDetails = [:]
           }
           changed()
           await readDetails(pr, refresh: refresh)
         case .none(let retry):
-          state = .none(orphanLinkedPR: link?.linkedPR)
+          state = .none(orphanLinkedPR: linked)
           details = nil
           checks = []
           changed()
@@ -118,13 +151,13 @@ final class PullRequestController {
           if state == .loading || state == .idle { state = .loading }
           retryLater(retry)
         case .upstreamError(let message):
-          state = .error(message.isEmpty ? String(localized: "session.prSidebarState.loadFailed", defaultValue: "Unable to load pull request") : message)
+          if pr == nil { state = Self.failure(message) } else { refreshFailed = true }
           changed()
         }
       } catch {
         guard !Task.isCancelled, let self else { return }
         // A failed refresh keeps the accepted PR.
-        if pr == nil { state = .error(Self.message(error)) }
+        if pr == nil { state = Self.failure(Self.message(error)) } else { refreshFailed = true }
         changed()
       }
       guard !Task.isCancelled, let self else { return }
@@ -133,6 +166,16 @@ final class PullRequestController {
         linkedPR: link?.linkedPR)
       changed()
     }
+  }
+
+  /// Words that mean the account is the problem (mobile-pr-sidebar-state.ts classifyPrSidebarFailure).
+  private static func failure(_ message: String) -> State {
+    let blocked =
+      #"\b(not connected|no github|no gitlab|unauthenticated|not authenticated|gh auth|glab auth|auth login|permission|forbidden|insufficient|401|403|404)\b"#
+    if message.range(of: blocked, options: [.regularExpression, .caseInsensitive]) != nil { return .blocked(message) }
+    return .error(
+      message.isEmpty
+        ? String(localized: "session.prSidebarState.loadFailed", defaultValue: "Unable to load pull request") : message)
   }
 
   private func retryLater(_ seconds: Double?) {
@@ -149,8 +192,25 @@ final class PullRequestController {
     let api = api
     let worktreeId = worktreeId
     let head = pr.headSha ?? headSha
+    if pr.isGitLab {
+      let read = await Self.capture { try await api.mergeRequestDetails(worktreeId: worktreeId, pr: pr) }
+      guard !Task.isCancelled, self.pr?.number == pr.number else { return }
+      switch read {
+      case .success(let (value, jobs)):
+        details = value ?? details
+        detailsFailed = value == nil
+        checks = jobs
+        checksError = nil
+      case .failure(let error):
+        detailsFailed = true
+        checksError = Self.message(error)
+      }
+      changed()
+      return
+    }
+    if botAuthors.isEmpty { botAuthors = await api.sourceControlSettings()?.botAuthors ?? [] }
     async let detailsRead = Self.capture {
-      try await api.pullRequestDetails(worktreeId: worktreeId, number: pr.number, prRepo: pr.prRepo)
+      try await api.pullRequestDetails(worktreeId: worktreeId, pr: pr)
     }
     async let checksRead = Self.capture {
       try await api.pullRequestChecks(
@@ -159,7 +219,10 @@ final class PullRequestController {
     let (detailsResult, checksResult) = await (detailsRead, checksRead)
     guard !Task.isCancelled, self.pr?.number == pr.number else { return }
     switch detailsResult {
-    case .success(let value?):
+    case .success(var value?):
+      for index in value.comments.indices where botAuthors.contains(value.comments[index].author.lowercased()) {
+        value.comments[index].isBot = true
+      }
       details = value
       detailsFailed = false
     default:
@@ -180,8 +243,39 @@ final class PullRequestController {
     load(branch: branch, headSha: headSha, gitStatus: nil, refresh: true)
   }
 
+  /// Reads what a check reported; a failed read, or one still without a log, is read again the next time.
+  func loadCheckDetails(_ check: PullRequestCheck) {
+    guard let pr else { return }
+    switch checkDetails[check.key] {
+    case .loading: return
+    case .loaded(let details?) where details.jobs.allSatisfy({ $0.logTail != nil }): return
+    default: break
+    }
+    if case .loaded = checkDetails[check.key] {} else { checkDetails[check.key] = .loading }
+    let api = api
+    let worktreeId = worktreeId
+    Task { [weak self] in
+      let result = await Self.capture { try await api.pullRequestCheckDetails(worktreeId: worktreeId, check: check, pr: pr) }
+      guard let self, self.pr?.number == pr.number else { return }
+      switch result {
+      case .success(let details): checkDetails[check.key] = .loaded(details)
+      case .failure(let error): checkDetails[check.key] = .failed(Self.message(error))
+      }
+      changed()
+    }
+  }
+
   static func message(_ error: Error) -> String {
-    (error as? RPCError)?.message ?? error.localizedDescription
+    switch error {
+    case GitLabActionFailure.reviewerIdMissing:
+      return String(
+        localized: "pullRequest.gitlabActions.reviewerIdMissing", defaultValue: "Unable to resolve GitLab reviewer user ID.")
+    case GitLabActionFailure.noRetryableJobs:
+      return String(
+        localized: "pullRequest.gitlabActions.noRetryableJobs", defaultValue: "No retryable failed GitLab jobs found.")
+    default: break
+    }
+    return (error as? RPCError)?.message ?? error.localizedDescription
   }
 
   // MARK: Writing
@@ -248,11 +342,20 @@ final class PullRequestController {
   }
 
   func rerunFailedChecks() {
-    Task { await run(.rerun) { api, id, pr in if let pr { try await api.rerunFailedChecks(worktreeId: id, pr: pr) } } }
+    let checks = checks
+    Task { await run(.rerun) { api, id, pr in if let pr { try await api.rerunFailedChecks(worktreeId: id, pr: pr, checks: checks) } } }
   }
 
   func addComment(_ body: String) async -> Bool {
     await run(.comment) { api, id, pr in if let pr { try await api.addPullRequestComment(worktreeId: id, pr: pr, body: body) } }
+  }
+
+  func editComment(_ id: Int, body: String) async -> Bool {
+    await run(.editComment(id)) { api, _, pr in if let pr { try await api.editPullRequestComment(pr: pr, commentId: id, body: body) } }
+  }
+
+  func deleteComment(_ id: Int) async -> Bool {
+    await run(.deleteComment(id)) { api, _, pr in if let pr { try await api.deletePullRequestComment(pr: pr, commentId: id) } }
   }
 
   func reply(to comment: PullRequestComment, body: String) async -> Bool {
@@ -270,13 +373,19 @@ final class PullRequestController {
   }
 
   func link(_ number: Int) async -> Bool {
-    await run(.link) { api, id, _ in try await api.setLinkedPullRequest(worktreeId: id, number: number) }
+    let provider = isGitLab ? "gitlab" : "github"
+    return await run(.link) { api, id, _ in try await api.setLinkedPullRequest(worktreeId: id, number: number, provider: provider) }
   }
 
   /// Unlinks the PR and suppresses it, so branch discovery doesn't bring it straight back.
   func unlink() {
     guard let number = pr?.number else { return }
-    Task { await run(.unlink) { api, id, _ in try await api.setLinkedPullRequest(worktreeId: id, number: nil, suppressing: number) } }
+    let provider = isGitLab ? "gitlab" : "github"
+    Task {
+      await run(.unlink) { api, id, _ in
+        try await api.setLinkedPullRequest(worktreeId: id, number: nil, provider: provider, suppressing: number)
+      }
+    }
   }
 
   // MARK: Agents
@@ -367,12 +476,18 @@ final class PullRequestController {
       guard let pr else { return "" }
       var tails: [String: String] = [:]
       for check in checks.filter(\.isBroken).prefix(5) {
-        if let tail = await api.pullRequestCheckLogTail(worktreeId: worktreeId, check: check, prRepo: pr.prRepo) {
+        if let tail = await api.pullRequestCheckLogTail(worktreeId: worktreeId, check: check, pr: pr) {
           tails[check.name] = tail
         }
       }
       return SourceControlPrompts.fixChecks(number: pr.number, title: pr.title, url: pr.url, checks: checks, logTails: tails)
     }
+  }
+
+  func resolveCommentsPrompt(_ group: PullRequestCommentGroup) -> () async -> String {
+    let pr = pr
+    let path = session.worktree(id: worktreeId)?.path
+    return { pr.map { SourceControlPrompts.resolveComments(pr: $0, group: group, worktreePath: path) } ?? "" }
   }
 }
 

@@ -893,7 +893,7 @@ final class GitDiffViewController: UITableViewController {
       editNote(note)
     case .thread(let group):
       navigationController?.pushViewController(
-        PullRequestCommentsViewController(controller: pullRequest, thread: group.id), animated: true)
+        PullRequestThreadViewController(controller: pullRequest, groupId: group.id), animated: true)
     case .image(let image):
       present(ImageViewerController(sources: [.image(image)], index: 0), animated: true)
     case .hint, .notice:

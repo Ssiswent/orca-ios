@@ -10,6 +10,9 @@ final class PullRequestChecksViewController: UIViewController {
   private var observation: PRObservation?
   private var pollTask: Task<Void, Never>?
   private var showPassed = false
+  private var opened = Set<String>()
+  private var logs = Set<String>()
+  private var openedFirst = false
 
   init(controller: PullRequestController) {
     self.controller = controller
@@ -72,13 +75,22 @@ final class PullRequestChecksViewController: UIViewController {
       stack.addArrangedSubview(spinner)
       return
     }
-    navigationItem.subtitle = "#\(pr.number)"
+    navigationItem.subtitle = pr.label
     let checks = PullRequestCheck.sortedBySeverity(controller.checks)
     let failing = checks.filter { $0.outcome == .failed && !$0.isCancelled }
     let cancelled = checks.filter { $0.outcome == .failed && $0.isCancelled }
     let running = checks.filter { $0.outcome == .pending }
     let passed = checks.filter { $0.outcome == .passed }
     let other = checks.filter { $0.outcome == .neutral }
+    if !openedFirst, !failing.isEmpty || !cancelled.isEmpty {
+      // The first few say what broke without a tap.
+      openedFirst = true
+      let first = (failing + cancelled).prefix(3)
+      opened = Set(first.map(\.key))
+      first.forEach(controller.loadCheckDetails)
+      return rebuild()
+    }
+    updateRerun(checks)
     if let summary = summary(failing: failing.count, cancelled: cancelled.count, running: running.count, passed: passed.count) {
       stack.addArrangedSubview(summary)
     }
@@ -97,6 +109,14 @@ final class PullRequestChecksViewController: UIViewController {
       section(title, rows: list.map { failureRow($0, pr: pr) })
     }
     if !failing.isEmpty || !cancelled.isEmpty {
+      if !canLaunchAgent {
+        stack.addArrangedSubview(
+          TextLabel(
+            String(
+              localized: "session.prAiTriageLaunch.updateRequired",
+              defaultValue: "Update Orca on this host to start an agent from your phone."),
+            size: 13, color: Palette.textMuted, lines: 0))
+      }
       if let notice = controller.agentNotice {
         stack.addArrangedSubview(
           TextLabel(notice.text, size: 13, color: notice.failed ? Palette.statusRed : Palette.textSecondary, lines: 0))
@@ -146,6 +166,27 @@ final class PullRequestChecksViewController: UIViewController {
     }
   }
 
+  private var canLaunchAgent: Bool { controller.session.status?.supports(HostCapability.agentLaunch) == true }
+
+  /// One Rerun for the page, there only when something can be rerun.
+  private func updateRerun(_ checks: [PullRequestCheck]) {
+    guard checks.contains(where: \.isBroken), controller.pr?.isOpen == true else { return navigationItem.rightBarButtonItem = nil }
+    if controller.isBusy(.rerun) {
+      let spinner = UIActivityIndicatorView(style: .medium)
+      spinner.startAnimating()
+      navigationItem.rightBarButtonItem = UIBarButtonItem(customView: spinner)
+      return
+    }
+    let rerun = UIBarButtonItem(
+      image: Lucide.rotateCw.image(size: 20),
+      primaryAction: UIAction { [weak self] _ in
+        Haptics.select()
+        self?.controller.rerunFailedChecks()
+      })
+    rerun.accessibilityLabel = String(localized: "pullRequest.screens.rerunFailed", defaultValue: "Rerun failed checks")
+    navigationItem.rightBarButtonItem = rerun
+  }
+
   private func section(_ title: String, rows: [UIView]) {
     let label = SectionLabelView(title)
     stack.addArrangedSubview(label)
@@ -163,59 +204,244 @@ final class PullRequestChecksViewController: UIViewController {
       case .other: LucideView(.circleMinus, size: 20, color: Palette.textMuted)
       }
     let url = check.url.flatMap(URL.init(string:))
-    return ListRowView(
-      title: check.name, subtitle: subtitle, leading: icon, navigates: url != nil,
+    let row = ListRowView(
+      title: check.name, subtitle: subtitle, leading: icon,
+      accessory: url == nil ? nil : LucideView(.arrowUpRight, size: 16, strokeWidth: 2.2, color: Palette.textMuted),
       onPress: url.map { url in { UIApplication.shared.open(url) } })
+    if url != nil {
+      row.accessibilityHint = String(
+        format: String(localized: "pullRequest.checksSection.openOnWeb", defaultValue: "Open %1$@ on the web"), check.name)
+    }
+    return row
   }
 
-  /// A failing or cancelled check: Fix with the agent, Rerun, or open it on GitHub from its menu.
+  private static func duration(_ seconds: Int) -> String {
+    if seconds < 60 {
+      return String(format: String(localized: "pullRequest.screens.durationSeconds", defaultValue: "%1$@s"), "\(seconds)")
+    }
+    if seconds < 3600 {
+      return String(
+        format: String(localized: "pullRequest.screens.durationMinutes", defaultValue: "%1$@m %2$@s"), "\(seconds / 60)",
+        "\(seconds % 60)")
+    }
+    return String(
+      format: String(localized: "pullRequest.screens.durationHours", defaultValue: "%1$@h %2$@m"), "\(seconds / 3600)",
+      "\(seconds % 3600 / 60)")
+  }
+
+  /// A failing or cancelled check (PrCheckFailureRow.tsx): tapping opens its error and Fix; its log is in the menu.
   private func failureRow(_ check: PullRequestCheck, pr: PullRequestInfo) -> UIView {
-    let agent = controller.agentLabel
-    var items: [UIMenuElement] = []
-    if check.isBroken {
+    let key = check.key
+    let isOpen = opened.contains(key)
+    let subtitle =
+      check.isCancelled
+      ? String(localized: "pullRequest.checkStatus.cancelled", defaultValue: "Cancelled")
+      : check.seconds.map {
+        String(
+          format: String(localized: "pullRequest.screens.failedAfter", defaultValue: "Failed after %1$@"), Self.duration($0))
+      } ?? String(localized: "pullRequest.screens.failed", defaultValue: "Failed")
+    let row = ListRowView(
+      title: check.name, subtitle: subtitle,
+      leading: LucideView(
+        check.isCancelled ? .circleMinus : .circleX, size: 20, color: check.isCancelled ? Palette.textMuted : Palette.statusRed)
+    ) { [weak self] in
+      guard let self else { return }
+      Haptics.select()
+      toggle(check)
+    }
+    row.accessibilityTraits = .button
+    row.accessibilityExpandedStatus = isOpen ? .expanded : .collapsed
+    var configuration = UIButton.Configuration.plain()
+    configuration.image = Lucide.ellipsis.image(size: 18)
+    configuration.baseForegroundColor = Palette.textSecondary
+    let more = UIButton(configuration: configuration)
+    more.menu = UIMenu(children: menu(check, pr: pr))
+    more.showsMenuAsPrimaryAction = true
+    more.accessibilityLabel = String(
+      format: String(localized: "pullRequest.screens.checkActions", defaultValue: "More for %1$@"), check.name)
+    more.setContentCompressionResistancePriority(.required, for: .horizontal)
+    more.setContentHuggingPriority(.required, for: .horizontal)
+    let header = UIStackView(arrangedSubviews: [row, more])
+    header.alignment = .center
+    let column = UIStackView(arrangedSubviews: [header])
+    column.axis = .vertical
+    if isOpen { column.addArrangedSubview(failureBody(check)) }
+    return column
+  }
+
+  private func toggle(_ check: PullRequestCheck) {
+    if opened.remove(check.key) == nil {
+      opened.insert(check.key)
+      controller.loadCheckDetails(check)
+    } else {
+      logs.remove(check.key)
+    }
+    rebuild()
+  }
+
+  private func menu(_ check: PullRequestCheck, pr: PullRequestInfo) -> [UIMenuElement] {
+    let showsLog = logs.contains(check.key)
+    var items: [UIMenuElement] = [
+      UIAction(
+        title: showsLog
+          ? String(localized: "pullRequest.screens.hideLog", defaultValue: "Hide log")
+          : String(localized: "pullRequest.screens.viewLog", defaultValue: "View log"), image: Lucide.fileText.image(size: 18)
+      ) { [weak self] _ in
+        guard let self else { return }
+        if logs.remove(check.key) == nil {
+          logs.insert(check.key)
+          opened.insert(check.key)
+          controller.loadCheckDetails(check)
+        }
+        rebuild()
+      }
+    ]
+    if case .loaded(let details?) = controller.checkDetails[check.key], let error = details.failure {
       items.append(
         UIAction(
-          title: agent.map { String(format: String(localized: "pullRequest.screens.fixWith", defaultValue: "Fix with %1$@"), $0) }
-            ?? String(localized: "pullRequest.screens.fixWithAi", defaultValue: "Fix with AI"),
-          image: Lucide.sparkles.image(size: 18), attributes: controller.isBusy(.agent) ? .disabled : []
-        ) { [weak self] _ in
-          guard let self else { return }
-          controller.launchAgent(prompt: controller.fixChecksPrompt([check]))
+          title: String(localized: "pullRequest.screens.copyError", defaultValue: "Copy error"), image: Lucide.copy.image(size: 18)
+        ) { _ in
+          UIPasteboard.general.string = [error.locator, error.title, error.message].compactMap { $0 }.filter { !$0.isEmpty }
+            .joined(separator: "\n")
         })
-      items.append(
-        UIAction(
-          title: String(localized: "pullRequest.screens.rerun", defaultValue: "Rerun"), image: Lucide.rotateCw.image(size: 18),
-          attributes: controller.isBusy(.rerun) ? .disabled : []
-        ) { [weak self] _ in self?.controller.rerunFailedChecks() })
     }
     if let url = check.url.flatMap(URL.init(string:)) {
       items.append(
         UIAction(
-          title: String(localized: "pullRequest.screens.openOnGitHub", defaultValue: "Open on GitHub"),
+          title: pr.isGitLab
+            ? String(localized: "pullRequest.menu.openOnGitLab", defaultValue: "Open on GitLab")
+            : String(localized: "pullRequest.screens.openOnGitHub", defaultValue: "Open on GitHub"),
           image: Lucide.externalLink.image(size: 18)
         ) { _ in UIApplication.shared.open(url) })
     }
-    var configuration = UIButton.Configuration.plain()
-    configuration.image = Lucide.ellipsis.image(size: 18)
-    configuration.baseForegroundColor = Palette.textSecondary
-    configuration.contentInsets = .zero
-    configuration.showsActivityIndicator = controller.isBusy(.rerun) || controller.isBusy(.agent)
-    let more = UIButton(configuration: configuration)
-    more.menu = UIMenu(children: items)
-    more.showsMenuAsPrimaryAction = true
-    more.accessibilityLabel = String(
-      format: String(localized: "pullRequest.screens.checkActions", defaultValue: "More for %1$@"), check.name)
-    let icon = LucideView(
-      check.isCancelled ? .circleMinus : .circleX, size: 20, color: check.isCancelled ? Palette.textMuted : Palette.statusRed)
-    let row = ListRowView(
-      title: check.name,
-      subtitle: check.isCancelled
-        ? String(localized: "pullRequest.checkStatus.cancelled", defaultValue: "Cancelled")
-        : String(localized: "pullRequest.screens.failed", defaultValue: "Failed"),
-      leading: icon, accessory: more)
-    // The row itself stays inert so the menu button takes the touch.
-    row.isUserInteractionEnabled = true
-    return row
+    return items
+  }
+
+  private func failureBody(_ check: PullRequestCheck) -> UIView {
+    let column = UIStackView()
+    column.axis = .vertical
+    column.alignment = .leading
+    column.spacing = Spacing.md
+    column.isLayoutMarginsRelativeArrangement = true
+    column.directionalLayoutMargins = NSDirectionalEdgeInsets(
+      top: 0, leading: ListRowView.leadingInset, bottom: Spacing.lg, trailing: Spacing.lg)
+    func add(_ text: String, color: UIColor = Palette.textSecondary, lines: Int = 0, mono: Bool = false) {
+      let label = TextLabel(text, size: Typography.metaSize, color: color, lines: lines)
+      if mono { label.font = Typography.mono(Typography.metaSize) }
+      column.addArrangedSubview(label)
+    }
+    let showsLog = logs.contains(check.key)
+    switch controller.checkDetails[check.key] {
+    case nil, .loading:
+      let spinner = UIActivityIndicatorView(style: .medium)
+      spinner.startAnimating()
+      column.addArrangedSubview(spinner)
+    case .failed(let message):
+      add(message, color: Palette.statusRed)
+    case .loaded(let details):
+      if let error = details?.failure {
+        let texts: [(String?, UIColor, Int, Bool)] = [
+          (error.locator, Palette.textMuted, 1, true), (error.title, Palette.textPrimary, 2, false),
+          (error.message, Palette.statusRed, 6, true),
+        ]
+        let block = UIStackView(
+          arrangedSubviews: texts.compactMap { text, color, lines, mono in
+            guard let text, !text.isEmpty else { return nil }
+            let label = TextLabel(text, size: Typography.metaSize, color: color, lines: lines)
+            if mono { label.font = Typography.mono(Typography.metaSize) }
+            return label
+          })
+        block.axis = .vertical
+        block.spacing = Spacing.xs
+        let edge = UIView()
+        edge.backgroundColor = check.isCancelled ? Palette.textMuted : Palette.statusRed
+        edge.widthAnchor.constraint(equalToConstant: 2).isActive = true
+        let quoted = UIStackView(arrangedSubviews: [edge, block])
+        quoted.spacing = Spacing.md
+        column.addArrangedSubview(quoted)
+      } else if let step = details?.failedStep {
+        add(step, color: Palette.textPrimary, lines: 3)
+      } else if !showsLog {
+        add(String(localized: "pullRequest.prCheckDetail.noDetails", defaultValue: "No details available."))
+      }
+      if showsLog { addLog(details, to: column) }
+    }
+    if check.isBroken, canLaunchAgent {
+      var configuration = UIButton.Configuration.gray()
+      configuration.cornerStyle = .capsule
+      configuration.image = Lucide.sparkles.image(size: 14, strokeWidth: 2.2)
+      configuration.imagePadding = Spacing.xs
+      configuration.baseForegroundColor = Palette.textPrimary
+      configuration.showsActivityIndicator = controller.isBusy(.agent)
+      configuration.attributedTitle = AttributedString(
+        controller.agentLabel.map {
+          String(format: String(localized: "pullRequest.screens.fixWith", defaultValue: "Fix with %1$@"), $0)
+        } ?? String(localized: "pullRequest.screens.fixWithAi", defaultValue: "Fix with AI"),
+        attributes: AttributeContainer([.font: Typography.font(13, .semibold)]))
+      let fix = UIButton(
+        configuration: configuration,
+        primaryAction: UIAction { [weak self] _ in
+          guard let self else { return }
+          controller.launchAgent(prompt: controller.fixChecksPrompt([check]))
+        })
+      fix.isEnabled = !controller.isBusy(.agent)
+      column.addArrangedSubview(fix)
+    }
+    return column
+  }
+
+  /// Everything the host sent on the run (PRCheckDetail.tsx): its summary, the annotations, and the jobs' log tails.
+  private func addLog(_ details: PullRequestCheckRunDetails?, to column: UIStackView) {
+    func heading(_ text: String) {
+      column.addArrangedSubview(TextLabel(text, size: Typography.metaSize, weight: .semibold))
+    }
+    func line(_ text: String, color: UIColor = Palette.textSecondary) {
+      column.addArrangedSubview(TextLabel(text, size: Typography.metaSize, color: color, lines: 0))
+    }
+    guard let details else {
+      return line(String(localized: "pullRequest.checksSection.emptyJobLog", defaultValue: "No job log available yet."))
+    }
+    for text in [details.conclusion, details.title, details.summary].compactMap({ $0 }) { line(text) }
+    if !details.annotations.isEmpty {
+      heading(String(localized: "pullRequest.prCheckDetail.annotations", defaultValue: "Annotations"))
+      for note in details.annotations.prefix(20) {
+        line([note.locator, note.title, note.message].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n"))
+      }
+      if details.annotations.count > 20 {
+        line(
+          String(localized: "pullRequest.prCheckDetail.annotationsTruncated", defaultValue: "Showing first 20 annotations"),
+          color: Palette.textMuted)
+      }
+    }
+    if !details.jobs.isEmpty {
+      heading(
+        details.onlyFailedJobs
+          ? String(localized: "pullRequest.prCheckDetailContent.failedJobs", defaultValue: "Failed jobs")
+          : String(localized: "pullRequest.prCheckDetailContent.jobs", defaultValue: "Jobs"))
+      for job in details.jobs.prefix(100) {
+        line([job.name, job.state].filter { !$0.isEmpty }.joined(separator: " · "), color: Palette.textPrimary)
+        for step in job.failedSteps { line(step, color: Palette.statusRed) }
+        guard let log = job.logTail else {
+          line(
+            String(localized: "pullRequest.checksSection.emptyJobLog", defaultValue: "No job log available yet."),
+            color: Palette.textMuted)
+          continue
+        }
+        let text = UITextView()
+        text.isEditable = false
+        text.font = Typography.mono(11)
+        text.textColor = Palette.textSecondary
+        text.backgroundColor = Palette.bgBase
+        text.layer.cornerRadius = Radius.control
+        text.text = log
+        text.heightAnchor.constraint(equalToConstant: 240).isActive = true
+        column.addArrangedSubview(text)
+        text.widthAnchor.constraint(equalTo: column.layoutMarginsGuide.widthAnchor).isActive = true
+      }
+      if details.jobs.count > 100 {
+        line(String(localized: "pullRequest.prCheckDetail.jobsTruncated", defaultValue: "Showing first 100 jobs"), color: Palette.textMuted)
+      }
+    }
   }
 
   private func summary(failing: Int, cancelled: Int, running: Int, passed: Int) -> UIView? {

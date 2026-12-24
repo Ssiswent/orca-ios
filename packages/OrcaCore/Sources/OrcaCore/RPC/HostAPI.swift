@@ -22,6 +22,9 @@ public enum HostCapability {
   public static let chatPlacement = "agentSession.create.tab-placement.v1"
   public static let restartResume = "agent-session.restart-resume.phone.v1"
   public static let ticketExchange = "pairing.ticket-exchange.v1"
+  public static let markPullRequestReady = "mobile.github.markPRReadyForReview.v1"
+  public static let markPullRequestDraft = "mobile.github.markPRDraft.v1"
+  public static let markMergeRequestReady = "gitlab.updateMR.readyForReview.v1"
   public static let agentStatusNoRetry = "terminal.agent-status-no-retry.v1"
   public static let terminalQueryReply = "terminal.query-reply-input.v1"
 }

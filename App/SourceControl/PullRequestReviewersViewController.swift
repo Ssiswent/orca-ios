@@ -57,10 +57,10 @@ final class PullRequestReviewersViewController: UITableViewController, UISearchR
   private func loadPeople() {
     let api = controller.session.api
     let worktreeId = controller.worktreeId
-    let prRepo = controller.pr?.prRepo
+    let pr = controller.pr
     peopleTask = Task { [weak self] in
       do {
-        let users = try await api.pullRequestAssignableUsers(worktreeId: worktreeId, prRepo: prRepo)
+        let users = try await api.pullRequestAssignableUsers(worktreeId: worktreeId, pr: pr)
         self?.people = users
       } catch {
         self?.peopleError = PullRequestController.message(error)
