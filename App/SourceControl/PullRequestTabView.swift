@@ -404,12 +404,13 @@ enum PullRequestGates {
     pr: PullRequestInfo, details: PullRequestDetails?, detailsFailed: Bool, checks: [PullRequestCheck], checksError: String?
   ) -> [Row] {
     let loading = details == nil && !detailsFailed
-    return [
+    let gates = [
       checksGate(pr: pr, checks: checks, error: checksError),
       threadsGate(details: details, loading: loading),
       approvalsGate(pr: pr, details: details, loading: loading),
-      conflictsGate(pr: pr, detailsBase: details?.baseRefName),
     ]
+    // The service stops working out conflicts once a PR is merged or closed.
+    return pr.isOpen ? gates + [conflictsGate(pr: pr, detailsBase: details?.baseRefName)] : gates
   }
 
   private static func checksGate(pr: PullRequestInfo, checks: [PullRequestCheck], error: String?) -> Row {

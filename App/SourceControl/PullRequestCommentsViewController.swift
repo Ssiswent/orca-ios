@@ -73,6 +73,10 @@ final class PullRequestCommentsViewController: UIViewController {
     }
     scroll.addSubview(stack)
     stack.translatesAutoresizingMaskIntoConstraints = false
+    // A merged PR takes no comments: with nothing in it the bar gives the page all the room.
+    let closed = composeBar.heightAnchor.constraint(equalToConstant: 0)
+    closed.priority = .fittingSizeLevel
+    closed.isActive = true
     NSLayoutConstraint.activate([
       scroll.topAnchor.constraint(equalTo: view.topAnchor),
       scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
