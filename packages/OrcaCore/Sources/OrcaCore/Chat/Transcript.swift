@@ -40,6 +40,8 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     public var searchResults: [SearchResult] = []
     /// Images the call returned to the agent (stored on the host).
     public var outputImagePaths: [String] = []
+    /// The copy a read of an image file returned, for when the file itself can't be read.
+    public var readImagePaths: [String] = []
 
     /// A call drawn from what the client knows, for a task whose own row isn't loaded.
     public init(name: String, input: JSONValue, output: String?) {
@@ -66,6 +68,7 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
       mcpTool = json["mcpIdentity"]?["tool"]?.stringValue
       searchResults = SearchResult.list(json["webSearchResults"])
       outputImagePaths = (json["outputImagePaths"]?.arrayValue ?? []).compactMap(\.stringValue)
+      readImagePaths = (json["readImagePaths"]?.arrayValue ?? []).compactMap(\.stringValue)
     }
 
     /// A page a web search found.

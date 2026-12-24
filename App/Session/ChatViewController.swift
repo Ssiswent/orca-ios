@@ -131,6 +131,9 @@ final class ChatViewController: UIViewController {
       model.onImageUploaded = { [weak imageLoader] path, data in
         Task { @MainActor in imageLoader?.remember(path, data: data) }
       }
+      imageLoader?.savedCopy = { [weak model] path in
+        model.flatMap { ChatProjection.savedCopy(of: path, in: $0.transcript.items) }
+      }
     }
   }
   private var lastReported: (Bool, String?)?

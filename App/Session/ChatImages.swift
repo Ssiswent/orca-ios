@@ -13,6 +13,10 @@ final class ChatImageLoader {
   private var waiting: [String: [CheckedContinuation<UIImage?, Never>]] = [:]
   private var queue: [String] = []
   private var running = 0
+  /// Where a returned copy of a file is, for one the computer can't read.
+  var savedCopy: ((String) -> String?)?
+  /// Files showing their copy, looked for again once the connection is back.
+  private var copies: Set<String> = []
 
   init(api: HostAPI, worktreeId: String) {
     self.api = api
@@ -51,6 +55,8 @@ final class ChatImageLoader {
 
   /// Asks for what failed again: the connection is back.
   func retryFailed() {
+    copies.forEach { images[$0] = nil }
+    copies.removeAll()
     guard !failed.isEmpty else { return }
     failed.removeAll()
     NotificationCenter.default.post(name: Self.retried, object: self)
@@ -78,8 +84,12 @@ final class ChatImageLoader {
       running += 1
       Task {
         let data = await read(path)
-        let image = data.flatMap { UIImage(data: $0) }
+        var image = data.flatMap { UIImage(data: $0) }
         if let data, image != nil { try? data.write(to: diskURL(path), options: .atomic) }
+        if image == nil, let copy = savedCopy?(path) {
+          image = await read(copy).flatMap { UIImage(data: $0) }
+          if image != nil { copies.insert(path) }
+        }
         if let image { images[path] = image } else { failed.insert(path) }
         running -= 1
         waiting.removeValue(forKey: path)?.forEach { $0.resume(returning: image) }

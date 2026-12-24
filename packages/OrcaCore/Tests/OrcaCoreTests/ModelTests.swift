@@ -489,6 +489,13 @@ import Testing
     #expect(!ChatSessionModel.arrivedWithoutSubmission(send, in: transcript))
   }
 
+  @Test func aPluginsSkillGoesByEitherName() {
+    #expect(ChatSkillName.short("/plugin:skill hello") == "/skill hello")
+    #expect(ChatSkillName.short("/skill a:b") == "/skill a:b")
+    #expect(ChatSkillName.short("/tmp/a:b") == "/tmp/a:b")
+    #expect(ChatSkillName.short("say /plugin:skill") == "say /plugin:skill")
+  }
+
   @Test func pagesBackwardsRemovesRowsAndTracksSubmissions() {
     var transcript = ChatTranscript()
     transcript.apply(Self.snapshot)

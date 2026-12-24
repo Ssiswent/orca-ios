@@ -648,20 +648,35 @@ struct ChatProjection {
   /// The agent's words, when the item is prose.
   /// The raster file a successful read names (absolute path), else the images a call returned.
   static func viewedImagePaths(_ calls: [TranscriptItem.ToolCall]) -> [String] {
-    let raster: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "heic", "tiff"]
     var seen = Set<String>()
     var paths: [String] = []
     for call in calls {
-      let path = ["file_path", "path"].lazy.compactMap { call.input[$0]?.stringValue }.first
-      if ToolCategory.of(call) == .read, call.input["command"] == nil, let path, path.hasPrefix("/"),
-        raster.contains((path as NSString).pathExtension.lowercased())
-      {
+      if let path = imageReadPath(call) {
         if call.state != "failed", call.state != "running", seen.insert(path).inserted { paths.append(path) }
       } else {
         for stored in call.outputImagePaths where seen.insert(stored).inserted { paths.append(stored) }
       }
     }
     return paths
+  }
+
+  private static func imageReadPath(_ call: TranscriptItem.ToolCall) -> String? {
+    let raster: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "heic", "tiff"]
+    guard ToolCategory.of(call) == .read, call.input["command"] == nil,
+      let path = ["file_path", "path"].lazy.compactMap({ call.input[$0]?.stringValue }).first, path.hasPrefix("/"),
+      raster.contains((path as NSString).pathExtension.lowercased())
+    else { return nil }
+    return path
+  }
+
+  /// The copy the latest read of an image file returned (native-chat-tool-viewed-images.ts).
+  static func savedCopy(of path: String, in items: [TranscriptItem]) -> String? {
+    for call in items.reversed().lazy.compactMap(\.step) where call.state != "failed" && call.state != "running" && imageReadPath(call) == path {
+      // Rows from before the field hold it among the images the call returned.
+      let saved = (call.readImagePaths.isEmpty ? call.outputImagePaths : call.readImagePaths).first { !$0.isEmpty && $0 != path }
+      if let saved { return saved }
+    }
+    return nil
   }
 
   /// Pictures an agent put in its message, which aren't a record of work.

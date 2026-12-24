@@ -647,17 +647,20 @@ public final class ChatSessionModel {
 
   /// The agent's transcript is the only word on what was typed into its terminal.
   func reconcileTerminalSends() {
+    func parts(_ text: String) -> [Substring] {
+      ChatSkillName.short(text.trimmingCharacters(in: .whitespacesAndNewlines)).split(whereSeparator: \.isWhitespace)
+    }
     guard !pending.isEmpty else { return }
     var taken: Set<String> = []
     pending = pending.filter { send in
       let before = terminalRowsBefore[send.id] ?? []
-      let text = send.text.split(whereSeparator: \.isWhitespace)
+      let text = parts(send.text)
       let row = transcript.items.first { item in
         guard !before.contains(item.id), !taken.contains(item.id), case .message(let message) = item.body, message.role == "user" else {
           return false
         }
         // The agent may write a picture's place in among the words.
-        let words = message.text.split(whereSeparator: \.isWhitespace)
+        let words = parts(message.text)
         return words == text || (!send.attachments.isEmpty && (text.isEmpty || words.count > text.count && Array(words.suffix(text.count)) == text))
       }
       guard let row else { return true }
@@ -733,7 +736,7 @@ public final class ChatSessionModel {
   }
 
   static func arrivedWithoutSubmission(_ send: PendingSend, in transcript: ChatTranscript) -> Bool {
-    let text = send.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    let text = ChatSkillName.short(send.text.trimmingCharacters(in: .whitespacesAndNewlines))
     // Words, or else the images it carried.
     guard !text.isEmpty || !send.imagePaths.isEmpty else { return false }
     // A little slack for clock skew between the phone and the desktop.
@@ -743,7 +746,7 @@ public final class ChatSessionModel {
         message.role == "user", message.agentSenders == nil, item.card == nil else {
         return false
       }
-      let words = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
+      let words = ChatSkillName.short(message.text.trimmingCharacters(in: .whitespacesAndNewlines))
       // A file goes as an @path reference after the words, so the journal's text runs on past them.
       if !text.isEmpty { return words == text || words.hasPrefix(text + "\n") || words.hasPrefix(text + " ") }
       return words.isEmpty && (message.imagePaths == send.imagePaths || message.imagePaths.count == send.imagePaths.count)
