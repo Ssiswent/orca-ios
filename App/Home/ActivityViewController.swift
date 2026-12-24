@@ -82,7 +82,8 @@ final class ActivityViewController: UIViewController {
   // A page opened from here comes back to the same visit.
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
-    guard isMovingFromParent else { return }
+    // As a tab it is never popped: leaving with nothing over it ends the visit too.
+    guard isMovingFromParent || navigationController?.topViewController === self else { return }
     clock?.cancel()
     clock = nil
     asks.stop()

@@ -1,10 +1,10 @@
 import OrcaCore
 import UIKit
 
-/// Feed (home/tabs/MobileHomeFeedTab.tsx): what waits on the user and what is working, then bots, desktops and Tasks.
+/// Feed (home/tabs/MobileHomeFeedTab.tsx): what waits on the user and what is working, then bots and desktops.
 /// The pairing guide replaces the list until a desktop is paired.
 final class FeedViewController: UIViewController {
-  private enum Section: Hashable { case update, needsYou, working, calm, bots, desktops, tasks }
+  private enum Section: Hashable { case update, needsYou, working, calm, bots, desktops }
   private enum Item: Hashable {
     /// A newer build of this app, until it is dismissed.
     case appUpdate(version: String)
@@ -17,9 +17,6 @@ final class FeedViewController: UIViewController {
     case bot(BotKey)
     case host(PairedHost.ID)
     case pair
-    case activity
-    case tasks
-    case artifacts
   }
 
   private let model = AppModel.shared
@@ -85,7 +82,6 @@ final class FeedViewController: UIViewController {
 
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
-    Task { await ArtifactHosts.shared.check(force: true) }
     reader.start()
     setNeedsUpdateProperties()
     clock = Task { [weak self] in
@@ -138,12 +134,8 @@ final class FeedViewController: UIViewController {
       snapshot.appendSections([.bots])
       snapshot.appendItems(bots.map { .bot($0.key) }, toSection: .bots)
     }
-    snapshot.appendSections([.desktops, .tasks])
+    snapshot.appendSections([.desktops])
     snapshot.appendItems(hosts.map { .host($0.id) } + [.pair], toSection: .desktops)
-    // Listed once a connected desktop says it has them.
-    let artifacts = ArtifactHosts.shared.sessions.isEmpty ? [] : [Item.artifacts]
-    snapshot.appendItems([.activity, .tasks] + artifacts, toSection: .tasks)
-    _ = AgentHome.shared.activityNeedingYou
     Task { await ArtifactHosts.shared.check() }
     for host in hosts {
       // Read what each row shows, so a change to any of it reconfigures that row.
@@ -151,7 +143,7 @@ final class FeedViewController: UIViewController {
         _ = (session.connectionState, session.status, session.worktrees, session.isLoading)
       }
     }
-    snapshot.reconfigureItems(agentItems + hosts.map { .host($0.id) } + bots.map { .bot($0.key) } + [.activity, .tasks] + artifacts)
+    snapshot.reconfigureItems(agentItems + hosts.map { .host($0.id) } + bots.map { .bot($0.key) })
     dataSource.apply(snapshot, animatingDifferences: view.window != nil)
   }
 
@@ -159,11 +151,7 @@ final class FeedViewController: UIViewController {
   private func appendAgents(to snapshot: inout NSDiffableDataSourceSnapshot<Section, Item>) -> [Item] {
     reader.readWhenMoved()
     let agentHosts = home.hosts()
-    let sessions = agentHosts.compactMap { model.session(for: $0.id) }
-    let activity = ActivityList(
-      hosts: agentHosts, bots: sessions.flatMap(home.activity.bots(of:)), now: AgentHome.now, pending: home.writes.pending,
-      typeLabel: AgentHome.typeLabel, isBotHome: { _, _ in false })
-    let feed = FeedAsks(activity.entries, bot: home.bot(of:))
+    let (feed, anyLive) = home.asks()
     asks = Dictionary(feed.lines.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     asksTotal = feed.total
     var busy: [AgentListRow] = []
@@ -190,7 +178,7 @@ final class FeedViewController: UIViewController {
       snapshot.appendItems(rows, toSection: .working)
       items += rows
     }
-    if items.isEmpty, activity.anyLive, !home.activity.isLoading {
+    if items.isEmpty, anyLive, !home.activity.isLoading {
       snapshot.appendSections([.calm])
       snapshot.appendItems([.nothingNeedsYou], toSection: .calm)
     }
@@ -295,35 +283,6 @@ final class FeedViewController: UIViewController {
         version)
       cell.backgroundConfiguration = Self.rowBackground()
     }
-    let tasksCell = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { [weak self] cell, _, _ in
-      let connected = self?.model.sessions.values.contains { $0.connectionState == .connected } ?? false
-      cell.contentConfiguration = TileRowConfiguration(
-        icon: .listTodo, title: String(localized: "home.sections.tasks", defaultValue: "Tasks"),
-        subtitle: [
-          (String(localized: "home.sections.tasksSubtitle", defaultValue: "Browse your issues and reviews"), Palette.textSecondary)
-        ], dot: nil, enabled: connected)
-      cell.accessories = [.disclosureIndicator(options: .init(tintColor: Palette.textMuted))]
-      cell.backgroundConfiguration = Self.rowBackground()
-      cell.isUserInteractionEnabled = connected
-    }
-    let activityCell = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { cell, _, item in
-      let isActivity = item == .activity
-      cell.contentConfiguration = TileRowConfiguration(
-        icon: isActivity ? .bell : .files,
-        title: isActivity
-          ? String(localized: "home.tabs.activity", defaultValue: "Activity")
-          : String(localized: "home.more.artifacts", defaultValue: "Artifacts"),
-        subtitle: [
-          (
-            isActivity
-              ? String(localized: "orcaios.home.activitySubtitle", defaultValue: "What needs you and what finished")
-              : String(localized: "orcaios.home.artifactsSubtitle", defaultValue: "HTML and Markdown files you published"),
-            Palette.textSecondary
-          )
-        ], dot: nil, needsYou: isActivity ? AgentHome.shared.activityNeedingYou : 0)
-      cell.accessories = [.disclosureIndicator(options: .init(tintColor: Palette.textMuted))]
-      cell.backgroundConfiguration = Self.rowBackground()
-    }
     let header = UICollectionView.SupplementaryRegistration<HomeSectionHeader>(
       elementKind: UICollectionView.elementKindSectionHeader
     ) { [weak self] header, _, indexPath in
@@ -398,8 +357,6 @@ final class FeedViewController: UIViewController {
       case .bot(let key): collection.dequeueConfiguredReusableCell(using: botCell, for: indexPath, item: key)
       case .host(let id): collection.dequeueConfiguredReusableCell(using: hostCell, for: indexPath, item: id)
       case .pair: collection.dequeueConfiguredReusableCell(using: pairCell, for: indexPath, item: item)
-      case .tasks: collection.dequeueConfiguredReusableCell(using: tasksCell, for: indexPath, item: item)
-      case .activity, .artifacts: collection.dequeueConfiguredReusableCell(using: activityCell, for: indexPath, item: item)
       }
     }
     dataSource.supplementaryViewProvider = { collection, kind, indexPath in
@@ -417,36 +374,6 @@ final class FeedViewController: UIViewController {
   private func pairDesktop(_ offer: PairingOffer? = nil) {
     let pairing = PairingViewController(offer: offer)
     present(UINavigationController(rootViewController: pairing), animated: true)
-  }
-
-  /// That desktop's Tasks, on its own page stack; making a workspace from a task opens it.
-  private func openTasks(_ session: HostSession) {
-    let tasks = TasksViewController(session: session)
-    tasks.onOpenWorkspace = { [weak self] session, worktreeId in
-      self?.navigationController?.pushViewController(SessionViewController(session: session, worktreeId: worktreeId), animated: true)
-    }
-    navigationController?.pushViewController(tasks, animated: true)
-  }
-
-  /// Asks the desktops again, since one may have turned sharing off; several that have it ask which.
-  private func openArtifacts(from cell: UIView?) {
-    Task {
-      await ArtifactHosts.shared.check(force: true)
-      let sessions = ArtifactHosts.shared.sessions
-      func open(_ session: HostSession) { present(ArtifactsViewController.modal(session: session), animated: true) }
-      if sessions.count == 1 { return open(sessions[0]) }
-      let none = String(localized: "home.more.artifactsNeedsComputer", defaultValue: "Connect a computer with Artifacts to see them")
-      let picker = UIAlertController(
-        title: sessions.isEmpty ? none : String(localized: "home.more.artifactsOn", defaultValue: "Open Artifacts on"), message: nil,
-        preferredStyle: sessions.isEmpty ? .alert : .actionSheet)
-      for session in sessions { picker.addAction(UIAlertAction(title: session.name, style: .default) { _ in open(session) }) }
-      picker.addAction(
-        sessions.isEmpty
-          ? UIAlertAction(title: String(localized: "common.ok", defaultValue: "OK"), style: .default)
-          : UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
-      picker.popoverPresentationController?.sourceView = cell ?? view
-      present(picker, animated: true)
-    }
   }
 
   private func openHost(_ id: PairedHost.ID) {
@@ -467,35 +394,13 @@ extension FeedViewController: UICollectionViewDelegate {
       let actions = AskActions(screen: self, asks: reader)
       if line.more > 0, let bot = line.bot { actions.openItems(of: bot, hostId: line.first.hostId) } else { actions.open(line.first) }
     case .working(let id): if let row = working[id] { AgentRowActions(screen: self).open(row) }
-    case .moreAsks: navigationController?.pushViewController(ActivityViewController(), animated: true)
+    case .moreAsks: (tabBarController as? HomeTabController)?.open(.activity)
     case .moreWorking: (tabBarController as? HomeTabController)?.open(.agents)
     case .nothingNeedsYou: break
     case .bot(let key):
       if let (bot, session) = botRows[key] { BotDirectory.open(bot, in: session, from: navigationController) }
     case .host(let id): openHost(id)
     case .pair: pairDesktop()
-    case .activity: navigationController?.pushViewController(ActivityViewController(), animated: true)
-    case .artifacts: openArtifacts(from: collectionView.cellForItem(at: indexPath))
-    case .tasks:
-      // home/MobileHomeTasksSection.tsx: one connected desktop opens straight away; more ask which.
-      let connected = model.orderedHosts.compactMap { model.session(for: $0.id) }
-        .filter { $0.connectionState == .connected }
-      if connected.count == 1 {
-        openTasks(connected[0])
-      } else if connected.count > 1, let cell = collectionView.cellForItem(at: indexPath) {
-        let picker = UIAlertController(
-          title: String(localized: "home.listFooter.hostPickerTitle", defaultValue: "Open Tasks On"), message: nil,
-          preferredStyle: .actionSheet)
-        let names = connected.map(\.name)
-        for session in connected {
-          // Two desktops with one name are told apart by their address.
-          let title = names.count { $0 == session.name } > 1 ? "\(session.name) · \(HostEndpoint.display(session.host.endpoint))" : session.name
-          picker.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in self?.openTasks(session) })
-        }
-        picker.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
-        picker.popoverPresentationController?.sourceView = cell
-        present(picker, animated: true)
-      }
     case .none: break
     }
   }
