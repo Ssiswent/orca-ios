@@ -94,8 +94,15 @@ final class OrcaUpdateViewController: SettingsPageViewController {
         }
       }
     case .current(let version):
-      config = state(
-        .circleCheck, String(localized: "host.updates.alreadyCurrent", defaultValue: "Orca is up to date"), detail: version)
+      // The newest release, yet behind the computer it is reached through: never called up to date.
+      if let computer = session.computer, let its = computer.status?.appVersion, AppVersion.isNewer(its, than: version) {
+        config = state(
+          .info, String(format: String(localized: "host.updates.olderThanHost", defaultValue: "Older than %1$@"), computer.name),
+          detail: version)
+      } else {
+        config = state(
+          .circleCheck, String(localized: "host.updates.alreadyCurrent", defaultValue: "Orca is up to date"), detail: version)
+      }
     case .failed(.notBack):
       config = state(
         .wifiOff, String(format: String(localized: "host.updates.notBack", defaultValue: "%1$@ hasn’t come back"), session.name),
