@@ -961,6 +961,14 @@ final class BotItemViewController: UIViewController {
           guard !text.isEmpty else {
             return String(localized: "chat.ask.answerPlaceholder", defaultValue: "Type your answer")
           }
+          // The host refuses a longer comment, and every retry with it: the card keeps the answers.
+          guard text.utf16.count <= BotItemComment.textLimit else {
+            let limit = BotItemComment.textLimit.formatted()
+            return String(
+              localized: "bots.items.ask.heldTextLimit",
+              defaultValue:
+                "Your answers go as one comment, which takes up to \(limit) characters. Shorten an answer and try again.")
+          }
           var comment = BotItemComment(text: text)
           comment.questionId = ask.askId
           comment.skipped = skipped

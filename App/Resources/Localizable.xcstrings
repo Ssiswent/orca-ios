@@ -108041,6 +108041,77 @@
         }
       }
     },
+    "bots.items.ask.heldTextLimit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your answers go as one comment, which takes up to %1$@ characters. Shorten an answer and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的回答会作为一条评论发送，一条评论最多包含 %1$@ 个字符。请缩短某个回答后重试"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的回答會作為一則留言送出，一則留言最多 %1$@ 個字元。請縮短某則回答後再試一次。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Antworten gehen als ein Kommentar, der höchstens %1$@ Zeichen aufnimmt. Kürze eine Antwort und versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus respuestas van en un solo comentario, que admite hasta %1$@ caracteres. Acorta una respuesta e inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vos réponses partent en un seul commentaire, qui accepte au plus %1$@ caractères. Raccourcissez une réponse et réessayez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回答は1件のコメントとして送信され、%1$@文字までです。回答を短くして、もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "답변은 댓글 하나로 보내지며, 최대 %1$@자까지 담을 수 있습니다. 답변을 줄이고 다시 시도하세요."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suas respostas vão como um único comentário, que aceita até %1$@ caracteres. Encurte uma resposta e tente novamente."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ответы уходят одним комментарием, а в нём не больше %1$@ символов. Сократите один из ответов и попробуйте снова."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla %1$@ karakter alır. Bir yanıtı kısaltıp yeniden dene."
+          }
+        }
+      }
+    },
     "bots.items.ask.next": {
       "extractionState": "manual",
       "localizations": {
