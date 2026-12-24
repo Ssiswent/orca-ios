@@ -128,13 +128,7 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     let area = CGRect(x: 0, y: 0, width: view.bounds.width - view.safeAreaInsets.right, height: view.bounds.height)
     return SplitResize.Stage(
       host: view, below: grip, area: area, end: edge, start: edge, narrowest: Self.narrowest,
-      stops: Self.stops.map { $0 * view.bounds.width }, keepsTrailing: true,
-      relay: { [weak self] line, _ in
-        guard let self else { return }
-        setList(max(80, min(line, view.bounds.width - view.safeAreaInsets.right - Self.narrowest)).rounded())
-        view.setNeedsLayout()
-        view.layoutIfNeeded()
-      })
+      stops: Self.stops.map { $0 * view.bounds.width }, keepsTrailing: true)
   }
 
   private func dropList(_ drop: SplitResize.Drop) {
@@ -151,7 +145,6 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     case .away:
       hidesList = true
       fadeOver { showList(false) }
-      setList(fitting(listShare * view.bounds.width))
     }
   }
 

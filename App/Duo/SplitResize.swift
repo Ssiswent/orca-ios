@@ -1,8 +1,9 @@
 import UIKit
 
-/// Dragging the line between two pages as the system does between two apps. The page that narrows is a picture on a
-/// card, sliding out of sight; the one that widens is the page itself, blurred, laid out anew behind the blur as often
-/// as that can be done without holding up the finger. The list beside a page and two sessions side by side both use it.
+/// Dragging the line between two pages as the system does between two apps: each is a picture on a card, blurred the
+/// further the line is from where it was, and only the cards move while the finger does. The pages themselves are laid
+/// out once, when the finger lets go, and show as the blur clears. The list beside a page and two sessions side by side
+/// both use it.
 @MainActor
 final class SplitResize {
   struct Stage {
@@ -19,8 +20,6 @@ final class SplitResize {
     let stops: [CGFloat]
     /// The page after the line can't be dragged away.
     var keepsTrailing = false
-    /// Lays out the page that widens, the leading one or the other, for the line being here; nothing is kept.
-    let relay: (_ line: CGFloat, _ leading: Bool) -> Void
   }
 
   enum Drop {
@@ -41,12 +40,6 @@ final class SplitResize {
   private var away: Bool?
   private var atLimit = false
   private var line: CGFloat = 0
-  /// The line the page behind the blur was last laid out for, and when it may be again.
-  private var laid: CGFloat?
-  private var relaysAfter: CFTimeInterval = 0
-  private var relays = false
-  private var movedAt: CFTimeInterval = 0
-  private var speed: CGFloat = 0
 
   fileprivate static let gap: CGFloat = 12
 
@@ -64,9 +57,6 @@ final class SplitResize {
     guard let stage = stage?() else { return }
     current = stage
     line = (stage.end + stage.start) / 2
-    laid = nil
-    speed = 0
-    movedAt = CACurrentMediaTime()
     let cards = Cards(stage)
     stage.host.insertSubview(cards, belowSubview: stage.below)
     self.cards = cards
@@ -82,16 +72,13 @@ final class SplitResize {
     if leaves != away {
       away = leaves
       UIImpactFeedbackGenerator(style: leaves == nil ? .light : .heavy).impactOccurred()
-      cards.fade(leading: leaves == true, trailing: leaves == false)
+      cards.dim(leading: leaves == true, trailing: leaves == false)
     }
     let limit = raw < stage.narrowest || raw > width - stage.narrowest
     if limit != atLimit {
       atLimit = limit
       if limit { UIImpactFeedbackGenerator(style: .rigid).impactOccurred() }
     }
-    let now = CACurrentMediaTime()
-    speed = abs((near ?? raw) - line) / max(0.004, now - movedAt)
-    movedAt = now
     line = near ?? raw
     if near != stop {
       // Drawn in, and let out again.
@@ -101,38 +88,11 @@ final class SplitResize {
     } else {
       place(cards, stage)
     }
-    relaySoon()
   }
 
   private func place(_ cards: Cards, _ stage: Stage) {
     cards.place(at: line)
     divider.center.x = stage.area.minX + line
-  }
-
-  /// The last place the finger rests always gets its layout, however soon after another.
-  private func relaySoon() {
-    guard !relays else { return }
-    relays = true
-    DispatchQueue.main.asyncAfter(deadline: .now() + max(0, relaysAfter - CACurrentMediaTime())) { [weak self] in
-      guard let self else { return }
-      relays = false
-      relay()
-    }
-  }
-
-  private func relay() {
-    guard let cards, let stage = current, let leading = cards.widens, laid.map({ abs($0 - line) >= 3 }) ?? true else { return }
-    let start = CACurrentMediaTime()
-    // Nobody reads what flies by; the finger gets the frames.
-    if speed > 900, start - movedAt < 0.05 {
-      relaysAfter = start + 0.05
-      return relaySoon()
-    }
-    UIView.performWithoutAnimation { stage.relay(line, leading) }
-    laid = line
-    cards.show(leading: leading, laidAt: line)
-    let now = CACurrentMediaTime()
-    relaysAfter = now + min(0.4, max(0.06, (now - start) * 5))
   }
 
   private func end() {
@@ -174,60 +134,108 @@ final class SplitResize {
       guard self.cards === cards else { return }
       self.cards = nil
       onDrop?(.at(rest))
-      cards.clear(at: rest)
+      cards.clear()
     }
   }
 }
 
-/// What lies over the two pages while the line between them moves.
+/// The two pictures, over the pages they are of.
 private final class Cards: UIView {
   private let leading: Card
   private let trailing: Card
   /// The line they were pictured at.
   private let origin: CGFloat
-  /// The dark around the cards; it leaves out the page that shows itself.
-  private let ground = UIView()
-  /// The dark round the corners of that page: a border whose inner edge is the corner.
-  private let rim = UIView()
-  /// Where that page doesn't reach yet.
-  private let filler = UIView()
-  private let blur = UIVisualEffectView(effect: nil)
-  /// The blur's strength, set by how far along its appearing it is stopped.
-  private var strength: UIViewPropertyAnimator?
-  /// Which side is wider than its picture, the leading one or the other.
-  private(set) var widens: Bool?
-  /// That side shows the page itself, laid out for the line here.
-  private var laidAt: CGFloat?
-
-  private static let corner: CGFloat = 22
-  private static let border: CGFloat = 60
+  private static let dark = UIColor { $0.userInterfaceStyle == .dark ? .black : UIColor(white: 0.82, alpha: 1) }
 
   init(_ stage: SplitResize.Stage) {
     let area = stage.area
     let first = CGRect(x: area.minX, y: area.minY, width: stage.end, height: area.height)
     let second = CGRect(x: area.minX + stage.start, y: area.minY, width: area.width - stage.start, height: area.height)
-    leading = Card(of: stage.host, first, holdsEnd: true)
-    trailing = Card(of: stage.host, second, holdsEnd: false)
+    leading = Card(of: stage.host, first, gripAtEnd: true, dim: Self.dark)
+    trailing = Card(of: stage.host, second, gripAtEnd: false, dim: Self.dark)
     origin = (stage.end + stage.start) / 2
     super.init(frame: area)
     clipsToBounds = true
     isUserInteractionEnabled = false
-    let dark = UIColor { $0.userInterfaceStyle == .dark ? .black : UIColor(white: 0.82, alpha: 1) }
-    ground.backgroundColor = dark
-    ground.frame = bounds
-    ground.alpha = 0
-    filler.backgroundColor = Palette.bgBase
-    rim.layer.borderWidth = Self.border
-    rim.layer.borderColor = dark.resolvedColor(with: stage.host.traitCollection).cgColor
-    rim.layer.cornerRadius = Self.border + Self.corner
-    rim.isHidden = true
-    [ground, filler, leading, trailing, blur, rim].forEach(addSubview)
+    addSubview(leading)
+    addSubview(trailing)
     leading.frame = first.offsetBy(dx: -area.minX, dy: -area.minY)
     trailing.frame = second.offsetBy(dx: -area.minX, dy: -area.minY)
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  /// Off the page: corners, and the dark between them.
+  func lift(at line: CGFloat) {
+    UIView.animate(withDuration: 0.18, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) { [self] in
+      backgroundColor = Self.dark
+      leading.layer.cornerRadius = 22
+      trailing.layer.cornerRadius = 22
+      place(at: line)
+    }
+  }
+
+  func place(at line: CGFloat) {
+    let end = line - SplitResize.gap / 2
+    let start = line + SplitResize.gap / 2
+    // Neither page is drawn for the width it has now, the wider it is off the less so.
+    let blur = min(abs(line - origin) / 50, 1) * 0.3
+    leading.place(CGRect(x: 0, y: 0, width: max(0, end), height: bounds.height), blur: blur)
+    trailing.place(CGRect(x: start, y: 0, width: max(0, bounds.width - start), height: bounds.height), blur: blur)
+  }
+
+  /// The page that letting go would close goes dark.
+  func dim(leading first: Bool, trailing second: Bool) {
+    UIView.animate(withDuration: 0.15, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) { [self] in
+      leading.shade.alpha = first ? 0.6 : 0
+      trailing.shade.alpha = second ? 0.6 : 0
+    }
+  }
+
+  /// Both pages are laid out where the line rests: they show through as the blur clears.
+  func clear() {
+    leading.clear()
+    trailing.clear()
+    UIView.animate(withDuration: 0.2, delay: 0.06, options: [.curveEaseInOut, .allowUserInteraction]) { [self] in
+      backgroundColor = .clear
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [self] in removeFromSuperview() }
+  }
+}
+
+/// A page's picture at the size it had, held by its leading edge as the page itself is: narrower, it loses its end;
+/// wider, it has room it wasn't drawn for.
+private final class Card: UIView {
+  /// The half of the divider's grip over the page's edge, left out of the picture.
+  private static let grip: CGFloat = 4
+  private let picture: UIView
+  private let size: CGSize
+  private let gripAtEnd: Bool
+  private let blur = UIVisualEffectView(effect: nil)
+  /// The blur's strength, set by how far along its appearing it is stopped.
+  private var strength: UIViewPropertyAnimator?
+  /// Over the blur, which an alpha on the card would undo.
+  let shade = UIView()
+
+  init(of host: UIView, _ rect: CGRect, gripAtEnd: Bool, dim: UIColor) {
+    let shown = CGRect(x: gripAtEnd ? rect.minX : rect.minX + Self.grip, y: rect.minY, width: rect.width - Self.grip, height: rect.height)
+    picture = host.resizableSnapshotView(from: shown, afterScreenUpdates: false, withCapInsets: .zero) ?? UIView()
+    size = rect.size
+    self.gripAtEnd = gripAtEnd
+    super.init(frame: rect)
+    backgroundColor = Palette.bgBase
+    clipsToBounds = true
+    layer.cornerCurve = .continuous
+    shade.backgroundColor = dim
+    shade.alpha = 0
+    addSubview(picture)
+    addSubview(blur)
+    addSubview(shade)
     let strength = UIViewPropertyAnimator(duration: 1, curve: .linear) { [blur] in blur.effect = UIBlurEffect(style: .regular) }
     strength.pausesOnCompletion = true
     strength.pauseAnimation()
     self.strength = strength
+    place(rect, blur: 0)
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -240,114 +248,25 @@ private final class Cards: UIView {
     strength.stopAnimation(true)
   }
 
-  /// Off the page: corners, and the dark between them.
-  func lift(at line: CGFloat) {
-    UIView.animate(withDuration: 0.18, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) { [self] in
-      ground.alpha = 1
-      leading.layer.cornerRadius = Self.corner
-      trailing.layer.cornerRadius = Self.corner
-      place(at: line)
-    }
+  func place(_ rect: CGRect, blur amount: CGFloat) {
+    frame = rect
+    picture.frame = CGRect(x: gripAtEnd ? 0 : Self.grip, y: 0, width: size.width - Self.grip, height: size.height)
+    blur.frame = CGRect(origin: .zero, size: rect.size)
+    shade.frame = blur.frame
+    if let strength, strength.state == .active, !strength.isRunning { strength.fractionComplete = amount }
   }
 
-  func place(at line: CGFloat) {
-    let end = max(0, line - SplitResize.gap / 2)
-    let start = line + SplitResize.gap / 2
-    let first = CGRect(x: 0, y: 0, width: end, height: bounds.height)
-    let second = CGRect(x: start, y: 0, width: max(0, bounds.width - start), height: bounds.height)
-    leading.place(first)
-    trailing.place(second)
-    let wider: Bool? = abs(line - origin) < 1 ? widens : line > origin
-    if wider != widens {
-      widens = wider
-      laidAt = nil
-      leading.alpha = 1
-      trailing.alpha = 1
-      bringSubviewToFront(blur)
-      bringSubviewToFront(rim)
-      bringSubviewToFront(wider == true ? trailing : leading)
-      // They come in where they belong, not from where they last were.
-      UIView.performWithoutAnimation {
-        blur.frame = line > origin ? first : second
-        rim.frame = blur.frame.insetBy(dx: -Self.border, dy: -Self.border)
-      }
-    }
-    guard let widens else { return }
-    let wide = widens ? first : second
-    blur.frame = wide
-    // Enough to take the edge off lines wrapping anew, not to hide them.
-    strength?.fractionComplete = min(abs(line - origin) / 60, 1) * 0.16
-    rim.isHidden = laidAt == nil
-    filler.isHidden = laidAt == nil
-    rim.frame = wide.insetBy(dx: -Self.border, dy: -Self.border)
-    guard let laidAt else { return ground.frame = bounds }
-    if widens {
-      ground.frame = CGRect(x: end, y: 0, width: bounds.width - end, height: bounds.height)
-      filler.frame = CGRect(x: min(laidAt - SplitResize.gap / 2, end), y: 0, width: max(0, line - laidAt), height: bounds.height)
-    } else {
-      ground.frame = CGRect(x: 0, y: 0, width: start, height: bounds.height)
-      filler.frame = CGRect(x: start, y: 0, width: max(0, laidAt - line), height: bounds.height)
-    }
-  }
-
-  /// The page on the side that widens was laid out for `line`: it shows in place of its picture.
-  func show(leading side: Bool, laidAt line: CGFloat) {
-    guard side == widens else { return }
-    let first = laidAt == nil
-    laidAt = line
-    UIView.performWithoutAnimation { place(at: line) }
-    guard first else { return }
-    let card = side ? leading : trailing
-    UIView.animate(withDuration: 0.2, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) { card.alpha = 0 }
-  }
-
-  func fade(leading first: Bool, trailing second: Bool) {
-    UIView.animate(withDuration: 0.15, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) { [self] in
-      if widens != true { leading.alpha = first ? 0.4 : 1 }
-      if widens != false { trailing.alpha = second ? 0.4 : 1 }
-    }
-  }
-
-  /// Both pages are laid out where the line rests: the blur clears, and the rest goes. The blur can't be faded by an
-  /// alpha, which would take from it what it blurs.
-  func clear(at line: CGFloat) {
-    filler.isHidden = true
+  /// The page is under the card, laid out: the picture goes first, and what blur is left clears over the page.
+  func clear() {
     if let strength {
       strength.isReversed = true
       strength.continueAnimation(withTimingParameters: UICubicTimingParameters(animationCurve: .easeOut), durationFactor: 0.3)
     }
-    UIView.animate(withDuration: 0.25, delay: 0.1, options: [.curveEaseInOut, .allowUserInteraction]) { [self] in
-      [leading, trailing, ground, rim].forEach { $0.alpha = 0 }
-    } completion: { [self] _ in removeFromSuperview() }
-  }
-}
-
-/// A page's picture at the size it had, held by the edge that is dragged.
-private final class Card: UIView {
-  /// The half of the divider's grip over the page's edge, left out of the picture.
-  private static let grip: CGFloat = 4
-  private let picture: UIView
-  private let size: CGSize
-  private let holdsEnd: Bool
-
-  init(of host: UIView, _ rect: CGRect, holdsEnd: Bool) {
-    let shown = CGRect(x: holdsEnd ? rect.minX : rect.minX + Self.grip, y: rect.minY, width: rect.width - Self.grip, height: rect.height)
-    picture = host.resizableSnapshotView(from: shown, afterScreenUpdates: false, withCapInsets: .zero) ?? UIView()
-    size = rect.size
-    self.holdsEnd = holdsEnd
-    super.init(frame: rect)
-    backgroundColor = Palette.bgBase
-    clipsToBounds = true
-    layer.cornerCurve = .continuous
-    addSubview(picture)
-    place(rect)
-  }
-
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  func place(_ rect: CGRect) {
-    frame = rect
-    picture.frame = CGRect(x: holdsEnd ? rect.width - size.width : Self.grip, y: 0, width: size.width - Self.grip, height: size.height)
+    UIView.animate(withDuration: 0.16, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { [self] in
+      picture.alpha = 0
+      shade.alpha = 0
+      backgroundColor = .clear
+    }
   }
 }
 
