@@ -1,0 +1,213 @@
+import Observation
+import OrcaCore
+import UIKit
+
+/// One bot's items and what Orca itself asks for it, read again whenever its desktop says they moved
+/// (items/use-phone-bot-items.ts).
+@MainActor
+@Observable
+final class BotItemsModel {
+  enum Group: String, CaseIterable {
+    case needsYou = "needs_you", working, waiting, planned, snoozed, stale, closed
+
+    var title: String {
+      switch self {
+      case .needsYou: BotItemStatusText.name(.needsYou)
+      case .working: BotItemStatusText.name(.working)
+      case .waiting: BotItemStatusText.name(.waiting)
+      case .planned: BotItemStatusText.name(.planned)
+      case .snoozed: String(localized: "bots.items.group.snoozed", defaultValue: "Snoozed")
+      case .stale: String(localized: "bots.items.group.stale", defaultValue: "Stale")
+      case .closed: String(localized: "bots.items.group.closed", defaultValue: "Closed")
+      }
+    }
+
+    var foldedByDefault: Bool { self == .planned || self == .snoozed || self == .stale || self == .closed }
+  }
+
+  @ObservationIgnored let route: BotRoute
+  private(set) var listing: BotItemsListing?
+  private(set) var closedCursor: String?
+  /// The last read failed; what it read before stays up.
+  private(set) var error: String?
+  /// Its chats, for the ones waiting on an approval or an answer.
+  private(set) var tree: BotChatTree?
+  private var closedPages: [BotItem] = []
+  /// The seen mark as the page opened: rows changed since keep their dot while it stays open.
+  private var seenEventId: String?
+  @ObservationIgnored private var updates: Task<Void, Never>?
+  @ObservationIgnored private var reading = false
+  @ObservationIgnored private var queued = false
+
+  /// The last read of each bot, so opening its items again shows them at once.
+  private static var lastRead: [String: BotItemsListing] = [:]
+
+  init(route: BotRoute) {
+    self.route = route
+    listing = Self.lastRead[key]
+    closedCursor = listing?.nextClosedCursor
+  }
+
+  private var session: HostSession { route.session }
+  private var key: String { "\(session.host.id)|\(route.botId)" }
+
+  func start() {
+    guard updates == nil else { return }
+    read()
+    let stream = session.botUpdates(botId: route.botId, kinds: BotChangeScope.all)
+    updates = Task { [weak self] in
+      for await _ in stream { self?.read() }
+    }
+  }
+
+  func stop() {
+    updates?.cancel()
+    updates = nil
+  }
+
+  /// One read at a time; a change during a read queues exactly one more.
+  func read() {
+    queued = true
+    guard !reading else { return }
+    reading = true
+    let api = session.api
+    let botId = route.botId
+    Task {
+      while queued {
+        queued = false
+        async let chats = try? api.botChatTree(botId: botId)
+        do {
+          let next = try await api.botItems(botId: botId)
+          if seenEventId == nil { seenEventId = next.seenEventId }
+          // Closed pages already read stay; the first page's own rows win over them.
+          if closedPages.isEmpty { closedCursor = next.nextClosedCursor }
+          if listing != next { listing = next }
+          Self.lastRead[key] = next
+          error = nil
+          await api.markBotItemsOpened(botId: botId)
+        } catch {
+          self.error = TasksViewController.message(error)
+        }
+        if let chats = await chats, chats != tree { tree = chats }
+      }
+      reading = false
+    }
+  }
+
+  /// Reads the next page of closed items; false when it couldn't.
+  func readMoreClosed() async -> Bool {
+    guard let cursor = closedCursor else { return true }
+    do {
+      let page = try await session.api.botItems(botId: route.botId, closedCursor: cursor)
+      closedPages += page.items.filter { !$0.status.isOpen }
+      closedCursor = page.nextClosedCursor
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  var staleDays: Double? { route.bot?.itemsStale.days }
+
+  func unseen(_ item: BotItem) -> Bool {
+    BotItem.eventNumber(item.othersLastEventId) > BotItem.eventNumber(seenEventId ?? listing?.seenEventId ?? "")
+  }
+
+  var all: [BotItem] {
+    let first = listing?.items ?? []
+    let known = Set(first.map(\.uid))
+    return first + closedPages.filter { !known.contains($0.uid) }
+  }
+
+  func item(_ uid: String) -> BotItem? { all.first { $0.uid == uid } }
+
+  /// The items by group, each in the order its section lists them; an item answered here is left out.
+  func groups(now: Double) -> [Group: [BotItem]] {
+    var groups: [Group: [BotItem]] = [:]
+    for item in all {
+      let group: Group =
+        !item.status.isOpen
+        ? .closed
+        : item.isSnoozed(now: now)
+          ? .snoozed : item.isStale(days: staleDays, now: now) ? .stale : Group(rawValue: item.status.rawValue) ?? .planned
+      if group == .needsYou, BotNeedsYouAnswers.shared.hides(BotNeedsYouAnswers.key(item)) { continue }
+      groups[group, default: []].append(item)
+    }
+    for (group, rows) in groups {
+      groups[group] = rows.sorted { a, b in
+        if group == .snoozed { return (a.snoozedUntil ?? 0, -a.number) < (b.snoozedUntil ?? 0, -b.number) }
+        let left = (unseen(a) ? 1 : 0, a.activityAt(now: now), a.number)
+        return left > (unseen(b) ? 1 : 0, b.activityAt(now: now), b.number)
+      }
+    }
+    return groups
+  }
+
+  var closedTotal: Int { (listing?.counts[.done] ?? 0) + (listing?.counts[.canceled] ?? 0) }
+
+  /// Orca's own asks: chats and workers waiting on the owner, approvals first.
+  var asks: [BotAsk] {
+    var byDispatch: [String: BotItem] = [:]
+    for item in all { for link in item.links where link.kind == "dispatch" { byDispatch[link.latest ?? link.ref] = item } }
+    let workers = Dictionary((route.activity?.workers ?? []).map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+    var asks: [BotAsk] = []
+    for chat in tree?.chats ?? [] where !chat.closed {
+      if chat.live == "needs-you" {
+        let row = session.worktree(id: route.bot?.homeWorktreeId ?? "")?.agents.first {
+          $0.paneKey == ChatPane.key(chat.liveSessionId ?? chat.id)
+        }
+        asks.append(
+          BotAsk(
+            id: "chat:\(chat.id)", approval: row?.state == "blocked",
+            title: chat.isHome ? String(localized: "bots.chats.home", defaultValue: "Home Chat") : chat.title,
+            line: row?.compactLine.map(MarkdownPreview.plain), worker: nil, at: chat.lastActiveAt, target: .chat(chat)))
+      }
+      for worker in chat.running where worker.state == .needsYou {
+        let activity = worker.dispatchId.flatMap { workers["worker:\($0)"] }
+        let item = worker.dispatchId.flatMap { byDispatch[$0] }
+        asks.append(
+          BotAsk(
+            id: "worker:\(worker.id)", approval: activity?.dot == "permission",
+            title: item.map { "#\($0.number) \($0.title)" } ?? worker.title, line: nil,
+            worker: item == nil ? nil : worker.title, at: worker.startedAt,
+            target: worker.worktreeId == nil ? nil : .worker(worker)))
+      }
+    }
+    return asks.filter(\.approval) + asks.filter { !$0.approval }
+  }
+
+  var accessRequests: [BotAccessRequest] {
+    guard let bot = route.bot else { return [] }
+    return session.rowFacts(of: bot).access.filter { !BotNeedsYouAnswers.shared.hides("access:\($0.id)") }
+  }
+}
+
+/// A chat or a worker waiting on the owner.
+struct BotAsk: Equatable {
+  enum Target: Equatable {
+    case chat(BotChat)
+    case worker(BotChatWorker)
+  }
+
+  var id: String
+  var approval: Bool
+  var title: String
+  /// What it says while it waits, when its status carries it.
+  var line: String?
+  /// The worker that asks, when the row takes its item's title.
+  var worker: String?
+  var at: Double
+  /// What a tap opens; nil when the phone can't reach it.
+  var target: Target?
+
+  var text: String {
+    var need = line
+      ?? (approval
+        ? String(localized: "bots.needs.permission", defaultValue: "Permission needed")
+        : String(localized: "bots.needs.waiting", defaultValue: "Waiting for you"))
+    if target == nil {
+      need = String(localized: "bots.needs.whereItRuns", defaultValue: "\(need) · open it where it runs")
+    }
+    return [worker, need].compactMap { $0 }.joined(separator: " · ")
+  }
+}

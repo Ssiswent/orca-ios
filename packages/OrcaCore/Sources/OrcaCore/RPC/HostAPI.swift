@@ -68,6 +68,34 @@ public enum HostCapability {
   public static let discoverWorkspaceSkills = "skills.discover-workspace.v1"
 }
 
+/// The bot features a host may or may not have (shared/bot-runtime-capabilities.ts).
+extension HostCapability {
+  public static let botCreate = "bots.create.v1"
+  public static let botItems = "bots.items.v1"
+  public static let mcpServers = "mcp-servers.v1"
+  public static let botToolSignIn = "bots.tools.owned-sign-in.v1"
+  public static let botConnectors = "bots.connectors.v1"
+  public static let botTemplates = "bots.templates.v2"
+  public static let botAvatarColor = "bots.avatar-color.v1"
+  public static let botAvatarOutfit = "bots.avatar-outfit.v1"
+  public static let botAvatarRevision = "bots.avatar-revision.v3"
+  public static let botItemAttachments = "bots.item-comment-attachments.v1"
+  public static let botItemStaging = "bots.item-attachment-staging.v1"
+  public static let botItemRequestId = "bots.item-comment-request-id.v1"
+  public static let botItemQuestionId = "bots.item-comment-question-id.v1"
+  public static let botItemPlain = "bots.item-comment-plain.v1"
+  public static let botItemSkipped = "bots.item-comment-skipped.v1"
+  public static let botItemWaiting = "bots.item-waiting.v1"
+  public static let botItemCancelNoReason = "bots.item-cancel-no-reason.v1"
+  public static let botItemMarkPrune = "bots.item-mark-prune.v1"
+  public static let botTidyUpTime = "bots.tidy-up-time.v1"
+  public static let botSlackPostAs = "bots.slack-post-as.v1"
+  public static let botSlackScopedRemove = "bots.slack.scoped-remove.v1"
+  public static let botChatAppPeople = "bots.chat-app-people.v1"
+  public static let googlePhoneSignIn = "bots.google-phone-sign-in.v1"
+  public static let connectorSignInOnPhone = "connectors.sign-in-on-phone.v1"
+}
+
 /// What this client tells the host it can read. Each string is a promise to understand a newer wire
 /// shape, so the list holds only what is implemented here.
 public enum ClientCapability {
@@ -83,6 +111,10 @@ public enum ClientCapability {
     "terminal.host-pane-respawn.v1",
     "accounts.usage-updates.v1",
     "agent-cli-update.finish-event.v1",
+    "bots.item-waiting.v1",
+    "bots.persistent-needs-you.v1",
+    "items.wait-ended.v1",
+    "bots.chat-tree-connector-origins.v1",
   ]
 }
 

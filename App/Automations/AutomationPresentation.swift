@@ -3,6 +3,7 @@ import UIKit
 
 /// The words an automation page shows for runs, dates and owners (automation-run-presentation.ts,
 /// automation-orphan-issue-copy.ts, automation-run-row-words.ts).
+@MainActor
 enum AutomationPresentation {
   static func status(_ status: String) -> String {
     switch status {
@@ -32,18 +33,41 @@ enum AutomationPresentation {
     return formatter.string(from: Date(timeIntervalSince1970: milliseconds / 1000))
   }
 
-  /// "Daily at 9:00 AM · Asia/Shanghai".
+  /// The schedule, with its time zone only when it isn't the phone's (automation-schedule-label.ts).
   static func schedule(_ automation: Automation) -> String {
-    "\(AutomationEditorViewController.scheduleLabel(automation.rrule)) · \(automation.timezone)"
+    guard automation.hasSchedule else {
+      return automation.once
+        ? String(localized: "automations.mobile.once", defaultValue: "Once")
+        : String(localized: "automations.botTarget.noSchedule", defaultValue: "Only on events")
+    }
+    let schedule = AutomationWhenRows.label(automation.rrule)
+    return automation.timezone.isEmpty || automation.timezone == TimeZone.current.identifier
+      ? schedule : "\(schedule) · \(automation.timezone)"
   }
 
-  /// "Next: <date>", or that a paused one has none (automation-next-run-label.ts).
+  /// The next run in the phone's words: today, tomorrow, a weekday this week, else its date
+  /// (automation-next-run-label.ts).
   static func nextRun(_ automation: Automation) -> String {
-    automation.enabled
-      ? String(
-        format: String(localized: "automations.mobile.nextDate", defaultValue: "Next: %1$@"),
-        date(automation.nextRunAt, timezone: automation.timezone))
-      : String(localized: "automations.mobile.noNextScheduledRun", defaultValue: "No next scheduled run")
+    guard automation.enabled else {
+      return String(localized: "automations.mobile.noNextScheduledRun", defaultValue: "No next scheduled run")
+    }
+    guard let due = automation.runsNextAt else {
+      return automation.hasSchedule
+        ? String(localized: "automations.mobile.noNextScheduledRun", defaultValue: "No next scheduled run")
+        : String(localized: "automations.botEvents.nextRun", defaultValue: "Runs on events")
+    }
+    let at = Date(timeIntervalSince1970: due / 1000)
+    let time = at.formatted(date: .omitted, time: .shortened)
+    let calendar = Calendar.current
+    let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: .now), to: calendar.startOfDay(for: at)).day ?? 0
+    switch days {
+    case 0: return String(localized: "automations.mobile.nextRunToday", defaultValue: "Next run today at \(time)")
+    case 1: return String(localized: "automations.mobile.nextRunTomorrow", defaultValue: "Next run tomorrow at \(time)")
+    case 2...6:
+      let day = at.formatted(.dateTime.weekday(.wide))
+      return String(localized: "automations.mobile.nextRunWeekday", defaultValue: "Next run \(day) at \(time)")
+    default: return String(localized: "automations.mobile.nextRunDate", defaultValue: "Next run \(date(due))")
+    }
   }
 
   /// What fired a run: Run now, the event's source (in English, as the official row words), or `scheduled`.

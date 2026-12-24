@@ -74,7 +74,7 @@ extension HostAPI {
       // A host too old to say where it is can still bring it back.
       guard failure.reason == .unsupported else { throw failure }
     }
-    return try await reveal(sessionId)
+    return try await revealChat(sessionId)
   }
 
   /// Opens whoever sent a message between agents. `messageIds` help the host tell apart runs that reused an address.
@@ -107,7 +107,7 @@ extension HostAPI {
     switch location?["kind"]?.stringValue {
     case "chat":
       guard let sessionId = location?["sessionId"]?.stringValue else { return nil }
-      return Self.isGroupMember(sessionId) ? try await openRoom(of: sessionId) : try await reveal(sessionId)
+      return Self.isGroupMember(sessionId) ? try await openRoom(of: sessionId) : try await revealChat(sessionId)
     case "terminal":
       guard let handle = location?["handle"]?.stringValue else { return nil }
       return try await openTerminal(handle)
@@ -130,10 +130,13 @@ extension HostAPI {
     }
   }
 
-  private func reveal(_ sessionId: String) async throws(ChatOpenFailure) -> ChatPlace {
+  /// Brings a chat's tab back. `link` is the thread a bot link named, which the host checks still leads to this chat.
+  @discardableResult
+  public func revealChat(_ sessionId: String, link: JSONValue? = nil) async throws(ChatOpenFailure) -> ChatPlace {
     do {
-      let reply = try await connection.request(
-        "agentSession.reveal", ["sessionId": .string(sessionId), "navigation": "caller"], timeout: .seconds(15))
+      var params: [String: JSONValue] = ["sessionId": .string(sessionId), "navigation": "caller"]
+      if let link { params["botLinkTarget"] = link }
+      let reply = try await connection.request("agentSession.reveal", .object(params), timeout: .seconds(15))
       guard reply["ok"]?.boolValue == true, let worktreeId = reply["workspaceId"]?.stringValue else {
         throw ChatOpenFailure(code: reply["refusal"]?["code"]?.stringValue, details: reply["refusal"]?["details"])
       }

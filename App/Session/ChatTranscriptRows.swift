@@ -1426,26 +1426,6 @@ final class CodeBlockView: UIView {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 }
 
-/// bot-quiet-result.ts: a bot's answer that ends with NO_REPLY had nothing worth reporting. The marker never
-/// shows; an answer that was only the marker reads "Nothing to report".
-enum BotQuietResult {
-  static let marker = "NO_REPLY"
-  private static let ending = try! NSRegularExpression(pattern: "(?:^|\\s)[`*_]*NO_REPLY[`*_.!]*\\s*$")
-
-  /// The words without their trailing marker(s), and whether there was one.
-  static func strip(_ text: String) -> (words: String, quiet: Bool) {
-    var words = text
-    var quiet = false
-    while let match = ending.firstMatch(in: words, range: NSRange(words.startIndex..., in: words)),
-      let range = Range(match.range, in: words)
-    {
-      quiet = true
-      words = String(words[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-    return (words, quiet)
-  }
-}
-
 enum ChatClipboard {
   /// Copy writes plain text and Markdown, so pasting back into the composer keeps formatting.
   static func copy(_ markdown: String) {

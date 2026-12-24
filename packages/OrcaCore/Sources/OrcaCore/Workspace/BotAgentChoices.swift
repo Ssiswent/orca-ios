@@ -6,6 +6,11 @@ public struct BotAgentChoices: Sendable, Equatable {
     public var agent: String
     /// Why it can't start there as it is; nil when it can.
     public var unavailable: String?
+
+    public init(agent: String, unavailable: String? = nil) {
+      self.agent = agent
+      self.unavailable = unavailable
+    }
   }
 
   public var agents: [String]

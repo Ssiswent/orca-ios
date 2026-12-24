@@ -258,25 +258,12 @@ public struct GoogleSetupReading: Sendable, Equatable {
   }
 }
 
-public struct GoogleStatus: Sendable, Equatable {
-  public var clientId: String?
-  public var accounts: [(email: String, ready: [GoogleSetupRun.Service])]
-
-  public static func == (a: Self, b: Self) -> Bool {
-    a.clientId == b.clientId && a.accounts.map(\.email) == b.accounts.map(\.email) && a.accounts.map(\.ready) == b.accounts.map(\.ready)
-  }
-
-  init(_ json: JSONValue) {
-    clientId = json["client"]?["clientId"]?.stringValue
-    accounts = (json["accounts"]?.arrayValue ?? []).compactMap { account in
-      guard let email = account["email"]?.stringValue else { return nil }
-      let entries = account["services"]?.arrayValue ?? []
-      // A choice counts once every one of its services is ready.
-      let ready = GoogleSetupRun.Service.allCases.filter { choice in
-        let own = entries.filter { choice.apis.contains($0["service"]?.stringValue ?? "") }
-        return !own.isEmpty && own.allSatisfy { $0["state"]?.stringValue == "ready" }
-      }
-      return (email, ready)
+extension GoogleStatus.Account {
+  /// A choice counts once every one of its services is ready.
+  public var ready: [GoogleSetupRun.Service] {
+    GoogleSetupRun.Service.allCases.filter { choice in
+      let own = services.filter { choice.apis.contains($0.service) }
+      return !own.isEmpty && own.allSatisfy(\.ready)
     }
   }
 }
@@ -293,10 +280,5 @@ extension HostAPI {
     ]
     if !anyCopy { params["copy"] = .number(Double(run.copy(of: card, values))) }
     return GoogleSetupReading(try await connection.request("bots.googleSetup.answer", .object(params)))
-  }
-
-  /// `check` asks Google again rather than reading what is known.
-  public func googleStatus(check: Bool = false) async throws -> GoogleStatus {
-    GoogleStatus(try await connection.request("google.status", check ? ["check": true] : [:]))
   }
 }

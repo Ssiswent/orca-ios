@@ -16,7 +16,7 @@ extension ChatViewController {
 
   // MARK: Questions and approvals
 
-  func promptLook(_ item: TranscriptItem) -> ActivityLook {
+  static func promptLook(_ item: TranscriptItem) -> ActivityLook {
     guard let receipt = item.receipt, !ChatProjection.isWaiting(item) else {
       let approval: Bool = { if case .approval = item.body { true } else { false } }()
       return ActivityLook(
@@ -66,7 +66,7 @@ extension ChatViewController {
       receipt.command?.contains("\n") == true ? "\(line.trimmingCharacters(in: .whitespaces))…" : String(line)
     }
     return ActivityLook(
-      icon: icon, text: Self.words(receipt), detail: first ?? (receipt.isPlan ? receipt.title : nil), running: false,
+      icon: icon, text: words(receipt), detail: first ?? (receipt.isPlan ? receipt.title : nil), running: false,
       opens: receipt.detail != nil || receipt.toolName == nil, value: time, note: receipt.feedback)
   }
 
@@ -149,7 +149,7 @@ extension ChatViewController {
               ? String(localized: "chat.receipt.cancelledBy", defaultValue: "Cancelled on %1$@")
               : String(localized: "chat.receipt.resolver", defaultValue: "Answered on %1$@"), name)))
     }
-    let look = promptLook(item)
+    let look = Self.promptLook(item)
     let page = ChatDetailSheet.Page(
       title: receipt.isQuestion ? String(localized: "orcaios.chat.questionTitle", defaultValue: "Question") : look.text,
       subtitle: receipt.resolvedAt.map(MessageClock.full), parts: parts,

@@ -75,14 +75,16 @@ extension HostAPI {
     }
   }
 
-  /// Uploads a file into the chat's attachment store and returns its host path, for an `@path` reference.
+  /// Uploads a file into the chat's attachment store and returns its host path, for an `@path` reference. `item:<uid>`
+  /// as the session stages it for a bot item's comment instead.
   public func uploadFile(_ data: Data, name: String, sessionId: String, progress: (@Sendable (Double) -> Void)? = nil) async throws -> String {
     try Task.checkCancellation()
     guard data.count <= AttachmentLimits.maxFileBytes else {
       throw AttachmentError.tooLarge
     }
+    let item = sessionId.hasPrefix("item:") ? String(sessionId.dropFirst(5)) : nil
     let start: JSONValue = [
-      "sessionId": .string(sessionId), "name": .string(String(name.prefix(1024))), "byteLength": .number(Double(data.count)),
+      item == nil ? "sessionId" : "item": .string(item ?? sessionId), "name": .string(String(name.prefix(1024))), "byteLength": .number(Double(data.count)),
     ]
     guard let uploadId = try await connection.request("agentSessionAttachment.uploadStart", start)["uploadId"]?.stringValue else {
       throw AttachmentError.uploadRefused
@@ -209,5 +211,6 @@ public struct BotGroupPost: Equatable, Sendable {
     guard images.reduce(0, { $0 + $1.data.count }) <= 64 * 1024 * 1024 else { throw AttachmentError.tooLarge }
   }
 
+  var images: [BotGroupMessage.Image] { zip(imagePaths, imageNames).map { .init(name: $1, path: $0) } }
   var preview: String { ([text] + imageNames).filter { !$0.isEmpty }.joined(separator: "\n") }
 }

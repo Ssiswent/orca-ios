@@ -113,4 +113,66 @@ import Testing
     #expect(snapshot.others.map(\.provider) == ["antigravity"])
     #expect(snapshot.others.first?.buckets.first?.name == "Pro")
   }
+
+  @Test func readsSchedulesBackIntoPresets() {
+    let weekly = AutomationSchedule(parsing: "30 8 * * 0")
+    #expect(weekly.cadence == .weekly && weekly.day == 0 && weekly.hour == 8 && weekly.minute == 30)
+    #expect(AutomationSchedule(parsing: "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9;BYMINUTE=0").cron == "0 9 * * 1-5")
+    #expect(AutomationSchedule(parsing: "FREQ=DAILY;INTERVAL=2;BYHOUR=9;BYMINUTE=0").cadence == .custom)
+    #expect(AutomationSchedule(parsing: "0 9 1 * *").cron == nil)
+  }
+
+  private func botAutomation(_ extra: [String: JSONValue] = [:]) throws -> Automation {
+    let fields: [String: JSONValue] = [
+      "id": "a", "name": "Triage", "prompt": "Look", "enabled": true, "rrule": "0 9 * * 1-5", "dtstart": 5, "createdAt": 1,
+      "bot": [
+        "botId": "b1", "runsIn": "new", "resultsTo": ["channel": "C1", "ref": "slack:T1:C1", "label": "#ops"], "home": "t1",
+        "agentSetup": ["agent": "codex", "launch": ["model": "m"]],
+      ],
+    ]
+    return try #require(Automation(.object(fields.merging(extra) { $1 }), owner: nil))
+  }
+
+  @Test func sendsOnlyWhatChangedOnABotsAutomation() throws {
+    let saved = try botAutomation()
+    var draft = BotAutomationDraft(saved)
+    #expect(!draft.changed(from: saved))
+    draft.name = " Triage "
+    draft.target?.resultsTo = .channel("C1", ref: "slack:T1:C1", label: "#ops").at("#ops")
+    #expect(!draft.changed(from: saved))
+    draft.target?.resultsTo = .channel("C1", label: "#ops").at(" #dev ")
+    #expect(
+      draft.updates(from: saved, now: 9) == [
+        "bot": [
+          "botId": "b1", "runsIn": "new", "resultsTo": ["channel": "#dev"],
+          "agentSetup": ["agent": "codex", "launch": ["model": "m"]],
+        ]
+      ])
+    draft = BotAutomationDraft(saved)
+    draft.target?.run(inChat: true)
+    #expect(draft.target?.agent == nil)
+    draft.target?.resultsTo = .linear("")
+    #expect(draft.missing == .linearIssue)
+  }
+
+  @Test func eventsOnlyAutomationsCarryNoSchedule() throws {
+    let saved = try botAutomation(["dtstart": 253_370_764_800_000, "on": [["id": "t", "source": "github", "event": "pr_opened"]]])
+    #expect(!saved.hasSchedule && saved.runsNextAt == nil)
+    #expect(saved.eventsHaveThreads(eventsOnly: true))
+    var draft = BotAutomationDraft(saved)
+    #expect(draft.eventsOnly && !draft.changed(from: saved))
+    draft.eventsOnly = false
+    #expect(draft.updates(from: saved, now: 9) == ["rrule": "0 9 * * 1-5", "dtstart": 9])
+    // A wait without a deadline runs when it expires.
+    #expect(try botAutomation(["dtstart": 253_370_764_800_000, "once": [:]]).runsNextAt == 604_800_001)
+    #expect(try botAutomation(["dtstart": 253_370_764_800_000, "once": ["by": 70]]).runsNextAt == 70)
+  }
+
+  @Test func keepsAnUnreadableTargetAsItIs() throws {
+    let saved = try botAutomation(["bot": ["botId": "b1", "runsIn": "sidecar", "resultsTo": "chat"]])
+    #expect(saved.isBot && saved.bot == nil)
+    var draft = BotAutomationDraft(saved)
+    draft.prompt = "Else"
+    #expect(draft.updates(from: saved, now: 9) == ["prompt": "Else"])
+  }
 }

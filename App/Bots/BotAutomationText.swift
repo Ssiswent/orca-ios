@@ -2,6 +2,7 @@ import OrcaCore
 import UIKit
 
 /// When a bot's automation runs, in words (bots/mobile-bot-sheet-copy.ts).
+@MainActor
 enum BotAutomationText {
   static func event(source: String, event: String?) -> String {
     switch (source, event ?? "") {
@@ -38,5 +39,26 @@ enum BotAutomationText {
     case ("webhook", _): String(localized: "bots.events.webhookFallback", defaultValue: "When its webhook is called")
     default: String(localized: "bots.events.anyFallback", defaultValue: "On an event")
     }
+  }
+
+  /// Its schedule, then each event that starts it, and Paused while it is off.
+  static func when(_ row: BotAutomationRow) -> String {
+    var parts = row.hasSchedule ? [AutomationWhenRows.label(row.rrule)] : []
+    parts += row.on.map { event(source: $0.source, event: $0.event) }
+    if !row.enabled { parts.append(String(localized: "bots.automations.paused", defaultValue: "Paused")) }
+    return parts.joined(separator: " · ")
+  }
+
+  /// Why its events never start it: the bot has no connector for them.
+  static func wontFire(_ row: BotAutomationRow, bot: Bot) -> String? {
+    let missing = row.unheardSources(bot)
+    guard !missing.isEmpty else { return nil }
+    let names = missing.map { ["gmail", "calendar"].contains($0) ? "Google" : BotConnectorName.names[$0] ?? $0 }
+      .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+    let connectors = names.formatted(.list(type: .or))
+    return row.hasSchedule
+      ? String(
+        localized: "automations.eventsWontFire", defaultValue: "Runs on its schedule only: needs the \(connectors) connector")
+      : String(localized: "automations.wontFire", defaultValue: "Won’t run: needs the \(connectors) connector")
   }
 }

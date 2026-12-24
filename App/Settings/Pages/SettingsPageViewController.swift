@@ -20,6 +20,7 @@ class SettingsPageViewController: UITableViewController {
   struct Option {
     var title: String
     var subtitle: String? = nil
+    var image: UIImage? = nil
     var selected: Bool
     var enabled = true
     var action: () -> Void
@@ -330,7 +331,7 @@ class SettingsPageViewController: UITableViewController {
     button.menu = UIMenu(
       options: .singleSelection,
       children: options.map { option in
-        let action = UIAction(title: option.title, subtitle: option.subtitle, state: option.selected ? .on : .off) { _ in
+        let action = UIAction(title: option.title, subtitle: option.subtitle, image: option.image, state: option.selected ? .on : .off) { _ in
           option.action()
         }
         if !option.enabled { action.attributes = .disabled }

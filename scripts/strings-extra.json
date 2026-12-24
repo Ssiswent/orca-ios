@@ -310,6 +310,17 @@
         "wrote": "{{actor}} wrote",
         "openPullRequest": "Open pull request",
         "openCommit": "Open commit"
+      },
+      "bots": {
+        "items": {
+          "moveFailedOne": "Couldn’t move it: {{why}}"
+        },
+        "accessLink": {
+          "notOwner": "This request is for another Orca account. Sign in as the bot’s owner to review it.",
+          "expired": "This request was already opened or has expired. Open the bot’s settings to see what is waiting.",
+          "failed": "Couldn’t open this request. Check your connection, then try again.",
+          "unsupported": "Review this request in Orca on your computer."
+        }
       }
     },
     "chat": {
@@ -330,6 +341,9 @@
       },
       "turnStatus": {
         "waitingForYou": "Waiting for you"
+      },
+      "automation": {
+        "ran": "Ran"
       }
     },
     "home": {
@@ -353,6 +367,13 @@
     },
     "session": {
       "openingWorkspace": "Opening workspace"
+    },
+    "bots": {
+      "google": {
+        "turnOn": {
+          "warning": "{{who}} will be able to have {{name}} read and send your email, calendar and files."
+        }
+      }
     }
   },
   "zh": {
@@ -665,6 +686,17 @@
         "wrote": "{{actor}} 写道",
         "openPullRequest": "打开拉取请求",
         "openCommit": "打开提交"
+      },
+      "bots": {
+        "items": {
+          "moveFailedOne": "无法移动：{{why}}"
+        },
+        "accessLink": {
+          "notOwner": "这个申请属于另一个 Orca 账号。请用机器人所有者的账号登录后再处理。",
+          "expired": "这个申请已经打开过或已过期。可以到机器人的设置里查看等待处理的申请。",
+          "failed": "无法打开这个申请。请检查网络连接后重试。",
+          "unsupported": "请在电脑上的 Orca 里处理这个申请。"
+        }
       }
     },
     "overrides": {
@@ -866,6 +898,13 @@
     },
     "session": {
       "openingWorkspace": "正在打开工作区"
+    },
+    "bots": {
+      "google": {
+        "turnOn": {
+          "warning": "{{who}} 将可以让 {{name}} 读取和发送你的邮件、日历与文件。"
+        }
+      }
     }
   },
   "zh-Hant": {
@@ -1178,6 +1217,17 @@
         "wrote": "{{actor}} 寫道",
         "openPullRequest": "開啟拉取請求",
         "openCommit": "開啟提交"
+      },
+      "bots": {
+        "items": {
+          "moveFailedOne": "無法移動：{{why}}"
+        },
+        "accessLink": {
+          "notOwner": "這個申請屬於另一個 Orca 帳號。請用機器人擁有者的帳號登入後再處理。",
+          "expired": "這個申請已經開啟過或已過期。可以到機器人的設定裡查看等待處理的申請。",
+          "failed": "無法開啟這個申請。請檢查網路連線後重試。",
+          "unsupported": "請在電腦上的 Orca 裡處理這個申請。"
+        }
       }
     },
     "chat": {
@@ -1299,6 +1349,9 @@
           "complete": "已達成"
         },
         "tokenUsage": "{{used}} / {{budget}} 個詞元"
+      },
+      "automation": {
+        "ran": "已執行"
       }
     },
     "home": {
@@ -1322,6 +1375,13 @@
     },
     "session": {
       "openingWorkspace": "正在開啟工作區"
+    },
+    "bots": {
+      "google": {
+        "turnOn": {
+          "warning": "{{who}} 將可以讓 {{name}} 讀取和傳送你的郵件、行事曆與檔案。"
+        }
+      }
     }
   }
 }
