@@ -20,6 +20,8 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     var meta: String?
     var message: String?
     var count: Int { entries.count + branchFiles.count }
+    /// What each row is, whatever else about it changes.
+    var rowIds: [String] { entries.map { "\($0.area):\($0.path):\($0.oldPath ?? "")" } + branchFiles.map(\.path) }
   }
 
   /// The commit area's decision (source-control-primary-action-decision.ts), for the bar and its label.
@@ -34,6 +36,8 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   private var loadError: String?
   /// The git action running now ("commit", "push", a row's path …); one at a time, as the official screen.
   private var busyAction: String?
+  /// A commit went through and its status hasn't shown yet.
+  private var justCommitted = false
   /// A failed action, shown over the list (over the bar on the PR tab) until the next one.
   private var notice: String?
   /// The commit that failed last, kept until another action or a commit made elsewhere.
@@ -403,6 +407,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   }
 
   private func rebuild() {
+    let shown = sections
     sections = []
     if let status {
       let conflicts = status.entries.filter(\.isConflict).sorted { $0.path < $1.path }
@@ -454,10 +459,14 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
       meta: syncMeta, note: pausedNote, busy: busy, readError: status?.readError)
     header.show(commits: commitsAhead ?? 0)
     header.isHidden = !ready
-    table.reloadData()
+    updateRows(from: shown)
     sizeHeader()
     table.isHidden = hubTab != .changes || !ready
-    cleanState.isHidden = hubTab != .changes || !ready || sections.contains { $0.count > 0 } || status?.isCapped == true
+    let isClean = hubTab == .changes && ready && !sections.contains { $0.count > 0 } && status?.isCapped != true
+    let wasCommitted = isClean && cleanState.isHidden && justCommitted
+    cleanState.isHidden = !isClean
+    if isClean { justCommitted = false }
+    if wasCommitted { fadeInCleanState() }
     segments.setTitle(
       prController.isGitLab
         ? String(localized: "sourceControl.hubTab.mergeRequest", defaultValue: "Merge request")
@@ -469,6 +478,52 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     // The Commits page's Push and Update branch follow what runs here.
     commitsPage?.tableView.reloadData()
     navigationItem.rightBarButtonItem?.isEnabled = ready
+  }
+
+  /// A row staged or unstaged fades out where it was and in where it goes (file-row-moves.tsx); many at once just change.
+  private func updateRows(from old: [FileSection]) {
+    let (was, now) = (old.map(\.id), sections.map(\.id))
+    let kept = was.filter(now.contains)
+    var (gone, new): ([IndexPath], [IndexPath]) = ([], [])
+    var isOrdered = kept == now.filter(was.contains)
+    for id in kept {
+      let (from, to) = (was.firstIndex(of: id)!, now.firstIndex(of: id)!)
+      let (before, after) = (old[from].rowIds, sections[to].rowIds)
+      let (beforeSet, afterSet) = (Set(before), Set(after))
+      isOrdered = isOrdered && beforeSet.count == before.count && afterSet.count == after.count
+        && before.filter(afterSet.contains) == after.filter(beforeSet.contains)
+      gone += before.indices.filter { !afterSet.contains(before[$0]) }.map { [from, $0] }
+      new += after.indices.filter { !beforeSet.contains(after[$0]) }.map { [to, $0] }
+    }
+    let goneSections = IndexSet(was.indices.filter { !now.contains(was[$0]) })
+    let newSections = IndexSet(now.indices.filter { !was.contains(now[$0]) })
+    let moves = gone.count + new.count + goneSections.reduce(0) { $0 + old[$1].count } + newSections.reduce(0) { $0 + sections[$1].count }
+    guard isOrdered, moves <= 20, !old.isEmpty, table.window != nil, !table.isHidden, table.numberOfSections == old.count else {
+      return table.reloadData()
+    }
+    if moves > 0 || !goneSections.isEmpty || !newSections.isEmpty {
+      table.performBatchUpdates {
+        table.deleteRows(at: gone, with: .fade)
+        table.deleteSections(goneSections, with: .fade)
+        table.insertSections(newSections, with: .fade)
+        table.insertRows(at: new, with: .fade)
+      }
+    }
+    for path in table.indexPathsForVisibleRows ?? [] {
+      if let cell = table.cellForRow(at: path) as? GitFileCell { configure(cell, at: path) }
+    }
+    for index in sections.indices { (table.headerView(forSection: index) as? FileSectionHeader).map { configure($0, for: index) } }
+  }
+
+  /// A commit that empties the list ends in the clean state coming in.
+  private func fadeInCleanState() {
+    let isStill = UIAccessibility.isReduceMotionEnabled
+    cleanState.alpha = 0
+    if !isStill { cleanState.transform = CGAffineTransform(scaleX: 0.96, y: 0.96) }
+    UIView.animate(withDuration: isStill ? 0.15 : 0.24, delay: 0, options: .curveEaseOut) { [cleanState] in
+      cleanState.alpha = 1
+      cleanState.transform = .identity
+    }
   }
 
   /// Loading, or why status can't be read, in place of both tabs.
@@ -1203,6 +1258,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
         }
       }
       guard let self else { return }
+      justCommitted = busyAction?.hasPrefix("commit") == true && failure == nil && refusedCommit == nil
       busyAction = nil
       notice = failure
       commitFailure = refusedCommit
@@ -1670,8 +1726,13 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { sections[section].count }
 
   func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
-    let section = sections[section]
     let header = tableView.dequeueReusableHeaderFooterView(withIdentifier: FileSectionHeader.reuseIdentifier) as? FileSectionHeader
+    if let header { configure(header, for: section) }
+    return header
+  }
+
+  private func configure(_ header: FileSectionHeader, for index: Int) {
+    let section = sections[index]
     var actions: [UIAction] = []
     let merging = status?.conflictOperation == "merge"
     // A capped listing may hold changes it doesn't show, so Stage all stays even with nothing listed to stage.
@@ -1693,24 +1754,26 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
           attributes: unstageablePaths.isEmpty || busy ? .disabled : []
         ) { [weak self] _ in self?.unstageAll() })
     }
-    header?.configure(
+    header.configure(
       title: section.id == "branch" ? section.title : "\(section.title) \(section.entries.count)", meta: section.meta,
       message: section.message, actions: actions)
-    return header
   }
 
   func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
     let cell = tableView.dequeueReusableCell(withIdentifier: GitFileCell.reuseIdentifier, for: indexPath) as! GitFileCell
+    configure(cell, at: indexPath)
+    return cell
+  }
+
+  private func configure(_ cell: GitFileCell, at indexPath: IndexPath) {
     guard let entry = entry(at: indexPath) else {
-      cell.configure(file: sections[indexPath.section].branchFiles[indexPath.row], enabled: branchCompare?.canOpenFiles == true)
-      return cell
+      return cell.configure(file: sections[indexPath.section].branchFiles[indexPath.row], enabled: branchCompare?.canOpenFiles == true)
     }
     cell.configure(
       entry: entry, rowBusy: busyAction == entry.path || busyAction == "resolve:\(entry.path)", busy: busy,
       onToggle: { [weak self] in
         if entry.canUnstage { self?.unstage(entry) } else { self?.stage(entry) }
       }, onResolve: { [weak self] in self?.resolve(entry, $0) })
-    return cell
   }
 
   /// The change at a row; nil for a file already committed on the branch.
