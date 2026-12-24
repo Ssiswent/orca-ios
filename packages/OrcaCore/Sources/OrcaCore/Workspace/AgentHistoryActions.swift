@@ -24,6 +24,9 @@ public struct RestartOffer: Sendable, Equatable {
 }
 
 extension AgentHistorySession {
+  /// Its chat is a bot's seat in a group, answered in the group's room and never in a terminal.
+  public var isGroupMember: Bool { structuredSessionId?.hasPrefix("bot-group-member-") == true }
+
   /// The live workspace that picks this session up: its own, else the one the list was opened from. Either must
   /// run on the computer that holds the transcript.
   public func resumeTarget(worktrees: [Worktree], repos: [Repo], activeWorktreeId: String?) throws -> Worktree {
@@ -62,10 +65,11 @@ extension AgentHistorySession {
     let folders = ([cwd].compactMap { $0 } + cwdAliases).map(Self.normalizedPath)
     var best: (worktree: Worktree, rest: Int)?
     for worktree in worktrees where !worktree.path.isEmpty {
-      let root = Self.normalizedPath(worktree.path)
-      for folder in folders where folder == root || folder.hasPrefix(root == "/" ? root : root + "/") {
-        let rest = folder.count - root.count
-        if best.map({ rest < $0.rest }) ?? true { best = (worktree, rest) }
+      for root in AgentHistoryScope.workspacePaths(worktree, worktrees: worktrees).map(Self.normalizedPath) {
+        for folder in folders where folder == root || folder.hasPrefix(root == "/" ? root : root + "/") {
+          let rest = folder.count - root.count
+          if best.map({ rest < $0.rest }) ?? true { best = (worktree, rest) }
+        }
       }
     }
     return best?.worktree
@@ -123,7 +127,9 @@ extension CharacterSet {
 public enum ReopenChatFailure: Error, Sendable, Equatable {
   /// Nothing happened on the host, so the conversation may still be resumed in a terminal.
   case unsupported
-  case gone, workspaceRemoved, unreachable
+  case gone, unreachable
+  /// Its workspace is gone, or the whole project with it.
+  case worktreeRemoved, folderRemoved, projectRemoved
 }
 
 extension HostAPI {
@@ -144,14 +150,43 @@ extension HostAPI {
     return SessionHandoffPrompts(focused: focused, full: reply["full"]?.stringValue)
   }
 
+  /// The room a group member's chat is answered in, now or before it left; nil when no group has it.
+  public func groupRoom(ofSession sessionId: String) async throws -> (group: BotGroup, threadId: String?)? {
+    let reply = try await connection.request("bots.groups.list", [:])
+    guard let room = Self.groupRoom(ofSession: sessionId, in: reply),
+      let group = try BotGroupListing(reply).groups.first(where: { $0.id == room.groupId })
+    else { return nil }
+    return (group, room.threadId)
+  }
+
+  static func groupRoom(ofSession sessionId: String, in reply: JSONValue) -> BotGroupRoom? {
+    let holds = { (room: JSONValue) -> Bool in
+      (room["members"]?.arrayValue ?? []).contains { $0["sessionId"]?.stringValue == sessionId }
+        || (room["formerSessionIds"]?.arrayValue ?? []).contains { $0.stringValue == sessionId }
+    }
+    for group in reply["groups"]?.arrayValue ?? [] {
+      guard let id = group["id"]?.stringValue else { continue }
+      if holds(group) { return BotGroupRoom(groupId: id) }
+      if let thread = group["threads"]?.arrayValue?.first(where: holds) {
+        return BotGroupRoom(groupId: id, threadId: thread["id"]?.stringValue)
+      }
+    }
+    return nil
+  }
+
   /// Brings a chat back as a tab, wherever it is on the host (`agentSession.reveal`).
   public func revealChat(sessionId: String) async throws -> (worktreeId: String, sessionId: String) {
-    let failure = { (code: String?) -> ReopenChatFailure in
+    let failure = { (code: String?, details: JSONValue?) -> ReopenChatFailure in
       switch code {
       case "invalid_argument", "method_not_found", "forbidden", "structured_agent_session_unsupported",
         "runtime_compat_block":
         .unsupported
-      case "agent_session_workspace_removed": .workspaceRemoved
+      case "agent_session_workspace_removed":
+        switch details?["workspaceKind"]?.stringValue {
+        case "project": .projectRemoved
+        case "folder": .folderRemoved
+        default: .worktreeRemoved
+        }
       case "agent_session_identity_required": .gone
       default: .unreachable
       }
@@ -161,12 +196,12 @@ extension HostAPI {
       reply = try await connection.request(
         "agentSession.reveal", ["sessionId": .string(sessionId), "navigation": "caller"], timeout: .seconds(15))
     } catch let error as RPCError {
-      throw failure(error.code)
+      throw failure(error.code, error.data)
     } catch is ConnectionError {
       throw ReopenChatFailure.unreachable
     }
     guard reply["ok"]?.boolValue == true, let worktreeId = reply["workspaceId"]?.stringValue else {
-      throw failure(reply["refusal"]?["code"]?.stringValue)
+      throw failure(reply["refusal"]?["code"]?.stringValue, reply["refusal"]?["details"])
     }
     return (worktreeId, reply["sessionId"]?.stringValue ?? sessionId)
   }
