@@ -716,8 +716,7 @@ final class GitDiffViewController: UIViewController, UITableViewDataSource, UITa
               image: Lucide.gitPullRequest.image(size: 18)
             ) { [weak self] _ in
               guard let self else { return }
-              navigationController?.pushViewController(
-                SourceControlViewController(session: session, worktreeId: worktreeId, showsPullRequest: true), animated: true)
+              openAlongside(SourceControlViewController(session: session, worktreeId: worktreeId, showsPullRequest: true), as: "pr")
             }
           ]))
     }

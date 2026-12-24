@@ -18,6 +18,8 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
   private var foldedStack: [UIViewController]?
   /// The crease's centre in this view while the device is held partly open, else nil.
   private var crease: CGFloat?
+  /// The band the crease takes then.
+  private(set) var bookCrease: CGRect?
 
   /// The list's width with the device flat: a third of the screen, never narrower than a phone's list reads well.
   private static let flatListFraction: CGFloat = 0.38
@@ -66,6 +68,7 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
       followCrease()
       // The second column's stack can sleep through a change of safe area, its page laid out for the last posture.
       detailNavigation?.view.setNeedsLayout()
+      trimDock()
     }
   }
 
@@ -76,10 +79,12 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
 
   private func followCrease() {
     var found: CGFloat?
+    var book: CGRect?
     var across: CGRect?
     if #available(iOS 27.1, *), let region = view.reservedRegions(kind: .division).first(where: \.isActive)?.frame {
       if region.height > region.width {
         found = isCollapsed ? nil : region.midX
+        book = isCollapsed ? nil : region
       } else if view.bounds.contains(region) {
         // Stood up like a laptop, a page has the whole width: what is read above the crease, what is touched below.
         across = view.convert(region, to: nil)
@@ -89,6 +94,7 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
       traitOverrides.crease = across
       if across != nil { traitOverrides.horizontalSizeClass = .compact } else { traitOverrides.remove(UITraitHorizontalSizeClass.self) }
     }
+    bookCrease = book
     guard found != crease else { return }
     crease = found
     UIView.animate(withDuration: 0.3) { [self] in
@@ -104,6 +110,7 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
 
   /// Opens a page in the second column, replacing whatever was open there.
   func showDetail(_ page: UIViewController) {
+    closeDock()
     setViewController(page, for: .secondary)
     show(.secondary)
     pageChanged()
@@ -114,6 +121,7 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
 
   /// Back to the placeholder: the page on show went away (its workspace was deleted, its tab closed).
   func closeDetail() {
+    closeDock()
     setViewController(EmptyDetailViewController(), for: .secondary)
     pageChanged()
   }
@@ -139,7 +147,7 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     // the list's pages, then whatever was open beside them.
     let secondary = viewController(for: .secondary)
     let beside = secondary?.navigationController?.viewControllers ?? [secondary].compactMap { $0 }
-    foldedStack = list.viewControllers + beside.filter { !($0 is EmptyDetailViewController) }
+    foldedStack = list.viewControllers + beside.filter { !($0 is EmptyDetailViewController) } + takeDockedPages()
     return .primary
   }
 
@@ -150,6 +158,7 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
       list.setViewControllers(foldedStack, animated: false)
     }
     foldedStack = nil
+    closeDock()
     movingColumns = false
     pageChanged()
     list.updateTabBar(animated: false)

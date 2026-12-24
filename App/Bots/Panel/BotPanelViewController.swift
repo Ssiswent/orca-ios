@@ -174,17 +174,23 @@ final class BotPanelViewController: UIViewController {
 
   private func openSettings() { push(BotSettingsViewController(route: route)) }
 
+  /// The bot's home under this panel, or beside it.
+  private var reachableHome: SessionViewController? {
+    guard let home, navigationController?.viewControllers.contains(home) == true || home.viewIfLoaded?.window != nil else { return nil }
+    return home
+  }
+
   /// Shows a chat of this bot in its home, closing the panel.
   private func openChat(_ sessionId: String) {
-    if let home, navigationController?.viewControllers.contains(home) == true { return home.showChat(sessionId) }
+    if let home = reachableHome { return home.showChat(sessionId) }
     guard let bot else { return }
     BotDirectory.open(bot, in: session, from: navigationController, paneKey: ChatPane.key(sessionId))
   }
 
   private func openHome() {
     guard let bot else { return }
-    if let home, navigationController?.viewControllers.contains(home) == true {
-      navigationController?.popToViewController(home, animated: true)
+    if let home = reachableHome {
+      if home.navigationController === navigationController { navigationController?.popToViewController(home, animated: true) }
       home.startHomeChat(of: bot, draft: nil)
     } else {
       BotDirectory.open(bot, in: session, from: navigationController)

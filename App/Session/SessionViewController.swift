@@ -1066,17 +1066,15 @@ final class SessionViewController: UIViewController, DetailPage {
   }
 
   func openSourceControl() {
-    navigationController?.pushViewController(
-      FolderSourceControlViewController.page(session: session, worktreeId: worktreeId), animated: true)
+    openAlongside(FolderSourceControlViewController.page(session: session, worktreeId: worktreeId), as: "changes")
   }
 
   func openChecks() {
-    navigationController?.pushViewController(
-      SourceControlViewController(session: session, worktreeId: worktreeId, showsPullRequest: true), animated: true)
+    openAlongside(SourceControlViewController(session: session, worktreeId: worktreeId, showsPullRequest: true), as: "pr")
   }
 
   func openFiles() {
-    navigationController?.pushViewController(FileExplorerViewController(session: session, worktreeId: worktreeId), animated: true)
+    openAlongside(FileExplorerViewController(session: session, worktreeId: worktreeId), as: "files")
   }
 
   private func openAutomation(_ id: String) {
@@ -1163,7 +1161,7 @@ final class SessionViewController: UIViewController, DetailPage {
   /// The bot's panel; what it opens in a chat shows here, in its home.
   func openPanel() {
     guard let bot else { return }
-    navigationController?.pushViewController(BotPanelViewController(session: session, botId: bot.id, home: self), animated: true)
+    openAlongside(BotPanelViewController(session: session, botId: bot.id, home: self), as: "items")
   }
 
   // MARK: Bot home
