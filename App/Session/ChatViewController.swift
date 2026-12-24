@@ -326,10 +326,15 @@ final class ChatViewController: UIViewController {
       return [
         collection.bottomAnchor.constraint(equalTo: fold, constant: band.minY),
         composer.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor),
-        toBottom.bottomAnchor.constraint(equalTo: fold, constant: band.minY - Spacing.sm),
-        suggestions.bottomAnchor.constraint(equalTo: fold, constant: band.minY),
-        emptyState.bottomAnchor.constraint(equalTo: fold, constant: band.minY),
+        toBottom.bottomAnchor.constraint(lessThanOrEqualTo: dock.topAnchor, constant: -Spacing.sm),
+        suggestions.bottomAnchor.constraint(lessThanOrEqualTo: composer.topAnchor),
+        emptyState.bottomAnchor.constraint(lessThanOrEqualTo: composer.topAnchor),
       ]
+        + [
+          toBottom.bottomAnchor.constraint(equalTo: fold, constant: band.minY - Spacing.sm),
+          suggestions.bottomAnchor.constraint(equalTo: fold, constant: band.minY),
+          emptyState.bottomAnchor.constraint(equalTo: fold, constant: band.minY),
+        ].map { $0.priority = .defaultHigh; return $0 }
     }
     // The first control on show starts just below the crease; a tall one pushes up past it, never under the keyboard.
     let first: UIView = dock.isHidden ? trays : dock
@@ -350,8 +355,10 @@ final class ChatViewController: UIViewController {
     } else {
       top = !dock.isHidden ? dock.frame.minY : min(trays.frame.minY, quoteBar.isHidden ? composer.frame.minY : quoteBar.frame.minY)
     }
-    // The list ends at a crease, with no controls over it.
-    let bottom = creaseLayout.band == nil ? view.bounds.height - top + Spacing.sm - view.safeAreaInsets.bottom : Spacing.sm
+    // The list ends at a crease; its controls reach over it only when the keyboard has the lower half.
+    let bottom =
+      Spacing.sm
+      + (creaseLayout.band.map { max(0, $0.minY - top) } ?? view.bounds.height - top - view.safeAreaInsets.bottom)
     // Rows wrap at the list's width: a new width measures them all again.
     if collection.bounds.width != measuredWidth {
       measuredWidth = collection.bounds.width
