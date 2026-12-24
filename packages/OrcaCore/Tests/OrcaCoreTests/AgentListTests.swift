@@ -170,6 +170,10 @@ import Testing
     #expect(AgentRowText.preview(row, group: .done, title: "t") == "All green")
     #expect(AgentRowText.preview(agent(["toolName": "Bash"]), group: nil, title: "t") == "")
     #expect(AgentRowText.preview(agent(["prompt": "same"]), group: .done, title: "same") == "")
+    // Messages and prompts lose their Markdown; a command stays exact.
+    #expect(AgentRowText.preview(agent(["lastAssistantMessage": "**Fixed** the `auth` bug"]), group: .done, title: "t") == "Fixed the auth bug")
+    #expect(AgentRowText.preview(agent(["toolName": "Bash", "toolInput": "ls **/*.ts | wc"]), group: .needsYou, title: "t") == "Bash: ls **/*.ts | wc")
+    #expect(AgentRowText.preview(agent(["prompt": "fix **it**"]), group: .done, title: "fix **it**") == "")
   }
 
   @Test func namesAPromptByItsWords() {

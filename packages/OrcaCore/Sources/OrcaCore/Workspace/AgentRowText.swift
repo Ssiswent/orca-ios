@@ -3,14 +3,16 @@ import Foundation
 /// The words an agent's row shows besides its title.
 public enum AgentRowText {
   /// What it waits on or is doing, else what it last said (mobile/src/agents/agent-list-row-text.ts).
-  /// A last-seen row passes no group and shows no tool, since the call is long over.
+  /// A last-seen row passes no group and shows no tool, since the call is long over. Messages lose their Markdown;
+  /// tool text stays exact, since it can be a command to approve.
   public static func preview(_ agent: Worktree.Agent, group: AgentListState.Group?, title: String) -> String {
     let tool = group == nil ? "" : oneLine(toolLine(agent))
     let said = lastMessage(agent)
     let preview = group == .needsYou || group == .working ? (tool.isEmpty ? said : tool) : (said.isEmpty ? tool : said)
     if !preview.isEmpty { return preview }
-    let prompt = oneLine(promptLabel(agent.prompt))
-    return prompt == title ? "" : prompt
+    let prompt = promptLabel(agent.prompt)
+    // Titles keep their Markdown, so compare before cleaning.
+    return oneLine(prompt) == title ? "" : MarkdownPreview.plain(prompt)
   }
 
   static func oneLine(_ text: String) -> String {
@@ -24,7 +26,7 @@ public enum AgentRowText {
         let text = line.drop(while: \.isWhitespace)
         return !text.hasPrefix("::orca-visual{") && !text.hasPrefix("::orca-webhook{")
       }
-    return lines.map(plain).filter { !$0.isEmpty }.joined(separator: " ")
+    return MarkdownPreview.plain(lines.joined(separator: "\n"))
   }
 
   /// `tool: input`; input without a tool's name is left out.

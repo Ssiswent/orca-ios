@@ -248,7 +248,7 @@ final class ActivityViewController: UIViewController {
       failed = row.state.group == .failed
       forked = row.forked
       let preview = row.needsYou
-        ? AgentAsk(row.agent).text : MarkdownPreview.plain(AgentRowText.preview(row.agent, group: row.state.group, title: row.title))
+        ? AgentAsk(row.agent).text : AgentRowText.preview(row.agent, group: row.state.group, title: row.title)
       let source = bot?.name ?? model.session(for: row.hostId)?.repo(id: row.repoId)?.displayName ?? row.repo
       words = (
         row.title, [failed ? row.state.label : "", preview].filter { !$0.isEmpty }.joined(separator: " · "),

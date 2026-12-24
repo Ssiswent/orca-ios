@@ -149,7 +149,7 @@ private final class AgentCardView: RowContentView, UIContentView {
   /// The colour of a dot alone must not be what says a turn failed.
   private static func words(_ row: AgentListRow) -> [(String, UIColor)] {
     let group = row.stale ? nil : row.state.group
-    let preview = MarkdownPreview.plain(AgentRowText.preview(row.agent, group: group, title: row.title))
+    let preview = AgentRowText.preview(row.agent, group: group, title: row.title)
     var words: [(String, UIColor)] = []
     if group == .failed { words.append((row.state.label, Palette.statusRed)) }
     if group == .needsYou, preview.isEmpty {
