@@ -13,6 +13,13 @@ public enum HostCapability {
   public static let sessionHandoff = "aiVault.session-handoff.v1"
   public static let switchAgent = "agent-session.switch-provider.v2"
   public static let stagedAgent = "agent-session.staged-target-selection.v1"
+  public static let resumeConversation = "agent-session.structured.resume-history.v1"
+  public static let resumeCopilot = "agent-session.structured.copilot-resume.v1"
+  public static let terminalToChat = "session-tabs.continue-terminal-in-chat.v1"
+  public static let chatToTerminal = "session.tabs.chat-fork-cli.v1"
+  /// A new chat can adopt the conversation of a pane that keeps running.
+  public static let terminalSource = "agent-session.structured.cli-source.v1"
+  public static let chatPlacement = "agentSession.create.tab-placement.v1"
   public static let restartResume = "agent-session.restart-resume.phone.v1"
   public static let ticketExchange = "pairing.ticket-exchange.v1"
   public static let terminalQueryReply = "terminal.query-reply-input.v1"
@@ -138,39 +145,58 @@ public struct HostAPI: Sendable {
 
   /// Closes a tab. False when the host answered but kept it open (`refused` in its reply).
   @discardableResult
-  public func closeTab(_ tabId: String, worktree selector: String) async throws -> Bool {
-    let reply = try await connection.request(
-      "session.tabs.close", ["worktree": .string(selector), "tabId": .string(tabId), "reason": "user"])
+  /// `terminal`: only while the tab still holds this terminal.
+  public func closeTab(_ tabId: String, worktree selector: String, terminal: String? = nil) async throws -> Bool {
+    var params: [String: JSONValue] = ["worktree": .string(selector), "tabId": .string(tabId), "reason": "user"]
+    if let terminal { params["expectedTerminal"] = .string(terminal) }
+    let reply = try await connection.request("session.tabs.close", .object(params))
     return reply["refused"]?.boolValue != true
   }
 
-  /// Opens a new agent chat tab (`agentSession.create`). A refusal inside the reply is thrown as an RPCError.
-  /// `forkFrom` starts it as a copy of another chat through one of its items.
-  /// A new chat; with `forkFrom` it holds that one through the item, and `firstMessage` goes in as its first
-  /// question (`/btw`, on hosts with `agentSession.create.message.v1`).
-  /// Returns the new chat's session id.
+  /// Opens a new agent chat tab (`agentSession.create`) and returns its session id; throws `ChatCreateFailure`.
+  /// With `forkFrom` it starts as a copy of another chat through one of its items; with `resumeFrom` it takes over
+  /// a terminal's conversation. `firstMessage` goes in as its first question (`/btw`, on hosts with
+  /// `agentSession.create.message.v1`); `after` places its tab, on hosts with `chatPlacement`.
   @discardableResult
   public func createChat(
     agent: String, worktree selector: String, forkFrom: (sessionId: String, throughItemId: String)? = nil,
-    firstMessage: String? = nil
+    resumeFrom: JSONValue? = nil, firstMessage: String? = nil, after tabId: String? = nil
   ) async throws -> String {
     var fields: [String: JSONValue] = ["worktree": .string(selector), "agent": .string(agent)]
     if let forkFrom {
       fields["forkFrom"] = ["sessionId": .string(forkFrom.sessionId), "throughItemId": .string(forkFrom.throughItemId)]
     }
+    if let resumeFrom { fields["resumeFrom"] = resumeFrom }
     if let firstMessage, let body = ChatMessageBody.send(text: firstMessage, filePaths: [], imagePaths: []) {
       fields["firstMessage"] = ["clientMessageId": .string(AgentSessionMutation.newOperationId()), "body": body]
     }
+    if let tabId { fields["tabPlacement"] = ["afterTabId": .string(tabId)] }
     let sessionId = UUID().uuidString.lowercased()
     let mutation = AgentSessionMutation(
       method: "agentSession.create", sessionId: sessionId, fields: fields, expectedRuntimeFence: nil)
-    let result = try await connection.request("agentSession.create", mutation.params, timeout: .seconds(15))
-    if result["ok"]?.boolValue == false {
-      throw RPCError(
-        code: result["error"]?["code"]?.stringValue ?? "refused",
-        message: result["error"]?["message"]?.stringValue ?? "", data: nil)
+    let result: JSONValue
+    var replayed = false
+    do {
+      do {
+        result = try await connection.request("agentSession.create", mutation.params, timeout: .seconds(15))
+      } catch is ConnectionError {
+        // The reply was lost; the same envelope makes the host answer for the first write, never open a second chat.
+        replayed = true
+        result = try await connection.request("agentSession.create", mutation.params, timeout: .seconds(15))
+      }
+    } catch let error as RPCError {
+      throw ChatCreateFailure(code: error.code, message: error.message, reason: nil, beforeCommit: false)
+    } catch {
+      throw ChatCreateFailure.unconfirmed(nil)
     }
-    return sessionId
+    guard result["ok"]?.boolValue != false else {
+      let refusal = result["refusal"]
+      throw ChatCreateFailure(
+        code: refusal?["code"]?.stringValue ?? "", message: refusal?["message"]?.stringValue ?? "",
+        reason: refusal?["details"]?["reason"]?.stringValue,
+        beforeCommit: !replayed && refusal?["createAttemptRefusedBeforeCommit"]?.boolValue == true)
+    }
+    return result["value"]?["sessionId"]?.stringValue ?? sessionId
   }
 
   /// The agents installed where a workspace runs (`preflight.detectAgents`), in the host's order.

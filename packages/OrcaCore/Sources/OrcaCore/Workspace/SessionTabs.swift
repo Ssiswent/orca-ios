@@ -24,6 +24,12 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
   public private(set) var terminalChat: TerminalChatSource?
   public private(set) var prefersTerminalChat = false
   private var terminalAgentReported = false
+  /// For a terminal tab: the desktop tab its pane sits in. Placing a new tab names this one.
+  public private(set) var parentTabId: String?
+  /// For a terminal tab: the conversation its agent holds, when a chat could take it over.
+  public private(set) var conversation: TerminalConversation?
+  /// The chat is a fork; its title carries the mark.
+  public private(set) var isFork = false
   /// The desktop's terminal palette (xterm theme keys: background, foreground, cursor, black … brightWhite).
   public var terminalColors: [String: String]?
   /// For browser tabs: the page's address and navigation state, which change without changing the tab.
@@ -45,6 +51,8 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
     case "terminal":
       kind = .terminal(handle: json["terminal"]?.stringValue)
       terminalChat = TerminalChatSource(tab: json)
+      parentTabId = json["parentTabId"]?.stringValue
+      conversation = TerminalConversation(tab: json)
       prefersTerminalChat = json["viewMode"]?.stringValue == "chat"
       terminalAgentReported = json["agentStatus"]?.objectValue != nil
       // The user's own name wins, then the host's generated one.
@@ -56,6 +64,7 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
       }
       kind = .agentSession(sessionId: sessionId, agent: json["agent"]?.stringValue ?? "")
       title = fallbackTitle
+      isFork = json["forked"]?.boolValue == true
     case "browser":
       let state = BrowserTabState(json)
       kind = .browser(pageId: state.pageId)

@@ -154,10 +154,15 @@ final class SessionTabStrip: UIView {
       case .file, .markdown: .fileText
       default: .squareTerminal
       }
-    let title =
+    var title =
       botHome && tab.title == "Home"
       ? String(localized: "bots.tabs.homeTitle", defaultValue: "Home")
       : tab.title.isEmpty ? String(localized: "session.header.terminalTitle", defaultValue: "Terminal") : tab.title
+    if tab.isFork {
+      title = String(
+        format: String(localized: "chat.fork.markedName", defaultValue: "%1$@ %2$@"),
+        String(localized: "chat.fork.mark", defaultValue: "Fork ·"), title)
+    }
     // The workspace's agent state belongs to the tab on screen; the others stay quiet.
     chip.show(
       id: tab.id, title: title, mark: AgentMark.icon(for: agent), logo: AgentMark.logo(for: agent, size: 14), icon: icon, shown: shown,

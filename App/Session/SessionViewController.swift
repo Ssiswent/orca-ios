@@ -349,13 +349,11 @@ final class SessionViewController: UIViewController, DetailPage {
           }
         }
         // Fork from a response: a new chat with the same agent, holding this one through that answer.
-        chat.onFork = { [weak self] itemId in
-          guard let self else { return }
-          let api = self.session.api
-          let selector = self.selector
-          self.run { try await api.createChat(agent: agentType ?? "claude", worktree: selector, forkFrom: (sessionId, itemId)) }
+        chat.onFork = { [weak self, weak chat] itemId in
+          guard let self, let chat else { return }
+          self.moves.fork(sessionId, through: itemId, agent: chat.model.agent ?? agentType ?? "claude")
         }
-        chat.onSideQuestion = { [weak self] question, itemId in
+        chat.onSideQuestion = { [weak self, weak chat] question, itemId in
           guard let self else { return }
           let api = self.session.api
           let selector = self.selector
@@ -367,7 +365,8 @@ final class SessionViewController: UIViewController, DetailPage {
           }
           self.run {
             let side = try await api.createChat(
-              agent: agentType ?? "claude", worktree: selector, forkFrom: (sessionId, itemId), firstMessage: question)
+              agent: chat?.model.agent ?? agentType ?? "claude", worktree: selector, forkFrom: (sessionId, itemId),
+              firstMessage: question)
             self.presentSideAnswer(question: question, model: model(side))
           }
         }
@@ -822,13 +821,25 @@ final class SessionViewController: UIViewController, DetailPage {
     }
   }
 
+  /// Forks, and conversations moving between a terminal and a chat.
+  private lazy var moves = ConversationMoves(
+    session: session, worktreeId: worktreeId, tabs: { [weak self] in self?.tabs.tabs ?? [] }, presenter: self
+  ) { [weak self] sessionId, paneKey in
+    guard let self else { return }
+    self.focusSessionId = sessionId
+    self.focusPaneKey = paneKey
+    self.apply(self.hostTabs, cached: !self.tabsLoaded)
+  }
+
   /// A tab write; the tabs subscription shows its result, and a refusal is said.
   private func run(_ write: @escaping () async throws -> Void) {
     Task {
       do {
         try await write()
       } catch {
-        let message = (error as? RPCError)?.message ?? error.localizedDescription
+        let message =
+          (error as? RPCError)?.message ?? (error as? ChatCreateFailure).map(ConversationMoves.message)
+          ?? error.localizedDescription
         let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "common.ok", defaultValue: "OK"), style: .default))
         present(alert, animated: true)
@@ -901,6 +912,7 @@ final class SessionViewController: UIViewController, DetailPage {
 
   private func moreMenu() -> UIMenu {
     UIMenu(children: [
+      UIMenu(options: .displayInline, children: moves.menu(for: tabs.tabs.first { $0.id == shownTabId })),
       PiPCenter.shared.isSupported
         ? UIMenu(
           title: String(localized: "orcaios.pip.start", defaultValue: "Picture in Picture"),
