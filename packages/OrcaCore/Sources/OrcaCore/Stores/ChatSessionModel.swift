@@ -238,20 +238,29 @@ public final class ChatSessionModel {
   /// loaded journal wins over the options read when the chat opened, so a goal met, paused or cleared shows
   /// at once; a context clear after the last transition leaves none.
   public var goal: ChatOptions.Goal? {
-    let hostChanges = goalChanges == .host
+    var checks = 0
+    var lastCheck: String?
+    func shown(_ goal: ChatOptions.Goal?) -> ChatOptions.Goal? {
+      guard var goal, goal.status != "complete" else { return nil }
+      goal.hostChanges = goalChanges == .host
+      goal.checks = checks
+      goal.lastCheck = lastCheck
+      return goal
+    }
     for item in transcript.items.reversed() where item.agentId == nil {
       if item.clearsContext { return nil }
+      if let notice = item.notice, notice.presentation == "goal-check" {
+        checks += 1
+        let lead = "Stop hook feedback: "
+        lastCheck = lastCheck ?? (notice.text.hasPrefix(lead) ? String(notice.text.dropFirst(lead.count)) : notice.text)
+      }
       switch item.goalChange {
-      case .set(var goal)?:
-        goal.hostChanges = hostChanges
-        return goal.status == "complete" ? nil : goal
+      case .set(let goal)?: return shown(goal)
       case .cleared?: return nil
       case nil: continue
       }
     }
-    guard var goal = options?.goal, goal.status != "complete" else { return nil }
-    goal.hostChanges = hostChanges
-    return goal
+    return shown(options?.goal)
   }
 
   public var isWorking: Bool {

@@ -116,7 +116,7 @@ extension ChatViewController {
       ChatSuggestionPanel.Row(
         icon: .sparkles, title: (skill.displayName ?? skill.token) + (skill.argumentHint.map { " " + $0 } ?? ""),
         // Two of the same name are told apart by where they are.
-        detail: skill.unavailableReason ?? ((names[skill.name]?.count ?? 0) > 1 ? skill.path : nil) ?? skill.description,
+        detail: skill.unavailableReason.map(HostText.localized) ?? ((names[skill.name]?.count ?? 0) > 1 ? skill.path : nil) ?? skill.description,
         insert: skill.token,
         skill: model.sendsSkillFiles ? skill.path.map { PickedSkill(name: skill.name, path: $0) } : nil,
         isEnabled: skill.unavailableReason == nil)
@@ -131,7 +131,7 @@ extension ChatViewController {
     return ChatCommand.matching(query, in: own + agents).prefix(30).map { command in
       ChatSuggestionPanel.Row(
         icon: .squareChevronRight, title: "/" + command.name + (command.argumentHint.map { " " + $0 } ?? ""),
-        detail: command.unavailableReason ?? command.description, insert: "/" + command.name, isEnabled: command.unavailableReason == nil)
+        detail: (command.unavailableReason ?? command.description).map(HostText.localized), insert: "/" + command.name, isEnabled: command.unavailableReason == nil)
     }
   }
 

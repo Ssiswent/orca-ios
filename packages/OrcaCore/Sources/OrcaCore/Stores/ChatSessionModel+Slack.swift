@@ -28,7 +28,7 @@ extension ChatSessionModel {
     await changeSlackMirror("connector.slackMirror.set", ["sessionId": .string(sessionId), "on": .bool(on)])
   }
 
-  public enum SlackPostAction: String, Sendable { case retry, dismiss }
+  public enum SlackPostAction: String, Sendable { case retry, dismiss, delete }
 
   public func act(onSlackPost id: String, _ action: SlackPostAction) async -> String? {
     await changeSlackMirror(

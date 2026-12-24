@@ -129,6 +129,9 @@ public struct ChatOptions: Sendable, Equatable {
     /// The host changes it (agentSession.threadGoal: pause, resume, clear); otherwise only the agent's own
     /// `/goal clear` reaches it, and there is no pause (agent-session-thread-goal-report.ts).
     public var hostChanges: Bool = false
+    /// How often its stop hook sent the agent on, and what it said last; read from the transcript.
+    public var checks = 0
+    public var lastCheck: String?
 
     public init(objective: String, status: String, timeUsedSeconds: Double, tokensUsed: Int, hostChanges: Bool = false) {
       self.objective = objective

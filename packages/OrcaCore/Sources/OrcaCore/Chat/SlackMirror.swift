@@ -26,6 +26,8 @@ public struct SlackMirror: Sendable, Equatable {
   public var failed: [Post]
   /// Messages with nothing Slack could take: said under them, no more.
   public var empty: [Post]
+  /// The messages that got there, which can be taken back.
+  public var posted: Set<String>
   /// The messages on their way there.
   public var posting: Set<String>
 
@@ -43,6 +45,7 @@ public struct SlackMirror: Sendable, Equatable {
     place = json["place"]?.stringValue
     let posts = json["mirrorPosts"]?.objectValue ?? [:]
     posting = Set(posts.filter { $0.value["state"] == "posting" }.keys)
+    posted = Set(posts.filter { $0.value["state"] == "posted" }.keys)
     let unposted: [Post] = posts.compactMap { id, post in
       guard post["state"] == "failed" else { return nil }
       let reason: Post.Reason =

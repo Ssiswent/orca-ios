@@ -456,7 +456,14 @@ extension ChatViewController {
     if mirror.posting.contains(id) {
       marks.note = String(localized: "components.native-chat.slackMirror.posting", defaultValue: "Posting to Slack…")
     } else if let post = mirror.failed.first(where: { $0.id == id }) {
-      marks.note = String(localized: "components.native-chat.slackMirror.failed", defaultValue: "Not posted to Slack")
+      marks.note =
+        switch post.reason {
+        case .tooLong:
+          String(localized: "components.native-chat.slackMirror.failedTooLong", defaultValue: "Not posted to Slack · message too long")
+        case .file:
+          String(localized: "components.native-chat.slackMirror.failedFile", defaultValue: "Not posted to Slack · file too large")
+        case .empty, .other: String(localized: "components.native-chat.slackMirror.failed", defaultValue: "Not posted to Slack")
+        }
       marks.noteIcon = .alertCircle
       marks.isProblem = true
       marks.unposted = post
@@ -500,6 +507,15 @@ extension ChatViewController {
           title: String(localized: "chat.messageActionsSheet.copyAndStartNewChat", defaultValue: "Copy & start new chat"),
           image: UIImage(systemName: "plus.bubble")
         ) { [weak self] _ in self?.startNewChat(with: item) })
+    }
+    if model.slackMirror?.posted.contains(item.id) == true {
+      actions.append(
+        UIAction(
+          title: String(localized: "components.native-chat.slackMirror.delete", defaultValue: "Delete from Slack"),
+          image: Lucide.trash2.image(size: 18), attributes: .destructive
+        ) { [weak self, model] _ in
+          Task { if let refusal = await model.act(onSlackPost: item.id, .delete) { self?.say(refusal) } }
+        })
     }
     return actions
   }

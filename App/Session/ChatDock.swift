@@ -390,7 +390,15 @@ final class ChatDockView: UIView {
         ]))
     // The menu's title carries the whole objective, with the time spent on it.
     var heading = goal.objective
-    if goal.timeUsedSeconds > 0 { heading += "\n" + WorkSummaryView.duration(Int(goal.timeUsedSeconds)) }
+    var facts: [String] = []
+    if goal.timeUsedSeconds > 0 { facts.append(WorkSummaryView.duration(Int(goal.timeUsedSeconds))) }
+    if goal.checks > 0 {
+      facts.append(String(format: String(localized: "chat.goal.checks", defaultValue: "%1$lld checks"), goal.checks))
+    }
+    if !facts.isEmpty { heading += "\n" + facts.joined(separator: " · ") }
+    if let check = goal.lastCheck {
+      heading += "\n\n" + String(localized: "chat.goal.last-check", defaultValue: "Last goal check") + "\n" + check
+    }
     let button = segment(
       icon: .goal, title: status, color: goal.status == "active" ? Palette.textPrimary : Palette.statusAmber,
       menu: { UIMenu(children: [UIMenu(title: heading, options: .displayInline, children: actions)]) })

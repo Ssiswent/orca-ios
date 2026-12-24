@@ -555,7 +555,21 @@ final class ChatViewController: UIViewController {
 
   /// The agents this chat can go to with its next message, asked for as the menu opens.
   private func agentMenu() -> UIMenu? {
-    guard model.canSwitchAgent, let current = model.agent, let worktreeId else { return nil }
+    guard !model.isTerminalChat, let current = model.agent, let worktreeId else { return nil }
+    guard model.canSwitchAgent else {
+      // An older host can't move a chat to another agent; the row says what would let it.
+      let host = model.host?.name ?? ""
+      guard !host.isEmpty else { return nil }
+      let row = UIAction(
+        title: Self.agentName(current),
+        subtitle: String(localized: "chat.harnessSwitch.hostOutdated", defaultValue: "Switching needs a newer version on \(host)"),
+        image: AgentMark.menuImage(for: current, size: 18), attributes: .disabled, state: .on
+      ) { _ in }
+      let menu = UIMenu(
+        title: String(localized: "chat.sessionOptionPickers.agent", defaultValue: "Agent"), image: Lucide.bot.image(size: 18), children: [row])
+      menu.subtitle = Self.agentName(current)
+      return menu
+    }
     let selected = model.pendingSwitch?.agent ?? current
     let menu = UIMenu(
       title: String(localized: "chat.sessionOptionPickers.agent", defaultValue: "Agent"), image: Lucide.bot.image(size: 18),

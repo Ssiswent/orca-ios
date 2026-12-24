@@ -91,7 +91,7 @@ for (const dir of ['App', 'Shared', 'Widgets', 'packages/OrcaCore/Sources']) {
   }
 }
 // Host sentences are matched against these whole groups at run time (App/Session/HostText.swift), not named one by one.
-const GROUPS = ['session.failure.', 'hostCopy.', 'chat.restartNote.', 'chat.hostStatus.', 'chat.turnStatus.', 'chat.notice.notSignedIn', 'session.writeNotice.', 'chat.nativeChatToolLine.']
+const GROUPS = ['session.failure.', 'hostCopy.', 'chat.restartNote.', 'chat.hostStatus.', 'chat.turnStatus.', 'chat.notice.notSignedIn', 'session.writeNotice.', 'chat.nativeChatToolLine.', 'components.native-chat.slashCommandDescriptions.', 'components.native-chat.composer.mcpSkill']
 for (const key of Object.keys(catalogs.en)) {
   if (GROUPS.some((group) => key.startsWith(group))) used.add(key.replace(PLURAL, ''))
 }
