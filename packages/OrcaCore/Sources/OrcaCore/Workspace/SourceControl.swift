@@ -315,7 +315,7 @@ extension HostAPI {
     do {
       upstream = GitUpstreamStatus(
         try await connection.request("git.upstreamStatus", gitParams(worktreeId, ["divergedProbeMode": "fast"])))
-    } catch let error as RPCError where error.code == "method_not_found" {
+    } catch let error as RPCError where error.isMethodUnavailable {
       upstream = try await gitStatus(worktreeId: worktreeId).upstream
     }
     if let upstream, upstream.ahead > 0 { try await gitPush(worktreeId: worktreeId) }

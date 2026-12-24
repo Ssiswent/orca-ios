@@ -374,7 +374,7 @@ extension HostAPI {
     let reply: JSONValue
     do {
       reply = try await connection.request("github.listWorkItemsBatch", .object(params))
-    } catch let error as RPCError where error.code == "method_not_found" {
+    } catch let error as RPCError where error.isMethodUnavailable {
       return nil
     }
     // Answers are by position, so a different count can't be told apart.

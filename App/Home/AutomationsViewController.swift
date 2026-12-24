@@ -20,6 +20,7 @@ final class AutomationsViewController: SettingsActionPageController {
     add.primaryAction = UIAction(image: Lucide.plus.image(size: 20, strokeWidth: 2.2)) { [weak self] _ in self?.open(startsInEditor: true) }
     add.tintColor = Palette.createActionFill
     add.accessibilityLabel = String(localized: "home.automationsTab.newAutomation", defaultValue: "New automation")
+    navigationItem.rightBarButtonItem = add
 
     let header = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: 56))
     host.button.translatesAutoresizingMaskIntoConstraints = false
