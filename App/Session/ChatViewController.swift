@@ -1038,6 +1038,7 @@ final class ChatViewController: UIViewController {
 
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
+    composer.endDictation()
     saveDraft()
   }
 

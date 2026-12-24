@@ -90198,6 +90198,29 @@
         }
       }
     },
+    "dictation.setup.connectionTooSlow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection is too slow for voice dictation. Try again when the connection improves."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前连接过慢，无法使用语音听写。请在网络改善后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連線速度過慢，無法進行語音聽寫。請在連線改善後重試。"
+          }
+        }
+      }
+    },
     "dictation.setup.deleteFailed": {
       "extractionState": "manual",
       "localizations": {
@@ -90240,6 +90263,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "請更新已配對電腦上的 Orca 桌面版，以使用行動版語音設定。"
+          }
+        }
+      }
+    },
+    "dictation.setup.dictationUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice dictation is unavailable right now."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音听写当前不可用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "語音聽寫目前無法使用。"
           }
         }
       }

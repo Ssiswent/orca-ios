@@ -86,7 +86,7 @@ public final class ChatSessionModel {
   public private(set) var olderFailure: OlderFailure?
   public enum OlderFailure: Sendable { case retryable, permanent }
 
-  @ObservationIgnored let api: HostAPI
+  @ObservationIgnored public let api: HostAPI
   @ObservationIgnored var flushingOffline = false
   @ObservationIgnored lazy var store = ComposerStore(sessionId: sessionId)
   @ObservationIgnored var preferencesTask: Task<Void, Never>?

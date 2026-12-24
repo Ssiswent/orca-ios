@@ -14,6 +14,14 @@ enum ChatDraftStore {
     return .init(text: text)
   }
 
+  /// Dictated words that came after the chat was closed, added to what was left in it.
+  static func add(_ words: String, to sessionId: String) {
+    let store = ComposerStore(sessionId: sessionId)
+    var draft = store.draft()
+    draft.text = DictationText.insert(words, into: draft.text, at: NSRange(location: draft.text.utf16.count, length: 0)).text
+    store.save(draft: draft)
+  }
+
   static func save(_ sessionId: String, text: String, attachments: [OutgoingAttachment], skills: [PickedSkill] = []) {
     ComposerStore(sessionId: sessionId).save(draft: .init(text: text, attachments: attachments, skills: skills))
   }

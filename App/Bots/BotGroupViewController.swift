@@ -133,6 +133,8 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
     ])
     view.keyboardLayoutGuide.usesBottomSafeArea = true
     composer.onSend = { [weak self] text, attachments, _ in self?.send(text, attachments: attachments) }
+    composer.dictationPlace = { [weak self] in (self?.session, nil) }
+    composer.onDictationSetup = { [weak self] host in self?.present(VoiceSettingsViewController.sheet(for: host), animated: true) }
     composer.onError = { [weak self] error in
       self?.attachmentError = error
       self?.updateControls()
@@ -242,6 +244,7 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
 
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
+    composer.endDictation()
     updates?.cancel()
     updates = nil
     cancelRead()

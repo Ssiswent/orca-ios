@@ -13,12 +13,24 @@ final class VoiceSettingsViewController: SettingsPageViewController {
   /// Bumped by every change, so a reply that a newer change overtook is dropped.
   private var epoch = 0
 
+  /// Over a chat whose computer refused dictation until it is turned on or has a model.
+  static func sheet(for host: HostSession) -> UIViewController {
+    let page = VoiceSettingsViewController()
+    page.hostId = host.host.id
+    page.navigationItem.rightBarButtonItem = UIBarButtonItem(
+      systemItem: .done, primaryAction: UIAction { [weak page] _ in page?.dismiss(animated: true) })
+    let navigation = UINavigationController(rootViewController: page)
+    navigation.sheetPresentationController?.detents = [.medium(), .large()]
+    navigation.sheetPresentationController?.prefersGrabberVisible = true
+    return navigation
+  }
+
   private var session: HostSession? { hostId.flatMap(model.session(for:)) }
 
   override func viewDidLoad() {
     super.viewDidLoad()
     title = String(localized: "settings.voiceSettingsScreen.title", defaultValue: "Voice")
-    hostId = model.orderedHosts.first { model.session(for: $0.id)?.connectionState == .connected }?.id
+    hostId = hostId ?? model.orderedHosts.first { model.session(for: $0.id)?.connectionState == .connected }?.id
       ?? model.orderedHosts.first?.id
     rebuild()
     load()

@@ -44,7 +44,17 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   /// Something the composer can't do, said by its screen.
   var onError: ((String) -> Void)?
   var onAttachmentEdit: (() -> Void)?
-  private var dictationBase = ""
+  /// The computer dictation may go to, and the workspace whose words it knows.
+  var dictationPlace: (() -> (host: HostSession?, worktreeId: String?))?
+  /// The computer needs dictation set up.
+  var onDictationSetup: ((HostSession) -> Void)?
+  /// Words that came after the composer was gone.
+  var onLateDictation: ((String) -> Void)?
+  /// Over the controls row while this composer dictates.
+  private(set) var dictationStrip: ChatDictationStrip?
+  /// The words so far, under the field until they go in.
+  private let dictationWords = TextLabel(size: 16, color: Palette.textMuted, lines: 3)
+  private var rowTop: NSLayoutConstraint!
 
   let textView = ComposerTextView()
   /// What goes with the next message, shown as chips above the text.
@@ -204,7 +214,12 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     mic.configuration?.image = Lucide.mic.image(size: 20, strokeWidth: 2)
     mic.configuration?.baseForegroundColor = Palette.textSecondary
     mic.accessibilityLabel = String(localized: "dictation.controls.start", defaultValue: "Dictate")
-    mic.addAction(UIAction { [weak self] _ in self?.toggleDictation() }, for: .primaryActionTriggered)
+    mic.addAction(UIAction { [weak self] _ in self?.startDictation() }, for: .primaryActionTriggered)
+    let hold = UILongPressGestureRecognizer(target: self, action: #selector(micHeld(_:)))
+    hold.minimumPressDuration = 0.35
+    mic.addGestureRecognizer(hold)
+    dictationWords.lineBreakMode = .byTruncatingHead
+    dictationWords.isHidden = true
 
     sendButton.addAction(UIAction { [weak self] _ in self?.primaryTapped() }, for: .touchUpInside)
     // Holding send while the agent works offers the other way to send (MobileNativeChatSendButton.tsx).
@@ -217,7 +232,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     row.isLayoutMarginsRelativeArrangement = true
     row.directionalLayoutMargins = .init(top: 0, leading: Spacing.md, bottom: 0, trailing: Spacing.md)
     row.translatesAutoresizingMaskIntoConstraints = false
-    for view in [attachmentStrip, textView, placeholder, row, grabberArea] as [UIView] { surface.contentView.addSubview(view) }
+    for view in [attachmentStrip, textView, placeholder, dictationWords, row, grabberArea] as [UIView] { surface.contentView.addSubview(view) }
     // In the one-line state the field sits inside the controls row's span; it must take its own touches.
     surface.contentView.bringSubviewToFront(textView)
     grabber.backgroundColor = Palette.textMuted.withAlphaComponent(0.5)
@@ -263,6 +278,9 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       placeholder.trailingAnchor.constraint(lessThanOrEqualTo: textView.trailingAnchor),
       // On the first line, however tall the field grows.
       placeholder.topAnchor.constraint(equalTo: textView.topAnchor, constant: textView.textContainerInset.top),
+      dictationWords.topAnchor.constraint(equalTo: textView.bottomAnchor, constant: Spacing.sm),
+      dictationWords.leadingAnchor.constraint(equalTo: textView.leadingAnchor),
+      dictationWords.trailingAnchor.constraint(equalTo: textView.trailingAnchor),
       row.leadingAnchor.constraint(equalTo: surface.contentView.leadingAnchor),
       row.trailingAnchor.constraint(equalTo: surface.contentView.trailingAnchor),
       rowSpacer.widthAnchor.constraint(greaterThanOrEqualToConstant: 0),
@@ -281,11 +299,12 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       grabber.widthAnchor.constraint(equalToConstant: 36),
       grabber.heightAnchor.constraint(equalToConstant: 5),
     ])
+    rowTop = row.topAnchor.constraint(equalTo: textView.bottomAnchor, constant: Spacing.sm)
     // The card: the field across the surface, its controls row under it.
     expandedSet = [
       textView.leadingAnchor.constraint(equalTo: surface.contentView.leadingAnchor, constant: Spacing.lg + 2),
       textView.trailingAnchor.constraint(equalTo: surface.contentView.trailingAnchor, constant: -Spacing.lg),
-      row.topAnchor.constraint(equalTo: textView.bottomAnchor, constant: Spacing.sm),
+      rowTop,
     ]
     // At rest: one line, the field between + and the mic.
     collapsedSet = [
@@ -342,7 +361,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   }
 
   private var shouldCollapse: Bool {
-    !textView.isFirstResponder && fullScreenProgress == 0 && (groupPlaceholder == nil || (attachments.isEmpty && reading == 0))
+    !isDictating && !textView.isFirstResponder && fullScreenProgress == 0 && (groupPlaceholder == nil || (attachments.isEmpty && reading == 0))
   }
 
   private func updateCollapsed(animated: Bool) {
@@ -543,7 +562,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
 
   private var currentText: String { textView.text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-  private func refresh() {
+  func refresh() {
     // At rest a draft reads as one line (its attachments counted first), drawn by the placeholder label
     // over the field's own text, which goes clear so a tap still lands in the field.
     let summarizing = isCollapsed && (!currentText.isEmpty || !attachments.isEmpty)
@@ -645,7 +664,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       UIImpactFeedbackGenerator(style: .medium).impactOccurred()
       onStop?()
     case .dictate:
-      toggleDictation()
+      startDictation()
     case .loading:
       break
     }
@@ -708,7 +727,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   }
 
   private var shownSuggestion: String? {
-    guard let suggestion, hint == nil, draftText.isEmpty, attachments.isEmpty, !Dictation.shared.isListening,
+    guard let suggestion, hint == nil, draftText.isEmpty, attachments.isEmpty, !isDictating,
       !suggestion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     else { return nil }
     return suggestion
@@ -750,35 +769,48 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
 
   // MARK: Dictation
 
-  /// Tap to listen, tap again to stop; the words land after whatever was typed.
-  private func toggleDictation() {
-    let dictation = Dictation.shared
-    if dictation.isListening {
-      dictation.stop()
-      return
-    }
-    dictationBase = textView.text.isEmpty || textView.text.hasSuffix(" ") || textView.text.hasSuffix("\n") ? textView.text : textView.text + " "
-    setListening(true)
-    Task {
-      let refusal = await dictation.start(
-        onText: { [weak self] text in
-          guard let self else { return }
-          self.textView.text = self.dictationBase + text
-          self.refresh()
-          self.onDraftChange?()
-        },
-        onEnd: { [weak self] in self?.setListening(false) })
-      if let refusal {
-        setListening(false)
-        onError?(refusal)
-      }
-    }
+  /// Puts the strip over the controls; the row keeps its place, so a finger holding the mic isn't let go.
+  func showDictation() {
+    guard dictationStrip == nil else { return }
+    let strip = ChatDictationStrip()
+    strip.translatesAutoresizingMaskIntoConstraints = false
+    surface.contentView.addSubview(strip)
+    NSLayoutConstraint.activate([
+      strip.leadingAnchor.constraint(equalTo: row.leadingAnchor),
+      strip.trailingAnchor.constraint(equalTo: row.trailingAnchor),
+      strip.topAnchor.constraint(equalTo: row.topAnchor),
+      strip.bottomAnchor.constraint(equalTo: row.bottomAnchor),
+    ])
+    dictationStrip = strip
+    row.alpha = 0
+    row.accessibilityElementsHidden = true
+    updateCollapsed(animated: true)
   }
 
-  private func setListening(_ listening: Bool) {
-    mic.configuration?.image = Lucide.mic.image(size: 20, strokeWidth: 2)
-    mic.configuration?.baseForegroundColor = listening ? Palette.statusRed : Palette.textSecondary
-    mic.accessibilityValue = listening ? String(localized: "orcaios.dictation.listening", defaultValue: "Listening") : nil
+  func dictationChanged() {
+    guard let strip = dictationStrip else { return }
+    let dictation = Dictation.shared
+    let ended = dictation.phase == .idle
+    if ended {
+      strip.update()
+      strip.removeFromSuperview()
+      dictationStrip = nil
+      row.alpha = 1
+      row.accessibilityElementsHidden = false
+    } else {
+      strip.update()
+    }
+    let words = ended ? "" : dictation.words
+    dictationWords.text = words
+    dictationWords.isHidden = words.isEmpty
+    let height = words.isEmpty
+      ? 0 : ceil(dictationWords.sizeThatFits(CGSize(width: max(textView.bounds.width, 100), height: .greatestFiniteMagnitude)).height) + Spacing.sm
+    if rowTop.constant != Spacing.sm + height {
+      rowTop.constant = Spacing.sm + height
+      onHeightChange?()
+    }
+    if ended { updateCollapsed(animated: true) }
+    refresh()
   }
 
   // MARK: Attachments

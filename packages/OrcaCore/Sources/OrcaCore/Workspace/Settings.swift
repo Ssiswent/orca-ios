@@ -39,6 +39,8 @@ public struct DictationSetup: Sendable, Equatable {
   public var dictationMode: String?
   /// Absent from an older desktop, which has no Auto mode.
   public var dictationHoldToRecord: Bool?
+  /// A dictation nobody is speaking into stops after this long; nil never does.
+  public var stopAfterSilenceSeconds: Double?
   public var models: [SpeechModel]
 
   /// The shortcut mode the official screen shows: Auto is Toggle plus hold-to-record.
@@ -52,6 +54,9 @@ public struct DictationSetup: Sendable, Equatable {
     selectedModelId = json["selectedModelId"]?.stringValue
     dictationMode = json["dictationMode"]?.stringValue
     dictationHoldToRecord = json["dictationHoldToRecord"]?.boolValue
+    // Absent from an older desktop, which stops after a minute.
+    let silence = json["stopAfterSilenceSeconds"]
+    stopAfterSilenceSeconds = silence == .null ? nil : [30, 60, 120].first { $0 == silence?.doubleValue } ?? 60
     models = (json["models"]?.arrayValue ?? []).compactMap(SpeechModel.init)
   }
 }

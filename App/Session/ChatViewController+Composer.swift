@@ -57,7 +57,18 @@ extension ChatViewController {
       self.model.followUpOverride = SendWhileWorking.current.queues
       return self.model.queues(alternate: alternate)
     }
+    composer.dictationPlace = { [weak self] in
+      guard let self else { return (nil, nil) }
+      return (self.hostSession, self.worktreeId.flatMap { $0 == "global-floating-terminal" || $0.hasPrefix("shared:") ? nil : $0 })
+    }
+    composer.onDictationSetup = { [weak self] host in self?.present(VoiceSettingsViewController.sheet(for: host), animated: true) }
+    composer.onLateDictation = { [sessionId = model.sessionId] words in ChatDraftStore.add(words, to: sessionId) }
     composer.onSend = { [weak self] typed, attachments, alternate in self?.send(typed, attachments, alternate: alternate) }
+  }
+
+  /// The computer this chat runs on.
+  var hostSession: HostSession? {
+    AppModel.shared.sessions.values.first { $0.api.connection === model.api.connection }
   }
 
   // MARK: Draft
