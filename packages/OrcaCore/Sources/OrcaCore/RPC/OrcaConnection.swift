@@ -29,10 +29,12 @@ public enum ConnectionState: Sendable, Equatable {
 }
 
 /// A refusal the host answered with: `{ ok: false, error }`.
-public struct RPCError: Error, Sendable, Equatable {
+public struct RPCError: LocalizedError, Sendable, Equatable {
   public let code: String
   public let message: String
   public let data: JSONValue?
+
+  public var errorDescription: String? { message.isEmpty ? code : message }
 }
 
 public enum ConnectionError: Error, Sendable, Equatable {
@@ -574,7 +576,9 @@ public actor OrcaConnection {
   }
 
   private static func describe(_ error: Error) -> String {
-    (error as? LocalizedError)?.errorDescription ?? String(describing: error)
+    // The log stays in the official client's English; the app words these for the screen.
+    if error is ConnectionError { return String(describing: error) }
+    return (error as? LocalizedError)?.errorDescription ?? String(describing: error)
   }
 
   private func removeLogObserver(_ id: Int) {

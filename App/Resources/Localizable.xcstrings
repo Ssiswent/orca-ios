@@ -84264,6 +84264,29 @@
         }
       }
     },
+    "diagnostics.hostReachability.invalidEndpoint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "invalid endpoint"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无效端点"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無效的端點"
+          }
+        }
+      }
+    },
     "diagnostics.mobileWebBundleProbeRow.assets": {
       "extractionState": "manual",
       "localizations": {
@@ -99574,6 +99597,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "上傳中…"
+          }
+        }
+      }
+    },
+    "orcaios.connection.timedOut": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your computer didn’t answer in time."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电脑没有及时响应。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "電腦沒有及時回應。"
           }
         }
       }

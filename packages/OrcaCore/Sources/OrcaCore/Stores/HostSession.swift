@@ -674,9 +674,9 @@ public final class HostSession {
   }
 
   nonisolated static func describe(_ error: Error) -> String {
+    // The app gives connection failures their words in its own language.
+    if let text = (error as? any LocalizedError)?.errorDescription { return text }
     switch error {
-    case let error as RPCError:
-      return error.message.isEmpty ? error.code : error.message
     case ConnectionError.timedOut:
       return "The desktop did not answer in time."
     case ConnectionError.authenticationRejected:

@@ -202,6 +202,9 @@
         "notResponding": "Orca stopped responding",
         "footer": "Reports stay on this phone. Copy or share one to send it yourself.",
         "deleteAll": "Delete all reports"
+      },
+      "connection": {
+        "timedOut": "Your computer didn’t answer in time."
       }
     },
     "chat": {
@@ -432,6 +435,9 @@
         "notResponding": "Orca 停止响应",
         "footer": "报告只保存在这台手机上。需要时可以自己拷贝或分享。",
         "deleteAll": "删除全部报告"
+      },
+      "connection": {
+        "timedOut": "电脑没有及时响应。"
       }
     },
     "overrides": {
@@ -684,6 +690,9 @@
         "notResponding": "Orca 停止回應",
         "footer": "報告只保存在這台手機上。需要時可以自行拷貝或分享。",
         "deleteAll": "刪除全部報告"
+      },
+      "connection": {
+        "timedOut": "電腦沒有及時回應。"
       }
     },
     "chat": {
