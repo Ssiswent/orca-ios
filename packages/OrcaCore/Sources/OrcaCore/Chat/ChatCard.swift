@@ -287,7 +287,7 @@ public struct AutomationRunMessage: Sendable, Equatable {
   public var source: String? { automation.on.first?.source ?? event?.source }
 
   /// The run already says how this wait ended, so its own card would repeat it.
-  func covers(_ id: String, _ ending: WaitEnding) -> Bool {
+  public func covers(_ id: String, _ ending: WaitEnding) -> Bool {
     guard automation.id == id, ending.kind != "expired", let wait else { return false }
     return wait.kind == ending.kind && wait.at == ending.at
   }
