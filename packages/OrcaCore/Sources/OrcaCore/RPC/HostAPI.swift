@@ -186,6 +186,15 @@ public struct HostAPI: Sendable {
     return ((reply["repos"]?.arrayValue ?? []).compactMap(Repo.init), .object(raw))
   }
 
+  /// The small pictures of projects whose icon is a link, as `data:` addresses by the ids `repo.list` gave them.
+  func repoPictures(_ ids: [String]) async throws -> [String: String] {
+    let reply = try await connection.request("sidebarInputs.repoIcons", ["ids": .array(ids.map(JSONValue.string))])
+    let pairs = (reply["icons"]?.arrayValue ?? []).compactMap { icon in
+      icon["id"]?.stringValue.flatMap { id in icon["dataUrl"]?.stringValue.map { (id, $0) } }
+    }
+    return Dictionary(pairs, uniquingKeysWith: { first, _ in first })
+  }
+
   public func setPinned(_ pinned: Bool, worktree selector: String) async throws {
     _ = try await connection.request("worktree.set", ["worktree": .string(selector), "isPinned": .bool(pinned)])
   }

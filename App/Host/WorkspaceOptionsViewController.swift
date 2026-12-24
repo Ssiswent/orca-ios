@@ -7,6 +7,7 @@ final class WorkspaceOptionsViewController: UITableViewController {
   struct Project {
     let id: String
     let name: String
+    var color: String? = nil
   }
 
   /// What a list spanning computers adds: which to show, and grouping by them.
@@ -349,7 +350,7 @@ final class WorkspaceOptionsViewController: UITableViewController {
       let listed = workspaceView.filterRepoIds.filter { id in projects.contains { $0.id == id } }
       page = OptionChoiceViewController(
         title: String(localized: "hostScreen.workspaceOptionsSheet.projects", defaultValue: "Projects"),
-        choices: projects.map { OptionChoice(id: $0.id, title: $0.name) },
+        choices: projects.map { OptionChoice(id: $0.id, title: $0.name, dot: NewWorkspaceViewController.dot($0.color)) },
         selected: Set(listed.isEmpty ? projects.map(\.id) : listed), multiple: true,
         all: String(localized: "hostScreen.workspaceOptionControls.allProjects", defaultValue: "All projects"),
         searchPlaceholder: String(
@@ -375,6 +376,8 @@ struct OptionChoice {
   let id: String
   let title: String
   var detail: String? = nil
+  /// A dot before the title, for a project's colour.
+  var dot: UIImage? = nil
 }
 
 /// One option's page: its choices with a check, one or several.
@@ -442,6 +445,7 @@ final class OptionChoiceViewController: UITableViewController, UISearchResultsUp
     var content = UIListContentConfiguration.subtitleCell()
     content.text = choice?.title ?? all
     content.secondaryText = choice?.detail
+    content.image = choice?.dot
     content.secondaryTextProperties.color = Palette.textSecondary
     cell.contentConfiguration = content
     cell.accessoryType = (choice.map { selected.contains($0.id) } ?? (selected.count == choices.count)) ? .checkmark : .none

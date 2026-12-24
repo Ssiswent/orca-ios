@@ -175,7 +175,8 @@ final class HostViewController: UIViewController {
     var projects: [WorkspaceOptionsViewController.Project] = []
     for worktree in session.worktrees where !worktree.isArchived && !botHomes.contains(worktree.id) {
       guard !worktree.isFolderWorkspace, !projects.contains(where: { $0.id == worktree.repoId }) else { continue }
-      projects.append(.init(id: worktree.repoId, name: session.repo(id: worktree.repoId)?.displayName ?? worktree.repo))
+      let repo = session.repo(id: worktree.repoId)
+      projects.append(.init(id: worktree.repoId, name: repo?.displayName ?? worktree.repo, color: repo?.badgeColor))
     }
     present(
       WorkspaceOptionsViewController.sheet(

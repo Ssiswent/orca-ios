@@ -163,7 +163,8 @@ final class HomeWorkspacesViewController: UIViewController {
         let id = WorkspacePlan.key(row.repoId, in: source.id)
         guard !projects.contains(where: { $0.id == id }) else { continue }
         let name = session?.repo(id: row.repoId)?.displayName ?? row.repo
-        projects.append(.init(id: id, name: sources.count > 1 ? "\(name) · \(session?.name ?? "")" : name))
+        projects.append(
+          .init(id: id, name: sources.count > 1 ? "\(name) · \(session?.name ?? "")" : name, color: session?.repo(id: row.repoId)?.badgeColor))
       }
     }
     let choices = model.orderedHosts.map { OptionChoice(id: $0.id.uuidString, title: model.session(for: $0.id)?.name ?? $0.name) }

@@ -323,6 +323,8 @@ public final class HostSession {
   }
 
   @ObservationIgnored private var savedRepos: JSONValue?
+  /// Projects' linked pictures by icon id, nil for one the desktop couldn't read; asked for once each.
+  @ObservationIgnored private var repoPictures: [String: String?] = [:]
   @ObservationIgnored private var savedBots: JSONValue?
   @ObservationIgnored private var savedView: JSONValue?
   @ObservationIgnored private var viewTask: Task<Void, Never>?
@@ -337,6 +339,29 @@ public final class HostSession {
     if !servers.isEmpty { saved["servers"] = .array(servers.map(\.json)) }
     if let savedView { saved["view"] = savedView }
     cache.record(.object(saved), isSnapshot: true)
+  }
+
+  /// The desktop reads a linked picture for the phone, sixteen at a time.
+  private func readRepoPictures(_ raw: JSONValue) {
+    let missing = RepoPictures.linked(raw).filter { repoPictures[$0] == nil }
+    guard !missing.isEmpty else { return }
+    for id in missing { repoPictures.updateValue(nil, forKey: id) }
+    Task { [weak self] in
+      for start in stride(from: 0, to: missing.count, by: 16) {
+        guard let self else { return }
+        guard let found = try? await self.api.repoPictures(Array(missing[start..<min(start + 16, missing.count)])) else {
+          // Asked for again with the next read of the projects, once this one's connection is over.
+          if self.connectionState != .connected { for id in missing[start...] { self.repoPictures.removeValue(forKey: id) } }
+          return
+        }
+        self.repoPictures.merge(found) { _, new in new }
+        guard !found.isEmpty, let saved = self.savedRepos else { continue }
+        let filled = RepoPictures.fill(saved, from: self.repoPictures)
+        self.savedRepos = filled
+        self.repos = (filled["repos"]?.arrayValue ?? []).compactMap(Repo.init)
+        self.saveToCache()
+      }
+    }
   }
 
   /// Nothing of a computer this phone can no longer reach stays on it.
@@ -1119,7 +1144,10 @@ public final class HostSession {
       guard connectionState == .connected, lastConnectedAt == connectedAt, !Task.isCancelled else {
         return
       }
-      if let repos = repoReply {
+      if let reply = repoReply {
+        let raw = RepoPictures.fill(reply.raw, from: repoPictures)
+        let repos = (repos: raw == reply.raw ? reply.repos : (raw["repos"]?.arrayValue ?? []).compactMap(Repo.init), raw: raw)
+        readRepoPictures(raw)
         savedRepos = repos.raw
         if repos.repos != self.repos { self.repos = repos.repos }
         // A failed read of the groups alone keeps the ones on show.
