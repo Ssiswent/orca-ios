@@ -2,8 +2,9 @@ import PhotosUI
 import UIKit
 
 /// Photos picked in place, as ChatGPT's composer does: the system's picker embedded in a card where the
-/// composer was, three across, numbered as they're chosen, videos with their length. Back and "Add N" sit
-/// on glass at its foot; "All Photos" (or a swipe up) opens the full picker with the same choices.
+/// composer was, three across, numbered as they're chosen, videos with their length. Back, "All Photos"
+/// and "Add N" sit on glass at its foot, clear of the newest photo at the top; "All Photos" (or a swipe up)
+/// opens the full picker with the same choices.
 final class ChatPhotoPanel: UIViewController, PHPickerViewControllerDelegate {
   /// The chosen items, in the order picked.
   var onAdd: (([PHPickerResult]) -> Void)?
@@ -71,8 +72,10 @@ final class ChatPhotoPanel: UIViewController, PHPickerViewControllerDelegate {
       back.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -Spacing.md),
       back.widthAnchor.constraint(equalToConstant: 48),
       back.heightAnchor.constraint(equalToConstant: 48),
-      expand.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Spacing.md),
-      expand.topAnchor.constraint(equalTo: view.topAnchor, constant: Spacing.md),
+      expand.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: Spacing.sm),
+      expand.centerYAnchor.constraint(equalTo: back.centerYAnchor),
+      expand.heightAnchor.constraint(equalTo: back.heightAnchor),
+      add.leadingAnchor.constraint(greaterThanOrEqualTo: expand.trailingAnchor, constant: Spacing.sm),
       add.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Spacing.md),
       add.centerYAnchor.constraint(equalTo: back.centerYAnchor),
     ])

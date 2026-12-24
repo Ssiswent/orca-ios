@@ -1522,7 +1522,13 @@ final class ChatViewController: UIViewController {
   /// Writing (the keyboard up): the system's picker as a sheet. At rest: photos open in place of the
   /// composer, as ChatGPT's do.
   private func pickPhotos() {
-    if composer.isCollapsed { showPhotoPanel() } else { presentPhotoPicker() }
+    guard composer.isCollapsed else { return presentPhotoPicker() }
+    // Without the library, the system covers the open photos with a notice every time they are shown. Asked once;
+    // refused, picking works all the same.
+    guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .notDetermined else { return showPhotoPanel() }
+    PHPhotoLibrary.requestAuthorization(for: .readWrite) { _ in
+      DispatchQueue.main.async { [weak self] in self?.showPhotoPanel() }
+    }
   }
 
   private func presentPhotoPicker(preselected: [String] = []) {
