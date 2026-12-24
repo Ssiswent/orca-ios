@@ -136,11 +136,13 @@ final class WorkspaceDeletion {
         Task { await self.remove(WorkspaceRemoval(runHooks: false)) }
         return
       }
-      var next = prompt.versionOnly ? trust.confirming(repoId: prompt.trustId, kind: "archive", contentHash: prompt.script.contentHash) : trust
-      if always { next = next.alwaysTrusting(repoId: prompt.trustId) }
       Task {
         do {
-          if next != trust { try await self.session.api.saveOrcaHookTrust(next) }
+          if prompt.versionOnly {
+            _ = try await self.session.api.approveHook(
+              repoId: prompt.trustId, kind: "archive", contentHash: prompt.script.contentHash)
+          }
+          if always { _ = try await self.session.api.approveHook(repoId: prompt.trustId, contentHash: nil) }
           self.approvedHash = prompt.script.contentHash
           await self.remove(WorkspaceRemoval(runHooks: true, allowFailedArchiveHook: waiveFailedHook))
         } catch {

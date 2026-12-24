@@ -44,8 +44,12 @@ final class NewWorkspaceViewController: UITableViewController {
 
   private static func agentChoice(_ id: String) -> Agent { Agent(id: id, title: agentNames[id] ?? id) }
 
-  private enum Section { case location, ssh, start, agent, options, setup }
-  private enum Row { case project, runOn, ssh, start, agent, name, branchName, note, setupRun, setupSkip, setupToggle }
+  private enum Section { case location, ssh, start, agent, options, branch, setup }
+  private enum Row {
+    case project, runOn, ssh, start, agent, name, branchName, note, reuseBranch, newBranchName, setupRun, setupSkip
+    case setupToggle, setupWait
+  }
+  private enum AgentCheck { case pending, failed, done }
 
   /// How a create's setup was settled: a forced choice from the trust prompt, and the approval it carries.
   private struct SetupApproval {
@@ -63,6 +67,7 @@ final class NewWorkspaceViewController: UITableViewController {
   private var agentChoices: [Agent] = [NewWorkspaceViewController.agentChoice("claude"), .blank]
   private var agentOverridden = false
   private var agentsFor: String?
+  private var agentCheck = AgentCheck.pending
 
   private var availability = WorkspaceSourceAvailability()
   private var trust = OrcaHookTrust(nil)
@@ -70,9 +75,12 @@ final class NewWorkspaceViewController: UITableViewController {
   private var start: WorkspaceStart = .name
   /// The workspace name: typed, or seeded by the source picked.
   private var name = ""
-  /// The name came from the picked source and changes with it.
-  private var nameAutoManaged = false
+  /// The name the picked source gave, which changes with it until the user types another.
+  private var autoName: String?
+  private var nameAutoManaged: Bool { !name.isEmpty && name == autoName }
   private var branchName = ""
+  /// A picked branch is opened itself rather than branched off.
+  private var reuseBranch = true
   /// Kept on the phone per desktop until a create succeeds (drafts/durable-draft-fields.ts).
   private var note = "" {
     didSet { UserDefaults.standard.set(note.isEmpty ? nil : note, forKey: noteKey) }
@@ -90,6 +98,9 @@ final class NewWorkspaceViewController: UITableViewController {
   private var setupFor: String?
   private var setupChoice: String?
   private var runSetup = true
+  /// Start the agent only after setup; nil until the user changes the project's own choice.
+  private var agentWaits: Bool?
+  private var retiredNames: [String] = []
 
   /// The picked SSH project's connection.
   private var ssh: SSHConnectionState?
@@ -100,11 +111,23 @@ final class NewWorkspaceViewController: UITableViewController {
   private let errorLabel = UILabel()
   private lazy var creationFooter = makeFooter()
 
-  init(session: HostSession, projects: [Repo], onCreated: @escaping (String) -> Void) {
+  /// A task the form was opened for.
+  private let initialStart: WorkspaceStart?
+
+  init(
+    session: HostSession, projects: [Repo], start: WorkspaceStart? = nil, onCreated: @escaping (String) -> Void
+  ) {
+    initialStart = start
     self.session = session
     self.onCreated = onCreated
     // The caller's pick of projects only chooses where the form opens; the picker lists every project.
-    repo = projects.first ?? session.repos.first
+    let visible = session.repos.filter { !$0.isHidden }
+    let taskRepo: String? =
+      switch start {
+      case .workItem(let item), .gitlab(let item): item.repoId
+      default: nil
+      }
+    repo = session.repos.first { $0.id == taskRepo } ?? projects.first ?? visible.first ?? session.repos.first
     super.init(style: .insetGrouped)
     note = UserDefaults.standard.string(forKey: noteKey) ?? ""
     // A kept note opens Options, so it isn't sent unseen.
@@ -115,9 +138,12 @@ final class NewWorkspaceViewController: UITableViewController {
 
   private var noteKey: String { "orca.newWorkspace.note.\(session.host.id.uuidString)" }
 
-  static func sheet(session: HostSession, projects: [Repo], onCreated: @escaping (String) -> Void) -> UIViewController {
+  static func sheet(
+    session: HostSession, projects: [Repo], start: WorkspaceStart? = nil, onCreated: @escaping (String) -> Void
+  ) -> UIViewController {
     let navigation = UINavigationController(
-      rootViewController: NewWorkspaceViewController(session: session, projects: projects, onCreated: onCreated))
+      rootViewController: NewWorkspaceViewController(
+        session: session, projects: projects, start: start, onCreated: onCreated))
     if let sheet = navigation.sheetPresentationController {
       // About the form's own height, as the official drawer opens; the source picker grows it.
       sheet.detents = [.custom(identifier: .form) { min($0.maximumDetentValue, 560) }, .large()]
@@ -151,6 +177,7 @@ final class NewWorkspaceViewController: UITableViewController {
     } else {
       tableView.tableFooterView = footer
     }
+    if let initialStart { pick(initialStart, seededName: initialStart.seededName) }
     refresh()
     loadTargets()
   }
@@ -197,10 +224,17 @@ final class NewWorkspaceViewController: UITableViewController {
   /// An SSH project that isn't connected can't make a workspace or search its sources yet.
   private var sshGated: Bool { repo?.connectionId != nil && ssh?.isConnected != true }
 
-  private var formTitle: String {
-    isGit
-      ? String(localized: "components.newWorktreeFormSheet.createWorktree", defaultValue: "Create worktree")
-      : String(localized: "components.newWorktreeFormSheet.createWorkspace", defaultValue: "Create workspace")
+  /// The picked branch, when a workspace can open it itself.
+  private var reusableBranch: BranchRef? {
+    if isGit, case .branch(let ref) = start, ref.canReuse { ref } else { nil }
+  }
+
+  private var createSupport: WorkspaceCreateSupport { WorkspaceCreateSupport(session.status) }
+
+  /// The setup script will run and does more than open tabs, so an agent can wait for it.
+  private var agentCanWait: Bool {
+    guard let setup, setup.command != nil, setup.readsSetupConfig, !setup.opensTabsOnly, agent.id != nil else { return false }
+    return setup.runPolicy == "ask" ? setupChoice == "run" : runSetup
   }
 
   private var sections: [(section: Section, rows: [Row])] {
@@ -210,29 +244,37 @@ final class NewWorkspaceViewController: UITableViewController {
       if start != .name { options.append(.name) }
       if isGit {
         switch start {
-        case .name, .branch, .newBranch: options.append(.branchName)
+        case .branch where reusableBranch != nil: break
+        case .name, .branch, .newBranch, .linear: options.append(.branchName)
         default: break
         }
       }
       options.append(.note)
       if setup?.command != nil {
         setupRows = setup?.runPolicy == "ask" ? [.setupRun, .setupSkip] : [.setupToggle]
+        if agentCanWait { setupRows.append(.setupWait) }
       }
     }
     var result: [(Section, [Row])] = [(.location, [.project, .runOn])]
     if repo?.connectionId != nil { result.append((.ssh, [.ssh])) }
     result += [(.start, [.start]), (.agent, [.agent]), (.options, options)]
+    if optionsOpen, reusableBranch != nil {
+      result.append((.branch, reuseBranch ? [.reuseBranch] : [.reuseBranch, .newBranchName]))
+    }
     if !setupRows.isEmpty { result.append((.setup, setupRows)) }
     return result
   }
 
   private func refresh() {
-    title = formTitle
+    title = String(localized: "components.newWorktreeFormSheet.newWorkspace", defaultValue: "New workspace")
     var configuration = createButton.configuration
-    configuration?.title = formTitle
+    configuration?.title =
+      sshGated
+      ? String(localized: "components.newWorktreeFormSheet.connectTarget", defaultValue: "Connect target")
+      : String(localized: "components.newWorktreeFormSheet.create", defaultValue: "Create")
     configuration?.showsActivityIndicator = creating
     createButton.configuration = configuration
-    createButton.isEnabled = repo != nil && !creating
+    createButton.isEnabled = repo != nil && !creating && !sshGated && agentCheck != .pending
     navigationItem.leftBarButtonItem?.isEnabled = !creating
     errorLabel.text = errorText
     errorLabel.isHidden = errorText == nil
@@ -267,16 +309,20 @@ final class NewWorkspaceViewController: UITableViewController {
     loadSSH()
   }
 
+  /// use-new-workspace-agents.ts: the agents installed where the project runs. A check that fails still offers every
+  /// agent that is turned on, and can be tried again.
   private func loadAgents() {
     guard let repo, agentsFor != repo.id, !sshGated else { return }
     agentsFor = repo.id
+    agentCheck = .pending
+    refresh()
     let api = session.api
-    let repoId = repo.id
     Task {
-      async let detectedReply = try? api.automationAgents(repoId: repoId)
+      async let detectedReply = try? api.detectAgents(for: repo)
       async let policyReply = api.agentLaunchPolicy()
       let (detected, policy) = await (detectedReply, policyReply)
-      guard agentsFor == repoId else { return }
+      guard agentsFor == repo.id else { return }
+      agentCheck = detected == nil ? .failed : .done
       let disabled = policy?.disabled ?? []
       // Detected and turned on, in the official order; a blank terminal is always offered last.
       let available = Self.agentOrder.filter { id in
@@ -308,8 +354,18 @@ final class NewWorkspaceViewController: UITableViewController {
     setup = nil
     setupChoice = nil
     runSetup = true
+    agentWaits = nil
+    retiredNames = []
     let api = session.api
     let repoId = repo.id
+    let isGit = !repo.isFolder
+    Task {
+      if isGit { await api.prefetchCreateBase(repoId: repoId, baseBranch: nil) }
+    }
+    Task {
+      let names = await api.retiredNames(repoId: repoId)
+      if setupFor == repoId { retiredNames = names }
+    }
     Task {
       let hooks = try? await api.setupHooks(repoId: repoId)
       guard setupFor == repoId else { return }
@@ -337,7 +393,12 @@ final class NewWorkspaceViewController: UITableViewController {
       do {
         state = try await api.sshState(targetId: targetId)
       } catch {
-        state = SSHConnectionState(status: "error", error: TasksViewController.message(error))
+        state = SSHConnectionState(
+          status: "error",
+          error: Self.message(
+            error,
+            or: String(
+              localized: "newWorkspace.errors.sshStateReadFailed", defaultValue: "Failed to read SSH connection state.")))
       }
       guard sshFor == targetId else { return }
       ssh = state
@@ -357,7 +418,12 @@ final class NewWorkspaceViewController: UITableViewController {
       do {
         state = try await api.connectSSH(targetId: targetId)
       } catch {
-        state = SSHConnectionState(status: "error", error: TasksViewController.message(error))
+        state = SSHConnectionState(
+          status: "error",
+          error: Self.message(
+            error,
+            or: String(
+              localized: "newWorkspace.errors.sshConnectFailed", defaultValue: "Failed to connect to SSH repository.")))
       }
       connecting = false
       guard sshFor == targetId else { return }
@@ -421,7 +487,8 @@ final class NewWorkspaceViewController: UITableViewController {
       // No name typed: a sea creature, as the desktop names one.
       let generated = typed.isEmpty
       let baseName =
-        generated ? WorkspaceNames.suggested(taken: session.worktrees.map { ($0.path as NSString).lastPathComponent }) : typed
+        generated ? WorkspaceNames.suggested(
+            taken: session.worktrees.map { ($0.path as NSString).lastPathComponent } + retiredNames) : typed
       return WorkspaceCreateRequest(
         repoId: repo.id, name: baseName, displayName: generated ? nil : typed, nameWasGenerated: generated,
         branchName: branch, agent: agentId, note: note)
@@ -435,13 +502,19 @@ final class NewWorkspaceViewController: UITableViewController {
         WorkspaceSourceName.hosted(title: item.title, number: item.number, kind: item.kind == .pr ? "mr" : "issue"),
         .gitlab(item))
     case .linear(let issue):
-      return sourced(repo.id, WorkspaceSourceName.identified(identifier: issue.identifier, title: issue.title), .linear(issue))
+      var request = sourced(
+        repo.id, WorkspaceSourceName.identified(identifier: issue.identifier, title: issue.title), .linear(issue))
+      request.branchName = isGit ? branch : nil
+      return request
     case .jira(let issue):
       return sourced(repo.id, WorkspaceSourceName.identified(identifier: issue.identifier, title: issue.title), .jira(issue))
     case .branch(let ref):
+      let reuse = ref.canReuse && reuseBranch
       return WorkspaceCreateRequest(
-        repoId: repo.id, name: typed.isEmpty ? ref.localBranchName : typed, displayName: typed.isEmpty ? nil : typed,
-        nameWasGenerated: false, source: .branch(refName: ref.refName), branchName: branch, agent: agentId, note: note)
+        repoId: repo.id, name: typed.isEmpty ? (branch.isEmpty ? ref.localBranchName : branch) : typed,
+        displayName: auto ? nil : typed, nameWasGenerated: false,
+        source: .branch(refName: ref.refName, localName: ref.localBranchName, reuse: reuse),
+        branchName: reuse ? nil : branch, agent: agentId, note: note)
     case .newBranch(let newBranch):
       return WorkspaceCreateRequest(
         repoId: repo.id, name: branch.isEmpty ? newBranch : branch, displayName: typed.isEmpty ? nil : typed,
@@ -455,7 +528,10 @@ final class NewWorkspaceViewController: UITableViewController {
     guard let repo, !creating else { return }
     view.endEditing(true)
     if sshGated {
-      errorText = "Connect \(repo.displayName) before creating a workspace."
+      errorText = String(
+        format: String(
+          localized: "newWorkspace.errors.connectBeforeCreate",
+          defaultValue: "Connect %1$@ before creating a workspace."), repo.displayName)
       refresh()
       return
     }
@@ -463,7 +539,8 @@ final class NewWorkspaceViewController: UITableViewController {
     if approval == nil, let setup, setup.command != nil {
       if setup.runPolicy == "ask" {
         guard let setupChoice else {
-          errorText = "Choose whether to run the setup script."
+          errorText = String(
+            localized: "newWorkspace.errors.chooseSetupScript", defaultValue: "Choose whether to run the setup script.")
           optionsOpen = true
           refresh()
           return
@@ -480,14 +557,21 @@ final class NewWorkspaceViewController: UITableViewController {
     let start = start
     Task {
       do {
-        // A pull or merge request starts from its head; resolved now if the pick's read hasn't landed.
-        if base == nil {
-          switch start {
-          case .workItem(let item) where item.kind == .pr:
-            base = try? await api.resolvePullRequestBase(repoId: item.repoId, number: item.number)
-          case .gitlab(let item) where item.kind == .pr:
-            base = try? await api.resolveMergeRequestBase(repoId: item.repoId, iid: item.number)
-          default: break
+        if let id = agent.id, await api.agentLaunchPolicy()?.disabled.contains(id) == true {
+          agentsFor = nil
+          loadAgents()
+          throw TaskMessage(
+            String(
+              localized: "newWorkspace.errors.selectedAgentDisabled",
+              defaultValue: "Selected agent is disabled. Choose an enabled agent before creating."))
+        }
+        // A pull or merge request starts from its head; resolved now if the pick's read hasn't landed. Without it the
+        // workspace would start from the default branch, so a failure stops the create.
+        if base == nil, let hosted = Self.hostedRequest(start) {
+          do {
+            base = try await api.resolveBase(for: hosted.item, gitlab: hosted.gitlab)
+          } catch {
+            throw TaskMessage(Self.baseFailure(error))
           }
         }
         var request = makeRequest(repo: repo)
@@ -495,7 +579,10 @@ final class NewWorkspaceViewController: UITableViewController {
         // Setup is checked for the project the create lands in, which a work item may not share.
         guard let setupRepo = session.repos.first(where: { $0.id == request.repoId }) ?? (request.repoId == repo.id ? repo : nil)
         else {
-          throw TaskMessage("This item's project isn't available on this host.")
+          throw TaskMessage(
+            String(
+              localized: "newWorkspace.errors.projectUnavailableOnHost",
+              defaultValue: "This item's project isn't available on this host."))
         }
         if let approval {
           request.approvedSetupHash = approval.hash
@@ -516,8 +603,22 @@ final class NewWorkspaceViewController: UITableViewController {
             return
           }
         }
-        let result = try await api.createWorkspace(request, capabilities: Array(session.status?.capabilities ?? []))
+        if agentCanWait, setupRepo.id == repo.id, let agentWaits, agentWaits != setupRepo.agentWaitsForSetup {
+          do {
+            try await api.setAgentWaitsForSetup(agentWaits, repoId: repo.id)
+          } catch {
+            throw TaskMessage(
+              String(
+                localized: "components.newWorkspaceSetupScriptField.waitForSetupSaveFailed",
+                defaultValue: "Failed to save setup startup behavior."))
+          }
+        }
+        let result = try await api.createWorkspace(request, support: createSupport)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
+        // A chat holds its unsent text on the phone; the desktop only fills a terminal's.
+        if let chat = result.chatSessionId, let draft = request.draftPrompt {
+          ChatDraftStore.save(chat, text: draft, attachments: [])
+        }
         if let mismatch = result.setupMismatch {
           // The host skipped setup: the created branch's differs from the one approved. Ask before running it there.
           creating = false
@@ -529,19 +630,74 @@ final class NewWorkspaceViewController: UITableViewController {
           askTrust(prompt) { run, _ in
             Task {
               // Declining leaves the workspace as it is; either way it opens.
-              if run { _ = try? await api.runApprovedSetup(worktreeId: result.worktreeId, contentHash: mismatch.contentHash) }
-              await self.finishCreated(result.worktreeId, sent: request.note)
+              var notice = result.warning
+              if run {
+                let outcome = await api.runReviewedSetup(
+                  worktreeId: result.worktreeId, contentHash: mismatch.contentHash, status: self.session.status)
+                notice = Self.setupNotice(outcome) ?? notice
+              }
+              await self.finishCreated(result.worktreeId, sent: request.note, notice: notice)
             }
           }
           return
         }
-        await finishCreated(result.worktreeId, sent: request.note)
+        await finishCreated(result.worktreeId, sent: request.note, notice: result.warning)
       } catch {
         UINotificationFeedbackGenerator().notificationOccurred(.error)
         creating = false
-        errorText = TasksViewController.message(error)
+        errorText = Self.createFailure(error)
         refresh()
+        // The workspace may be in the list already.
+        if error as? WorkspaceCreateFailure == .uncertain { await session.refresh() }
       }
+    }
+  }
+
+  private static func message(_ error: Error, or fallback: String) -> String {
+    let text = TasksViewController.message(error).trimmingCharacters(in: .whitespaces)
+    return text.isEmpty ? fallback : text
+  }
+
+  private static func baseFailure(_ error: Error) -> String {
+    message(
+      error, or: String(localized: "tasks.composerSource.baseFailed", defaultValue: "Failed to resolve base branch."))
+  }
+
+  static func createFailure(_ error: Error) -> String {
+    let failed = String(localized: "tasks.worktreeCreateRetry.createFailed", defaultValue: "Failed to create workspace")
+    switch error as? WorkspaceCreateFailure {
+    case .refused(let text): return text.isEmpty ? failed : text
+    case .uncertain:
+      return String(
+        localized: "components.newWorkspaceCreateSubmit.uncertainCreate",
+        defaultValue: "This workspace may have been created. Check your workspaces before creating another.")
+    case .busy:
+      return String(
+        localized: "tasks.worktreeCreateRetry.hostBusy", defaultValue: "This host is busy — try again shortly.")
+    case .branchNeedsNewerHost: return branchNeedsNewerHost
+    case nil: return message(error, or: failed)
+    }
+  }
+
+  private static var branchNeedsNewerHost: String {
+    String(
+      localized: "components.newWorktreeFormSheet.branchChoiceNeedsNewerOrca",
+      defaultValue: "Choosing a branch needs a newer version.")
+  }
+
+  private static func setupNotice(_ outcome: HostAPI.ApprovedSetupOutcome) -> String? {
+    switch outcome {
+    case .started: nil
+    case .changedAgain:
+      String(
+        localized: "newWorkspace.createdSetupReview.changedAgain",
+        defaultValue: "Setup didn't run: this workspace's orca.yaml changed again since you reviewed it.")
+    case .needsNewerHost:
+      String(
+        localized: "newWorkspace.createdSetupReview.hostUnsupported",
+        defaultValue: "Approved. Update Orca on the workspace host to run setup for an existing workspace.")
+    case .failed:
+      String(localized: "newWorkspace.createdSetupReview.runFailed", defaultValue: "Could not start setup.")
     }
   }
 
@@ -568,7 +724,8 @@ final class NewWorkspaceViewController: UITableViewController {
     if trust.isRepoTrusted(repoId: setupRepo.id, hostsWithRepo: hosts) { return .approved(nil) }
     let source: SetupCreateSource
     switch request.source {
-    case .branch(let refName): source = .base(baseBranch: refName)
+    case .branch(let refName, let localName, let reuse):
+      source = reuse ? .branch(ref: localName, baseBranch: refName) : .base(baseBranch: refName)
     default: source = .base(baseBranch: request.base?.baseBranch)
     }
     let hooks = try await session.api.setupHooks(repoId: setupRepo.id, createSource: source)
@@ -597,12 +754,12 @@ final class NewWorkspaceViewController: UITableViewController {
         return
       }
       // Run once stores nothing unless the id is on several hosts; Always trust stores repo trust.
-      var next = prompt.versionOnly ? self.trust.confirming(repoId: prompt.repoId, contentHash: prompt.script.contentHash) : self.trust
-      if alwaysTrust { next = next.alwaysTrusting(repoId: prompt.repoId) }
       Task {
         do {
-          if next != self.trust { try await api.saveOrcaHookTrust(next) }
-          self.trust = next
+          if prompt.versionOnly {
+            self.trust = try await api.approveHook(repoId: prompt.repoId, contentHash: prompt.script.contentHash)
+          }
+          if alwaysTrust { self.trust = try await api.approveHook(repoId: prompt.repoId, contentHash: nil) }
           onAnswer(true, alwaysTrust)
         } catch {
           self.errorText = TasksViewController.message(error)
@@ -614,11 +771,14 @@ final class NewWorkspaceViewController: UITableViewController {
     push(controller, large: true)
   }
 
-  private func finishCreated(_ worktreeId: String, sent: String?) async {
+  private func finishCreated(_ worktreeId: String, sent: String?, notice: String?) async {
     // The kept note was sent; one typed since stays.
     if note.trimmingCharacters(in: .whitespacesAndNewlines) == (sent ?? "") { note = "" }
     await session.refresh()
-    dismiss(animated: true) { self.onCreated(worktreeId) }
+    dismiss(animated: true) {
+      self.onCreated(worktreeId)
+      if let notice { Toast.shared.show(notice, lines: 4) }
+    }
   }
 
   // MARK: Pickers
@@ -626,7 +786,7 @@ final class NewWorkspaceViewController: UITableViewController {
   /// The projects, one per project however many hosts it is on.
   private var projects: [Repo] {
     var seen = Set<String>()
-    return session.repos.filter { seen.insert($0.projectKey).inserted }
+    return session.repos.filter { !$0.isHidden || $0.id == repo?.id }.filter { seen.insert($0.projectKey).inserted }
   }
 
   /// The hosts the picked project is on.
@@ -658,7 +818,7 @@ final class NewWorkspaceViewController: UITableViewController {
   private func openProjects() {
     let choices = projects.map { project in
       ChoiceListViewController.Choice(
-        title: project.displayName, image: Self.dot(project.badgeColor), selected: project.projectKey == repo?.projectKey)
+        title: project.displayName, subtitle: project.slug, image: Self.dot(project.badgeColor), selected: project.projectKey == repo?.projectKey)
     }
     let projects = projects
     push(
@@ -702,7 +862,6 @@ final class NewWorkspaceViewController: UITableViewController {
       onName: { [weak self] text in
         guard let self else { return }
         self.name = text
-        self.nameAutoManaged = false
       },
       onPick: { [weak self] start, seededName in self?.pick(start, seededName: seededName) },
       onSwitchRepo: { [weak self] target, item in
@@ -713,44 +872,68 @@ final class NewWorkspaceViewController: UITableViewController {
     push(picker, large: true)
   }
 
-  /// A picked source seeds the name; a pull or merge request's head is read now, so create starts from it.
+  /// A picked source names the workspace unless the user has; what was typed to find it doesn't count. A pull or merge
+  /// request's head is read now, so create starts from it.
   private func pick(_ next: WorkspaceStart, seededName: String?) {
+    let typedOwnName = start != .name && !name.isEmpty && !nameAutoManaged
     start = next
-    if let seededName {
+    if let seededName, !typedOwnName {
       name = seededName
-      nameAutoManaged = next != .name
+      autoName = next == .name ? nil : seededName
     }
     base = nil
     baseTask?.cancel()
+    reuseBranch = true
+    if case .linear(let issue) = next { branchName = issue.branchName ?? "" } else { branchName = "" }
+    // Opening the branch itself and starting a new one read alike in Start from; Options says which.
+    if reusableBranch != nil { optionsOpen = true }
     let api = session.api
-    let read: (() async throws -> WorkspaceCreateRequest.HostedBase?)?
-    switch next {
-    case .workItem(let item) where item.kind == .pr:
-      read = { try await api.resolvePullRequestBase(repoId: item.repoId, number: item.number) }
-    case .gitlab(let item) where item.kind == .pr:
-      read = { try await api.resolveMergeRequestBase(repoId: item.repoId, iid: item.number) }
-    default:
-      read = nil
+    guard let hosted = Self.hostedRequest(next) else {
+      prefetchBase()
+      return
     }
-    guard let read else { return }
     baseTask = Task { [weak self] in
       do {
-        let resolved = try await read()
+        let resolved = try await api.resolveBase(for: hosted.item, gitlab: hosted.gitlab)
         guard !Task.isCancelled, let self, self.start == next else { return }
         self.base = resolved
+        self.refresh()
+        self.prefetchBase()
       } catch {
         guard !Task.isCancelled, let self, self.start == next else { return }
-        self.errorText = TasksViewController.message(error)
+        self.errorText = Self.baseFailure(error)
         self.refresh()
       }
     }
   }
 
+  private static func hostedRequest(_ start: WorkspaceStart) -> (item: GitHubWorkItem, gitlab: Bool)? {
+    switch start {
+    case .workItem(let item) where item.kind == .pr: (item, false)
+    case .gitlab(let item) where item.kind == .pr: (item, true)
+    default: nil
+    }
+  }
+
+  private func prefetchBase() {
+    guard let repo, isGit, !sshGated else { return }
+    var ref = base?.baseBranch
+    if case .branch(let branch) = start {
+      if branch.canReuse && reuseBranch { return }
+      ref = branch.refName
+    }
+    guard let ref else { return }
+    let api = session.api
+    Task { await api.prefetchCreateBase(repoId: repo.id, baseBranch: ref) }
+  }
+
   private func clearSource(reload: Bool = true) {
     if nameAutoManaged { name = "" }
-    nameAutoManaged = false
+    autoName = nil
     start = .name
     base = nil
+    branchName = ""
+    reuseBranch = true
     baseTask?.cancel()
     if reload { refresh() }
   }
@@ -822,6 +1005,8 @@ final class NewWorkspaceViewController: UITableViewController {
         self.optionsOpen.toggle()
         self.tableView.reloadData()
       }
+    case .branch:
+      header?.show(String(localized: "workspace.branchChoice.title", defaultValue: "Branch for this worktree"))
     case .setup:
       header?.show(
         String(localized: "components.newWorkspaceSetupScriptField.label", defaultValue: "Setup script"),
@@ -830,13 +1015,36 @@ final class NewWorkspaceViewController: UITableViewController {
     return header
   }
 
+  /// What a section adds below its rows: why SSH failed, what a picked source brings with it, what the branch choice does.
+  private func note(for section: Section) -> String? {
+    switch section {
+    case .ssh: return ssh?.error
+    case .start:
+      if base?.forkMayRefusePush == true {
+        return String(
+          localized: "tasks.composerSource.forkPushWarning",
+          defaultValue:
+            "This PR has \"Allow edits from maintainers\" off; pushing to the fork may be rejected by GitHub.")
+      }
+      if isGit, case .branch(let ref) = start {
+        let support = createSupport
+        return (ref.canReuse && reuseBranch ? support.openBranch : support.branchOff) ? nil : Self.branchNeedsNewerHost
+      }
+      return nil
+    case .branch:
+      return reuseBranch
+        ? String(localized: "workspace.branchChoice.existingHint", defaultValue: "New commits go on this branch.")
+        : String(localized: "workspace.branchChoice.newHint", defaultValue: "Create a new local branch")
+    default: return nil
+    }
+  }
+
   override func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat {
-    if sections[section].section == .ssh, ssh?.error != nil { return UITableView.automaticDimension }
-    return .leastNonzeroMagnitude
+    note(for: sections[section].section) == nil ? .leastNonzeroMagnitude : UITableView.automaticDimension
   }
 
   override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-    sections[section].section == .ssh ? ssh?.error : nil
+    note(for: sections[section].section)
   }
 
   override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -844,9 +1052,12 @@ final class NewWorkspaceViewController: UITableViewController {
     switch row {
     case .start:
       let cell = tableView.dequeueReusableCell(withIdentifier: "start", for: indexPath) as! StartFieldCell
-      cell.show(start, name: name, enabled: repo != nil && !sshGated) { [weak self] in self?.clearSource() }
+      cell.show(start, name: name, enabled: repo != nil && !sshGated) { [weak self] in
+        self?.errorText = nil
+        self?.clearSource()
+      }
       return cell
-    case .name, .branchName, .note:
+    case .name, .branchName, .newBranchName, .note:
       let cell = tableView.dequeueReusableCell(withIdentifier: "field", for: indexPath) as! LabeledFieldCell
       switch row {
       case .name:
@@ -857,13 +1068,18 @@ final class NewWorkspaceViewController: UITableViewController {
           text: name
         ) { [weak self] text in
           self?.name = text
-          self?.nameAutoManaged = false
         }
       case .branchName:
         cell.show(
           label: String(localized: "components.smartWorkspaceAdvancedFields.branchName", defaultValue: "Branch name"),
           placeholder: String(
             localized: "components.smartWorkspaceAdvancedFields.derivedFromName", defaultValue: "Derived from name"),
+          text: branchName
+        ) { [weak self] text in self?.branchName = text }
+      case .newBranchName:
+        cell.show(
+          label: String(localized: "workspace.branchChoice.newName", defaultValue: "New branch name"),
+          placeholder: String(localized: "workspace.branchChoice.automaticName", defaultValue: "Automatic name"),
           text: branchName
         ) { [weak self] text in self?.branchName = text }
       default:
@@ -884,6 +1100,7 @@ final class NewWorkspaceViewController: UITableViewController {
     cell.accessoryType = .disclosureIndicator
     cell.accessoryView = nil
     cell.accessibilityLabel = nil
+    cell.isUserInteractionEnabled = true
     var enabled = true
     switch row {
     case .project:
@@ -946,6 +1163,37 @@ final class NewWorkspaceViewController: UITableViewController {
       cell.tintColor = Palette.textPrimary
       cell.contentConfiguration = content
       return cell
+    case .reuseBranch, .setupWait:
+      content = .subtitleCell()
+      let toggle = UISwitch()
+      if row == .reuseBranch {
+        content.text = String(localized: "workspace.branchChoice.existing", defaultValue: "Existing branch")
+        content.secondaryText = reusableBranch?.localBranchName
+        content.secondaryTextProperties.color = Palette.textSecondary
+        toggle.isOn = reuseBranch
+      } else {
+        content.text = String(
+          localized: "components.newWorkspaceSetupScriptField.startAgentAfterSetup", defaultValue: "Start agent after setup")
+        toggle.isOn = agentWaits ?? repo?.agentWaitsForSetup ?? false
+      }
+      toggle.accessibilityLabel = content.text
+      toggle.addAction(
+        UIAction { [weak self, weak toggle] _ in
+          guard let self, let toggle else { return }
+          if row == .reuseBranch {
+            self.reuseBranch = toggle.isOn
+            if toggle.isOn { self.branchName = "" }
+            self.errorText = nil
+            self.refresh()
+          } else {
+            self.agentWaits = toggle.isOn
+          }
+        }, for: .valueChanged)
+      cell.accessoryType = .none
+      cell.accessoryView = toggle
+      cell.selectionStyle = .none
+      cell.contentConfiguration = content
+      return cell
     case .setupToggle:
       content = .subtitleCell()
       content.text = String(localized: "components.newWorkspaceSetupScriptField.runSetup", defaultValue: "Run setup")
@@ -955,17 +1203,50 @@ final class NewWorkspaceViewController: UITableViewController {
       let toggle = UISwitch()
       toggle.isOn = runSetup
       toggle.accessibilityLabel = content.text
-      toggle.addAction(UIAction { [weak self, weak toggle] _ in self?.runSetup = toggle?.isOn ?? true }, for: .valueChanged)
+      toggle.addAction(
+        UIAction { [weak self, weak toggle] _ in
+          self?.runSetup = toggle?.isOn ?? true
+          self?.refresh()
+        }, for: .valueChanged)
       cell.accessoryType = .none
       cell.accessoryView = toggle
       cell.selectionStyle = .none
       cell.contentConfiguration = content
       return cell
     default:
-      content.text = agent.title
-      content.image = agent.image
-      enabled = !sshGated
-      cell.accessibilityLabel = "\(String(localized: "components.newWorktreeFormSheet.agent", defaultValue: "Agent")), \(agent.title)"
+      if sshGated {
+        content.text = String(
+          localized: "components.newWorktreeFormSheet.connectTargetFirst", defaultValue: "Connect target first")
+      } else if agentCheck == .pending {
+        content.text = String(
+          localized: "components.newWorktreeModal.agentDetectionPending", defaultValue: "Checking installed agents…")
+      } else {
+        content.text = agent.title
+        content.image = agent.image
+      }
+      if !sshGated, agentCheck == .failed {
+        content = .subtitleCell()
+        content.imageProperties.reservedLayoutSize = CGSize(width: 22, height: 22)
+        content.image = agent.image
+        content.text = agent.title
+        content.secondaryText = String(
+          localized: "components.newWorktreeModal.agentDetectionFailed", defaultValue: "Couldn’t check installed agents")
+        content.secondaryTextProperties.color = Palette.textSecondary
+        var configuration = UIButton.Configuration.glass()
+        configuration.title = String(localized: "common.retry", defaultValue: "Retry")
+        configuration.buttonSize = .small
+        let retry = UIButton(
+          configuration: configuration,
+          primaryAction: UIAction { [weak self] _ in
+            self?.agentsFor = nil
+            self?.loadAgents()
+          })
+        retry.sizeToFit()
+        cell.accessoryView = retry
+      }
+      enabled = !sshGated && agentCheck != .pending
+      cell.accessibilityLabel =
+        "\(String(localized: "components.newWorktreeFormSheet.agent", defaultValue: "Agent")), \(content.text ?? "")"
     }
     content.textProperties.color = enabled ? Palette.textPrimary : Palette.textMuted
     cell.selectionStyle = .default
@@ -1024,6 +1305,27 @@ enum WorkspaceStart: Equatable {
     case .linear(let issue), .jira(let issue): "\(issue.identifier) \(issue.title)"
     case .branch(let ref): ref.label
     case .newBranch(let name): name
+    }
+  }
+
+  /// The folder and branch name this source suggests.
+  var seededName: String? {
+    switch self {
+    case .workItem(let item):
+      WorkspaceSourceName.hosted(title: item.title, number: item.number, kind: item.kind.rawValue).seed
+    case .gitlab(let item):
+      WorkspaceSourceName.hosted(title: item.title, number: item.number, kind: item.kind == .pr ? "mr" : "issue").seed
+    case .linear(let issue), .jira(let issue):
+      WorkspaceSourceName.identified(identifier: issue.identifier, title: issue.title).seed
+    default: nil
+    }
+  }
+
+  var url: URL? {
+    switch self {
+    case .workItem(let item), .gitlab(let item): URL(string: item.url)
+    case .linear(let issue), .jira(let issue): URL(string: issue.url)
+    default: nil
     }
   }
 
@@ -1112,7 +1414,9 @@ private final class StartFieldCell: UITableViewCell {
   private let selection = UIStackView()
   private let icon = UIImageView()
   private let title = UILabel()
+  private let open = UIButton(type: .system)
   private let clear = UIButton(type: .system)
+  private var url: URL?
   private var onClear: (() -> Void)?
 
   override func layoutSubviews() {
@@ -1147,8 +1451,15 @@ private final class StartFieldCell: UITableViewCell {
     clear.accessibilityLabel = String(
       localized: "components.smartWorkspaceSourceField.clearSelectedSource", defaultValue: "Clear selected source")
     clear.addAction(UIAction { [weak self] _ in self?.onClear?() }, for: .primaryActionTriggered)
+    open.setImage(Lucide.externalLink.image(size: 17), for: .normal)
+    open.tintColor = Palette.textSecondary
+    open.accessibilityLabel = String(
+      localized: "components.smartWorkspaceSourceField.openSelectedSource", defaultValue: "Open selected source")
+    open.addAction(
+      UIAction { [weak self] _ in if let url = self?.url { UIApplication.shared.open(url) } }, for: .primaryActionTriggered)
     selection.addArrangedSubview(icon)
     selection.addArrangedSubview(title)
+    selection.addArrangedSubview(open)
     selection.addArrangedSubview(clear)
     selection.spacing = Spacing.md
     selection.alignment = .center
@@ -1167,6 +1478,8 @@ private final class StartFieldCell: UITableViewCell {
       selection.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor, constant: Spacing.sm),
       selection.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
       icon.widthAnchor.constraint(equalToConstant: 22),
+      open.widthAnchor.constraint(equalToConstant: 36),
+      open.heightAnchor.constraint(equalToConstant: 36),
       clear.widthAnchor.constraint(equalToConstant: 36),
       clear.heightAnchor.constraint(equalToConstant: 36),
     ])
@@ -1189,6 +1502,8 @@ private final class StartFieldCell: UITableViewCell {
       : name
     placeholder.textColor = name.isEmpty ? Palette.textMuted : Palette.textPrimary
     box.alpha = enabled ? 1 : Feedback.disabledOpacity
+    url = start.url
+    open.isHidden = url == nil
     icon.image = start.icon.image(size: 18)
     title.text = start.title
     accessibilityLabel =

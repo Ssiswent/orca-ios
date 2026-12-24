@@ -33,11 +33,20 @@ import Testing
 
     let branch = WorkspaceCreateRequest(
       repoId: "r1", name: "feature", displayName: "feature", nameWasGenerated: false,
-      source: .branch(refName: "refs/remotes/origin/feature"), branchName: "mine"
+      source: .branch(refName: "refs/remotes/origin/feature", localName: "feature", reuse: false), branchName: "mine"
     ).params
     #expect(branch["baseBranch"] == "refs/remotes/origin/feature")
     #expect(branch["branchNameOverride"] == "mine")
+    #expect(branch["branchIntent"] == "create-new")
     #expect(branch["displayNameKind"] == "user")
+
+    let reused = WorkspaceCreateRequest(
+      repoId: "r1", name: "feature", displayName: nil, nameWasGenerated: false,
+      source: .branch(refName: "refs/remotes/origin/feature", localName: "feature", reuse: true))
+    #expect(reused.params["branchIntent"] == "open-existing-v2")
+    #expect(reused.params["branchNameOverride"] == "feature")
+    #expect(reused.params["displayNameKind"] == nil)
+    #expect(reused.hasFixedBranch)
     #expect(branch["startupAgent"] == nil)
   }
 

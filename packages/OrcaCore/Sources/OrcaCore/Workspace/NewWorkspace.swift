@@ -14,8 +14,8 @@ public struct WorkspaceCreateRequest: Sendable, Equatable {
     case linear(TrackerIssue)
     /// A Jira issue: linked as a work item.
     case jira(TrackerIssue)
-    /// An existing branch to start from.
-    case branch(refName: String)
+    /// A picked branch: opened itself, or the start of a new one.
+    case branch(refName: String, localName: String, reuse: Bool)
     /// A branch made under the typed name; retries suffix the branch with the folder.
     case newBranch
   }
@@ -28,6 +28,8 @@ public struct WorkspaceCreateRequest: Sendable, Equatable {
     public var branchNameOverride: String?
     /// Sent back as the host gave it.
     public var pushTarget: JSONValue?
+    /// GitHub may refuse pushes to the fork: its author turned off edits from maintainers.
+    public var forkMayRefusePush: Bool
 
     public init?(_ json: JSONValue) {
       guard let baseBranch = json["baseBranch"]?.stringValue, !baseBranch.isEmpty else { return nil }
@@ -35,6 +37,8 @@ public struct WorkspaceCreateRequest: Sendable, Equatable {
       compareBaseRef = json["compareBaseRef"]?.stringValue
       branchNameOverride = json["branchNameOverride"]?.stringValue
       pushTarget = json["pushTarget"].flatMap { $0.objectValue == nil ? nil : $0 }
+      let remote = pushTarget?["remoteName"]?.stringValue
+      forkMayRefusePush = json["maintainerCanModify"]?.boolValue == false && pushTarget != nil && remote != "origin"
     }
   }
 
@@ -74,6 +78,28 @@ public struct WorkspaceCreateRequest: Sendable, Equatable {
     self.base = base
   }
 
+  /// The item an agent starts on, left unsent in its composer.
+  public var draftPrompt: String? {
+    let url: String
+    switch source {
+    case .none, .newBranch, .branch: return nil
+    case .workItem(let item), .gitlab(let item): url = item.url
+    case .linear(let issue), .jira(let issue): url = issue.url
+    }
+    let trimmed = url.trimmingCharacters(in: .whitespaces)
+    return agent == nil || trimmed.isEmpty ? nil : trimmed
+  }
+
+  /// The branch is decided, so another folder name can't settle a refusal.
+  var hasFixedBranch: Bool {
+    switch source {
+    case .branch(_, _, let reuse): reuse
+    case .workItem, .gitlab: base?.branchNameOverride?.isEmpty == false
+    case .linear: branchName?.isEmpty == false
+    default: false
+    }
+  }
+
   /// The params for the first try.
   public var params: JSONValue { params(attempt: 0) }
 
@@ -88,14 +114,7 @@ public struct WorkspaceCreateRequest: Sendable, Equatable {
     if let displayName, !displayName.isEmpty { params["displayName"] = .string(displayName) }
     if nameWasGenerated, case .none = source { params["nameWasGenerated"] = .bool(true) }
     if let approvedSetupHash { params["approvedSetupHash"] = .string(approvedSetupHash) }
-    // An agent starts on the item it was made for.
-    let draftURL: String?
-    switch source {
-    case .none, .newBranch, .branch: draftURL = nil
-    case .workItem(let item), .gitlab(let item): draftURL = item.url
-    case .linear(let issue), .jira(let issue): draftURL = issue.url
-    }
-    if agent != nil, let draftURL, !draftURL.isEmpty { params["startupDraft"] = .string(draftURL) }
+    if let draftPrompt { params["startupDraft"] = .string(draftPrompt) }
     switch source {
     case .none: break
     case .workItem(let item):
@@ -113,8 +132,11 @@ public struct WorkspaceCreateRequest: Sendable, Equatable {
         "provider": "jira", "type": "issue", "number": 0, "title": .string(issue.title), "url": .string(issue.url),
         "jiraIdentifier": .string(issue.identifier),
       ]
-    case .branch(let refName):
+    case .branch(let refName, let localName, let reuse):
       params["baseBranch"] = .string(refName)
+      params["branchIntent"] = .string(reuse ? "open-existing-v2" : "create-new")
+      if reuse { params["branchNameOverride"] = .string(localName) }
+      if displayName == nil { params["displayNameKind"] = nil }
     case .newBranch:
       // The typed branch name is kept as written; a collision suffixes it with the folder.
       params["branchNameOverride"] = .string(candidate)
@@ -125,7 +147,7 @@ public struct WorkspaceCreateRequest: Sendable, Equatable {
       if let pushTarget = base.pushTarget { params["pushTarget"] = pushTarget }
       if let override = base.branchNameOverride, !override.isEmpty { params["branchNameOverride"] = .string(override) }
     }
-    if let branchName, !branchName.isEmpty {
+    if let branchName, !branchName.isEmpty, params["branchNameOverride"] == nil {
       params["branchNameOverride"] = .string(WorkspaceCreateRetry.candidate(branchName, attempt: attempt, generated: false))
     }
     if let agent {
@@ -160,15 +182,6 @@ public enum WorkspaceCreateRetry {
   }
 }
 
-/// What `worktree.create` made.
-public struct WorkspaceCreateResult: Sendable, Equatable {
-  public var worktreeId: String
-  public var name: String
-  public var warning: String?
-  /// The host skipped setup because the created branch's differs from the one approved.
-  public var setupMismatch: SetupHookScript?
-}
-
 /// A setup script and its trust hash.
 public struct SetupHookScript: Sendable, Equatable {
   public var contentHash: String
@@ -197,16 +210,20 @@ public struct RepoSetupHooks: Sendable, Equatable {
   public var runPolicy: String
   /// The script to approve before it runs; nil when there is no shared setup.
   public var trust: SetupHookScript?
+  /// Setup only opens default tabs; there is nothing for an agent to wait for.
+  public var opensTabsOnly: Bool
   /// The host read the hooks itself (newer hosts); an approval with no shared setup then pins empty content.
   public var readsSetupConfig: Bool
 
   public init(_ json: JSONValue) {
     if let config = json.objectValue?["setupConfig"] {
       readsSetupConfig = true
+      opensTabsOnly = config["kind"]?.stringValue == "default-tabs"
       let command = config["command"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
       self.command = command.isEmpty ? nil : command
     } else {
       readsSetupConfig = false
+      opensTabsOnly = false
       let command = json["hooks"]?["scripts"]?["setup"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
       self.command = command.isEmpty ? nil : command
     }
@@ -470,6 +487,14 @@ public struct BranchRef: Sendable, Equatable, Identifiable {
   public var localBranchName: String
   public var id: String { refName }
 
+  /// Whether a workspace can open this branch itself: a local branch, or a remote one that maps to it
+  /// (mobile-composer-branch-selection.ts).
+  public var canReuse: Bool {
+    guard !localBranchName.isEmpty else { return false }
+    if refName == localBranchName || refName == "refs/heads/\(localBranchName)" { return true }
+    return (!refName.hasPrefix("refs/") || refName.hasPrefix("refs/remotes/")) && refName.hasSuffix("/\(localBranchName)")
+  }
+
   /// The ref without its `refs/heads/` or `refs/remotes/` prefix.
   public var label: String {
     for prefix in ["refs/heads/", "refs/remotes/"] where refName.hasPrefix(prefix) {
@@ -503,58 +528,6 @@ public struct SSHConnectionState: Sendable, Equatable {
 }
 
 extension HostAPI {
-  /// Makes a workspace from the New workspace form, trying the next name when the host says one is taken
-  /// (worktree-create-retry.ts).
-  ///
-  /// With an agent, a host that has `agent.launch.v2` gets `agent.launch` (create-worktree target), which opens
-  /// the agent as a chat when the desktop prefers chats; `worktree.create` with `startupAgent` only ever starts
-  /// it in a terminal (worktree-create-retry.ts). An approved setup goes through `worktree.create` unless the
-  /// host's launch receipt can report a skipped setup.
-  public func createWorkspace(_ request: WorkspaceCreateRequest, capabilities: [String] = []) async throws
-    -> WorkspaceCreateResult
-  {
-    let launches =
-      request.agent != nil && capabilities.contains("agent.launch.v2")
-      && (request.approvedSetupHash == nil || capabilities.contains("agent.launch.setup-trust-mismatch.v1"))
-    var lastError: Error?
-    for attempt in 0..<WorkspaceCreateRetry.maxAttempts {
-      let params = request.params(attempt: attempt)
-      do {
-        let reply: JSONValue
-        let worktreeId: String?
-        let displayName: String
-        if launches, let agent = request.agent, case .object(var create) = params {
-          for field in Self.reservedLaunchCreateFields { create[field] = nil }
-          reply = try await connection.request(
-            "agent.launch", ["agent": .string(agent), "target": ["kind": "create-worktree", "create": .object(create)]],
-            timeout: .seconds(60))
-          worktreeId = reply["worktreeId"]?.stringValue
-          displayName = ""
-        } else {
-          reply = try await connection.request("worktree.create", params, timeout: .seconds(60))
-          worktreeId = reply["worktree"]?["id"]?.stringValue
-          displayName = reply["worktree"]?["displayName"]?.stringValue?.trimmingCharacters(in: .whitespaces) ?? ""
-        }
-        guard let id = worktreeId else {
-          throw RPCError(code: "create_failed", message: "Failed to create workspace", data: nil)
-        }
-        let warning = reply["warning"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return WorkspaceCreateResult(
-          worktreeId: id, name: displayName.isEmpty ? (params["name"]?.stringValue ?? request.name) : displayName,
-          warning: warning.isEmpty ? nil : warning, setupMismatch: SetupHookScript(reply["setupTrustMismatch"]))
-      } catch let error as RPCError where WorkspaceCreateRetry.isRetryableConflict(error.message) {
-        lastError = error
-      }
-    }
-    throw lastError ?? RPCError(code: "create_failed", message: "Failed to create workspace", data: nil)
-  }
-
-  /// Startup fields `agent.launch` refuses in its create payload (agent-launch-intent.ts).
-  static let reservedLaunchCreateFields = [
-    "startupAgent", "startupCommand", "startupPrompt", "startupDraft", "startupLaunchConfig", "startupEnv",
-    "startupCommandDelivery", "launchSource",
-  ]
-
   /// A project's branches matching a search (`repo.searchRefs`); an empty query lists recent ones.
   public func searchBranches(repoId: String, query: String, limit: Int = 20) async throws -> [BranchRef] {
     let reply = try await connection.request(
@@ -639,21 +612,22 @@ extension HostAPI {
     try await linearIssues(filter: "assigned", query: query, limit: 50, workspaceId: workspaceId)
   }
 
-  /// Where a pull request's workspace starts: its head, compare base and push target (`worktree.resolvePrBase`).
-  public func resolvePullRequestBase(repoId: String, number: Int) async throws -> WorkspaceCreateRequest.HostedBase? {
+  /// Where a pull or merge request's workspace starts: its head, compare base and push target
+  /// (`worktree.resolvePrBase` / `resolveMrBase`). Throws rather than letting a create fall back to the default branch.
+  public func resolveBase(for item: GitHubWorkItem, gitlab: Bool) async throws -> WorkspaceCreateRequest.HostedBase {
+    var params: [String: JSONValue] = [
+      "repo": .string("id:\(item.repoId)"), gitlab ? "mrIid" : "prNumber": .number(Double(item.number)),
+    ]
+    if let head = item.headBranch { params[gitlab ? "sourceBranch" : "headRefName"] = .string(head) }
+    if let target = item.baseBranch { params[gitlab ? "targetBranch" : "baseRefName"] = .string(target) }
+    if let crosses = item.isCrossRepository { params["isCrossRepository"] = .bool(crosses) }
     let reply = try await connection.request(
-      "worktree.resolvePrBase", ["repo": .string("id:\(repoId)"), "prNumber": .number(Double(number))],
-      timeout: .seconds(30))
+      gitlab ? "worktree.resolveMrBase" : "worktree.resolvePrBase", .object(params), timeout: .seconds(30))
     if let error = reply["error"]?.stringValue { throw RPCError(code: "resolve_failed", message: error, data: nil) }
-    return WorkspaceCreateRequest.HostedBase(reply)
-  }
-
-  /// Where a merge request's workspace starts (`worktree.resolveMrBase`).
-  public func resolveMergeRequestBase(repoId: String, iid: Int) async throws -> WorkspaceCreateRequest.HostedBase? {
-    let reply = try await connection.request(
-      "worktree.resolveMrBase", ["repo": .string("id:\(repoId)"), "mrIid": .number(Double(iid))], timeout: .seconds(30))
-    if let error = reply["error"]?.stringValue { throw RPCError(code: "resolve_failed", message: error, data: nil) }
-    return WorkspaceCreateRequest.HostedBase(reply)
+    guard let base = WorkspaceCreateRequest.HostedBase(reply) else {
+      throw RPCError(code: "resolve_failed", message: "", data: nil)
+    }
+    return base
   }
 
   /// A project's setup script (`repo.hooks`); with a create's start point, the setup a create from it would run.
@@ -668,8 +642,41 @@ extension HostAPI {
     OrcaHookTrust((try? await connection.request("ui.get", [:]))?["ui"]?["trustedOrcaHooks"])
   }
 
-  public func saveOrcaHookTrust(_ trust: OrcaHookTrust) async throws {
-    _ = try await connection.request("ui.set", ["trustedOrcaHooks": .object(trust.entries)])
+  /// Records an approval on the desktop one change at a time (`ui.mutateOrcaHookTrust`), so one it revoked meanwhile
+  /// stays revoked. An older desktop takes the whole record back, read again first. A nil hash trusts the repository.
+  public func approveHook(repoId: String, kind: String = "setup", contentHash: String?) async throws -> OrcaHookTrust {
+    var params: [String: JSONValue] = ["repoId": .string(repoId)]
+    if let contentHash {
+      params["action"] = "confirm"
+      params["kind"] = .string(kind)
+      params["contentHash"] = .string(contentHash)
+    } else {
+      params["action"] = "alwaysTrust"
+    }
+    do {
+      return OrcaHookTrust(
+        try await connection.request("ui.mutateOrcaHookTrust", .object(params))["trustedOrcaHooks"])
+    } catch let error as RPCError where error.isUnsupportedMethod {
+      let current = OrcaHookTrust(try await connection.request("ui.get", [:])["ui"]?["trustedOrcaHooks"])
+      let next =
+        contentHash.map { current.confirming(repoId: repoId, kind: kind, contentHash: $0) }
+        ?? current.alwaysTrusting(repoId: repoId)
+      _ = try await connection.request("ui.set", ["trustedOrcaHooks": .object(next.entries)])
+      return next
+    }
+  }
+
+  /// Generated names this project already used up (`worktree.listRetiredNames`); none on a host that can't say.
+  public func retiredNames(repoId: String) async -> [String] {
+    let reply = try? await connection.request("worktree.listRetiredNames", ["repo": .string("id:\(repoId)")])
+    return (reply?["retiredNamesByRepo"]?.objectValue ?? [:]).values.flatMap { $0.arrayValue ?? [] }.compactMap(\.stringValue)
+  }
+
+  /// Has the host fetch the ref a create will start from, so the create itself is quick (`worktree.prefetchCreateBase`).
+  public func prefetchCreateBase(repoId: String, baseBranch: String?) async {
+    var params: [String: JSONValue] = ["repo": .string("id:\(repoId)")]
+    if let baseBranch { params["baseBranch"] = .string(baseBranch) }
+    _ = try? await connection.request("worktree.prefetchCreateBase", .object(params))
   }
 
   /// Runs setup the user reviewed in a workspace that was made without it (`worktree.runApprovedSetup`); false when

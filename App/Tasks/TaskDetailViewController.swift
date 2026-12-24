@@ -21,7 +21,6 @@ final class TaskDetailViewController: UITableViewController {
   private var loading = true
   private var loadError: String?
   private var sections: [(title: String?, rows: [Row])] = []
-  private var creating = false
 
   init(session: HostSession, item: GitHubWorkItem) {
     self.session = session
@@ -43,7 +42,7 @@ final class TaskDetailViewController: UITableViewController {
       title: String(localized: "tasks.projectDetailDrawer.createWorkspace", defaultValue: "Create Workspace"),
       style: .prominent, target: nil, action: nil)
     create.tintColor = Palette.createActionFill
-    create.primaryAction = UIAction(title: create.title ?? "") { [weak self] _ in self?.promptCreateWorkspace() }
+    create.primaryAction = UIAction(title: create.title ?? "") { [weak self] _ in self?.startWorkspace() }
     navigationItem.rightBarButtonItem = create
     rebuild()
     load()
@@ -144,80 +143,12 @@ final class TaskDetailViewController: UITableViewController {
 
   // MARK: Create workspace
 
-  /// The workspace name the desktop seeds for a linked item: its title as a slug.
-  private var suggestedName: String {
-    let slug = item.title.lowercased()
-      .replacingOccurrences(of: "[^a-z0-9]+", with: "-", options: .regularExpression)
-      .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
-    let trimmed = String(slug.prefix(48)).trimmingCharacters(in: CharacterSet(charactersIn: "-"))
-    return trimmed.isEmpty ? "\(item.kind == .pr ? "pr" : "issue")-\(item.number)" : trimmed
-  }
-
-  private func promptCreateWorkspace() {
-    guard !creating else { return }
-    let alert = UIAlertController(
-      title: String(localized: "tasks.workspaceCreateDrawer.title", defaultValue: "Create Workspace"),
-      message: "\(item.repoName) #\(item.number)", preferredStyle: .alert)
-    alert.addTextField { [suggestedName] field in
-      field.text = suggestedName
-      field.placeholder = String(localized: "tasks.workspaceCreateDrawer.workspaceName", defaultValue: "Workspace Name")
-      field.autocapitalizationType = .none
-      field.autocorrectionType = .no
-      field.clearButtonMode = .whileEditing
-    }
-    alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
-    let create = UIAlertAction(
-      title: String(localized: "tasks.projectDetailDrawer.createWorkspace", defaultValue: "Create Workspace"),
-      style: .default
-    ) { [weak self, weak alert] _ in
-      let name = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespaces) ?? ""
-      self?.createWorkspace(name: name)
-    }
-    alert.addAction(create)
-    alert.preferredAction = create
-    present(alert, animated: true)
-  }
-
-  private func createWorkspace(name: String) {
-    guard !name.isEmpty else {
-      showError(String(localized: "tasks.workspaceCreateProjection.nameRequired", defaultValue: "Name is required."))
-      return
-    }
-    guard name.count <= 80 else {
-      showError(
-        String(localized: "tasks.workspaceCreateProjection.nameTooLong", defaultValue: "Name must be 80 characters or fewer."))
-      return
-    }
-    creating = true
-    navigationItem.rightBarButtonItem?.isEnabled = false
-    navigationItem.rightBarButtonItem?.title = String(localized: "tasks.itemActions.creating", defaultValue: "Creating...")
+  private func startWorkspace() {
     let session = session
-    let item = item
-    Task {
-      defer {
-        creating = false
-        navigationItem.rightBarButtonItem?.isEnabled = true
-        navigationItem.rightBarButtonItem?.title = String(
-          localized: "tasks.projectDetailDrawer.createWorkspace", defaultValue: "Create Workspace")
-      }
-      do {
-        let id = try await session.api.createWorktree(for: item, name: name, displayName: item.title)
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        await session.refresh()
-        if let id, let onOpenWorkspace { onOpenWorkspace(session, id) }
-      } catch {
-        UINotificationFeedbackGenerator().notificationOccurred(.error)
-        showError(TasksViewController.message(error))
-      }
-    }
-  }
-
-  private func showError(_ message: String) {
-    let alert = UIAlertController(
-      title: String(localized: "tasks.worktreeCreateRetry.createFailed", defaultValue: "Failed to create workspace"),
-      message: message, preferredStyle: .alert)
-    alert.addAction(UIAlertAction(title: String(localized: "common.ok", defaultValue: "OK"), style: .default))
-    present(alert, animated: true)
+    present(
+      NewWorkspaceViewController.sheet(session: session, projects: [], start: .workItem(item)) { [weak self] id in
+        self?.onOpenWorkspace?(session, id)
+      }, animated: true)
   }
 
   // MARK: Table

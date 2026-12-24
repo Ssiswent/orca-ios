@@ -161,6 +161,8 @@ public struct HostStatus: Sendable, Equatable {
   public var pairedDeviceId: String?
   /// The desktop has its Floating Workspace turned on (host-status-gates.ts): only an explicit true counts.
   public var floatingWorkspaceEnabled: Bool
+  /// How long the host recognises a repeated create, in seconds, 60 at most.
+  public var createReplayWindow: Double
 
   public init(_ json: JSONValue) {
     machineName = json["machineName"]?.stringValue
@@ -170,6 +172,11 @@ public struct HostStatus: Sendable, Equatable {
     hostModel = json["hostMachine"]?["model"]?.stringValue
     pairedDeviceId = json["pairedDeviceId"]?.stringValue
     floatingWorkspaceEnabled = json["floatingWorkspaceEnabled"]?.boolValue == true
+    if let policy = json["worktreeCreateIdempotency"] {
+      createReplayWindow = min(max(Double(policy["dedupeTtlMs"]?.intValue ?? 0), 0), 60_000) / 1000
+    } else {
+      createReplayWindow = 60
+    }
     // One bad entry drops the whole list, as the official client does: a partial list would
     // silently disable features the host does have.
     let entries = json["capabilities"]?.arrayValue ?? []

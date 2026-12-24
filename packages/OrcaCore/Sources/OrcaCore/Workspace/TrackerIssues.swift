@@ -31,6 +31,8 @@ public struct TrackerIssue: Sendable, Equatable, Identifiable {
   public var assigneeId: String?
   public var labels: [String]
   public var description: String?
+  /// The branch Linear suggests for the issue.
+  public var branchName: String?
   /// The Linear workspace or the Jira site the issue came from.
   public var workspaceId: String?
   public var workspaceName: String?
@@ -63,6 +65,7 @@ public struct TrackerIssue: Sendable, Equatable, Identifiable {
     teamId = json["team"]?["id"]?.stringValue
     teamName = json["team"]?["name"]?.stringValue
     updatedAt = json["updatedAt"]?.stringValue
+    branchName = json["branchName"]?.stringValue
     priority = json["priority"]?.intValue ?? 0
     priorityName = nil
     assignee = json["assignee"]?["displayName"]?.stringValue

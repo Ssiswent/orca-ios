@@ -75616,6 +75616,29 @@
         }
       }
     },
+    "components.newWorktreeFormSheet.branchChoiceNeedsNewerOrca": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choosing a branch needs a newer version."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择分支需要更新的版本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇分支需要更新的版本。"
+          }
+        }
+      }
+    },
     "components.newWorktreeFormSheet.connectTarget": {
       "extractionState": "manual",
       "localizations": {
@@ -75658,6 +75681,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "請先連線至目標"
+          }
+        }
+      }
+    },
+    "components.newWorktreeFormSheet.create": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创建"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建立"
           }
         }
       }
@@ -75715,6 +75761,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在加载项目…"
+          }
+        }
+      }
+    },
+    "components.newWorktreeFormSheet.newWorkspace": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New workspace"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建工作区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新工作區"
           }
         }
       }
@@ -75841,6 +75910,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "工作區名稱"
+          }
+        }
+      }
+    },
+    "components.newWorktreeModal.agentDetectionFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t check installed agents"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法检查已安装的智能体"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法檢查已安裝的代理程式"
+          }
+        }
+      }
+    },
+    "components.newWorktreeModal.agentDetectionPending": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking installed agents…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在检查已安装的智能体…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在檢查已安裝的代理程式…"
           }
         }
       }
@@ -91996,6 +92111,144 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法启动设置脚本"
+          }
+        }
+      }
+    },
+    "newWorkspace.errors.chooseSetupScript": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose whether to run the setup script."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择是否运行初始化脚本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請選擇是否執行設定指令碼。"
+          }
+        }
+      }
+    },
+    "newWorkspace.errors.connectBeforeCreate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect %1$@ before creating a workspace."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先连接 %1$@，再创建工作区。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建立工作區前請先連線至 %1$@。"
+          }
+        }
+      }
+    },
+    "newWorkspace.errors.projectUnavailableOnHost": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This item's project isn't available on this host."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此条目的项目在该主机上不可用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此主機上無法使用該項目的專案。"
+          }
+        }
+      }
+    },
+    "newWorkspace.errors.selectedAgentDisabled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected agent is disabled. Choose an enabled agent before creating."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选智能体已停用。请先选择一个已启用的智能体再创建。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所選代理程式已停用。建立前請先選擇已啟用的代理程式。"
+          }
+        }
+      }
+    },
+    "newWorkspace.errors.sshConnectFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to connect to SSH repository."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接 SSH 仓库失败。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法連線至 SSH 存放庫。"
+          }
+        }
+      }
+    },
+    "newWorkspace.errors.sshStateReadFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed to read SSH connection state."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取 SSH 连接状态失败。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法讀取 SSH 連線狀態。"
           }
         }
       }
@@ -144580,6 +144833,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "建立工作區失敗"
+          }
+        }
+      }
+    },
+    "tasks.worktreeCreateRetry.hostBusy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This host is busy — try again shortly."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此主机繁忙，请稍后重试"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此主機忙碌中，請稍後再試一次。"
           }
         }
       }

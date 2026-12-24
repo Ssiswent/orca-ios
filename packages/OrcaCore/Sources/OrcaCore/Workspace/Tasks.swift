@@ -42,6 +42,10 @@ public struct GitHubWorkItem: Sendable, Equatable, Identifiable {
   public var author: String?
   public var repoId: String
   public var repoName: String
+  /// A pull or merge request's own branch and the one it merges into, when the list carries them.
+  public var headBranch: String?
+  public var baseBranch: String?
+  public var isCrossRepository: Bool?
 
   init?(_ json: JSONValue, repo: TaskRepo) {
     guard let number = json["number"]?.intValue, let title = json["title"]?.stringValue else { return nil }
@@ -56,6 +60,9 @@ public struct GitHubWorkItem: Sendable, Equatable, Identifiable {
     author = json["author"]?.stringValue
     repoId = repo.id
     repoName = repo.displayName
+    headBranch = json["branchName"]?.stringValue
+    baseBranch = json["baseRefName"]?.stringValue
+    isCrossRepository = json["isCrossRepository"]?.boolValue
   }
 
   public var updatedDate: Date? {
@@ -175,17 +182,5 @@ extension HostAPI {
       assignees: (reply["assignees"]?.arrayValue ?? []).compactMap(\.stringValue),
       comments: comments,
       reviewDecision: reply["item"]?["reviewDecision"]?.stringValue)
-  }
-
-  /// Makes a workspace for an issue or pull request in its repository, linked to it as the desktop links one,
-  /// and returns the new workspace's id.
-  public func createWorktree(for item: GitHubWorkItem, name: String, displayName: String) async throws -> String? {
-    var params: [String: JSONValue] = [
-      "repo": .string("id:\(item.repoId)"), "name": .string(name), "displayName": .string(displayName),
-      "displayNameKind": "user", "activate": .bool(true),
-    ]
-    params[item.kind == .pr ? "linkedPR" : "linkedIssue"] = .number(Double(item.number))
-    let result = try await connection.request("worktree.create", .object(params), timeout: .seconds(60))
-    return result["worktree"]?["id"]?.stringValue
   }
 }

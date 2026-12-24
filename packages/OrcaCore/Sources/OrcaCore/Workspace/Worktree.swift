@@ -403,6 +403,12 @@ public struct Repo: Sendable, Equatable, Identifiable {
   public var isFolder: Bool
   /// The same project on another host (an SSH twin) shares this key.
   public var projectKey: String
+  /// Hidden on the desktop, so pickers leave it out.
+  public var isHidden: Bool
+  /// `owner/name` on GitHub.
+  public var slug: String?
+  /// The project's choice of starting an agent only once setup has finished.
+  public var agentWaitsForSetup: Bool
 
   public init?(_ json: JSONValue) {
     guard let id = json["id"]?.stringValue, let displayName = json["displayName"]?.stringValue else {
@@ -416,6 +422,11 @@ public struct Repo: Sendable, Equatable, Identifiable {
     executionHostId = json["executionHostId"]?.stringValue
     isFolder = json["kind"]?.stringValue == "folder"
     projectKey = json["gitRemoteIdentity"]?["canonicalKey"]?.stringValue.map { "remote:\($0)" } ?? "repo:\(id)"
+    isHidden = json["hiddenAt"].map { !$0.isNull } ?? false
+    if let owner = json["upstream"]?["owner"]?.stringValue, let name = json["upstream"]?["repo"]?.stringValue {
+      slug = "\(owner)/\(name)"
+    }
+    agentWaitsForSetup = json["hookSettings"]?["setupAgentStartupPolicy"]?.stringValue == "wait-for-setup"
   }
 }
 

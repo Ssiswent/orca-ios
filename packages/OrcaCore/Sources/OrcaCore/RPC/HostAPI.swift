@@ -88,21 +88,6 @@ public struct HostAPI: Sendable {
   }
 
   /// Tells the desktop this workspace was opened; nobody waits for the answer.
-  /// Makes a workspace in a project (`worktree.create`) and returns its id. A name the user typed is kept as
-  /// its display name; an agent, when given, starts in it.
-  public func createWorktree(repoId: String, name: String, agent: String?) async throws -> String? {
-    var params: [String: JSONValue] = [
-      "repo": .string("id:\(repoId)"), "name": .string(name), "displayName": .string(name),
-      "displayNameKind": "user", "activate": .bool(true),
-    ]
-    if let agent {
-      params["startupAgent"] = .string(agent)
-      params["createdWithAgent"] = .string(agent)
-    }
-    let result = try await connection.request("worktree.create", .object(params))
-    return result["worktree"]?["id"]?.stringValue
-  }
-
   public func activate(worktree selector: String) async {
     await connection.notify("worktree.activate", ["worktree": .string(selector)])
   }
