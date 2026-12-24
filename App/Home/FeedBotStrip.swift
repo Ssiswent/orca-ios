@@ -85,6 +85,8 @@ final class FeedBotStripModel {
       settled = Date().timeIntervalSince(startedAt) > Self.longestWait || !AppModel.shared.sessions.values.contains { session in
         switch session.connectionState {
         case .connecting, .handshaking: true
+        // Its first try is about to begin.
+        case .disconnected: Date().timeIntervalSince(startedAt) < Self.firstTry
         case .connected: session.botsAvailability == .loading
         default: false
         }
@@ -102,6 +104,7 @@ final class FeedBotStripModel {
   var revealsPlaceholders: Bool { Date().timeIntervalSince(startedAt) > Self.revealDelay }
   static let revealDelay: TimeInterval = 0.3
   static let longestWait: TimeInterval = 6
+  static let firstTry: TimeInterval = 1
 
   func isShown(_ hosts: [PairedHost]) -> Bool {
     guard !hosts.isEmpty else { return false }

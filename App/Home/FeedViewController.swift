@@ -4,7 +4,7 @@ import UIKit
 /// Feed (home/tabs/MobileHomeFeedTab.tsx): what waits on the user and what is working, under the bots; then desktops.
 /// The pairing guide replaces the list until a desktop is paired.
 final class FeedViewController: UIViewController {
-  private enum Section: Hashable { case update, botStrip, needsYou, working, calm, desktops }
+  private enum Section: Hashable { case update, botStrip, needsYou, working, waiting, calm, desktops }
   private enum Item: Hashable {
     /// A newer build of this app, until it is dismissed.
     case appUpdate(version: String)
@@ -13,6 +13,8 @@ final class FeedViewController: UIViewController {
     case moreAsks(Int)
     case working(String)
     case moreWorking(Int)
+    /// Room for an agent row still being read.
+    case waitingAgent(Int)
     case nothingNeedsYou
     case botStrip
     case host(PairedHost.ID)
@@ -25,6 +27,7 @@ final class FeedViewController: UIViewController {
   private var dataSource: UICollectionViewDiffableDataSource<Section, Item>!
   private let empty = HomeEmptyStateView()
   private let botStrip = FeedBotStripModel()
+  private let agentWait = FeedAgentWait()
   /// Asks and working agents shown before the rest are counted.
   private static let shown = 3
   private var awayOpen = false
@@ -200,7 +203,12 @@ final class FeedViewController: UIViewController {
       snapshot.appendItems(rows, toSection: .working)
       items += rows
     }
-    if items.isEmpty, anyLive, !home.activity.isLoading {
+    let shown = min(feed.lines.count, Self.shown) + min(busy.count, Self.shown)
+    let waiting = agentWait.placeholders(shown: shown) { [weak self] in self?.setNeedsUpdateProperties() }
+    if waiting > 0 {
+      snapshot.appendSections([.waiting])
+      snapshot.appendItems((0..<waiting).map { .waitingAgent($0) }, toSection: .waiting)
+    } else if items.isEmpty, anyLive, !home.activity.isLoading {
       snapshot.appendSections([.calm])
       snapshot.appendItems([.nothingNeedsYou], toSection: .calm)
     }
@@ -212,7 +220,10 @@ final class FeedViewController: UIViewController {
       if self?.dataSource?.sectionIdentifier(for: index) == .botStrip { return FeedBotStripCell.section() }
       var list = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
       list.backgroundColor = Palette.bgBase
-      list.headerMode = self?.dataSource?.sectionIdentifier(for: index) == .calm ? .none : .supplementary
+      switch self?.dataSource?.sectionIdentifier(for: index) {
+      case .calm, .waiting: list.headerMode = .none
+      default: list.headerMode = .supplementary
+      }
       list.leadingSwipeActionsConfigurationProvider = { path in self?.agent(at: path).flatMap(AgentRowActions.readSwipe) }
       list.trailingSwipeActionsConfigurationProvider = { path in
         self?.agent(at: path).flatMap(AgentRowActions.clearSwipe(for:)) ?? self?.removeSwipe(at: path)
@@ -381,6 +392,7 @@ final class FeedViewController: UIViewController {
         let bot = self.home.bot(of: row)
         let place = [bot?.name ?? row.workspaceName, row.host(namingComputer: self.namesDesktop)].compactMap { $0 }
         cell.contentConfiguration = AgentCardConfiguration(row: row, place: place.joined(separator: " · "), bot: bot, workersOpen: nil)
+      case .waitingAgent: cell.contentConfiguration = AgentPlaceholderConfiguration()
       default: break
       }
     }
@@ -406,7 +418,7 @@ final class FeedViewController: UIViewController {
     dataSource = UICollectionViewDiffableDataSource(collectionView: collection) { collection, indexPath, item in
       switch item {
       case .appUpdate(let version): collection.dequeueConfiguredReusableCell(using: updateCell, for: indexPath, item: version)
-      case .ask, .working: collection.dequeueConfiguredReusableCell(using: agentCell, for: indexPath, item: item)
+      case .ask, .working, .waitingAgent: collection.dequeueConfiguredReusableCell(using: agentCell, for: indexPath, item: item)
       case .moreAsks, .moreWorking, .nothingNeedsYou:
         collection.dequeueConfiguredReusableCell(using: wordsCell, for: indexPath, item: item)
       case .botStrip: collection.dequeueConfiguredReusableCell(using: stripCell, for: indexPath, item: item)
@@ -452,7 +464,7 @@ extension FeedViewController: UICollectionViewDelegate {
     case .working(let id): if let row = working[id] { AgentRowActions(screen: self).open(row) }
     case .moreAsks: (tabBarController as? HomeTabController)?.open(.activity)
     case .moreWorking: (tabBarController as? HomeTabController)?.open(.agents)
-    case .nothingNeedsYou: break
+    case .nothingNeedsYou, .waitingAgent: break
     case .botStrip: break
     case .host(let id): openHost(id)
     case .notConnected:
