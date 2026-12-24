@@ -182,12 +182,11 @@ final class NewBotViewController: SettingsPageViewController {
     if purposeRefused {
       sections.append(
         Section(rows: [
-          .status(
-            icon: .info, color: Palette.textSecondary,
-            title: String(localized: "bots.list.updateOrcaOn", defaultValue: "Update Orca on \(session.name)"),
-            detail: String(
+          HostUpdateNotice.row(
+            session,
+            feature: String(
               localized: "bots.new.longerPurposeNeedsNewerOrca",
-              defaultValue: "What it’s for is over 200 characters. Shorten it, or update for longer ones."))
+              defaultValue: "What it’s for is over 200 characters. Shorten it, or update for longer ones."), from: self)
         ]))
     }
     if let error {

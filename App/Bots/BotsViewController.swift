@@ -564,10 +564,9 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
       return config
     }
     if let old = connected.first {
-      config.image = Lucide.bot.image(size: 34, strokeWidth: 1.6)
-      config.text = String(localized: "home.bots.needsNewerOrca", defaultValue: "Bots need a newer version.")
-      config.secondaryText = String(localized: "bots.list.updateToSee", defaultValue: "Update Orca on \(old.name) to see its bots.")
-      return config
+      return HostUpdateNotice.screen(
+        old, feature: String(localized: "home.bots.needsNewerOrca", defaultValue: "Bots need a newer version."), from: self,
+        recheck: { [weak self] in self?.retry(old.host.id) })
     }
     config.image = Lucide.wifiOff.image(size: 34, strokeWidth: 1.6)
     config.text = String(localized: "home.bots.unavailable", defaultValue: "Bots unavailable")

@@ -126,10 +126,9 @@ final class BotWebhookViewController: BotConnectorPageController {
     if hook.hostNeedsUpdate || problem == .hostNeedsUpdate {
       sections.append(
         Section(rows: [
-          .status(
-            icon: .circleArrowUp, color: Palette.agentQuestion,
-            title: String(localized: "bots.list.updateOrcaOn", defaultValue: "Update Orca on \(session.name)"),
-            detail: String(localized: "bots.webhooks.needsNewerOrca", defaultValue: "Webhooks need a newer version."))
+          HostUpdateNotice.row(
+            session, feature: String(localized: "bots.webhooks.needsNewerOrca", defaultValue: "Webhooks need a newer version."),
+            from: self)
         ]))
     } else if let problem {
       sections.append(note(WebhookText.problem(problem, bot: bot.name, session: session)))
