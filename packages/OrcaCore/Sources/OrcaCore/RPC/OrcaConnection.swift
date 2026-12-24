@@ -131,6 +131,9 @@ public actor OrcaConnection {
     /// A host another person shared an agent from: it never gave this phone a token, and `relayInstall` replaces the
     /// invite the first connection spends.
     var signsInWithKeyOnly = false
+    /// Off for a pairing over the relay's invite, whose first request goes out as soon as the desktop has let the
+    /// phone in, and whose replies stay plain text (relay-rpc-client.ts).
+    var negotiatesCapabilities = true
 
     public init(endpoint: String, deviceToken: String, hostPublicKeyB64: String, clientCapabilities: [String] = []) {
       self.endpoint = endpoint
@@ -1383,15 +1386,27 @@ public actor OrcaConnection {
     return key
   }
 
+  /// The socket is up and the desktop said nothing to `method`.
+  func noteUnanswered(_ method: String) {
+    guard e2ee != nil, !closed else { return }
+    record(.warn, path == .relay ? "Relay: request unanswered" : "Request unanswered", method, path: path == .relay ? .relay : directLogPath)
+  }
+
   private func negotiateCapabilities() async {
-    // A timeout or refusal only means the host has no such capabilities; the connection still stands.
-    _ = try? await perform(
-      Self.capabilityUpdateMethod,
-      // Every socket of this client inflates compressed frames, so it always asks for them.
-      ["clientCapabilities": .array(
-        (configuration.clientCapabilities + [CompressedFrame.clientCapability, StagedReply.clientCapability]).map(JSONValue.string))],
-      timeout: .seconds(5)
-    )
+    if configuration.negotiatesCapabilities {
+      do {
+        _ = try await perform(
+          Self.capabilityUpdateMethod,
+          // Every socket of this client inflates compressed frames, so it always asks for them.
+          ["clientCapabilities": .array(
+            (configuration.clientCapabilities + [CompressedFrame.clientCapability, StagedReply.clientCapability]).map(JSONValue.string))],
+          timeout: .seconds(5))
+      } catch ConnectionError.timedOut {
+        noteUnanswered(Self.capabilityUpdateMethod)
+      } catch {
+        // A refusal only means the host has no such capabilities; the connection still stands.
+      }
+    }
     guard !Task.isCancelled, e2ee != nil, !closed, !needsReplan else {
       return
     }

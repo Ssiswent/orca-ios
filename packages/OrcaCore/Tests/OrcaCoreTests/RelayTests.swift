@@ -204,6 +204,8 @@ final class RelayUpdates: @unchecked Sendable {
 
     let paired = try await PairingFlow.pair(offer, name: "Desktop", dialer: host, timeout: .seconds(5))
     #expect(paired.name == "Studio")
+    #expect(host.seenRequests.first?["method"]?.stringValue == "status.get")
+    #expect(!host.seenRequests.contains { $0["method"]?.stringValue == "runtime.clientCapabilities.update" })
     #expect(paired.relay?.cellUrl == "https://cell-9.test")
     let credentials = try #require(paired.relayCredentials)
     #expect(credentials.current.hash == installedHash.get())

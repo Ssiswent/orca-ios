@@ -139,6 +139,7 @@ public enum PairingFlow {
     var relayed = OrcaConnection.Configuration(offer: offer)
     relayed.authRejectionLimit = 1
     relayed.connectionMode = .relayOnly
+    relayed.negotiatesCapabilities = false
     let undialable = HostEndpoint.isLoopback(offer.endpoint) || HostEndpoint.isLinkLocal(offer.endpoint)
     return undialable ? [relayed] : [direct(offer), relayed]
   }
@@ -166,7 +167,7 @@ public enum PairingFlow {
           return (connection, status)
         case .failure(let error):
           if await connection.state == .authFailed { refused = true }
-          if case ConnectionError.timedOut = error {} else { answered = true }
+          if case ConnectionError.timedOut = error { await connection.noteUnanswered("status.get") } else { answered = true }
         }
       }
       try Task.checkCancellation()
