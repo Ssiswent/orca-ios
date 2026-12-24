@@ -144,7 +144,9 @@ public struct ConnectionDiagnosis: Sendable, Equatable {
       case 4401?:
         return .init(
           likelyCause: "Relay refused this device’s relay credential (close code 4401).",
-          nextStep: "Tap Reconnect to retry Relay or allow a direct connection in Edit host.")
+          nextStep:
+            "Tap Reconnect to retry Relay, or allow a direct connection in Edit host. If Relay keeps refusing, re-pair this phone with the desktop."
+        )
       case 1006?:
         return .init(
           likelyCause: "The phone could not reach the Relay cell (transport close 1006).",
