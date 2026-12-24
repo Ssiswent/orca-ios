@@ -10,6 +10,7 @@ extension ChatSessionModel {
       asksTasks.append(Task { [weak self] in await self?.followApprovals() })
     }
     asksTasks.append(Task { [weak self] in await self?.followDock() })
+    if isBotChat, let host { watchSlackMirror(host) }
     if capabilities.contains(HostCapability.agentAsks), isBotChat, let host {
       asksTasks.append(
         Task { [weak self] in

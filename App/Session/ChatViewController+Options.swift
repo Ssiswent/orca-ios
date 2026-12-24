@@ -131,7 +131,7 @@ extension ChatViewController {
 
   func setUpBars() {
     let parts = composerParts
-    for bar in [parts.plan, parts.context, parts.hidden, parts.modes] as [UIView] { trays.addArrangedSubview(bar) }
+    for bar in [parts.plan, parts.context, parts.hidden, parts.slack, parts.modes] as [UIView] { trays.addArrangedSubview(bar) }
     parts.plan.onChange = { [weak self] in self?.traysChanged() }
     parts.context.onAction = { [weak self] in self?.compact() }
     parts.hidden.onClose = { [weak self] in
@@ -139,6 +139,7 @@ extension ChatViewController {
       self?.updateBars()
       self?.traysChanged()
     }
+    parts.slack.onOpen = { [weak self] in self?.showSlackMirror() }
     parts.modes.onExit = { [weak self] mode in
       switch mode {
       case .goal: self?.setGoalMode(false)
@@ -176,6 +177,7 @@ extension ChatViewController {
       if model.options?.planModeSupported == true, model.options?.interactionMode == "plan" { modes.append(.plan) }
     }
     parts.modes.show(modes)
+    parts.slack.show(model.queueEdit == nil ? model.slackMirror : nil, bot: slackBotName)
     composer.hint = parts.isSettingGoal && model.queueEdit == nil
       ? String(localized: "chat.goal.placeholder", defaultValue: "Describe your goal, define measurable outcomes for best results") : nil
     composer.suggestion = hasPrompt || parts.isSettingGoal || model.isWorking || !model.offline.isEmpty || model.queueEdit != nil

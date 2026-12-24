@@ -85,6 +85,8 @@ public final class ChatSessionModel {
   public internal(set) var workerApprovals: [WorkerApproval] = []
   /// What agents on paired servers ask of this bot, oldest first.
   public internal(set) var pairedAsks: [PairedServerAsk] = []
+  /// The Slack thread this bot chat came from.
+  public internal(set) var slackMirror: SlackMirror?
   /// Its workers as their computer lists them: the live ones and recent failures.
   public internal(set) var dockWorkers: [DockWorker] = []
   /// A Stop is on its way to the host.

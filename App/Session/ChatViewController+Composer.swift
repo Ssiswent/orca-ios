@@ -12,6 +12,7 @@ final class ChatComposerParts {
   let context = ChatLineBar()
   let hidden = ChatLineBar(closes: true)
   let modes = ChatModeBar()
+  let slack = ChatSlackMirrorBar()
   /// The next message is the chat's goal.
   var isSettingGoal = false
   var isCompacting = false
