@@ -75,6 +75,7 @@ final class ChatViewController: UIViewController {
   /// Types a command in a new terminal on the computer, such as an agent's login.
   var onRunInTerminal: ((String) -> Void)?
   var onSwitchAccount: (() -> Void)?
+  private var askedLimit: String?
   /// Signs the account this agent runs on in again on its computer; nil where the phone can't.
   var onSignInAccount: ((String) -> Void)?
   /// A new chat with the same agent, these words and images waiting in its composer.
@@ -386,6 +387,11 @@ final class ChatViewController: UIViewController {
       Task { await model.refreshOptions() }
       buzzPending = true
       DispatchQueue.main.async { [weak self] in self?.buzzIfDone() }
+    }
+    // The host offers another account only once the limit has cut the turn.
+    if let cut = model.usageLimit?.turnItemId, cut != askedLimit {
+      askedLimit = cut
+      Task { await model.refreshOptions() }
     }
     if lastWorking == true, !model.isWorking { fileLinks?.recheck() }
     lastWorking = model.isWorking

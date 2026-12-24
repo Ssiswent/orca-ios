@@ -13,9 +13,11 @@ final class ChatMCPSheet: UITableViewController {
   private var groups: [(source: String?, servers: [ChatMCPServer])] = []
   /// The address typed for an agent the browser can't reach.
   private var address = ""
+  private let session: HostSession?
 
-  init(panel: ChatMCPPanel, agent: String, host: String, manage: (() -> UIViewController)?, openPage: @escaping (URL, UIViewController) -> Void) {
+  init(panel: ChatMCPPanel, session: HostSession?, agent: String, host: String, manage: (() -> UIViewController)?, openPage: @escaping (URL, UIViewController) -> Void) {
     self.panel = panel
+    self.session = session
     self.agent = agent
     self.host = host
     self.openPage = openPage
@@ -73,9 +75,38 @@ final class ChatMCPSheet: UITableViewController {
     super.updateProperties()
     groups = panel.groups
     _ = (panel.pending?.server, panel.signIn, panel.failure)
+    navigationItem.subtitle = summary
     contentUnavailableConfiguration = empty()
     // A field being typed in must outlive a poll.
     if !(view.firstField?.isFirstResponder ?? false) || panel.signIn == nil { tableView.reloadData() }
+  }
+
+  /// Under the title: the sign-in under way, else how many servers are in each state.
+  private var summary: String? {
+    if let signIn = panel.signIn {
+      let name = panel.servers.first { $0.name == signIn.server }?.displayName ?? signIn.server
+      return String(localized: "chat.mcp.summary.signingIn", defaultValue: "signing in to \(name)")
+    }
+    let counts = panel.counts
+    var parts: [String] = []
+    if counts.connected > 0 {
+      parts.append(String(localized: "chat.mcp.summary.connected", defaultValue: "\(counts.connected) connected"))
+    }
+    if counts.needsSignIn > 0 {
+      parts.append(String(localized: "chat.mcp.summary.needsAuth", defaultValue: "\(counts.needsSignIn) need sign-in"))
+    }
+    if counts.failed > 0 { parts.append(String(localized: "chat.mcp.summary.failed", defaultValue: "\(counts.failed) failed")) }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  }
+
+  private func signInWithOrca(_ server: ChatMCPServer) {
+    guard let session, let id = server.orca?.id else { return }
+    let flow = ToolSignInFlow(session: session, way: .owned(.server(id: id), capability: nil))
+    present(
+      ToolSignInViewController.sheet(app: server.name, session: session, flow: flow) { [weak self] in
+        guard let panel = self?.panel else { return }
+        Task { await panel.checkAgain() }
+      }, animated: true)
   }
 
   private func empty() -> UIContentConfiguration? {
@@ -170,10 +201,11 @@ final class ChatMCPSheet: UITableViewController {
 
     var controls: [UIView] = []
     if signIn == nil {
-      if server.canSignIn, server.status == .needsAuth {
+      let withOrca = server.orca?.signsIn == true && server.orca?.url != nil && panel.signsInWithOrca && session != nil
+      if server.canSignIn || withOrca, server.status == .needsAuth {
         controls.append(
           button(String(localized: "chat.mcp.signIn", defaultValue: "Sign in"), isRunning: pending == .signIn, isEnabled: !isBusy) {
-            [weak self] in self?.run(.signIn, server.name)
+            [weak self] in withOrca ? self?.signInWithOrca(server) : self?.run(.signIn, server.name)
           })
       } else if server.canReconnect, server.shownStatus == .failed {
         controls.append(
@@ -198,12 +230,17 @@ final class ChatMCPSheet: UITableViewController {
     column.axis = .vertical
     column.spacing = Spacing.sm
     if let signIn { signInRows(signIn, pending: pending, isBusy: isBusy).forEach(column.addArrangedSubview) }
-    if let failure = panel.failure, failure.server == server.name, failure.message == nil || failure.message != server.error {
-      let words = signIn?.isExternal == true
-        ? String(
-          localized: "chat.mcp.signInUnfinished",
-          defaultValue: "Sign-in isn't finished yet. Finish it on the page that opened, then tap Done.")
-        : failure.message ?? String(localized: "chat.mcp.actionFailed", defaultValue: "Couldn't do that. Try again.")
+    if let failure = panel.rowFailure(server) {
+      let words =
+        switch failure {
+        case .signInUnfinished:
+          String(
+            localized: "chat.mcp.signInUnfinished",
+            defaultValue: "Sign-in isn't finished yet. Finish it on the page that opened, then tap Done.")
+        case .stillFailing: String(localized: "chat.mcp.stillFailing", defaultValue: "Still failing after reconnecting.")
+        case .message(let message):
+          message.map(HostText.localized) ?? String(localized: "chat.mcp.actionFailed", defaultValue: "Couldn't do that. Try again.")
+        }
       column.addArrangedSubview(TextLabel(words, size: 13, color: Palette.statusRed, lines: 0))
     }
     return column
@@ -212,6 +249,10 @@ final class ChatMCPSheet: UITableViewController {
   private func signInRows(_ signIn: ChatMCPPanel.SignIn, pending: ChatMCPPanel.Action?, isBusy: Bool) -> [UIView] {
     var buttons = [
       button(String(localized: "chat.mcp.openAgain", defaultValue: "Open again")) { [weak self] in self.map { $0.openPage(signIn.url, $0) } },
+      button(String(localized: "chat.mcp.copyLink", defaultValue: "Copy link")) {
+        UIPasteboard.general.url = signIn.url
+        Toast.shared.show(String(localized: "common.copied", defaultValue: "Copied"))
+      },
       button(String(localized: "common.cancel", defaultValue: "Cancel")) { [weak self] in self?.panel.dismissSignIn() },
     ]
     if signIn.isExternal {
@@ -300,6 +341,12 @@ final class ChatMCPSheet: UITableViewController {
         ? String(localized: "chat.mcp.status.needsAuth", defaultValue: "Needs sign-in")
         : String(localized: "chat.mcp.status.needsAuthAfterSend", defaultValue: "Needs sign-in. Send a message to sign in here.")
     case .failed:
+      // Orca's own check found it before the agent started.
+      if server.error == nil, let orca = server.orca {
+        guard let url = orca.url else { return String(localized: "chat.mcp.status.commandNotFound", defaultValue: "Command not found") }
+        let host = URL(string: url)?.host ?? url
+        return String(localized: "chat.mcp.status.unreachable", defaultValue: "Can’t reach \(host)")
+      }
       return server.error.map {
         String(format: String(localized: "chat.mcp.status.failedReason", defaultValue: "Failed: %1$@"), $0)
       } ?? String(localized: "chat.mcp.status.failed", defaultValue: "Failed")
@@ -319,7 +366,7 @@ extension ChatViewController {
   func openMCP() {
     let session = model.host.flatMap { $0.status?.supports(HostCapability.mcpServers) == true ? $0 : nil }
     let sheet = ChatMCPSheet(
-      panel: model.mcpPanel(), agent: model.agent.map(Self.agentName) ?? ChatDockView.unnamedAgent, host: model.host?.name ?? "Orca",
+      panel: model.mcpPanel(), session: session, agent: model.agent.map(Self.agentName) ?? ChatDockView.unnamedAgent, host: model.host?.name ?? "Orca",
       manage: session.map { session in { McpServersViewController(session: session) } }
     ) { url, from in
       // The address it lands on may have to be copied back, which any browser allows.

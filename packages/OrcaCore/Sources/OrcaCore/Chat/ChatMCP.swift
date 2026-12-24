@@ -21,6 +21,23 @@ public struct ChatMCPServer: Sendable, Equatable, Identifiable {
   public var canToggle: Bool
   /// `removed` or `changed` in Orca since the chat got it; the chat keeps its copy until the next message.
   public var orcaChange: String?
+  /// The host's own entry for it, when Orca added it.
+  public var orca: Owned?
+
+  public struct Owned: Sendable, Equatable {
+    public var id: String
+    /// Nil for one a command starts.
+    public var url: String?
+    /// Orca signs in to it, not the agent.
+    public var signsIn: Bool
+
+    init?(_ json: JSONValue?) {
+      guard let id = json?["id"]?.stringValue else { return nil }
+      self.id = id
+      url = json?["url"]?.stringValue
+      signsIn = json?["signsIn"]?.boolValue ?? false
+    }
+  }
 
   public var id: String { name }
   /// One Orca removed is neither failing nor waiting for a sign-in, only gone after the next message.
@@ -42,6 +59,7 @@ public struct ChatMCPServer: Sendable, Equatable, Identifiable {
     canReconnect = json["canReconnect"]?.boolValue ?? false
     canToggle = json["canToggle"]?.boolValue ?? false
     orcaChange = json["orcaChange"]?.stringValue
+    orca = Owned(json["orca"])
   }
 }
 
@@ -85,10 +103,38 @@ public final class ChatMCPPanel {
   public struct Failure: Sendable, Equatable {
     public var server: String
     public var message: String?
+    /// A reconnect left it failed: said even when the reason is the same.
+    public var stillFailing = false
+  }
+
+  /// What a server's row says of its last refused action.
+  public enum RowFailure: Sendable, Equatable {
+    case signInUnfinished, stillFailing
+    case message(String?)
+  }
+
+  public func rowFailure(_ server: ChatMCPServer) -> RowFailure? {
+    guard let failure, failure.server == server.name else { return nil }
+    // The provider refuses a reconnect until its own site finishes the sign-in.
+    if signIn?.server == server.name, signIn?.isExternal == true { return .signInUnfinished }
+    if failure.stillFailing {
+      guard server.shownStatus == .failed else { return nil }
+      if failure.message == nil || failure.message == server.error { return .stillFailing }
+    }
+    // The status line already says why the server failed.
+    return failure.message != nil && failure.message == server.error ? nil : .message(failure.message)
+  }
+
+  /// How many servers are connected, wait for a sign-in and failed.
+  public var counts: (connected: Int, needsSignIn: Int, failed: Int) {
+    func count(_ status: ChatMCPServer.Status) -> Int { servers.count { $0.shownStatus == status } }
+    return (count(.connected), count(.needsAuth), count(.failed))
   }
 
   public private(set) var phase: Phase = .loading
-  public private(set) var servers: [ChatMCPServer] = []
+  public private(set) var listed: [ChatMCPServer] = []
+  /// What Orca's own check found with its servers while no agent runs, by their ids.
+  private var problems: [String: ToolProblem] = [:]
   /// The action in flight, one at a time.
   public private(set) var pending: (server: String, action: Action)?
   public private(set) var signIn: SignIn?
@@ -103,8 +149,71 @@ public final class ChatMCPPanel {
   @ObservationIgnored private var actions = 0
   @ObservationIgnored private var isClosed = false
 
-  init(request: @escaping (JSONValue) async throws -> JSONValue) {
+  /// The agent and the host that check Orca's servers before the agent starts; nil where the host can't.
+  public struct Checker: Sendable {
+    var api: HostAPI
+    var agent: String
+  }
+
+  @ObservationIgnored private let checker: Checker?
+  @ObservationIgnored private var checked: (ids: [String], requestId: String, task: Task<Void, Never>)?
+
+  init(checker: Checker? = nil, request: @escaping (JSONValue) async throws -> JSONValue) {
+    self.checker = checker
     self.request = request
+  }
+
+  /// The check signs in as Claude Code or Codex, so only their chats take its word on a sign-in, and never for
+  /// a server Orca itself signs in to.
+  public var servers: [ChatMCPServer] {
+    guard !problems.isEmpty else { return listed }
+    let checksSignIn = ["claude", "codex"].contains(checker?.agent)
+    return listed.map { server in
+      guard server.status == .notStarted, let orca = server.orca, let problem = problems[orca.id] else { return server }
+      var server = server
+      switch problem.kind {
+      case .failed: server.status = .failed
+      case .signIn where checksSignIn && !orca.signsIn: server.status = .needsAuth
+      default: break
+      }
+      return server
+    }
+  }
+
+  /// Orca signs in to its own servers from here; the sheet needs the host's entry for that.
+  public var signsInWithOrca: Bool { checker != nil }
+
+  /// Looks at Orca's servers before the agent does, once for each set of them.
+  private func check() {
+    let ids = listed.compactMap { $0.status == .notStarted ? $0.orca?.id : nil }.sorted()
+    guard let checker, !isClosed, checked?.ids != ids else { return }
+    endCheck()
+    problems = [:]
+    guard !ids.isEmpty else { return }
+    let requestId = UUID().uuidString
+    let agent = ["claude", "codex"].contains(checker.agent) ? checker.agent : nil
+    checked = (
+      ids, requestId,
+      Task { [weak self] in
+        // A check that can't run leaves the rows as the host listed them.
+        guard let found = try? await checker.api.mcpServerProblems(ids: ids, agent: agent, requestId: requestId), !Task.isCancelled
+        else { return }
+        self?.problems = found
+      }
+    )
+  }
+
+  private func endCheck() {
+    guard let checked, let checker else { return }
+    self.checked = nil
+    checked.task.cancel()
+    Task { _ = try? await checker.api.connection.request("mcpServers.cancelProblems", ["requestId": .string(checked.requestId)]) }
+  }
+
+  /// After Orca signed in to one of its servers.
+  public func checkAgain() async {
+    endCheck()
+    await read()
   }
 
   /// Orca's servers first, the others in the order the agent listed them.
@@ -157,6 +266,13 @@ public final class ChatMCPPanel {
     // A sheet closed while the request ran must not open a browser.
     if !isClosed, let signIn = SignIn(reply?["signIn"]) { onOpenURL?(signIn.url) }
     apply(reply, to: server)
+    if action == .reconnect, checker != nil {
+      if reply?["status"]?.stringValue == "failed" {
+        if failure?.message != nil { failure?.stillFailing = true }
+      } else if listed.contains(where: { $0.name == server && $0.status == .failed }) {
+        failure = Failure(server: server, message: nil, stillFailing: true)
+      }
+    }
     // Agents refuse an action that half happened; this shows where it ended up.
     if failure != nil { await read() }
   }
@@ -170,28 +286,32 @@ public final class ChatMCPPanel {
   public func close() {
     isClosed = true
     polling?.cancel()
+    endCheck()
   }
 
   func apply(_ reply: JSONValue?, to server: String?) {
-    defer { poll() }
-    let listed = (reply?["servers"]?.arrayValue ?? []).compactMap(ChatMCPServer.init)
+    defer {
+      poll()
+      check()
+    }
+    let found = (reply?["servers"]?.arrayValue ?? []).compactMap(ChatMCPServer.init)
     switch reply?["status"]?.stringValue {
     case "ok":
       phase = .ready
-      servers = listed
+      listed = found
       if let begun = SignIn(reply?["signIn"]) {
         signIn = begun
         pollStart = nil
-      } else if let waiting = signIn, !listed.contains(where: { $0.name == waiting.server && $0.status != .connected }) {
+      } else if let waiting = signIn, !found.contains(where: { $0.name == waiting.server && $0.status != .connected }) {
         signIn = nil
       }
     case "not-running":
       phase = .notRunning
-      servers = listed
+      listed = found
       signIn = nil
     case "unsupported":
       phase = .unsupported
-      servers = []
+      listed = []
       signIn = nil
     default:
       let message = reply?["message"]?.stringValue
@@ -290,7 +410,8 @@ extension ChatSessionModel {
   public func mcpPanel() -> ChatMCPPanel {
     let api = api
     let sessionId = sessionId
-    return ChatMCPPanel { operation in
+    let checker = capabilities.contains(HostCapability.mcpServers) ? ChatMCPPanel.Checker(api: api, agent: agent ?? "") : nil
+    return ChatMCPPanel(checker: checker) { operation in
       try await api.connection.request(
         "agentSession.mcp", ["sessionId": .string(sessionId), "operation": operation], timeout: .seconds(90))
     }

@@ -304,7 +304,10 @@ extension ChatViewController {
     return ChatNoticeLook(icon: .gauge, tone: .warning, muted: passed, text: title, note: meta, actions: actions, opens: true)
   }
 
-  private var canSwitchAccount: Bool { onSwitchAccount != nil && model.options?.canSwitchAccount == true }
+  private var canSwitchAccount: Bool {
+    guard onSwitchAccount != nil, let options = model.options else { return false }
+    return model.agent == "antigravity" ? options.canSwitchAntigravityAccount : options.canSwitchAccount
+  }
 
   // MARK: Pressing
 

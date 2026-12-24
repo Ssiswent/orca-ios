@@ -656,7 +656,10 @@ final class SessionViewController: UIViewController, DetailPage {
         }
         chat.onSwitchAccount = { [weak self] in
           guard let self else { return }
-          self.navigationController?.pushViewController(HostAccountsViewController(session: self.session), animated: true)
+          ChatAccountPicker.open(agent: agentId ?? "", session: session, sessionId: sessionId, from: self) { [weak self] in
+            guard let self else { return }
+            self.navigationController?.pushViewController(HostAccountsViewController(session: self.session), animated: true)
+          }
         }
         if session.status?.supports(HostCapability.accountSignIn) == true, worktree.flatMap({ session.repo(id: $0.repoId)?.connectionId }) == nil {
           chat.onSignInAccount = { [weak self] agent in self?.signInAccount(agent) }

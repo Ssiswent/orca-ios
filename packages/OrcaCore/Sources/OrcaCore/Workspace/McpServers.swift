@@ -359,6 +359,14 @@ extension HostAPI {
     ToolProblem.all(try await connection.request("mcpServers.problems", [:], timeout: .seconds(120))["problems"])
   }
 
+  /// The same check over some servers only, as a resting chat's agent would meet them. `requestId` names it, so
+  /// ending it leaves other checks running.
+  func mcpServerProblems(ids: [String], agent: String?, requestId: String) async throws -> [String: ToolProblem] {
+    var params: [String: JSONValue] = ["ids": .array(ids.map(JSONValue.string)), "requestId": .string(requestId)]
+    if let agent { params["agent"] = .string(agent) }
+    return ToolProblem.all(try await connection.request("mcpServers.problems", .object(params), timeout: .seconds(120))["problems"])
+  }
+
   public func cancelMcpServerProblems() async { _ = try? await connection.request("mcpServers.cancelProblems", [:]) }
 
   public func copyMcpServer(key: String) async throws -> McpServer {

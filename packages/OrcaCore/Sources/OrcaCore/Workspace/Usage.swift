@@ -134,6 +134,8 @@ public struct ProviderUsage: Sendable, Equatable {
   public var buckets: [UsageBucket]
   public var prepaidBalance: PrepaidBalance?
   public var resetCredits: ResetCredits?
+  /// Paid usage past the limits is on, so a spent window doesn't stop the account.
+  public var hasOverage = false
   /// The offer to spend a reset, exactly as the desktop spells the one it would honour.
   var offerRevision: String?
   /// Epoch milliseconds.
@@ -146,6 +148,18 @@ public struct ProviderUsage: Sendable, Equatable {
   /// Anything to draw (usage-provider-windows.ts hasWindowsOrPrepaidBalance).
   public var hasUsageData: Bool {
     session != nil || weekly != nil || fableWeekly != nil || monthly != nil || !buckets.isEmpty || prepaidBalance != nil
+  }
+
+  private var accountWide: [UsageWindow] { [session, weekly, monthly].compactMap { $0 } }
+
+  /// How full the account's fullest window is; nil when it reports none. One model's own window doesn't count.
+  public var fullestPercent: Double? { accountWide.map(\.usedPercent).max() }
+
+  /// When the spent windows have all reset; nil when nothing stops the account, or its reset is unknown.
+  public var outUntil: Double? {
+    let spent = accountWide.filter { $0.usedPercent >= 100 }
+    guard !hasOverage, !spent.isEmpty, spent.allSatisfy({ $0.resetsAt != nil }) else { return nil }
+    return spent.compactMap(\.resetsAt).max()
   }
 
   init?(_ json: JSONValue?) {
@@ -166,6 +180,7 @@ public struct ProviderUsage: Sendable, Equatable {
       resetCredits = ResetCredits(count: count, nextExpiresAt: credits["nextExpiresAt"]?.doubleValue)
       offerRevision = Self.offerRevision(json)
     }
+    hasOverage = json["extraUsage"]?["enabled"]?.boolValue ?? false
     updatedAt = json["updatedAt"]?.doubleValue
     status = json["status"]?.stringValue ?? "idle"
     error = json["error"]?.stringValue
