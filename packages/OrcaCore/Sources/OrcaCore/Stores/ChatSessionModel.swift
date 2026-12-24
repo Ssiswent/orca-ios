@@ -275,6 +275,9 @@ public final class ChatSessionModel {
   public var agent: String? { host?.chatStatuses[sessionId]?.agent ?? openedWith }
 
   /// The chat can go to another agent with its next message.
+  /// One Stop for everything in the background; work the host can't name only ends with the agent, once its turn is over.
+  public var stopsBackgroundTasks: Bool { transcript.stopsBackgroundTasks || (transcript.hasUnlistedTasks && !isWorking) }
+
   public var canSwitchAgent: Bool { !isTerminalChat && agent != nil && capabilities.contains(HostCapability.switchAgent) }
 
   private var hostHoldsPick: Bool { capabilities.contains(HostCapability.stagedAgent) }

@@ -37,6 +37,7 @@ final class ChatDockView: UIView {
   private var clocks: [(label: TextLabel, start: () -> Date?)] = []
   private var clock: Timer?
   private var stopsAll = false
+  private var unlisted = false
   private var goal: ChatOptions.Goal?
   private var pending: PendingAgent?
   /// What the row shows, segment by segment: while it stays the same the buttons stay, so an open menu
@@ -83,17 +84,18 @@ final class ChatDockView: UIView {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   func show(
-    tasks: [BackgroundTask], subagents: [ChatSubagent], workers: [ChatWorker], docked: [DockWorker] = [], asking: Set<String> = [], stopsAll: Bool,
+    tasks: [BackgroundTask], subagents: [ChatSubagent], workers: [ChatWorker], docked: [DockWorker] = [], asking: Set<String> = [], stopsAll: Bool, unlisted: Bool = false,
     goal: ChatOptions.Goal?, pending: PendingAgent? = nil
   ) {
     guard tasks != self.tasks || subagents != self.subagents || workers != self.workers || docked != self.docked || asking != self.asking || stopsAll != self.stopsAll
-      || goal != self.goal || pending != self.pending else { return }
+      || unlisted != self.unlisted || goal != self.goal || pending != self.pending else { return }
     self.tasks = tasks
     self.subagents = subagents
     self.workers = workers
     self.docked = docked
     self.asking = asking
     self.stopsAll = stopsAll
+    self.unlisted = unlisted
     self.goal = goal
     self.pending = pending
     redraw()
@@ -123,6 +125,10 @@ final class ChatDockView: UIView {
           self?.members(of: group.kinds).compactMap(\.startedAt).filter { $0 > 0 }.min().map { Date(timeIntervalSince1970: $0 / 1000) }
         }
       }))
+    }
+    if unlisted, segments.isEmpty {
+      let title = Self.kindName("unknown")
+      segments.append((title, { [unowned self] in self.runningSegment(.listTodo, title) }))
     }
     if !workers.isEmpty {
       let title = String(localized: "orcaios.chat.workers", defaultValue: "Orca workers")
@@ -224,8 +230,9 @@ final class ChatDockView: UIView {
   private func members(of kinds: Set<String>?) -> [BackgroundTask] {
     let known: Set<String> = ["agent", "command", "monitor", "workflow"]
     let agentIds = Set(subagents.map(\.id))
+    // What a task started counts with it.
     return tasks.filter { task in
-      (kinds?.contains(task.kind) ?? !known.contains(task.kind)) && (task.kind != "agent" || !agentIds.contains(task.id))
+      task.depth == 0 && (kinds?.contains(task.kind) ?? !known.contains(task.kind)) && (task.kind != "agent" || !agentIds.contains(task.id))
     }
   }
 
@@ -261,7 +268,7 @@ final class ChatDockView: UIView {
       }
     } : []
     var children: [UIMenuElement] = agents + members.map { task in
-      taskSubmenu(task, title: task.label.isEmpty ? task.kind : task.label, subtitle: Self.facts(task)) { [weak self] in self?.onOpen?(task) }
+      taskSubmenu(task, title: Self.name(task), subtitle: Self.facts(task)) { [weak self] in self?.onOpen?(task) }
     }
     children.append(
       UIMenu(
@@ -323,6 +330,40 @@ final class ChatDockView: UIView {
 
   static var unnamedAgent: String {
     String(localized: "session.backgroundTask.agent", defaultValue: "Agent")
+  }
+
+  static func name(_ task: BackgroundTask) -> String { task.label.isEmpty ? kindName(task.kind) : task.label }
+
+  static func kindName(_ kind: String) -> String {
+    switch kind {
+    case "agent": String(localized: "session.backgroundTask.agent", defaultValue: "Background agent")
+    case "workflow": String(localized: "session.backgroundTask.workflow", defaultValue: "Background workflow")
+    case "command": String(localized: "session.backgroundTask.command", defaultValue: "Background command")
+    case "monitor": String(localized: "session.backgroundTask.monitor", defaultValue: "Background monitor")
+    default: String(localized: "session.backgroundTask.task", defaultValue: "Background task")
+    }
+  }
+
+  /// What it is doing, or how long it has been silent.
+  static func doing(_ task: BackgroundTask) -> String? {
+    switch task.detail {
+    case nil: return nil
+    case .tool(let name, let input):
+      let input = input?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+      return input.isEmpty ? name : "\(name): \(input)"
+    case .message(let text): return text
+    case .role(let role): return role
+    case .monitoring: return String(localized: "worktree.agentRowDisplay.monitoring", defaultValue: "Monitoring background tasks")
+    case .needsApproval: return String(localized: "session.backgroundTask.reasonWaiting", defaultValue: "needs approval")
+    case .failed: return String(localized: "session.backgroundTask.reasonBlocked", defaultValue: "failed")
+    case .noUpdate:
+      guard let seen = task.observedAt, seen > 0 else {
+        return String(localized: "session.backgroundTask.stateUnverifiable", defaultValue: "status unavailable")
+      }
+      return String(
+        format: String(localized: "session.agentChildRow.noUpdate", defaultValue: "No update in %1$@"),
+        WorkSummaryView.duration(max(1, Int(Date().timeIntervalSince1970 - seen / 1000))))
+    }
   }
 
   static func name(_ agent: ChatSubagent) -> String {

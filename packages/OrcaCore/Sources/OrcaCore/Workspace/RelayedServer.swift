@@ -22,6 +22,9 @@ public struct RelayedServer: Sendable, Equatable, Identifiable {
   /// The server's store identity, the same when this phone also pairs with it directly.
   public var installationId: String?
 
+  /// The desktop installed it over SSH and keeps it up to date.
+  public var isManaged: Bool
+
   /// Nil for an entry without what a server needs; words a newer desktop adds don't drop the entry.
   init?(_ json: JSONValue) {
     guard let id = json["hostId"]?.stringValue, id.hasPrefix("runtime:"), id.count > 8, let label = json["label"]?.stringValue else {
@@ -35,6 +38,7 @@ public struct RelayedServer: Sendable, Equatable, Identifiable {
       json["stoppedOnDesktop"]?.boolValue == true
       ? .stopped : json["unavailableOnDesktop"]?.boolValue == true ? .unavailable : nil
     installationId = json["installationId"]?.stringValue
+    isManaged = json["managedOverSsh"]?.boolValue == true
   }
 
   /// As the desktop sent it, for keeping.
@@ -44,6 +48,7 @@ public struct RelayedServer: Sendable, Equatable, Identifiable {
     ]
     fields["stoppedOnDesktop"] = reach == .stopped ? true : nil
     fields["unavailableOnDesktop"] = reach == .unavailable ? true : nil
+    fields["managedOverSsh"] = isManaged ? true : nil
     fields["installationId"] = installationId.map(JSONValue.string)
     return .object(fields)
   }

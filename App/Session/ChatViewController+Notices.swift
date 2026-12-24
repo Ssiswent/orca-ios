@@ -33,7 +33,7 @@ extension ChatViewController {
     if projection.awaitsAgent, model.agent != nil {
       return (.hourglass, String(format: String(localized: "chat.turnStatus.waitingFor", defaultValue: "Waiting for %1$@…"), agentName), true)
     }
-    let tasks = model.transcript.backgroundTasks
+    let tasks = model.transcript.backgroundTasks.filter { $0.depth == 0 }
     if !tasks.isEmpty, answeredLast {
       let count = tasks.count
       let text = tasks.allSatisfy { $0.kind == "command" }
@@ -156,6 +156,10 @@ extension ChatViewController {
                 localized: "chat.interruptedContinue.explanation",
                 defaultValue: "Continue, and the agent first checks whether its last step finished."))
           ] : [])
+    }
+    if signedInNotice == item.id {
+      return ChatNoticeLook(
+        icon: .circleCheck, muted: true, text: String(localized: "chat.notice.signedInSendAgain", defaultValue: "Signed in. Send again."))
     }
     let text = ChatNoticeWords.typed(notice, agent: agentName) ?? HostText.localized(notice.text)
     var look = ChatNoticeLook(
@@ -327,7 +331,11 @@ extension ChatViewController {
         }
       }
     case .switchAccount: onSwitchAccount?()
-    case .signInAccount(let agent): onSignInAccount?(agent)
+    case .signInAccount(let agent):
+      onSignInAccount?(agent) { [weak self] in
+        self?.signedInNotice = item.id
+        self?.setNeedsUpdateProperties()
+      }
     case .run(let command): onRunInTerminal?(command)
     case .open(let url): UIApplication.shared.open(url)
     }

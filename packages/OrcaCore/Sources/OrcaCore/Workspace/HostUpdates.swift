@@ -173,7 +173,7 @@ public struct OrcaRestartImpact: Sendable, Equatable {
   }
 }
 
-/// One desktop's Orca update as the phone follows it. It lives with the pairing, so closing the sheet never stops it.
+/// One Orca's update as the phone follows it: a desktop's, or a server's behind it. It lives with the pairing, so closing the sheet never stops it.
 @MainActor
 @Observable
 public final class HostOrcaUpdate {
@@ -213,13 +213,13 @@ public final class HostOrcaUpdate {
   public private(set) var impact: Impact?
   public private(set) var isBusy = false
 
-  @ObservationIgnored private let connection: OrcaConnection
+  @ObservationIgnored private let connection: HostLink
   @ObservationIgnored private let timing: Timing
   /// The process this update was started against; another one means the desktop restarted meanwhile.
   @ObservationIgnored private var runtimeId: String?
   @ObservationIgnored private var install: Install?
 
-  init(connection: OrcaConnection, timing: Timing = Timing()) {
+  init(connection: HostLink, timing: Timing = Timing()) {
     self.connection = connection
     self.timing = timing
   }
@@ -434,7 +434,7 @@ public final class HostOrcaUpdate {
     var probed = false
     while ContinuousClock.now < deadline {
       // The new process may be up long before the next backoff dial.
-      if await connection.state != .connected { await connection.nudge() }
+      if await connection.state != .connected { await connection.base.nudge() }
       if let next = try? await status(timeout: .seconds(10)) {
         if next.runtimeId != install.runtimeId, AppVersion.reached(next.appVersion, install.targetVersion) { return next }
         // The install call returns before the installer runs, so an error on the first look belongs to an earlier try.

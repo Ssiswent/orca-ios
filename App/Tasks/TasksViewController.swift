@@ -2019,6 +2019,13 @@ final class TasksViewController: UIViewController {
         retries = { [weak self] in self?.reload(force: true) }
       }
     }
+    if isProjectMode, projectTable?.hidesParents == true {
+      lines.append(
+        (
+          String(localized: "tasks.legacySurface.subIssueDataUnavailable", defaultValue: "Sub-issue data is unavailable for your token."),
+          Palette.statusAmber
+        ))
+    }
     let key = lines.map(\.text).joined(separator: "\n") + (retries == nil ? "" : "|retry") + "|\(table.bounds.width)"
     guard key != headerKey else { return }
     headerKey = key

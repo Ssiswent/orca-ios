@@ -841,6 +841,8 @@ public struct ChatTranscript: Sendable, Equatable {
   /// What the agent guesses the person will ask next.
   public private(set) var promptSuggestion: String?
   public private(set) var stopsBackgroundTasks = false
+  /// More runs in the background than the host lists.
+  public private(set) var hasUnlistedTasks = false
 
   /// The prompts that can still be answered, when the host says; nil on hosts that do not.
   public private(set) var actionablePromptIds: Set<String>?
@@ -958,6 +960,7 @@ public struct ChatTranscript: Sendable, Equatable {
     activity = nil
     retry = nil
     backgroundTasks = []
+    hasUnlistedTasks = false
     stopsBackgroundTasks = false
     queuedMessages = []
     queuePause = nil
@@ -1075,9 +1078,10 @@ public struct ChatTranscript: Sendable, Equatable {
     }
     // Absent means unchanged; null clears.
     if let roster = frame["backgroundTasks"] {
-      let live = roster["state"]?.stringValue == "monitoring"
-      backgroundTasks = live ? (roster["tasks"]?.arrayValue ?? []).compactMap(BackgroundTask.init) : []
-      stopsBackgroundTasks = live && (roster["supportsStopAll"]?.boolValue ?? true)
+      let roster = BackgroundTaskRoster(roster)
+      backgroundTasks = roster.tasks
+      hasUnlistedTasks = roster.isIncomplete
+      stopsBackgroundTasks = roster.stopsAll
     }
     // Absent means unchanged; null or [] empties it.
     if let queued = frame["queuedMessages"] {
@@ -1130,26 +1134,3 @@ public struct ChatTranscript: Sendable, Equatable {
   }
 }
 
-/// One piece of background work (agent-session-background-task-wire.ts).
-public struct BackgroundTask: Sendable, Equatable, Identifiable {
-  /// `agent`, `workflow`, `command`, `monitor`, `unknown`.
-  public var id: String
-  public var kind: String
-  public var label: String
-  public var state: String?
-  /// Host epoch milliseconds.
-  public var startedAt: Double?
-  public var totalTokens: Int?
-  public var stoppable: Bool
-
-  init?(_ json: JSONValue) {
-    guard let id = json["id"]?.stringValue else { return nil }
-    self.id = id
-    kind = json["kind"]?.stringValue ?? "unknown"
-    label = json["description"]?.stringValue ?? json["name"]?.stringValue ?? ""
-    state = json["state"]?.stringValue
-    startedAt = json["startedAt"]?.doubleValue
-    totalTokens = json["totalTokens"]?.intValue
-    stoppable = json["stoppable"]?.boolValue ?? true
-  }
-}

@@ -33,6 +33,46 @@ enum HostServers {
     }
   }
 
+  /// Pairs this phone with the server itself, so it stays reachable while the desktop sleeps
+  /// (workspace-actions/server-own-pairing.ts). Nil for a desktop, and for a server that can't.
+  static func keepReachable(_ session: HostSession, presenter: @escaping () -> UIViewController?) -> UIAction? {
+    guard let server = session.server, let computer = session.computer, session.connectionState == .connected,
+      session.status?.supports(HostCapability.ownPairingForPhone) == true
+    else { return nil }
+    let (name, desktop) = (server.label, computer.name)
+    return UIAction(
+      title: String(format: String(localized: "hostScreen.serverOwnPairing.keepReachable", defaultValue: "Keep %1$@ reachable"), name),
+      subtitle: String(
+        format: String(localized: "hostScreen.serverOwnPairing.evenWhenAsleep", defaultValue: "Even when %1$@ sleeps"), desktop),
+      image: Lucide.smartphone.image(size: 18)
+    ) { _ in
+      Task {
+        let refusal: String
+        do {
+          switch try await session.api.ownPairing() {
+          case .link(let link):
+            let page = PairConfirmViewController(link: link, serverName: name)
+            presenter()?.topPresenter.present(UINavigationController(rootViewController: page), animated: true)
+            return
+          case .refused(let guidance): refusal = guidance
+          }
+        } catch let error as RPCError where error.code == "forbidden" || error.message.hasPrefix("forbidden") {
+          // An older desktop passes on only the calls it knows.
+          refusal = String(
+            format: String(
+              localized: "hostScreen.serverOwnPairing.updateDesktop", defaultValue: "Update Orca on %1$@ to keep %2$@ reachable."),
+            desktop, name)
+        } catch {
+          refusal = String(
+            format: String(
+              localized: "hostScreen.serverOwnPairing.failed", defaultValue: "Could not reach %1$@. Try again while %2$@ is awake."),
+            name, desktop)
+        }
+        Toast.shared.show(refusal, kind: .error)
+      }
+    }
+  }
+
   /// Why a server lists no workspaces now; nil when it can, or for a paired desktop.
   static func notice(_ session: HostSession) -> UIContentUnavailableConfiguration? {
     guard let server = session.server, let computer = session.computer, session.worktrees.isEmpty,

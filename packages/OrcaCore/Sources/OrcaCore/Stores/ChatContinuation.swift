@@ -169,7 +169,7 @@ extension ChatSessionModel {
     guard let options, transcript.fence != nil, transcript.cursor != nil else { return "unavailable" }
     if !options.canRewind { return options.rewindRefusal ?? "unsupported" }
     let waits = transcript.actionablePromptIds.map { !$0.isEmpty } ?? false
-    if isWorking || waits || !transcript.backgroundTasks.isEmpty || !transcript.queuedMessages.isEmpty || !pending.isEmpty { return "busy" }
+    if isWorking || waits || !transcript.backgroundTasks.isEmpty || transcript.hasUnlistedTasks || !transcript.queuedMessages.isEmpty || !pending.isEmpty { return "busy" }
     return nil
   }
 

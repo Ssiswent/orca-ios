@@ -51,7 +51,7 @@ private final class Script: @unchecked Sendable {
     let connection = OrcaConnection(configuration: host.configuration(), dialer: host)
     await connection.start()
     await waitFor(.connected, on: connection)
-    return (HostOrcaUpdate(connection: connection, timing: Self.quick), host, connection)
+    return (HostOrcaUpdate(connection: HostLink(connection), timing: Self.quick), host, connection)
   }
 
   @Test func downloadsAsksThenRestartsOntoTheNewProcess() async {

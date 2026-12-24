@@ -22,8 +22,11 @@ final class PairConfirmViewController: UIViewController {
   private var logButton: UIBarButtonItem?
   private var phase: Phase { didSet { render() } }
 
-  /// `link` is the whole `orca://pair` URL.
-  init(link: String) {
+  private let serverName: String?
+
+  /// `link` is the whole `orca://pair` URL. `serverName` only when this app asked that server for the pairing.
+  init(link: String, serverName: String? = nil) {
+    self.serverName = serverName
     if let offer = PairingCode.parse(link) {
       phase = .asking(offer)
     } else if (PairingCode.extractCode(fromURL: link) ?? "").isEmpty {
@@ -165,7 +168,9 @@ final class PairConfirmViewController: UIViewController {
     secondary.isHidden = true
     switch phase {
     case .asking:
-      titleLabel.text = String(localized: "app.pairConfirm.pairThisComputer", defaultValue: "Pair with this computer?")
+      titleLabel.text =
+        serverName.map { String(format: String(localized: "app.pairConfirm.pairNamedServer", defaultValue: "Pair with %1$@?"), $0) }
+        ?? String(localized: "app.pairConfirm.pairThisComputer", defaultValue: "Pair with this computer?")
       message = String(localized: "app.pairConfirm.onlyYourOwn", defaultValue: "Only pair with a computer you trust.")
       facts.isHidden = false
       primary.configuration?.title = String(localized: "app.pairConfirm.pairButton", defaultValue: "Pair")

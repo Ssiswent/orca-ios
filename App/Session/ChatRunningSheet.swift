@@ -11,6 +11,7 @@ final class ChatRunningSheet: UITableViewController {
   private let onWorker: (DockWorker) -> Void
   private var sections: [Section] = []
   private var asks: [String: String] = [:]
+  private var unlisted = false
   private var stopping: Set<String> = []
   private var isStoppingAll = false
   private var clock: Timer?
@@ -63,12 +64,14 @@ final class ChatRunningSheet: UITableViewController {
     let live = workers.filter { !$0.hasFailed }
     if !failed.isEmpty { next.append(.failed(failed)) }
     if let plan = model.dockedTasks, !plan.entries.isEmpty { next.append(.plan(plan)) }
-    if !tasks.isEmpty { next.append(.tasks(tasks)) }
+    let unlisted = model.transcript.hasUnlistedTasks
+    if !tasks.isEmpty || unlisted { next.append(.tasks(tasks)) }
     if !live.isEmpty { next.append(.workers(live)) }
-    if model.transcript.stopsBackgroundTasks, !tasks.isEmpty { next.append(.stopAll) }
-    if tasks.isEmpty { isStoppingAll = false }
+    if model.stopsBackgroundTasks, !tasks.isEmpty || unlisted { next.append(.stopAll) }
+    if tasks.isEmpty, !unlisted { isStoppingAll = false }
     stopping.formIntersection(tasks.map(\.id))
-    guard next != sections || asks != self.asks else { return }
+    guard next != sections || asks != self.asks || unlisted != self.unlisted else { return }
+    self.unlisted = unlisted
     self.asks = asks
     sections = next
     tableView.reloadData()
@@ -120,6 +123,11 @@ final class ChatRunningSheet: UITableViewController {
     }
   }
 
+  override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+    guard unlisted, case .tasks = sections[section] else { return nil }
+    return String(localized: "session.backgroundTask.detailsUnavailable", defaultValue: "Task details are unavailable for this session.")
+  }
+
   override func tableView(_ tableView: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell {
     let cell = tableView.dequeueReusableCell(withIdentifier: "row", for: path)
     cell.accessoryView = nil
@@ -149,8 +157,10 @@ final class ChatRunningSheet: UITableViewController {
     case .tasks(let tasks):
       let task = tasks[path.row]
       content.image = ChatDockView.icon(task).image(size: 18, strokeWidth: 2)
-      content.text = task.label.isEmpty ? task.kind : task.label
-      if let tokens = task.totalTokens, tokens > 0 {
+      content.text = ChatDockView.name(task)
+      content.directionalLayoutMargins.leading += CGFloat(min(task.depth, 3)) * 24
+      content.secondaryText = ChatDockView.doing(task)
+      if content.secondaryText == nil, let tokens = task.totalTokens, tokens > 0 {
         content.secondaryText = String(
           format: String(localized: "chat.subagentGroup.tokens", defaultValue: "%@ tokens"), ChatDockView.compact(tokens))
       }

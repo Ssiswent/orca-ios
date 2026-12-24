@@ -77,7 +77,10 @@ final class ChatViewController: UIViewController {
   var onSwitchAccount: (() -> Void)?
   private var askedLimit: String?
   /// Signs the account this agent runs on in again on its computer; nil where the phone can't.
-  var onSignInAccount: ((String) -> Void)?
+  /// Signs the agent's account in again on its computer; the closure runs once it has.
+  var onSignInAccount: ((String, @escaping () -> Void) -> Void)?
+  /// The notice whose Sign in went through: it now only asks to send again.
+  var signedInNotice: String?
   /// A new chat with the same agent, these words and images waiting in its composer.
   var onNewChat: ((String, [OutgoingAttachment]) -> Void)?
   /// Another chat this one names, such as the one it was forked from.
@@ -402,7 +405,8 @@ final class ChatViewController: UIViewController {
         tasks: model.transcript.backgroundTasks,
         subagents: model.transcript.subagents.map(currentSubagent).filter { $0.state == "working" },
         workers: model.dockWorkers.isEmpty ? model.workers.filter(\.isWorking) : [], docked: model.dockWorkers,
-        asking: Set(model.workerApprovals.map(\.dispatchId)), stopsAll: model.transcript.stopsBackgroundTasks, goal: model.goal,
+        asking: Set(model.workerApprovals.map(\.dispatchId)), stopsAll: model.stopsBackgroundTasks,
+        unlisted: model.transcript.hasUnlistedTasks, goal: model.goal,
         pending: model.pendingSwitch.map { target in
           ChatDockView.PendingAgent(
             agent: target.agent, name: Self.agentName(target.agent), viaCli: target.via == "cli",
@@ -557,12 +561,14 @@ final class ChatViewController: UIViewController {
   private func agentMenu() -> UIMenu? {
     guard !model.isTerminalChat, let current = model.agent, let worktreeId else { return nil }
     guard model.canSwitchAgent else {
-      // An older host can't move a chat to another agent; the row says what would let it.
+      // The row says why, and what would let it.
       let host = model.host?.name ?? ""
       guard !host.isEmpty else { return nil }
       let row = UIAction(
         title: Self.agentName(current),
-        subtitle: String(localized: "chat.harnessSwitch.hostOutdated", defaultValue: "Switching needs a newer version on \(host)"),
+        subtitle: model.host?.connectionState == .connected
+          ? String(localized: "chat.harnessSwitch.hostOutdated", defaultValue: "Switching needs a newer version on \(host)")
+          : String(localized: "chat.harnessSwitch.hostUnreachable", defaultValue: "Can't reach \(host)"),
         image: AgentMark.menuImage(for: current, size: 18), attributes: .disabled, state: .on
       ) { _ in }
       let menu = UIMenu(

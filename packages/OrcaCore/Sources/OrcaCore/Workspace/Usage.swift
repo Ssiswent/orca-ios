@@ -86,6 +86,8 @@ public struct UsageMetadata: Sendable, Equatable {
   public var refreshNeedsGhSetup = false
   public var unverifiableOwner = false
   public var unsupportedUsage = false
+  /// The chat pays by use, so there is no quota to show.
+  public var isPayPerUse = false
   /// `system` when an older Claude host read the machine's own login.
   var authProvenance: String?
   /// Antigravity: the saved account the reading is of; `.some(nil)` for one that isn't saved.
@@ -106,6 +108,7 @@ public struct UsageMetadata: Sendable, Equatable {
     refreshNeedsGhSetup = json["refreshNeedsGhSetup"]?.boolValue ?? false
     unverifiableOwner = json["unverifiableOwner"]?.boolValue ?? false
     unsupportedUsage = json["unsupportedUsage"]?.boolValue ?? false
+    isPayPerUse = json["chatBilledMethod"]?.stringValue?.isEmpty == false
     authProvenance = json["authProvenance"]?.stringValue
     if let account = fields["account"], account.objectValue != nil { self.account = .some(account["id"]?.stringValue) }
     if let owner = json["ownerNotSetUp"], owner.objectValue != nil {

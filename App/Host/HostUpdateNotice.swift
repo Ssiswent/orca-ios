@@ -82,6 +82,9 @@ final class HostUpdatesSection {
   private let opensUpdate: Bool
   private var opened = false
   private weak var sheet: OrcaUpdateViewController?
+  private weak var serverSheet: OrcaUpdateViewController?
+  /// Servers whose failed update shows why.
+  private var openReasons: Set<UUID> = []
   private var copied: String?
   private var readFor: Date?
 
@@ -103,10 +106,17 @@ final class HostUpdatesSection {
     // It only reads the desktop's own updater: a check there would show on its screen.
     if status.supports(HostCapability.updaterFromPhone) { Task { await orca.read() } }
     if status.supports(HostCapability.agentCLIUpdates) { Task { await clis.read() } }
+    for server in servers { Task { await read(server) } }
   }
 
-  /// The page came back in front; the next `read` asks again.
-  func invalidate() { readFor = nil }
+  /// The page came back in front; the next `read` asks again, and what ended while it was away is forgotten.
+  func invalidate() {
+    readFor = nil
+    for server in servers {
+      server.managedUpdate?.settle()
+      if serverSheet == nil { server.orcaUpdate.settle() }
+    }
+  }
 
   func section() -> SettingsPageViewController.Section? {
     guard let status = session.status else { return nil }
@@ -120,7 +130,8 @@ final class HostUpdatesSection {
       opened = true
       DispatchQueue.main.async { [weak self] in self?.openSheet(installed) }
     }
-    guard installed != nil || !rows.isEmpty else { return nil }
+    let serverRows = serverRows(offered: due)
+    guard installed != nil || !rows.isEmpty || !serverRows.isEmpty else { return nil }
     var steps = Self.manualSteps(support)
     if steps == nil, opensUpdate, !support.takesOrcaUpdateFromPhone || due == nil {
       steps =
@@ -128,7 +139,7 @@ final class HostUpdatesSection {
         ? String(localized: "host.edit.updateStepsServer", defaultValue: "Update Orca on the server, then restart it.")
         : String(localized: "host.edit.updateStepsDesktop", defaultValue: "On the computer, open Orca and check for updates.")
     }
-    if rows.isEmpty, due == nil {
+    if rows.isEmpty, serverRows.isEmpty, due == nil {
       let current = orca.snapshot?.state == .notAvailable(delayed: false) && support.updateSupport?.automatic == true
       return .init(
         footer: steps ?? (current ? String(localized: "host.updates.upToDate", defaultValue: "Up to date") : nil),
@@ -148,6 +159,7 @@ final class HostUpdatesSection {
               } : .none,
             action: offered ? { [weak self] in self?.openSheet(installed) } : nil)))
     }
+    listed += serverRows
     listed += rows.map(row)
     let doneNote = String(
       localized: "host.updates.doneNote", defaultValue: "Updated rows leave the list next time you open this screen.")
@@ -215,6 +227,178 @@ final class HostUpdatesSection {
     default:
       break
     }
+  }
+
+  // MARK: Servers
+
+  private var servers: [HostSession] { session.servers.compactMap { session.session(forServer: $0.id) } }
+
+  /// Only a server the desktop already reaches: a read must never make it dial one.
+  private func read(_ server: HostSession) async {
+    for attempt in 0..<4 {
+      if attempt > 0 { try? await Task.sleep(for: .seconds(15)) }
+      guard online, let status = session.status, let listed = session.servers.first(where: { $0.id == server.server?.id }),
+        controller?.viewIfLoaded?.window != nil
+      else { return }
+      if listed.isManaged, status.supports(HostCapability.managedServersFromPhone) {
+        if listed.health != .available { continue }
+        if await server.managedUpdate?.read() == true { return }
+      } else if !listed.isManaged, status.supports(HostCapability.updaterFromPhone) {
+        if listed.relay != .ready { continue }
+        if await server.orcaUpdate.read() { return }
+      } else {
+        return
+      }
+    }
+  }
+
+  /// The servers with something to show: an update, or one under way.
+  private func serverRows(offered: String?) -> [SettingsPageViewController.Row] {
+    servers.compactMap { server in
+      if let update = server.managedUpdate { return managedRow(server, update, offered: offered) }
+      return relayedRow(server)
+    }
+  }
+
+  private func serverDetail(_ server: HostSession) -> SettingsPageViewController.Detail {
+    .init(image: Lucide.server.image(size: 18, strokeWidth: 2), title: server.name)
+  }
+
+  private func markUpdated(_ detail: inout SettingsPageViewController.Detail, to version: String) {
+    detail.subtitle =
+      version.isEmpty
+      ? String(localized: "host.updates.updated", defaultValue: "Updated")
+      : String(format: String(localized: "host.updates.updatedTo", defaultValue: "Updated to %1$@"), version)
+    detail.accessory = .icon(.check, Palette.textSecondary)
+  }
+
+  /// A server with an updater of its own: the same sheet as the desktop's.
+  private func relayedRow(_ server: HostSession) -> SettingsPageViewController.Row? {
+    let update = server.orcaUpdate
+    guard let snapshot = update.snapshot else { return nil }
+    var detail = serverDetail(server)
+    switch update.phase {
+    case .updated(let version), .current(let version):
+      markUpdated(&detail, to: version)
+      return .detail(detail)
+    default: break
+    }
+    guard let due = update.dueVersion(installed: snapshot.appVersion), update.phase != nil || snapshot.support?.automatic == true else {
+      return nil
+    }
+    let open = { [weak self] in
+      guard let self else { return }
+      openServerSheet(server, installed: snapshot.appVersion)
+    }
+    detail.subtitle = Self.versions(snapshot.appVersion, due)
+    detail.accessory = .button(String(localized: "host.updates.update", defaultValue: "Update"), enabled: online, action: open)
+    detail.action = online ? open : nil
+    return .detail(detail)
+  }
+
+  /// A server the desktop manages over SSH: the desktop moves it to its own Orca.
+  private func managedRow(_ server: HostSession, _ update: ManagedServerUpdate, offered: String?) -> SettingsPageViewController.Row? {
+    guard update.isDue || update.waitsForComputer(offered: offered) else { return nil }
+    var detail = serverDetail(server)
+    let status = update.status
+    // Both read as Orca's versions; only a rebuild of the same one needs the builds to tell them apart.
+    let computer = session.status?.appVersion
+    let named = status?.activeAppVersion != nil && computer != nil && status?.activeAppVersion != computer
+    switch update.run {
+    case .updating:
+      detail.subtitle = String(localized: "host.updates.updating", defaultValue: "Updating…")
+      detail.accessory = .spinner
+    case .updated:
+      markUpdated(&detail, to: (named ? computer : status?.activeVersion) ?? "")
+    case .failed(let reason):
+      let failed = String(localized: "host.updates.updateFailed", defaultValue: "Update failed")
+      let isOpen = openReasons.contains(server.host.id)
+      detail.subtitle = isOpen ? failed + "\n" + reason : failed
+      detail.subtitleLines = isOpen ? 0 : 1
+      detail.subtitleColor = Palette.statusRed
+      detail.accessory = .button(String(localized: "host.updates.tryAgain", defaultValue: "Try again"), enabled: online) { [weak self] in
+        self?.update(server, update)
+      }
+      if !reason.isEmpty {
+        detail.action = { [weak self] in
+          guard let self else { return }
+          openReasons.formSymmetricDifference([server.host.id])
+          controller?.setNeedsUpdateProperties()
+        }
+      }
+    case nil where !update.isDue:
+      detail.subtitle =
+        (status?.activeAppVersion).map { $0 + " · " }.map {
+          $0 + String(format: String(localized: "host.updates.updateComputerFirst", defaultValue: "Update %1$@ first"), session.name)
+        }
+      detail.subtitleLines = 2
+    case nil, .asking:
+      let installed = (named ? status?.activeAppVersion : status?.activeVersion) ?? ""
+      let target = (named ? computer : status?.availableUpdate) ?? ""
+      detail.subtitle = target.isEmpty ? installed : Self.versions(installed, target)
+      detail.accessory = .button(String(localized: "host.updates.update", defaultValue: "Update"), enabled: online) { [weak self] in
+        self?.update(server, update)
+      }
+    }
+    return .detail(detail)
+  }
+
+  private func update(_ server: HostSession, _ update: ManagedServerUpdate, accepting consent: ManagedServerUpdate.Consent? = nil) {
+    UISelectionFeedbackGenerator().selectionChanged()
+    let (session, id) = (session, server.server?.id)
+    Task { [weak self] in
+      let took = await update.update(accepting: consent) {
+        await session.readServers().first { $0.id == id }?.health == .available
+      }
+      guard let self, controller?.viewIfLoaded?.window != nil else { return }
+      if !took { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+      if case .asking(let asked) = update.run { ask(asked, server, update) }
+    }
+  }
+
+  private func ask(_ consent: ManagedServerUpdate.Consent, _ server: HostSession, _ update: ManagedServerUpdate) {
+    let message =
+      switch consent {
+      case .olderChats:
+        String(
+          localized: "host.updates.updateAnywayLegacyChats",
+          defaultValue:
+            "Current chats and terminals can keep running. This older server could interrupt messages sent during the update. Wait until it finishes to send more."
+        )
+      case .uncountedTerminals:
+        String(
+          localized: "host.updates.updateAnywayUncounted",
+          defaultValue:
+            "Orca couldn’t count the terminals on this host. The update goes ahead only if no terminal daemon is running there, and any terminals Orca’s server runs itself will end."
+        )
+      case .terminals:
+        String(
+          localized: "host.updates.updateAnywayCounted",
+          defaultValue:
+            "Terminals are running on this host. They keep running through the update, and their panes reconnect when Orca’s server restarts."
+        )
+      }
+    let alert = UIAlertController(
+      title: String(format: String(localized: "host.updates.serverUpdateAnyway", defaultValue: "Update %1$@ anyway?"), server.name),
+      message: message, preferredStyle: .alert)
+    alert.addAction(
+      UIAlertAction(title: String(localized: "host.updates.notNow", defaultValue: "Not now"), style: .cancel) { _ in update.settle() })
+    alert.addAction(
+      UIAlertAction(title: String(localized: "host.updates.updateAnyway", defaultValue: "Update anyway"), style: .default) { [weak self] _ in
+        self?.update(server, update, accepting: consent)
+      })
+    controller?.topPresenter.present(alert, animated: true)
+  }
+
+  private func openServerSheet(_ server: HostSession, installed: String) {
+    guard serverSheet == nil, let controller, controller.viewIfLoaded?.window != nil else { return }
+    let page = OrcaUpdateViewController(session: server)
+    serverSheet = page
+    let navigation = UINavigationController(rootViewController: page)
+    navigation.sheetPresentationController?.detents = [.medium(), .large()]
+    navigation.sheetPresentationController?.prefersGrabberVisible = true
+    controller.present(navigation, animated: true)
+    Task { await server.orcaUpdate.prepare(installed: installed) }
   }
 
   // MARK: Agent CLIs

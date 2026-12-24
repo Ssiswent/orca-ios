@@ -249,6 +249,7 @@ struct WorkspaceMenu {
       actions.append(action(String(localized: "hostScreen.hostScreenOverlays.rename", defaultValue: "Rename"), .pencil) { rename() })
       if worktree.hostId?.hasPrefix("runtime:") != true { actions.append(statusMenu()) }
     }
+    if let keep = HostServers.keepReachable(session, presenter: { presenter }) { actions.append(keep) }
     if !branch.isEmpty {
       actions.append(
         action(String(localized: "common.copy", defaultValue: "Copy"), .copy, subtitle: branch) {

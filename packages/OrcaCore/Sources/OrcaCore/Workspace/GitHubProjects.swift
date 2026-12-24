@@ -382,6 +382,8 @@ public struct GitHubProjectTable: Sendable, Equatable {
   /// The view's sort: a field and whether it runs descending.
   public var sortBy: (field: GitHubProjectField, descending: Bool)?
   public var rows: [GitHubProjectRow]
+  /// GitHub kept each item's parent back from this token.
+  public var hidesParents: Bool
 
   public static func == (lhs: GitHubProjectTable, rhs: GitHubProjectTable) -> Bool {
     lhs.projectId == rhs.projectId && lhs.view == rhs.view && lhs.filter == rhs.filter && lhs.rows == rhs.rows
@@ -402,6 +404,7 @@ public struct GitHubProjectTable: Sendable, Equatable {
     sortBy = (selected?["sortByFields"]?.arrayValue ?? []).compactMap { sort in
       GitHubProjectField(sort["field"]).map { ($0, sort["direction"]?.stringValue == "DESC") }
     }.first
+    hidesParents = data["parentFieldDropped"]?.boolValue == true
     rows = (data["rows"]?.arrayValue ?? []).enumerated().compactMap { GitHubProjectRow($0.element, index: $0.offset) }
   }
 

@@ -69,7 +69,9 @@ final class ChatAccountUsageSheet: UIViewController {
       } else if !limits.hasUsageData {
         rows.append(
           TextLabel(
-            String(localized: "components.native-chat.usage.noQuota", defaultValue: "Quota isn't available for this account."),
+            limits.metadata.isPayPerUse
+              ? String(localized: "components.native-chat.usage.payPerUse", defaultValue: "Pay per use")
+              : String(localized: "components.native-chat.usage.noQuota", defaultValue: "Quota isn't available for this account."),
             size: Typography.bodySize, color: Palette.textSecondary, lines: 0))
       }
       if limits.status == "error" { rows.append(retry()) }

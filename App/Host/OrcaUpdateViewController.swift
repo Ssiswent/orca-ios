@@ -11,7 +11,8 @@ final class OrcaUpdateViewController: SettingsPageViewController {
   private var closing: Task<Void, Never>?
 
   private var update: HostOrcaUpdate { session.orcaUpdate }
-  private var online: Bool { session.connectionState == .connected }
+  /// A server is updated over its desktop's connection.
+  private var online: Bool { (session.computer ?? session).connectionState == .connected }
 
   init(session: HostSession) {
     self.session = session

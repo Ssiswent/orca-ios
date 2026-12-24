@@ -181,9 +181,12 @@ extension ChatViewController {
     }
   }
 
-  func openSheet(_ title: String, subtitle: String? = nil, at: Double?, _ groups: @escaping () -> [ChatCardSheet.Group]) {
+  func openSheet(
+    _ title: String, subtitle: String? = nil, at: Double?, choices: [String] = [], onChoose: ((Int) -> Void)? = nil,
+    _ groups: @escaping () -> [ChatCardSheet.Group]
+  ) {
     let when = [subtitle, at.map(MessageClock.full)].compactMap { $0 }.joined(separator: " · ")
-    present(ChatCardSheet(title: title, subtitle: when, groups: groups).inSheet(), animated: true)
+    present(ChatCardSheet(title: title, subtitle: when, choices: choices, onChoose: onChoose, groups: groups).inSheet(), animated: true)
   }
 
   /// Whatever is open closes first.
@@ -749,12 +752,28 @@ extension ChatViewController {
   private func openUpdates(_ key: String, _ lines: [ChatLine], _ source: String?) {
     let title = updatesLook(lines, source).title
     let start = lines.lazy.compactMap(updateLine).first.map { MessageClock.full($0.at) }
-    let since = start.map { String(localized: "components.native-chat.botFold.since", defaultValue: "since \($0)") }
-    openSheet(title, subtitle: since, at: nil) { [weak self] in
+    // An automation's updates are its runs: how many, which day, and which of them didn't finish.
+    let isAutomation = source?.hasPrefix("automation:") == true
+    let runs = Set(lines.compactMap(runId)).count
+    let since = start.map {
+      isAutomation
+        ? String(localized: "components.native-chat.botRuns.since", defaultValue: "\(runs) runs since \($0)")
+        : String(localized: "components.native-chat.botFold.since", defaultValue: "since \($0)")
+    }
+    let unfinished = lines.count(where: isUnfinished)
+    var onlyUnfinished = false
+    let choices =
+      isAutomation && unfinished > 0
+      ? [
+        String(localized: "components.native-chat.botRuns.all", defaultValue: "All"),
+        String(localized: "components.native-chat.botRuns.didNotFinish", defaultValue: "Didn’t finish") + " \(unfinished)",
+      ] : []
+    openSheet(title, subtitle: since, at: nil, choices: choices, onChoose: { onlyUnfinished = $0 == 1 }) { [weak self] in
       guard let self else { return [] }
       // Updates that came since join the open list.
       var current = lines
       if case .updates(let now, _)? = self.projection.cards[key] { current = now }
+      if onlyUnfinished { current = current.filter(self.isUnfinished) }
       var groups: [(day: Date, rows: [ChatCardSheet.Row])] = []
       for line in current.reversed() {
         guard let update = self.updateLine(line) else { continue }
@@ -766,7 +785,13 @@ extension ChatViewController {
           value: date.formatted(date: .omitted, time: .shortened), open: update.open)
         if groups.last?.day == day { groups[groups.count - 1].rows.append(row) } else { groups.append((day, [row])) }
       }
-      return groups.map { .init(Self.day($0.day), $0.rows) }
+      return groups.map { group in
+        let day = Self.day(group.day)
+        guard isAutomation else { return .init(day, group.rows) }
+        let count = String.localizedStringWithFormat(
+          Bundle.main.localizedString(forKey: "components.native-chat.botRuns.count", value: "%lld runs", table: nil), group.rows.count)
+        return .init(day + " · " + count, group.rows)
+      }
     }
   }
 

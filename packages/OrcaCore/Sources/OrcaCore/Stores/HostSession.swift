@@ -85,8 +85,13 @@ public final class HostSession {
   @ObservationIgnored public var onConnectionChange: (() -> Void)?
 
   /// The desktop's own Orca update, and its agent CLIs', as this phone follows them.
-  @ObservationIgnored public private(set) lazy var orcaUpdate = HostOrcaUpdate(connection: api.connection.base)
+  @ObservationIgnored public private(set) lazy var orcaUpdate = HostOrcaUpdate(connection: api.connection)
   @ObservationIgnored public private(set) lazy var agentCLIUpdates = HostAgentCLIUpdates(connection: api.connection.base)
+
+  /// A server its desktop manages over SSH is updated by that desktop; nil for anything else.
+  @ObservationIgnored public private(set) lazy var managedUpdate = server.flatMap { server in
+    server.isManaged ? ManagedServerUpdate(connection: api.connection.base, serverId: server.id) : nil
+  }
 
   /// The servers this desktop passes the phone on to, as it last listed them; the list stands while it is away.
   public private(set) var servers: [RelayedServer] = []
@@ -201,6 +206,15 @@ public final class HostSession {
     let made = HostSession(server: server, through: self)
     serverSessions[id] = made
     return made
+  }
+
+  /// The desktop's list as it stands now; none reads as reachable when it can't say.
+  public func readServers() async -> [RelayedServer] {
+    (try? await api.relayedServers()) ?? servers.map {
+      var away = $0
+      away.health = .disconnected
+      return away
+    }
   }
 
   /// The session of a server by its own id, as links and saved places name it.

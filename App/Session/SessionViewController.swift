@@ -662,7 +662,7 @@ final class SessionViewController: UIViewController, DetailPage {
           }
         }
         if session.status?.supports(HostCapability.accountSignIn) == true, worktree.flatMap({ session.repo(id: $0.repoId)?.connectionId }) == nil {
-          chat.onSignInAccount = { [weak self] agent in self?.signInAccount(agent) }
+          chat.onSignInAccount = { [weak self] agent, done in self?.signInAccount(agent, done: done) }
         }
         chat.onOpenChat = { [weak self] sessionId in self?.openChat(sessionId) }
         chat.place = { [weak self] in
@@ -901,10 +901,8 @@ final class SessionViewController: UIViewController, DetailPage {
 
   // MARK: Panels
 
-  /// A path from a chat, resolved by the desktop as the official file tap does: relative, absolute or `~/…`,
-  /// in this workspace, a sibling one, or anywhere the desktop grants a read.
   /// The account new `agent` chats start on, signed in again; without one, the computer's accounts.
-  private func signInAccount(_ agent: String) {
+  private func signInAccount(_ agent: String, done: @escaping () -> Void) {
     guard !findingAccount else { return }
     findingAccount = true
     Task { [weak self] in
@@ -918,6 +916,7 @@ final class SessionViewController: UIViewController, DetailPage {
         return
       }
       let sheet = AccountSignInViewController(session: session, provider: agent, accountId: account) { status in
+        done()
         guard let saved = status.accounts.first(where: { $0.id == account }) else { return }
         Toast.shared.show(
           String(format: String(localized: "accounts.hostSignIn.signedInAs", defaultValue: "Signed in as %1$@"), saved.primaryLabel))
@@ -928,6 +927,8 @@ final class SessionViewController: UIViewController, DetailPage {
     }
   }
 
+  /// A path from a chat, resolved by the desktop as the official file tap does: relative, absolute or `~/…`,
+  /// in this workspace, a sibling one, or anywhere the desktop grants a read.
   private func openPath(_ written: String) {
     // One lookup at a time: taps while it runs (or a tap reaching here twice) are dropped.
     guard !resolvingPath else { return }

@@ -471,16 +471,29 @@ final class ChatCardSheet: UITableViewController {
 
   private let read: () -> [Group]
   private let subtitle: () -> String?
+  /// Choices over the rows, such as every run or only the ones that failed; `read` sees which is on.
+  private let choices: UISegmentedControl?
   private var groups: [Group] = []
   private var unfolded: Set<IndexPath> = []
   private static let foldedLines = 4
 
-  init(title: String, subtitle: @escaping @autoclosure () -> String? = nil, groups: @escaping () -> [Group]) {
+  init(
+    title: String, subtitle: @escaping @autoclosure () -> String? = nil, choices: [String] = [], onChoose: ((Int) -> Void)? = nil,
+    groups: @escaping () -> [Group]
+  ) {
     read = groups
+    self.choices = choices.isEmpty ? nil : UISegmentedControl(items: choices)
     self.subtitle = subtitle
     super.init(style: .insetGrouped)
     self.title = title
     navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
+    self.choices?.selectedSegmentIndex = 0
+    self.choices?.addAction(
+      UIAction { [weak self] action in
+        guard let control = action.sender as? UISegmentedControl else { return }
+        onChoose?(control.selectedSegmentIndex)
+        self?.setNeedsUpdateProperties()
+      }, for: .valueChanged)
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -496,6 +509,19 @@ final class ChatCardSheet: UITableViewController {
     super.viewDidLoad()
     tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
     tableView.register(ChatCardMarkdownCell.self, forCellReuseIdentifier: "markdown")
+    if let choices { showChoices(choices) }
+  }
+
+  private func showChoices(_ control: UISegmentedControl) {
+    let header = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 48))
+    control.translatesAutoresizingMaskIntoConstraints = false
+    header.addSubview(control)
+    NSLayoutConstraint.activate([
+      control.leadingAnchor.constraint(equalTo: header.layoutMarginsGuide.leadingAnchor),
+      control.trailingAnchor.constraint(equalTo: header.layoutMarginsGuide.trailingAnchor),
+      control.topAnchor.constraint(equalTo: header.topAnchor, constant: Spacing.sm),
+    ])
+    tableView.tableHeaderView = header
   }
 
   override func updateProperties() {

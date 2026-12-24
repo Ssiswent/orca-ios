@@ -573,7 +573,12 @@ final class HostViewController: UIViewController {
     ]
     var groups = [UIMenu(options: .displayInline, children: navigation)]
     // A server has no saved pairing to edit or hang up on; its desktop has.
-    guard session.server == nil else { return UIMenu(children: groups) }
+    guard session.server == nil else {
+      if let keep = HostServers.keepReachable(session, presenter: { [weak self] in self }) {
+        groups.append(UIMenu(options: .displayInline, children: [keep]))
+      }
+      return UIMenu(children: groups)
+    }
     groups.append(UIMenu(options: .displayInline, children: host))
     // The official header offers Reconnect beside the status line during an outage; the bar's subtitle can't hold a button.
     var link: [UIMenuElement] = []
