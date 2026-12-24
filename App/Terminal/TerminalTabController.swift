@@ -42,8 +42,10 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
   /// What the snapshot's links read where they were drawn, by row and column.
   var linkLabels: [Int: String] = [:]
   var resolvingPath = false
-  /// The first row on screen, counted from the top of the scrollback.
-  private(set) var scrollTop: Int?
+  let echo = TerminalEcho()
+  /// The rows on screen, counted from the top of the scrollback.
+  private(set) var scroll: (top: Int, shown: Int, total: Int)?
+  var scrollTop: Int? { scroll?.top }
   private var notesLinks = false
   private var toolbarShown: [NSLayoutConstraint] = []
   private var toolbarHidden: [NSLayoutConstraint] = []
@@ -68,6 +70,7 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
   /// The desktop's palette for this terminal, so its background also paints the area around the grid.
   private var colors: [String: String]?
   private var contrast: Double?
+  private(set) var hostSettings = TerminalHostSettings()
 
   init(api: HostAPI, worktreeId: String, handle: String, features: TerminalHostFeatures, colors: [String: String]?, contrast: Double?) {
     self.colors = colors
@@ -122,9 +125,23 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     updateBackground()
   }
 
+  /// The computer's own terminal preferences. A longer scrollback starts with the next terminal opened.
+  func adopt(_ settings: TerminalHostSettings) {
+    guard settings != hostSettings else { return }
+    hostSettings = settings
+    applyAppearance()
+  }
+
+  var terminalPalette: (text: UIColor, ground: UIColor, cursor: UIColor) {
+    let ground = TerminalAppearance.background(for: traitCollection, colors: colors)
+    let text = colors?["foreground"].flatMap(UIColor.init(hex:)) ?? TerminalAppearance.dark.flatMap { UIColor(hex: $0.foreground) } ?? .white
+    return (text, ground, colors?["cursor"].flatMap(UIColor.init(hex:)) ?? text)
+  }
+
   private func applyAppearance() {
-    ghostty.setTerminalConfiguration(
-      TerminalAppearance.configuration(fontSize: TerminalAppearance.fontSize, colors: colors, contrast: contrast))
+    applyEchoSettings()
+    ghostty.setTerminalConfiguration(TerminalAppearance.configuration(
+      fontSize: TerminalAppearance.fontSize, colors: colors, contrast: contrast, host: hostSettings))
     // A surface that was pinched keeps its own size through a new configuration.
     if let size = terminal.fontSize, abs(size - TerminalAppearance.fontSize) >= 1 {
       terminal.performBindingAction("set_font_size:\(TerminalAppearance.fontSize)")
@@ -157,6 +174,7 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     terminal.backgroundColor = .clear
     terminal.isOpaque = false
     container.addSubview(terminal)
+    terminal.addSubview(echo.view)
     // Find sits between the terminal and the keyboard, and takes no room while it is closed.
     addChild(findHost)
     findHost.sizingOptions = .intrinsicContentSize
@@ -301,6 +319,7 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     model.onPhase = { [weak self] phase in
       self?.show(phase)
     }
+    model.onInputRefused = { [weak self] in self?.resetEcho() }
     model.onFitFailed = {
       Toast.shared.show(String(
         localized: "session.terminalViewportResubscribe.fitFailed", defaultValue: "Couldn't fit the terminal to this screen"))
@@ -320,6 +339,7 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
   }
 
   private func load(_ serialized: [UInt8]) {
+    resetEcho()
     pendingSnapshot = serialized
     heldOutput = []
     snapshotDeadline?.cancel()
@@ -364,6 +384,7 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
       heldOutput.append(bytes)
     } else {
       session.receive(Data(bytes))
+      checkEcho()
     }
   }
 
@@ -384,6 +405,7 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     if model == nil, let grid = requestedGrid() {
       start(cols: grid.cols, rows: grid.rows)
     } else if cellChanged {
+      resetEcho()
       // A pinch or Cmd-plus changed the cell: ask for what now fits, and re-frame when the host answers.
       if let size = terminal.fontSize {
         TerminalAppearance.fontSize = size
@@ -467,7 +489,8 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
 
   func terminalDidUpdateScrollbar(_ scrollbar: TerminalScrollbar) {
     state.terminalDidUpdateScrollbar(scrollbar)
-    scrollTop = Int(scrollbar.offset)
+    scroll = (Int(scrollbar.offset), Int(scrollbar.len), Int(scrollbar.total))
+    echoScrolled()
     if notesLinks {
       notesLinks = false
       noteLinkLabels()
@@ -509,6 +532,7 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
 
   private func show(_ phase: TerminalSessionModel.Phase) {
     updateKeys()
+    if phase != .live { resetEcho() }
     switch phase {
     case .connecting:
       overlay.show(.loading)

@@ -50,6 +50,11 @@ public enum PredictiveEcho {
       self.lines = lines
     }
 
+    /// Dim text is not known here, so a placeholder is taken for text and a prediction over it is given up.
+    public init(_ screen: TerminalScreenText, cols: Int, rows: Int) {
+      self.init(cols: cols, rows: rows, lines: screen.rows.map { $0.cells.map { Cell($0.char, width: $0.width) } })
+    }
+
     fileprivate var isValid: Bool {
       showsCursor && cols > 0 && rows > 0 && base >= 0 && (0...cols).contains(cursorX) && (0..<rows).contains(cursorY)
     }
@@ -90,6 +95,10 @@ public enum PredictiveEcho {
     public internal(set) var cells: [Cell] = []
     public internal(set) var cursorRow = 0
     public internal(set) var cursorCol = 0
+
+    public init() {}
+
+    init(style: Style) { self.style = style }
   }
 
   /// Box drawing and block elements frame a program's input field; a prediction must not write over them.

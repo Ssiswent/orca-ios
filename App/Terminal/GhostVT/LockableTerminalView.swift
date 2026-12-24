@@ -492,6 +492,21 @@ final class LockableTerminalView: TerminalView {
 
     // MARK: - Paste
 
+    /// What a copied selection is put on the pasteboard as.
+    var copies: (@MainActor (String) -> String)?
+
+    /// The library copies; what it wrote is then put right, and the reader told.
+    override func copySelectedTextToPasteboard() -> Bool {
+        guard super.copySelectedTextToPasteboard(), let text = UIPasteboard.general.string else {
+            Toast.shared.show(
+                String(localized: "session.useAccessorySelection.copyFailed", defaultValue: "Couldn't copy"), kind: .error)
+            return false
+        }
+        if let copied = copies?(text), copied != text { UIPasteboard.general.string = copied }
+        Toast.shared.show(String(localized: "common.copied", defaultValue: "Copied"))
+        return true
+    }
+
     /// The library would stage a copied file here and paste a path on this
     /// device, which the shell over there cannot open.
     override func paste(_ sender: Any?) {
@@ -506,11 +521,11 @@ final class LockableTerminalView: TerminalView {
     }
 
     #if !targetEnvironment(macCatalyst)
-        /// The touch menu's Paste calls the library's paste directly, past
-        /// `paste(_:)`; on a remote tab it is swapped for one that goes
-        /// through the override.
+        /// The touch menu's Copy and Paste call the library's own directly;
+        /// on a remote tab they are swapped for ones that go through the
+        /// overrides.
         override func touchMenuItems(for context: TerminalTouchMenuContext) -> [UIMenuElement] {
-            var items = routingPaste(super.touchMenuItems(for: context))
+            var items = routingClipboard(super.touchMenuItems(for: context))
             let find = UIAction(
                 title: String(localized: "Find…"),
                 image: UIImage(systemName: "magnifyingglass"),
@@ -528,7 +543,7 @@ final class LockableTerminalView: TerminalView {
         /// after Copy, and one that is a web link, and nothing else, gets
         /// Open Link after that.
         override func touchSelectionMenuItems(for context: TerminalTouchSelectionMenuContext) -> [UIMenuElement] {
-            var items = routingPaste(super.touchSelectionMenuItems(for: context))
+            var items = routingClipboard(super.touchSelectionMenuItems(for: context))
             var extras: [UIMenuElement] = []
             if let line = OneLineText.join(context.selectedText, columns: terminalColumns?()) {
                 extras.append(UIAction(
@@ -591,21 +606,22 @@ final class LockableTerminalView: TerminalView {
             return url
         }
 
-        private func routingPaste(_ items: [UIMenuElement]) -> [UIMenuElement] {
+        private func routingClipboard(_ items: [UIMenuElement]) -> [UIMenuElement] {
             guard onPaste != nil else { return items }
             return items.map { element in
                 if let menu = element as? UIMenu {
-                    return menu.replacingChildren(routingPaste(menu.children))
+                    return menu.replacingChildren(routingClipboard(menu.children))
                 }
                 guard let action = element as? UIAction,
-                      action.identifier.rawValue == "terminal.paste"
+                      ["terminal.paste", "terminal.copy"].contains(action.identifier.rawValue)
                 else { return element }
+                let copies = action.identifier.rawValue == "terminal.copy"
                 return UIAction(
                     title: action.title,
                     image: action.image,
                     identifier: action.identifier,
                 ) { [weak self] _ in
-                    self?.paste(nil)
+                    if copies { _ = self?.copySelectedTextToPasteboard() } else { self?.paste(nil) }
                 }
             }
         }

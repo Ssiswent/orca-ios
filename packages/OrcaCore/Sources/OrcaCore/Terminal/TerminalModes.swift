@@ -14,6 +14,9 @@ public struct TerminalModes: Sendable, Equatable {
   /// SGR mouse encoding (1006), the only one safe to send from touch input.
   public private(set) var sgrMouse = false
 
+  /// A program that draws its own cursor hides this one (DECTCEM).
+  public private(set) var showsCursor = true
+
   /// The Kitty keyboard flags in force, which let a program tell Shift+Enter from Enter.
   public var kittyFlags: Int { (alternateScreen ? alternateKitty : mainKitty).last ?? 0 }
   /// xterm's older way to ask for the same (`CSI > 4 ; n m`).
@@ -168,6 +171,8 @@ public struct TerminalModes: Sendable, Equatable {
     switch mode {
     case 1:
       applicationCursor = enabled
+    case 25:
+      showsCursor = enabled
     case 47, 1047, 1049:
       alternateScreen = enabled
     case 9, 1000, 1002, 1003:

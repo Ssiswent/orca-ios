@@ -1,5 +1,6 @@
 import GhosttyTerminal
 import GhosttyTheme
+import OrcaCore
 import UIKit
 
 /// How terminals look: the desktop's palette, the reader's font from Settings › Terminal, a blinking block
@@ -47,7 +48,9 @@ enum TerminalAppearance {
 
   /// `colors` is the desktop's palette; when present it wins over the bundled theme, so both screens match.
   /// `contrast` is the desktop's floor between text and its background, or nil for the usual one.
-  static func configuration(fontSize: Float, colors: [String: String]? = nil, contrast: Double? = nil) -> TerminalConfiguration {
+  static func configuration(
+    fontSize: Float, colors: [String: String]? = nil, contrast: Double? = nil, host: TerminalHostSettings = TerminalHostSettings()
+  ) -> TerminalConfiguration {
     TerminalConfiguration { builder in
       builder.withFontSize(fontSize)
       applyFont(to: &builder)
@@ -59,7 +62,26 @@ enum TerminalAppearance {
       builder.withWindowPaddingY(0)
       builder.withCustom("window-padding-balance", "false")
       builder.withCustom("window-padding-color", "extend")
+      // Counted in bytes, about eight a cell: this keeps the rows of a screen up to 200 columns wide.
+      builder.withCustom("scrollback-limit", "\(host.scrollbackRows * 2000)")
+      builder.withCustom("selection-word-chars", quoted(host.wordSeparator))
+      builder.withCustom("scroll-to-bottom", (host.scrollsOnInput ? "keystroke" : "no-keystroke") + ", no-output")
     }
+  }
+
+  /// As the engine's config reads a string; one it cannot read is ignored whole.
+  private static func quoted(_ text: String) -> String {
+    let escaped = text.map { character -> String in
+      switch character {
+      case "\\": "\\\\"
+      case "\"": "\\\""
+      case "\t": "\\t"
+      case "\n": "\\n"
+      case "\r": "\\r"
+      default: String(character)
+      }
+    }
+    return "\"" + escaped.joined() + "\""
   }
 
   private static func applyFont(to builder: inout TerminalConfiguration.Builder) {

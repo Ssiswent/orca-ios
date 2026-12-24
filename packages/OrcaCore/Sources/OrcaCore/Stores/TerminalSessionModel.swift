@@ -578,7 +578,8 @@ public final class TerminalSessionModel {
 
   /// Keystrokes, escape sequences included, in typed order.
   /// Never queued across a dropped stream: stale keystrokes landing later would be worse than losing them.
-  public func send(_ text: String) {
+  /// `accepted` hears once the host has taken it, or not at all when it does not.
+  public func send(_ text: String, accepted: (() -> Void)? = nil) {
     guard !text.isEmpty, phase == .live else {
       return
     }
@@ -586,14 +587,9 @@ public final class TerminalSessionModel {
       onInputRefused?()
       return
     }
-    input.send(text, typed: !text.contains("\u{1b}")) { [weak self] accepted in
-      if !accepted { self?.onInputRefused?() }
+    input.send(text, typed: !text.contains("\u{1b}")) { [weak self] took in
+      if took { accepted?() } else { self?.onInputRefused?() }
     }
-  }
-
-  /// A key named by what it does; the bytes depend on what the program asked for.
-  public func send(key: TerminalKeyBytes) {
-    send(key.encoded(modes: modes, hostPlatform: features.platform))
   }
 
   /// The emulator's own answer to a program. Kept from a host that cannot tell it from typing.

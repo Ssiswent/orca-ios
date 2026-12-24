@@ -30,6 +30,9 @@ extension TerminalTabController: PHPickerViewControllerDelegate, UIDocumentPicke
   func wireInput() {
     terminal.inputAssistantItem.leadingBarButtonGroups = []
     terminal.inputAssistantItem.trailingBarButtonGroups = []
+    terminal.copies = { [weak self] text in
+      self?.hostSettings.copyTrimsGutter == false ? text : TerminalHostSettings.trimmingGutter(text)
+    }
     terminal.onDrop = { [weak self] providers in self?.deliver(providers) }
     terminal.onPaste = { [weak self] in self?.pasteClipboard() }
     terminal.onFocusChange = { [weak self] in self?.showKeyboardKey() }
@@ -104,7 +107,19 @@ extension TerminalTabController: PHPickerViewControllerDelegate, UIDocumentPicke
         localized: "session.useSessionTerminalSendActions.inputTooLarge", defaultValue: "Input too large (max 256 KiB)"))
       return
     }
-    model.send(text)
+    model.send(text, accepted: predict(text))
+  }
+
+  /// A key of the toolbar or a panel. The engine only follows its own keyboard to the bottom.
+  func type(_ text: String) {
+    guard let model else { return }
+    model.send(text, accepted: predict(text))
+    if hostSettings.scrollsOnInput { terminal.performBindingAction("scroll_to_bottom") }
+  }
+
+  private func type(_ key: TerminalKeyBytes) {
+    guard let model else { return }
+    type(key.encoded(modes: model.modes, hostPlatform: model.features.platform))
   }
 
   private func latch(_ key: KeyboardBarKey) -> TerminalKeyControl.Latch {
@@ -145,10 +160,10 @@ extension TerminalTabController: PHPickerViewControllerDelegate, UIDocumentPicke
   private func send(_ bytes: TerminalKeyBytes) {
     let held = heldModifiers
     if !held.isEmpty, let combined = TerminalKeyBytes(bytes.key, bytes.modifiers.union(held)) {
-      model?.send(key: combined)
+      type(combined)
       releaseModifiers()
     } else {
-      model?.send(key: bytes)
+      type(bytes)
     }
   }
 
@@ -169,7 +184,7 @@ extension TerminalTabController: PHPickerViewControllerDelegate, UIDocumentPicke
       if let bytes = key.bytes {
         send(bytes)
       } else if let text = key.sentText {
-        model?.send(text)
+        type(text)
       }
     }
   }
@@ -203,7 +218,7 @@ extension TerminalTabController: PHPickerViewControllerDelegate, UIDocumentPicke
     input.smartKeyTask = Task { [weak self] in
       for (index, write) in key.writes.enumerated() {
         if index > 0 { guard (try? await Task.sleep(for: TerminalAgent.Key.stepDelay)) != nil else { return } }
-        self?.model?.send(write)
+        self?.type(write)
       }
     }
   }
@@ -335,6 +350,7 @@ extension TerminalTabController: PHPickerViewControllerDelegate, UIDocumentPicke
   }
 
   func paste(_ text: String) {
+    resetEcho()
     Task { [weak self] in
       guard let result = await self?.model?.paste(text) else { return }
       self?.report(result)

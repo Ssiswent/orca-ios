@@ -28,8 +28,8 @@ struct QuickCommandLauncher {
         localized: "session.quickCommandLaunch.editBeforeRunning", defaultValue: "Edit this quick command before running it"), kind: .error)
       return false
     }
-    if place == .here, case .shell(let text, let appendEnter) = command.action, let model = terminal?.model {
-      model.send(QuickCommand.flattened(text) + (appendEnter ? "\r" : ""))
+    if place == .here, case .shell(let text, let appendEnter) = command.action, let terminal {
+      terminal.type(QuickCommand.flattened(text) + (appendEnter ? "\r" : ""))
       if !appendEnter { inserted(command) }
       return true
     }

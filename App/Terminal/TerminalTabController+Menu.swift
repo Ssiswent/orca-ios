@@ -68,9 +68,25 @@ extension TerminalTabController {
 final class TerminalPool {
   private var kept: [TerminalTabController] = []
   private static let limit = 3
+  /// The computer's own terminal preferences, read once for every terminal of the workspace.
+  private var settings: TerminalHostSettings?
+
+  init(api: HostAPI) {
+    Task { [weak self] in
+      guard let settings = try? await api.terminalHostSettings(), let self else { return }
+      self.settings = settings
+      for terminal in self.kept { terminal.adopt(settings) }
+    }
+  }
 
   func terminal(_ handle: String, make: () -> TerminalTabController) -> TerminalTabController {
-    let terminal = kept.first { $0.handle == handle } ?? make()
+    let terminal =
+      kept.first { $0.handle == handle }
+      ?? {
+        let made = make()
+        if let settings { made.adopt(settings) }
+        return made
+      }()
     kept.removeAll { $0 === terminal }
     kept.append(terminal)
     if kept.count > Self.limit { kept.removeFirst() }
