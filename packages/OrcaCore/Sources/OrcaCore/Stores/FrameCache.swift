@@ -41,6 +41,11 @@ public final class FrameCache: @unchecked Sendable {
     return frames
   }
 
+  /// When what `load` returns was written.
+  public var savedAt: Date? {
+    try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
+  }
+
   /// Records a frame: a snapshot starts the record over, anything else adds to it.
   public func record(_ frame: JSONValue, isSnapshot: Bool) {
     lock.lock()

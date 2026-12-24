@@ -733,6 +733,7 @@ public struct ChatTranscript: Sendable, Equatable {
   public mutating func apply(_ frame: JSONValue) {
     switch frame["type"]?.stringValue {
     case "snapshot", "reset":
+      let earlier = frame["type"] == "snapshot" ? pagesJoining(frame["page"]) : nil
       clearRows()
       submissions = [:]
       oldestCursor = nil
@@ -743,6 +744,12 @@ public struct ChatTranscript: Sendable, Equatable {
       ended = false
       if let page = frame["page"] {
         merge(page: page, replacingWindow: true)
+        if let earlier {
+          for item in earlier.items where byId[item.id] == nil && !removedItemIds.contains(item.id) { byId[item.id] = item }
+          oldestCursor = earlier.oldest
+          hasOlder = earlier.hasOlder
+          rebuild()
+        }
       } else {
         rebuild()
       }
@@ -775,6 +782,23 @@ public struct ChatTranscript: Sendable, Equatable {
   }
 
   public func item(_ id: String) -> TranscriptItem? { byId[id] }
+
+  /// The journal's numbering; another one makes sequences incomparable.
+  public var epoch: String? { cursor?.epoch ?? oldestCursor?.epoch }
+
+  /// Where the newest `/clear` sits; 0 without one.
+  public private(set) var clearSequence = 0
+
+  /// The older pages read before a reconnect, when its snapshot picks up where they end. A gap, another
+  /// numbering, or a turn among them that was still open means the snapshot stands alone.
+  private func pagesJoining(_ page: JSONValue?) -> (items: [TranscriptItem], oldest: TranscriptCursor?, hasOlder: Bool)? {
+    guard let cursor, let start = TranscriptCursor(page?["window"]?["oldest"]), start.epoch == cursor.epoch,
+      start.sequence <= cursor.sequence + 1
+    else { return nil }
+    let held = items.prefix { $0.sequence < start.sequence }
+    guard !held.isEmpty, !held.contains(where: { if case .turn(let turn) = $0.body { turn.state == "running" } else { false } }) else { return nil }
+    return (Array(held), oldestCursor, hasOlder)
+  }
 
   /// Merges an older page from `agentSession.history`.
   public mutating func prepend(page: JSONValue) {
@@ -934,6 +958,9 @@ public struct ChatTranscript: Sendable, Equatable {
   private mutating func rebuild() {
     // Journal order, never arrival or clock order.
     items = byId.values.sorted { ($0.sequence, $0.sequenceIndex, $0.id) < ($1.sequence, $1.sequenceIndex, $1.id) }
+    clearSequence = items.last { $0.agentId == nil && $0.clearsContext }?.sequence ?? 0
+    // Nothing before a clear shows, so nothing older is read.
+    if clearSequence > 0 { hasOlder = false }
     // A turn names its opener by the provider's own id; the submission ties that to the row the chat shows.
     let taken = Dictionary(submissions.values.compactMap { each in each.providerItemId.map { ($0, each.itemId) } }, uniquingKeysWith: { $1 })
     for index in items.indices {

@@ -55,6 +55,11 @@ public final class ChatSessionModel {
   public private(set) var options: ChatOptions?
   public private(set) var commands: [ChatCommand] = []
   public private(set) var workers: [ChatWorker] = []
+  /// Reading this chat's history can't work however often it is tried: it is damaged, or a newer Orca wrote it.
+  public private(set) var readFailure: ChatReadFailure?
+  /// When what shows was kept, while the host hasn't confirmed it since this chat opened.
+  public private(set) var savedAt: Date?
+  private var clearSent: (epoch: String?, tail: Int)?
   /// A Stop is on its way to the host.
   public private(set) var isStopping = false
 
@@ -140,8 +145,22 @@ public final class ChatSessionModel {
   public var rows: [ChatRow] {
     // A subagent's rows share the session's journal; the chat draws only its own agent's, and a subagent's
     // work is read from its task in the dock (`subagentItems`).
-    transcript.items.filter { $0.agentId == nil && Self.isDrawable($0) }.map { ChatRow.item(wholes[$0.id] ?? $0) } + pending.map(ChatRow.pending)
+    // A `/clear` starts the chat over: what came before its divider stays in the journal, not here.
+    let floor = clearedTail.map { $0 + 1 } ?? transcript.clearSequence
+    return transcript.items.filter { $0.sequence >= floor && $0.agentId == nil && Self.isDrawable($0) }.map { ChatRow.item(wholes[$0.id] ?? $0) }
+      + pending.map(ChatRow.pending)
   }
+
+  /// The newest row there was when `/clear` went out, until its divider lands: those rows hide at once.
+  private var clearedTail: Int? {
+    guard let sent = clearSent, sent.epoch == transcript.epoch, transcript.clearSequence <= sent.tail,
+      let first = transcript.items.first, first.sequence <= sent.tail
+    else { return nil }
+    return sent.tail
+  }
+
+  /// A `/clear` is on its way and hid what was here.
+  public var isClearing: Bool { clearedTail != nil }
 
   /// What one subagent wrote and ran, in order.
   public func subagentItems(_ agentId: String) -> [TranscriptItem] {
@@ -264,10 +283,14 @@ public final class ChatSessionModel {
       let cached = cache.load()
       for frame in cached { transcript.apply(frame) }
       transcript.forgetLiveState()
-      if !transcript.items.isEmpty { phase = .ready }
+      if !transcript.items.isEmpty {
+        phase = .ready
+        savedAt = cache.savedAt
+      }
     }
     streamTask = Task { [weak self] in
       var delay: Duration = .milliseconds(500)
+      var refusedSince: Date?
       while !Task.isCancelled {
         guard let self else {
           return
@@ -279,12 +302,19 @@ public final class ChatSessionModel {
             guard let frame = self.reader.read(frame) else { break }
             self.apply(frame)
             delay = .milliseconds(500)
+            refusedSince = nil
           }
         } catch let error as RPCError {
           if self.reader.refused(error) { continue }
-          if self.transcript.items.isEmpty {
-            self.phase = .failed(error.message.isEmpty ? error.code : error.message)
+          let failure = ChatReadFailure(error)
+          let since = refusedSince ?? Date()
+          refusedSince = since
+          // A chat being attached or closed refuses for a moment; only a lasting refusal is worth saying.
+          if !failure.isPassing || Date().timeIntervalSince(since) >= ChatReadFailure.grace {
+            self.readFailure = failure
+            if failure.isFinal || self.transcript.items.isEmpty { self.phase = .failed(failure.message) }
           }
+          if failure.isFinal { return }
         } catch {
           // A dropped socket: the connection replays or the loop reopens below.
         }
@@ -436,15 +466,18 @@ public final class ChatSessionModel {
     }
     let mutation = AgentSessionMutation(
       method: "agentSession.conversationCommand", sessionId: sessionId, fields: fields, expectedRuntimeFence: transcript.fence)
+    if command == "clear" { clearSent = (transcript.epoch, transcript.items.last?.sequence ?? 0) }
     do {
       switch try await perform(mutation) {
       case .accepted(_, let fence, _):
         transcript.noteFence(fence)
         return nil
       case .refused(let code, let message):
+        clearSent = nil
         return message.isEmpty ? code : message
       }
     } catch {
+      clearSent = nil
       return HostSession.describe(error)
     }
   }
@@ -545,9 +578,12 @@ public final class ChatSessionModel {
     transcript.apply(frame)
     let type = frame["type"]?.stringValue
     if type != "end" { cache.record(frame, isSnapshot: type == "snapshot") }
-    if phase != .ready, frame["type"]?.stringValue != "end" {
-      phase = .ready
+    if type != "end" {
+      if phase != .ready { phase = .ready }
+      if readFailure != nil { readFailure = nil }
+      if savedAt != nil { savedAt = nil }
     }
+    if clearSent != nil, !isClearing { clearSent = nil }
     if !transcript.isWorking {
       isStopping = false
     }

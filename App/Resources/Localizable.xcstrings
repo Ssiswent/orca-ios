@@ -134848,6 +134848,29 @@
         }
       }
     },
+    "session.nativeChatRenderData.errorMessage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The conversation couldn’t be read. The terminal view still works."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取此对话，终端视图仍可正常使用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法讀取對話。終端機檢視仍可使用。"
+          }
+        }
+      }
+    },
     "session.nativeChatRenderData.errorSubtitle": {
       "extractionState": "manual",
       "localizations": {
@@ -135022,6 +135045,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在加载对话…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在載入對話…"
           }
         }
       }

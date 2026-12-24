@@ -80,7 +80,7 @@ final class ChatViewController: UIViewController {
   var onFork: ((String) -> Void)?
   /// Read-only transcript for `/btw` answers and terminal sessions.
   var readOnly = false
-  private lazy var terminalStatus = TextLabel(size: 15, color: Palette.textMuted, alignment: .center, lines: 0)
+  private let emptyState = ChatEmptyStateView()
   /// `/btw question`: fork through the newest finished answer and ask there, beside this chat.
   var onSideQuestion: ((_ question: String, _ throughItemId: String) -> Void)?
   /// The bot whose chat this is.
@@ -276,16 +276,14 @@ final class ChatViewController: UIViewController {
         self.relayout()
       }
     }
-    if model.isTerminalChat {
-      terminalStatus.translatesAutoresizingMaskIntoConstraints = false
-      view.addSubview(terminalStatus)
-      NSLayoutConstraint.activate([
-        terminalStatus.centerYAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerYAnchor),
-        terminalStatus.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Spacing.xl),
-        terminalStatus.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Spacing.xl),
-      ])
-      updateTerminalStatus()
-    }
+    emptyState.translatesAutoresizingMaskIntoConstraints = false
+    view.insertSubview(emptyState, aboveSubview: collection)
+    NSLayoutConstraint.activate([
+      emptyState.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+      emptyState.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+      emptyState.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+      emptyState.bottomAnchor.constraint(equalTo: readOnly && !model.isTerminalChat ? view.safeAreaLayoutGuide.bottomAnchor : composer.topAnchor),
+    ])
     model.start()
     if !model.isTerminalChat { Task { await model.loadOptions() } }
     if readOnly {
@@ -337,7 +335,7 @@ final class ChatViewController: UIViewController {
       rows: model.rows, expanded: expanded, openThoughts: openThoughts, openRuns: openRuns, transcript: model.transcript,
       showsQuestionCalls: model.isTerminalChat, speaksUp: liveLineSpeaksUp, older: showsOlder, showsChanges: !isBotChat, root: rootPath, workers: model.workers,
       cards: ChatCardScope(isBotChat: isBotChat, answeredMail: answeredMail))
-    if model.isTerminalChat { updateTerminalStatus() }
+    showEmptyState()
     if let open = retrySheet, !(projection.pending[open.id].map(Self.isStuck) ?? false) {
       retrySheet = nil
       if presentedViewController === open.sheet { dismiss(animated: true) }
@@ -470,19 +468,14 @@ final class ChatViewController: UIViewController {
     dataSource.apply(snapshot, animatingDifferences: false)
   }
 
-  private func updateTerminalStatus() {
-    let text: String
-    switch model.phase {
-    case .loading:
-      text = String(localized: "orcaios.session.terminalChatLoading", defaultValue: "Waiting for the agent’s transcript…")
-    case .ready:
-      text = String(localized: "orcaios.session.terminalChatEmpty", defaultValue: "No messages yet")
-    case .failed(let reason):
-      text = reason.isEmpty
-        ? String(localized: "orcaios.session.terminalChatUnavailable", defaultValue: "Transcript unavailable") : reason
-    }
-    terminalStatus.text = text
-    terminalStatus.isHidden = !projection.lines.isEmpty
+  private func showEmptyState() {
+    let state = ChatEmptyState(model, isEmpty: projection.lines.isEmpty)
+    emptyState.show(state)
+    // Nothing can be sent to a chat that can never be read.
+    guard !readOnly, state?.isFinal == true || collection.isHidden else { return }
+    let final = state?.isFinal == true
+    if final { view.endEditing(true) }
+    for part in [collection, composer] { part.isHidden = final }
   }
 
   static func agentName(_ agent: String) -> String { NewWorkspaceViewController.agentNames[agent] ?? agent }
