@@ -63,7 +63,8 @@ final class SessionViewController: UIViewController, DetailPage {
   private var focusTask: Task<Void, Never>?
   private var terminalGround: UIColor?
   private var shownTerminalColors: [String: String]?
-  private var originalNavigationStyle: UIUserInterfaceStyle?
+  /// The bars wearing the terminal's light or dark, with what each had before.
+  private var groundedBars: [(controller: UIViewController, style: UIUserInterfaceStyle)] = []
   private(set) var workspaceVisible = false
   /// The host has answered with its tabs, so none means none rather than not yet.
   private var tabsLoaded = false
@@ -893,12 +894,16 @@ final class SessionViewController: UIViewController, DetailPage {
 
   private func updateNavigationAppearance() {
     guard let navigation = navigationController else { return }
+    for (controller, style) in groundedBars { controller.overrideUserInterfaceStyle = style }
+    groundedBars = []
     if workspaceVisible, overrideUserInterfaceStyle != .unspecified {
-      if originalNavigationStyle == nil { originalNavigationStyle = navigation.overrideUserInterfaceStyle }
-      navigation.overrideUserInterfaceStyle = overrideUserInterfaceStyle
-    } else if let originalNavigationStyle {
-      navigation.overrideUserInterfaceStyle = originalNavigationStyle
-      self.originalNavigationStyle = nil
+      // A folded phone's outer screen draws this page's bar buttons in the tab bar's rail, out of the stack's reach.
+      // Unfolded, that rail and the list's own toolbar share one look, so it stays the list's.
+      let alone = splitViewController?.isCollapsed ?? true
+      for controller in [navigation, alone ? tabBarController : nil].compactMap({ $0 }) {
+        groundedBars.append((controller, controller.overrideUserInterfaceStyle))
+        controller.overrideUserInterfaceStyle = overrideUserInterfaceStyle
+      }
     }
     navigation.setNeedsStatusBarAppearanceUpdate()
   }
