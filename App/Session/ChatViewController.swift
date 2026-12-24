@@ -354,7 +354,10 @@ final class ChatViewController: UIViewController {
       view.split(at: band, keys: keys, typing: composer, lift: -Spacing.xs, reading: deck.bottomAnchor)
         + [collection.bottomAnchor.constraint(equalTo: view.topAnchor, constant: band.minY)]
     }
-    composer.isSlim = creaseLayout.band != nil
+    let keys = creaseLayout.band != nil ? creaseLayout.keys : view.keyboardLayoutGuide.layoutFrame.minY
+    composer.isSlim = creaseLayout.band != nil || view.isTightForTyping
+    // Never so tall that nothing is left of the chat, nor past the keys.
+    composer.room = keys >= view.bounds.maxY - view.safeAreaInsets.bottom - 1 ? .infinity : (keys - view.safeAreaInsets.top) * 0.65
   }
 
   override func viewDidLayoutSubviews() {

@@ -107,7 +107,8 @@ final class CreaseLayout {
   var rest: [NSLayoutConstraint] = []
   private var folded: [NSLayoutConstraint] = []
   private(set) var band: CGRect?
-  private var keys: CGFloat = 0
+  /// The top of the keys then.
+  private(set) var keys: CGFloat = 0
   private var observer: (any NSObjectProtocol)?
 
   deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
@@ -140,7 +141,16 @@ final class CreaseLayout {
   }
 }
 
-/// Typing while the phone stands like a laptop, the page has its half to itself: its bars go, and a small button in
+extension UIView {
+  /// The keyboard leaves little to read over it, as on a folded iPhone Duo.
+  var isTightForTyping: Bool {
+    guard let window, traitCollection.crease == nil else { return false }
+    let keys = keyboardLayoutGuide.layoutFrame
+    return bounds.maxY - keys.minY > 180 && convert(keys, to: window).minY < 420 && focused != nil
+  }
+}
+
+/// Typing while the phone stands like a laptop, or on a screen too short for both, the page has what is left to itself: its bars go, and a small button in
 /// their place brings them back until the keyboard is next put away.
 @MainActor
 final class CreaseImmersion {
@@ -174,7 +184,7 @@ final class CreaseImmersion {
     for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification, UIResponder.keyboardDidHideNotification] {
       observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
         MainActor.assumeIsolated {
-          guard let view = self?.page?.viewIfLoaded, view.crease != nil || self?.isOn == true else { return }
+          guard let view = self?.page?.viewIfLoaded else { return }
           view.setNeedsLayout()
         }
       })
@@ -185,7 +195,7 @@ final class CreaseImmersion {
   func update(_ page: UIViewController) {
     self.page = page
     watchKeyboard()
-    let typing = page.view.typingCrease != nil
+    let typing = page.view.typingCrease != nil || page.view.isTightForTyping
     if !typing { keepsBars = false }
     set(typing && !keepsBars && page.navigationController?.topViewController === page)
   }

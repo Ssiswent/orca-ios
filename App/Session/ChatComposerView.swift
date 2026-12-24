@@ -393,11 +393,26 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   /// How tall the field grows before it scrolls, in lines: the official field's six.
   private var lines: CGFloat { shape == .slim ? 3 : 6 }
 
+  /// What the composer adds to its field, from its constraints: sizes read back during a layout would chase it round.
+  private var heightAroundText: CGFloat {
+    if shape == .slim { return Spacing.xs * 2 + 12 + Spacing.sm }
+    let above = attachments.isEmpty && reading == 0 ? Spacing.md + 2 : Spacing.md + 56 + Spacing.sm
+    return above + Spacing.sm + 44 + Spacing.md + Spacing.sm
+  }
+
+  /// How tall the whole composer may be over the keyboard; past it the field scrolls.
+  var room: CGFloat = .infinity {
+    didSet { if abs(room - oldValue) > 0.5 || room.isInfinite != oldValue.isInfinite { DispatchQueue.main.async { [weak self] in self?.refresh() } } }
+  }
+
   /// Resting means not being written in: a draft rests too, as one line of its words.
   private var fittingShape: Shape {
     if shouldCollapse { return .rest }
     return isSlim && !isDictating && fullScreenProgress == 0 && attachments.isEmpty && reading == 0 ? .slim : .card
   }
+
+  /// On one line of a narrow screen the words have the chip's room too.
+  private var hidesModel: Bool { isCollapsed || shape == .slim && bounds.width < 600 }
 
   private func updateShape(animated: Bool) {
     let next = fittingShape
@@ -420,7 +435,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       self.superview?.layoutIfNeeded()
     }
     // The chip leaves the row in the one-line state, so the field has the room.
-    modelChip.isHidden = collapse || modelChip.menu == nil
+    modelChip.isHidden = hidesModel || modelChip.menu == nil
     refresh()
     if animated { UIView.animate(withDuration: 0.24, delay: 0, options: .curveEaseOut, animations: change) } else { change() }
     refresh()
@@ -490,7 +505,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       modelChip.whenClosed = { [weak self] in self?.setModel(title: title, detail: detail, fullAccess: fullAccess, waits: waits, menu: menu) }
       return
     }
-    modelChip.isHidden = title == nil || isCollapsed
+    modelChip.isHidden = title == nil || hidesModel
     var configuration = modelChip.configuration
     configuration?.attributedTitle = title.map {
       var text = AttributedString($0, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 15, weight: .medium), .foregroundColor: Palette.textPrimary]))
@@ -691,7 +706,8 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     // Grow up to six lines, then scroll, as the official field does.
     let width = max(textView.bounds.width, 100)
     let fitting = textView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-    let maximum = (textView.font?.lineHeight ?? 20) * lines + 8
+    let line = textView.font?.lineHeight ?? 20
+    let maximum = line * max(2, min(lines, floor((room - heightAroundText - 8) / line))) + 8
     // A suggestion longer than a line needs its room too.
     let ghost = shownSuggestion == nil ? 0 : placeholder.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
       + textView.textContainerInset.top * 2
