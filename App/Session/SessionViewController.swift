@@ -1030,11 +1030,10 @@ final class SessionViewController: UIViewController, DetailPage {
   private func openAutomation(_ id: String) {
     Task {
       do {
-        guard let automation = try await session.api.automations().first(where: { $0.id == id }) else {
+        guard try await session.api.automations().contains(where: { $0.id == id }) else {
           return Toast.shared.show(String(localized: "orcaios.card.automationDeleted", defaultValue: "This automation was deleted"))
         }
-        navigationController?.pushViewController(
-          AutomationEditorViewController(session: session, automation: automation, onSaved: { _ in }), animated: true)
+        navigationController?.pushViewController(HostAutomationsViewController(session: session, focus: id), animated: true)
       } catch { Toast.shared.show(ChatCardFailure.words(error, session)) }
     }
   }

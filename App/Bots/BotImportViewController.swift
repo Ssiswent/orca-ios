@@ -33,6 +33,8 @@ final class BotImportViewController: UITableViewController {
   private var pickedKey: String?
   /// Follows the picked bot, or the exported folder, until the owner types one.
   private var typedName: String?
+  /// "Make a new bot instead" of updating the one an earlier import made.
+  private var copying = false
   private var folder: (path: String, shown: String, count: Int)?
   private var copied = false
   private var seeMessage = false
@@ -147,8 +149,10 @@ final class BotImportViewController: UITableViewController {
 
   /// The bot an earlier import made from the pick, once the name is left empty.
   private var again: (name: String, id: String?)? {
-    guard let pick, let earlier = pick.bot.importedAs, trimmed.isEmpty else { return nil }
-    return (earlier, pick.bot.importedAsId)
+    guard let pick, let earlier = pick.bot.importedAs, let id = pick.bot.importedAsId, !copying, trimmed.isEmpty,
+      session.bot(id: id) != nil
+    else { return nil }
+    return (earlier, id)
   }
 
   private var existing: Bot? {
@@ -181,8 +185,8 @@ final class BotImportViewController: UITableViewController {
 
   private func refresh(reload: Bool) {
     showsUpdate = again != nil
-    navigationItem.rightBarButtonItem = showsUpdate ? nil : navigationItem.rightBarButtonItem ?? createItem()
-    navigationItem.rightBarButtonItem?.isEnabled = canCreate
+    navigationItem.rightBarButtonItem = showsUpdate ? moreItem : createItem
+    createItem.isEnabled = canCreate
     if nameField.text != name, !nameField.textField.isFirstResponder { nameField.text = name }
     nameField.placeholder =
       again != nil
@@ -200,12 +204,29 @@ final class BotImportViewController: UITableViewController {
     }
   }
 
-  private func createItem() -> UIBarButtonItem {
+  private lazy var createItem: UIBarButtonItem = {
     let create = UIBarButtonItem(
       title: String(localized: "bots.new.create", defaultValue: "Create"), style: .prominent, target: nil, action: nil)
     create.primaryAction = UIAction(title: create.title ?? "") { [weak self] _ in self?.create() }
     return create
-  }
+  }()
+
+  private lazy var moreItem: UIBarButtonItem = {
+    let more = UIBarButtonItem(
+      image: Lucide.ellipsis.image(size: 20),
+      menu: UIMenu(children: [
+        UIAction(title: String(localized: "bots.import.makeNew", defaultValue: "Make a new bot instead"), image: Lucide.plus.image(size: 18)) {
+          [weak self] _ in
+          guard let self else { return }
+          self.typedName = nil
+          self.copying = true
+          self.refresh(reload: true)
+          self.nameField.textField.becomeFirstResponder()
+        }
+      ]))
+    more.accessibilityLabel = String(localized: "bots.import.more", defaultValue: "More actions")
+    return more
+  }()
 
   private func drawHero() {
     let oldName: String? =
@@ -652,6 +673,7 @@ final class BotImportViewController: UITableViewController {
       Haptics.select()
       pickedKey = pick.key
       typedName = nil
+      copying = false
       refresh(reload: true)
     case .otherApp:
       Haptics.select()

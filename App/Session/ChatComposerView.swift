@@ -493,6 +493,13 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     refresh()
   }
 
+  /// Off, a draft can be written but not sent.
+  func setSendAvailable(_ available: Bool) {
+    guard sendAvailable != available else { return }
+    sendAvailable = available
+    refresh()
+  }
+
   func setGroupAttachmentNotice(_ message: String?) { groupAttachmentNotice = message }
 
   func setMentionMenu(_ menu: UIMenu?) {
@@ -558,7 +565,8 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
 
   private func reportToken() {
     let token = ComposerToken.at(typedText, cursor: textView.selectedRange.location, keepsOpen: keepsMentionOpen)
-    guard token != lastToken else { return }
+    // A room also reads commands after the names a draft opens with, which no token tells of.
+    guard token != lastToken || groupPlaceholder != nil else { return }
     lastToken = token
     onToken?(token)
   }
@@ -625,7 +633,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     sendButton.set(sending ? .loading : action)
     // Held until every attachment is on the host.
     let waitingForUpload = action == .send && (reading > 0 || attachments.contains { $0.uploadedPath == nil })
-    let unavailableGroupSend = groupPlaceholder != nil && action == .send && !sendAvailable
+    let unavailableGroupSend = action == .send && !sendAvailable
     sendButton.alpha = readOnlyPlaceholder != nil || waitingForUpload || (unavailableGroupSend && !sending) ? 0.4 : 1
     if groupPlaceholder != nil {
       sendButton.isEnabled = !sending && !unavailableGroupSend

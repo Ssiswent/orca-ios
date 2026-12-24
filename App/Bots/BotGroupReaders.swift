@@ -24,6 +24,7 @@ final class BotGroupReaders {
         agent: session.bot(id: botId)?.agent)
       models[id] = model
       model.start()
+      Task { await model.loadOptions() }
     }
   }
 

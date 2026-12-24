@@ -128,6 +128,9 @@ public actor OrcaConnection {
     public var onPathConnected: (@Sendable (ConnectionPath) -> Void)?
     /// How long a direct dial may take before the relay is tried, when there is one.
     public var directTimeoutWithRelay: Duration = .seconds(4)
+    /// A host another person shared an agent from: it never gave this phone a token, and `relayInstall` replaces the
+    /// invite the first connection spends.
+    var signsInWithKeyOnly = false
 
     public init(endpoint: String, deviceToken: String, hostPublicKeyB64: String, clientCapabilities: [String] = []) {
       self.endpoint = endpoint
@@ -869,7 +872,8 @@ public actor OrcaConnection {
         } catch where needsReplan || closed {
           break
         } catch let rejection as AuthRejection {
-          switch rejection.disposition(for: usableDeviceKey) {
+          let disposition = rejection.disposition(for: usableDeviceKey)
+          switch configuration.signsInWithKeyOnly && disposition == .useToken ? .reject : disposition {
           case .retry:
             record(.warn, "Authentication deferred", "The desktop could not read its device list", path: route.isRelay ? .relay : directLogPath)
           case .useToken:
@@ -905,6 +909,8 @@ public actor OrcaConnection {
             refuse(credential)
             continue
           }
+          // A spent or expired invite: only a new one connects.
+          if code == RelayCloseCode.badCredential.rawValue, configuration.signsInWithKeyOnly { relayCredential = nil }
           routes.removeAll { $0.isRelay }
           let moved = code == RelayCloseCode.wrongCell.rawValue || code == RelayCloseCode.draining.rawValue || code == nil
           if moved, !resolvedDirector, let token = route.relayToken {
@@ -1311,7 +1317,8 @@ public actor OrcaConnection {
     let key = usableDeviceKey
     record(.success, "Received e2ee_ready (v2)", key == nil ? "Sending device token" : "Signing in with the device key")
     if let key {
-      send(.text(try session.sealDeviceKeyAuth(key)), on: socket)
+      let capabilities = configuration.clientCapabilities + [CompressedFrame.clientCapability, StagedReply.clientCapability]
+      send(.text(try session.sealDeviceKeyAuth(key, clientCapabilities: configuration.signsInWithKeyOnly ? capabilities : nil)), on: socket)
     } else {
       send(.text(try session.sealTokenAuth(deviceToken: configuration.deviceToken)), on: socket)
     }
@@ -1418,6 +1425,13 @@ public actor OrcaConnection {
   /// Runs over whichever path connected, so a phone that only ever sees the desktop on the LAN still keeps
   /// a working relay credential for the day it leaves.
   private func maintainRelayCredential(used: Route.RelayCredentialKind?) async {
+    if case .invite = relayCredential, configuration.signsInWithKeyOnly, let pending = configuration.relayInstall, let endpoint = relay {
+      if let installed = try? await install(pending, replacing: nil), !Task.isCancelled, state == .connected {
+        configuration.relayInstall = nil
+        saveRelay(installed.endpoint ?? endpoint, RelayCredentialBundle(installed: pending, result: installed.result))
+      }
+      return
+    }
     guard !Task.isCancelled, state == .connected,
       case .resume(var bundle) = relayCredential, var endpoint = relay
     else {
@@ -1466,19 +1480,25 @@ public actor OrcaConnection {
   private func rotate(
     _ bundle: RelayCredentialBundle, pending: RelayCredentialBundle.Pending
   ) async throws -> (bundle: RelayCredentialBundle, endpoint: RelayEndpoint?) {
+    let installed = try await install(pending, replacing: bundle.current.hash)
+    return (bundle.installing(pending, result: installed.result), installed.endpoint)
+  }
+
+  private func install(
+    _ pending: RelayCredentialBundle.Pending, replacing currentHash: String?
+  ) async throws -> (result: JSONValue, endpoint: RelayEndpoint?) {
     var endpoints = try await perform("pairing.getEndpoints", ["installReqId": .string(pending.reqId)], timeout: .seconds(15))
     if endpoints["installStatus"]?["state"]?.stringValue != "committed" {
-      _ = try await perform(
-        "pairing.provisionRelay",
-        ["reqId": .string(pending.reqId), "newResumeTokenHash": .string(pending.hash), "expectedCurrentHash": .string(bundle.current.hash)],
-        timeout: .seconds(15))
+      var params: [String: JSONValue] = ["reqId": .string(pending.reqId), "newResumeTokenHash": .string(pending.hash)]
+      if let currentHash { params["expectedCurrentHash"] = .string(currentHash) }
+      _ = try await perform("pairing.provisionRelay", .object(params), timeout: .seconds(15))
       endpoints = try await perform("pairing.getEndpoints", ["installReqId": .string(pending.reqId)], timeout: .seconds(15))
     }
     // Only the host's own record of the install makes the new token current.
     guard let installed = endpoints["installStatus"]?["result"], endpoints["installStatus"]?["state"]?.stringValue == "committed" else {
       throw RelayError.noUsableCredential
     }
-    return (bundle.installing(pending, result: installed), RelayEndpoint(endpoints["relay"]))
+    return (installed, RelayEndpoint(endpoints["relay"]))
   }
 
   /// Gives a host paired on the LAN alone a relay route once its desktop has one, without pairing again.

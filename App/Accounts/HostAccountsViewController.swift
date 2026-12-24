@@ -1062,7 +1062,7 @@ private final class AccountsStateView: UIStackView {
   private let icon = LucideView(.circleAlert, size: 28, color: Palette.textMuted)
   private let title = TextLabel(size: 16, weight: .semibold, alignment: .center, lines: 0)
   private let message = TextLabel(size: Typography.bodySize, color: Palette.textSecondary, lineHeight: 20, alignment: .center, lines: 0)
-  private let button = AutomationButton()
+  private let button = AccountsButton()
 
   init() {
     super.init(frame: .zero)

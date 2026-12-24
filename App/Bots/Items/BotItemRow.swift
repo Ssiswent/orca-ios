@@ -10,6 +10,12 @@ struct BotItemRowConfiguration: UIContentConfiguration {
     var action: () -> Void
   }
 
+  struct Owner {
+    var bot: Bot
+    var session: HostSession
+    var source: String?
+  }
+
   enum Glyph {
     case image(UIImage, UIColor?)
     case spinner
@@ -18,6 +24,8 @@ struct BotItemRowConfiguration: UIContentConfiguration {
   var glyph: Glyph
   var number: Int?
   var title: String
+  /// Whose it is, and where it comes from, in a list of several bots'.
+  var owner: Owner?
   var dimmed = false
   var strong = false
   var line: String?
@@ -39,6 +47,9 @@ private final class BotItemRowView: RowContentView, UIContentView {
   private let spinner = UIActivityIndicatorView(style: .medium)
   private let title = TextLabel(size: 15, lines: 2)
   private let line = TextLabel(size: 13, color: Palette.textSecondary, lines: 1)
+  private let ownerFace = BotAvatarView(size: 14, circular: true)
+  private let ownerName = TextLabel(size: 12, color: Palette.textMuted)
+  private lazy var owner = UIStackView(arrangedSubviews: [ownerFace, ownerName])
   private let dot = UIView()
   private let trailing = TextLabel(size: 12, color: Palette.textMuted, tabular: true)
   private let thumb = UIImageView()
@@ -60,7 +71,9 @@ private final class BotItemRowView: RowContentView, UIContentView {
     thumb.layer.cornerRadius = 8
     thumb.layer.cornerCurve = .continuous
     thumb.backgroundColor = Palette.bgRaised
-    let text = UIStackView(arrangedSubviews: [title, line])
+    let text = UIStackView(arrangedSubviews: [title, owner, line])
+    owner.spacing = 5
+    owner.alignment = .center
     text.axis = .vertical
     text.spacing = 3
     let age = UIStackView(arrangedSubviews: [dot, trailing])
@@ -122,6 +135,11 @@ private final class BotItemRowView: RowContentView, UIContentView {
     title.runs =
       (configuration.number.map { [("#\($0) ", Palette.textMuted)] } ?? [])
       + [(configuration.title, configuration.dimmed ? Palette.textSecondary : Palette.textPrimary)]
+    owner.isHidden = configuration.owner == nil
+    if let shown = configuration.owner {
+      ownerFace.show(shown.bot, session: shown.session)
+      ownerName.text = [shown.bot.name, shown.source].compactMap { $0 }.joined(separator: " · ")
+    }
     line.text = configuration.line
     line.numberOfLines = configuration.lines
     line.isHidden = configuration.line?.isEmpty != false

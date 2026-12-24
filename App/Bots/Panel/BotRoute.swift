@@ -18,6 +18,7 @@ final class BotRoute {
   /// What its home holds, read once a Settings page asks.
   @ObservationIgnored private(set) lazy var home = BotHomeModel(route: self)
   @ObservationIgnored private(set) lazy var tools = BotToolsModel(route: self)
+  @ObservationIgnored private(set) lazy var sharing = BotShareLinkModel(api: session.api, botId: botId)
   /// How many times the desktop said something here changed, for pages that read more than the record.
   private(set) var reads = 0
   @ObservationIgnored private var queued = false

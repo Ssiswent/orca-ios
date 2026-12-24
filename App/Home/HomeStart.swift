@@ -97,7 +97,7 @@ struct HomeStart {
   private func sideChat(with bot: Bot, in session: HostSession) {
     Task { [weak screen] in
       do {
-        let chatId = try await session.api.startBotSideChat(botId: bot.id)
+        let chatId = try await session.api.startBotChat(botId: bot.id, newChatId: UUID().uuidString.lowercased())
         guard let screen, screen.viewIfLoaded?.window != nil else { return }
         screen.navigationController?.pushViewController(
           SessionViewController(session: session, worktreeId: bot.homeWorktreeId, sessionId: chatId), animated: true)

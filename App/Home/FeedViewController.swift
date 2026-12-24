@@ -1,10 +1,10 @@
 import OrcaCore
 import UIKit
 
-/// Feed (home/tabs/MobileHomeFeedTab.tsx): what waits on the user and what is working, then bots and desktops.
+/// Feed (home/tabs/MobileHomeFeedTab.tsx): what waits on the user and what is working, under the bots; then desktops.
 /// The pairing guide replaces the list until a desktop is paired.
 final class FeedViewController: UIViewController {
-  private enum Section: Hashable { case update, needsYou, working, calm, bots, desktops }
+  private enum Section: Hashable { case update, botStrip, needsYou, working, calm, desktops }
   private enum Item: Hashable {
     /// A newer build of this app, until it is dismissed.
     case appUpdate(version: String)
@@ -14,7 +14,7 @@ final class FeedViewController: UIViewController {
     case working(String)
     case moreWorking(Int)
     case nothingNeedsYou
-    case bot(BotKey)
+    case botStrip
     case host(PairedHost.ID)
     case notConnected(count: Int, open: Bool)
     case pair
@@ -24,7 +24,7 @@ final class FeedViewController: UIViewController {
   private lazy var collection = UICollectionView(frame: .zero, collectionViewLayout: layout())
   private var dataSource: UICollectionViewDiffableDataSource<Section, Item>!
   private let empty = HomeEmptyStateView()
-  private var botRows: [BotKey: (Bot, HostSession)] = [:]
+  private let botStrip = FeedBotStripModel()
   /// Asks and working agents shown before the rest are counted.
   private static let shown = 3
   private var awayOpen = false
@@ -134,13 +134,11 @@ final class FeedViewController: UIViewController {
       snapshot.appendSections([.update])
       snapshot.appendItems([.appUpdate(version: release.version)], toSection: .update)
     }
-    let agentItems = appendAgents(to: &snapshot)
-    let bots = BotDirectory.all(model)
-    botRows = Dictionary(uniqueKeysWithValues: bots.map { ($0.key, ($0.bot, $0.session)) })
-    if !bots.isEmpty {
-      snapshot.appendSections([.bots])
-      snapshot.appendItems(bots.map { .bot($0.key) }, toSection: .bots)
+    if botStrip.isShown(hosts) {
+      snapshot.appendSections([.botStrip])
+      snapshot.appendItems([.botStrip], toSection: .botStrip)
     }
+    let agentItems = appendAgents(to: &snapshot)
     snapshot.appendSections([.desktops])
     snapshot.appendItems(computers(hosts) + [.pair], toSection: .desktops)
     Task { await ArtifactHosts.shared.check() }
@@ -150,7 +148,7 @@ final class FeedViewController: UIViewController {
         _ = (session.connectionState, session.status, session.worktrees, session.isLoading)
       }
     }
-    snapshot.reconfigureItems(agentItems + snapshot.itemIdentifiers(inSection: .desktops) + bots.map { .bot($0.key) })
+    snapshot.reconfigureItems(agentItems + snapshot.itemIdentifiers(inSection: .desktops))
     dataSource.apply(snapshot, animatingDifferences: view.window != nil)
   }
 
@@ -211,6 +209,7 @@ final class FeedViewController: UIViewController {
 
   private func layout() -> UICollectionViewLayout {
     UICollectionViewCompositionalLayout { [weak self] index, environment in
+      if self?.dataSource?.sectionIdentifier(for: index) == .botStrip { return FeedBotStripCell.section() }
       var list = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
       list.backgroundColor = Palette.bgBase
       list.headerMode = self?.dataSource?.sectionIdentifier(for: index) == .calm ? .none : .supplementary
@@ -350,12 +349,6 @@ final class FeedViewController: UIViewController {
     ) { [weak self] header, _, indexPath in
       guard let self else { return }
       switch self.dataSource.sectionIdentifier(for: indexPath.section) {
-      case .bots:
-        header.label.runs = [
-          (String(localized: "bots.section.title", defaultValue: "Bots"), Palette.textPrimary),
-          ("  \(self.botRows.count)", Palette.textMuted),
-        ]
-        header.isHidden = false
       case .desktops:
         header.label.text = String(localized: "home.listHeader.computersHeading", defaultValue: "Computers")
         header.isHidden = false
@@ -373,10 +366,10 @@ final class FeedViewController: UIViewController {
         header.isHidden = true
       }
     }
-    let botCell = UICollectionView.CellRegistration<UICollectionViewListCell, BotKey> { [weak self] cell, _, key in
-      guard let self, let (bot, session) = self.botRows[key] else { return }
-      cell.contentConfiguration = BotRowConfiguration.make(bot: bot, session: session)
-      cell.backgroundConfiguration = Self.rowBackground()
+    let stripCell = UICollectionView.CellRegistration<FeedBotStripCell, Item> { [weak self] cell, _, _ in
+      cell.model = self?.botStrip
+      cell.onOpen = { [weak self] row in row.open(from: self?.navigationController) }
+      cell.onEmpty = { [weak self] in DispatchQueue.main.async { self?.setNeedsUpdateProperties() } }
     }
     let agentCell = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { [weak self] cell, _, item in
       guard let self else { return }
@@ -416,7 +409,7 @@ final class FeedViewController: UIViewController {
       case .ask, .working: collection.dequeueConfiguredReusableCell(using: agentCell, for: indexPath, item: item)
       case .moreAsks, .moreWorking, .nothingNeedsYou:
         collection.dequeueConfiguredReusableCell(using: wordsCell, for: indexPath, item: item)
-      case .bot(let key): collection.dequeueConfiguredReusableCell(using: botCell, for: indexPath, item: key)
+      case .botStrip: collection.dequeueConfiguredReusableCell(using: stripCell, for: indexPath, item: item)
       case .host(let id): collection.dequeueConfiguredReusableCell(using: hostCell, for: indexPath, item: id)
       case .notConnected: collection.dequeueConfiguredReusableCell(using: foldCell, for: indexPath, item: item)
       case .pair: collection.dequeueConfiguredReusableCell(using: pairCell, for: indexPath, item: item)
@@ -460,8 +453,7 @@ extension FeedViewController: UICollectionViewDelegate {
     case .moreAsks: (tabBarController as? HomeTabController)?.open(.activity)
     case .moreWorking: (tabBarController as? HomeTabController)?.open(.agents)
     case .nothingNeedsYou: break
-    case .bot(let key):
-      if let (bot, session) = botRows[key] { BotDirectory.openRow(bot, in: session, from: navigationController) }
+    case .botStrip: break
     case .host(let id): openHost(id)
     case .notConnected:
       awayOpen.toggle()

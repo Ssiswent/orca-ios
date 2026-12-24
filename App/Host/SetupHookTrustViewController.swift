@@ -13,6 +13,8 @@ final class SetupHookTrustViewController: UITableViewController {
     var versionOnly: Bool
     /// The workspace exists; its branch's setup differs from the one approved and didn't run.
     var createdBranch: Bool
+    /// Runs nobody watches can't ask again, so Run once isn't offered.
+    var unattended = false
     /// The script runs before a delete rather than before a start.
     var archive = false
     /// Set when the project's workspaces share one folder; empty when the host didn't name it.
@@ -35,13 +37,16 @@ final class SetupHookTrustViewController: UITableViewController {
 
   private var repoWideTrust: Bool { !prompt.versionOnly }
 
-  private var actions: [Action] { repoWideTrust ? [.alwaysTrust, .runOnce, .dontRun] : [.runOnce, .dontRun] }
+  private var actions: [Action] {
+    guard repoWideTrust else { return [.runOnce, .dontRun] }
+    return prompt.unattended ? [.alwaysTrust, .dontRun] : [.alwaysTrust, .runOnce, .dontRun]
+  }
 
   override func viewDidLoad() {
     super.viewDidLoad()
     tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
     // Answering is the only way on; going back would leave the create half asked.
-    navigationItem.hidesBackButton = true
+    navigationItem.hidesBackButton = !prompt.unattended
     tableView.tableHeaderView = header()
   }
 

@@ -3,11 +3,14 @@ import UIKit
 
 /// Host ⋯ › Shared links (host-screen/host-shared-links-sheet.tsx, bots/sharing/MobileSharedLinks.tsx): every
 /// bot link the desktop's Orca account published, each with Copy link, Update link and Stop sharing.
-final class HostSharedLinksViewController: SettingsPageViewController {
+final class HostSharedLinksViewController: SettingsActionPageController {
   private let session: HostSession
   private var shares: [BotOwnedShare]?
   private var error: String?
   private var busy = false
+  /// Called on the way back to the page that pushed this one, whose bot's link may have stopped or moved.
+  private let onLeave: (() -> Void)?
+  private var left = false
 
   static func sheet(session: HostSession) -> UIViewController {
     let navigation = UINavigationController(rootViewController: HostSharedLinksViewController(session: session))
@@ -18,8 +21,9 @@ final class HostSharedLinksViewController: SettingsPageViewController {
     return navigation
   }
 
-  init(session: HostSession) {
+  init(session: HostSession, onLeave: (() -> Void)? = nil) {
     self.session = session
+    self.onLeave = onLeave
     super.init()
   }
 
@@ -29,9 +33,24 @@ final class HostSharedLinksViewController: SettingsPageViewController {
     super.viewDidLoad()
     title = String(localized: "settings.sharedLinks.title", defaultValue: "Shared links")
     navigationItem.subtitle = session.name
-    navigationItem.rightBarButtonItem = UIBarButtonItem(
-      systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
+    navigationItem.backButtonDisplayMode = .minimal
+    if onLeave == nil {
+      navigationItem.rightBarButtonItem = UIBarButtonItem(
+        systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
+    }
     load()
+  }
+
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    // Back from a link that may have been updated.
+    if left { load() }
+    left = false
+  }
+
+  override func viewWillDisappear(_ animated: Bool) {
+    super.viewWillDisappear(animated)
+    if isMovingFromParent { onLeave?() } else { left = true }
   }
 
   override func updateProperties() {
@@ -51,7 +70,7 @@ final class HostSharedLinksViewController: SettingsPageViewController {
       do {
         shares = try await api.botShares()
       } catch {
-        self.error = Self.message(for: error)
+        self.error = BotShareText.error(error)
       }
       rebuild()
     }
@@ -93,22 +112,21 @@ final class HostSharedLinksViewController: SettingsPageViewController {
     let name = bot?.name ?? share.displayName ?? share.name
     var actions: [UIMenuElement] = [
       UIAction(title: String(localized: "bots.share.copyLink", defaultValue: "Copy link"), image: Lucide.copy.image(size: 18)) { _ in
-        UIPasteboard.general.string = share.url
-        Toast.shared.show(String(localized: "bots.share.linkCopied", defaultValue: "Link copied"))
+        BotShareText.copy(share.url)
       }
     ]
     // Update link rebuilds from the bot, so it needs the bot here; stopping needs only the link.
     if let bot {
       actions.append(
         UIAction(title: String(localized: "bots.share.updateLink", defaultValue: "Update link"), image: Lucide.refreshCw.image(size: 18)) {
-          [weak self] _ in self?.update(share, bot: bot)
+          [weak self] _ in self?.open(share, bot: bot)
         })
     }
     actions.append(
       UIAction(
         title: String(localized: "bots.share.stopSharing", defaultValue: "Stop sharing"), image: Lucide.link2Off.image(size: 18),
         attributes: .destructive
-      ) { [weak self] _ in self?.confirmStop(share, name: name, botId: bot?.id) })
+      ) { [weak self, weak cell] _ in self?.confirmStop(share, name: name, botId: bot?.id, at: cell?.more) })
     cell.show(
       share: share, bot: bot, name: name, enabled: online && !busy,
       menu: UIMenu(children: actions),
@@ -116,34 +134,19 @@ final class HostSharedLinksViewController: SettingsPageViewController {
     return cell
   }
 
-  private func update(_ share: BotOwnedShare, bot: Bot) {
-    busy = true
-    rebuild()
-    let api = session.api
-    Task {
-      defer {
-        busy = false
-        load()
-      }
-      do {
-        try await api.updateBotShare(share, botId: bot.id)
-        Toast.shared.show(String(localized: "bots.share.updatedJustNow", defaultValue: "Updated just now"))
-      } catch {
-        Toast.shared.show(Self.message(for: error), kind: .error)
-      }
-    }
+  /// Update link shows what it would send first, for that link of the bot's.
+  private func open(_ share: BotOwnedShare, bot: Bot) {
+    push(
+      BotShareFlowViewController(
+        route: BotRoute(session: session, botId: bot.id), links: BotShareLinkModel(api: session.api, botId: bot.id, shareId: share.id)))
   }
 
-  private func confirmStop(_ share: BotOwnedShare, name: String, botId: String?) {
-    let alert = UIAlertController(
+  private func confirmStop(_ share: BotOwnedShare, name: String, botId: String?, at button: UIView?) {
+    confirm(
       title: String(format: String(localized: "bots.share.stopTitle", defaultValue: "Stop sharing %1$@?"), name),
-      message: String(localized: "bots.share.stopDescription", defaultValue: "The link stops working."), preferredStyle: .alert)
-    alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
-    alert.addAction(
-      UIAlertAction(title: String(localized: "bots.share.stopSharing", defaultValue: "Stop sharing"), style: .destructive) {
-        [weak self] _ in self?.stop(share, name: name, botId: botId)
-      })
-    present(alert, animated: true)
+      message: String(localized: "bots.share.stopDescription", defaultValue: "The link stops working."),
+      action: String(localized: "bots.share.stopSharing", defaultValue: "Stop sharing"), at: button
+    ) { [weak self] in self?.stop(share, name: name, botId: botId) }
   }
 
   private func stop(_ share: BotOwnedShare, name: String, botId: String?) {
@@ -157,51 +160,9 @@ final class HostSharedLinksViewController: SettingsPageViewController {
         Toast.shared.show(String(format: String(localized: "bots.share.stopped", defaultValue: "Stopped sharing %1$@"), name))
         load()
       } catch {
-        Toast.shared.show(Self.message(for: error), kind: .error)
+        Toast.shared.show(BotShareText.error(error), kind: .error)
         rebuild()
       }
-    }
-  }
-
-  /// The desktop's share words for a failure (bot-share-copy.ts botShareErrorMessage).
-  static func message(for error: Error) -> String {
-    switch BotShareError.code(of: error) {
-    case .blocked?:
-      return String(
-        localized: "bots.share.error.blocked", defaultValue: "A secret was found in what would be shared. Remove it, then try again.")
-    case .noteSecret?:
-      return String(
-        localized: "bots.share.error.noteSecret",
-        defaultValue: "The setup note looks like it holds a secret. Remove it, then try again.")
-    case .expired?:
-      return String(localized: "bots.share.error.expired", defaultValue: "This share preview expired. Open Share bot again.")
-    case .prepareAgain?:
-      return String(
-        localized: "bots.share.error.prepareAgain",
-        defaultValue: "This bot was shared from another window meanwhile. Open Share bot again.")
-    case .stopped?:
-      return String(localized: "bots.share.error.stopped", defaultValue: "This link was stopped. Publish to make a new link.")
-    case .moved?:
-      return String(
-        localized: "bots.share.error.moved", defaultValue: "This link was updated somewhere else. Open Share bot again to see it.")
-    case .unavailable?:
-      return String(localized: "bots.share.error.unavailable", defaultValue: "Orca Cloud doesn’t accept bot shares yet.")
-    case .avatarRefused?:
-      return String(
-        localized: "bots.share.error.avatarRefused",
-        defaultValue: "Orca Cloud refused the bot’s picture. Pick another picture, then try again.")
-    case .tooLarge?:
-      return String(
-        localized: "bots.share.error.tooLarge",
-        defaultValue: "This bot is too large to share. Leave out some memory or skills, then try again.")
-    case .signIn?:
-      return String(localized: "bots.share.signIn", defaultValue: "Sign in to Orca to share.")
-    case .reconnect?:
-      return String(localized: "bots.share.reconnect", defaultValue: "Sign in to Orca again to share.")
-    case nil:
-      // Unlike the desktop, the phone has no log to read: the desktop's own reason is shown.
-      if let error = error as? RPCError, !error.message.isEmpty { return error.message }
-      return String(localized: "bots.errors.generic", defaultValue: "Something went wrong. Try again.")
     }
   }
 }
@@ -212,7 +173,7 @@ private final class SharedLinkCell: UITableViewCell {
   private let nameLabel = TextLabel(size: 17)
   private let urlLabel = TextLabel(size: 13, color: Palette.textSecondary)
   private let dateLabel = TextLabel(size: 15, color: Palette.textSecondary)
-  private let more = UIButton(type: .system)
+  let more = UIButton(type: .system)
 
   override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
     super.init(style: style, reuseIdentifier: reuseIdentifier)

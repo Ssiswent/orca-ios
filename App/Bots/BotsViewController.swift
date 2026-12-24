@@ -9,13 +9,27 @@ struct BotKey: Hashable {
 /// Every bot on every paired desktop, newest activity first, with the desktop it runs on.
 @MainActor
 enum BotDirectory {
+  /// The paired desktops, each followed by the servers behind it (home-relayed-bot-groups.ts): none while its own Bots
+  /// are off, nor one that is down with nothing kept to show.
+  static func sessions(_ model: AppModel) -> [HostSession] {
+    model.orderedHosts.compactMap { model.session(for: $0.id) }.flatMap { computer -> [HostSession] in
+      guard computer.botsAvailability != .off else { return [computer] }
+      let behind = HostServers.shown(computer).compactMap { server -> HostSession? in
+        guard let session = computer.session(forServer: server.id) else { return nil }
+        // Reading one that sleeps would wake it.
+        if server.relay == .ready { Task { session.start() } }
+        return server.relay == .ready || !session.bots.bots.isEmpty || !session.botGroups.isEmpty ? session : nil
+      }
+      return [computer] + behind
+    }
+  }
+
   static func all(_ model: AppModel) -> [(key: BotKey, bot: Bot, session: HostSession)] {
     var rows: [(BotKey, Bot, HostSession, Bool, Double)] = []
-    for host in model.hosts {
-      guard let session = model.session(for: host.id) else { continue }
+    for session in sessions(model) {
       for bot in session.bots.bots {
         let facts = session.rowFacts(of: bot)
-        rows.append((BotKey(hostId: host.id, botId: bot.id), bot, session, facts.face == .ask, max(facts.activityAt, bot.createdAt ?? 0)))
+        rows.append((BotKey(hostId: session.host.id, botId: bot.id), bot, session, facts.face == .ask, max(facts.activityAt, bot.createdAt ?? 0)))
       }
     }
     // What asks leads, then newest activity.
@@ -68,7 +82,7 @@ enum BotDirectory {
 /// The Bots tab (home/tabs/MobileHomeBotsTab.tsx): the bots that need the owner first, then every bot, room and
 /// desktop folder, newest activity first.
 final class BotsViewController: UIViewController, UICollectionViewDelegate, UISearchResultsUpdating {
-  private enum Section: Hashable { case needsYou, all, notes }
+  private enum Section: Hashable { case requests, needsYou, all, notes }
 
   private struct FolderKey: Hashable {
     let hostId: UUID
@@ -79,6 +93,8 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
     case bot(BotKey)
     case group(hostId: UUID, groupId: String)
     case folder(FolderKey)
+    case shared(hostId: UUID, shareId: String)
+    case request(hostId: UUID, shareId: String)
     case retry(UUID)
     case groupStatus(UUID)
     case note(String)
@@ -98,6 +114,9 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
   private var bots: [BotKey: (bot: Bot, session: HostSession)] = [:]
   private var groups: [RowKey: (group: BotGroup, session: HostSession)] = [:]
   private var folders: [FolderKey: (folder: BotFolder, title: String, members: [RowKey])] = [:]
+  private var shared: [RowKey: SharedAgents.Row] = [:]
+  private var requests: [RowKey: SharedAgentRequest] = [:]
+  private var answering: Set<RowKey> = []
   private var texts: [RowKey: (title: String, detail: String?)] = [:]
   private var sharedNames: Set<String> = []
   private var indented: Set<RowKey> = []
@@ -110,7 +129,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
   private var add: UIBarButtonItem!
   private var clock: Timer?
 
-  private var sessions: [HostSession] { model.orderedHosts.compactMap { model.session(for: $0.id) } }
+  private var sessions: [HostSession] { BotDirectory.sessions(model) }
 
   // MARK: New bot, new group
 
@@ -251,6 +270,12 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         folder: folder, title: title, faces: members.compactMap(face), count: members.count,
         hasGroup: members.contains { if case .group = $0 { true } else { false } }, folded: isFolded(id, folder),
         unread: members.contains(where: isLoud))
+    case .shared:
+      cell.contentConfiguration = shared[key].map(SharedAgentRowConfiguration.init)
+    case .request:
+      cell.contentConfiguration = requests[key].map {
+        SharedAgentRequestRowConfiguration(request: $0, answering: answering.contains(key))
+      }
     case .retry, .groupStatus, .note:
       var content = UIListContentConfiguration.subtitleCell()
       content.text = texts[key]?.title
@@ -294,6 +319,8 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
     bots = [:]
     groups = [:]
     folders = [:]
+    shared = [:]
+    requests = [:]
     texts = [:]
     indented = []
     var asking: [(RowKey, Double)] = []
@@ -311,6 +338,19 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         let key = RowKey.group(hostId: session.host.id, groupId: group.id)
         groups[key] = (group, session)
         entries.append(Entry(key: key, at: group.latest?.at ?? group.createdAt, name: group.name, host: session.name))
+      }
+      let hostId = session.host.id
+      for agent in model.sharedAgents.rows(on: hostId) {
+        let key = RowKey.shared(hostId: hostId, shareId: agent.id)
+        shared[key] = agent
+        // Read here, so the row redraws when its host comes and goes.
+        _ = agent.isLive
+        entries.append(
+          Entry(
+            key: key, at: agent.bot.flatMap(SharedAgentText.activityAt) ?? 0, name: agent.name, host: agent.listing.ownerName))
+      }
+      for request in model.sharedAgents.requests(on: hostId) {
+        requests[.request(hostId: hostId, shareId: request.id)] = request
       }
     }
     entries.sort { $0.at > $1.at }
@@ -338,6 +378,10 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         snapshot.appendItems(found.map(\.key), toSection: .all)
       }
     } else {
+      if !requests.isEmpty {
+        snapshot.appendSections([.requests])
+        snapshot.appendItems(requests.sorted { ($0.value.botName, $0.value.id) < ($1.value.botName, $1.value.id) }.map(\.key))
+      }
       if !asking.isEmpty {
         snapshot.appendSections([.needsYou])
         snapshot.appendItems(asking.map(\.0), toSection: .needsYou)
@@ -348,7 +392,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         snapshot.appendItems(rest, toSection: .all)
       }
       let notes = notes(sessions)
-      if !notes.isEmpty, !entries.isEmpty {
+      if !notes.isEmpty, !entries.isEmpty || !requests.isEmpty {
         snapshot.appendSections([.notes])
         snapshot.appendItems(notes, toSection: .notes)
       }
@@ -368,7 +412,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
     if entries.isEmpty, needle.isEmpty { navigationItem.searchController = nil }
     updateAdd()
     contentUnavailableConfiguration =
-      entries.isEmpty ? emptyState(sessions) : snapshot.numberOfItems == 0 ? UIContentUnavailableConfiguration.search() : nil
+      entries.isEmpty && requests.isEmpty ? emptyState(sessions) : snapshot.numberOfItems == 0 ? UIContentUnavailableConfiguration.search() : nil
   }
 
   private static func memberKey(_ key: RowKey) -> String {
@@ -520,10 +564,9 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
       return config
     }
     if let old = connected.first {
-      config.image = Lucide.bot.image(size: 34, strokeWidth: 1.6)
-      config.text = String(localized: "home.bots.needsNewerOrca", defaultValue: "Bots need a newer version.")
-      config.secondaryText = String(localized: "bots.list.updateToSee", defaultValue: "Update Orca on \(old.name) to see its bots.")
-      return config
+      return HostUpdateNotice.screen(
+        old, feature: String(localized: "home.bots.needsNewerOrca", defaultValue: "Bots need a newer version."), from: self,
+        recheck: { [weak self] in self?.retry(old.host.id) })
     }
     config.image = Lucide.wifiOff.image(size: 34, strokeWidth: 1.6)
     config.text = String(localized: "home.bots.unavailable", defaultValue: "Bots unavailable")
@@ -554,6 +597,20 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
     (tabBarController as? HomeTabController)?.open(.feed)
     let feed = (tabBarController as? HomeTabController)?.selectedList?.viewControllers.first as? FeedViewController
     feed?.pairDesktop()
+  }
+
+  private func answer(_ request: SharedAgentRequest, on hostId: UUID, accept: Bool) {
+    let key = RowKey.request(hostId: hostId, shareId: request.id)
+    guard answering.insert(key).inserted else { return }
+    setNeedsUpdateProperties()
+    Task {
+      let done = await model.sharedAgents.answer(request, on: hostId, accept: accept)
+      answering.remove(key)
+      setNeedsUpdateProperties()
+      guard !done else { return }
+      Toast.shared.show(
+        String(localized: "bots.share.requestFailed", defaultValue: "Couldn’t answer the request. Try again."), kind: .error)
+    }
   }
 
   private func retry(_ hostId: UUID) {
@@ -588,6 +645,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
   func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
     switch dataSource.itemIdentifier(for: indexPath) {
     case .note, .groupStatus, nil: false
+    case .request(let hostId, let shareId): !answering.contains(.request(hostId: hostId, shareId: shareId))
     default: true
     }
   }
@@ -616,6 +674,13 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
       folds["\(id.hostId)/\(id.folderId)"] = !isFolded(id, folder)
       UserDefaults.standard.set(folds, forKey: "orca.bots.folderFolds")
       setNeedsUpdateProperties()
+    case .shared:
+      // It opens while its owner's computer is away: its page says so.
+      guard let agent = shared[key] else { return }
+      navigationController?.pushViewController(SharedAgentViewController(row: agent), animated: true)
+    case .request(let hostId, _):
+      guard let request = requests[key] else { return }
+      present(SharedAgentInviteViewController.sheet(request) { [weak self] in self?.answer(request, on: hostId, accept: $0) }, animated: true)
     case .retry(let hostId): retry(hostId)
     case .note, .groupStatus: break
     }

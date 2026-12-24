@@ -38,10 +38,12 @@ final class BotLinkRouter {
     while !model.loaded, !model.credentialsUnavailable, ContinuousClock.now - start < Self.hostWait, !Task.isCancelled {
       try? await Task.sleep(for: .milliseconds(100))
     }
-    let sessions = model.hosts.compactMap { model.session(for: $0.id) }
+    var sessions = BotDirectory.sessions(model)
     guard !sessions.isEmpty else { return { self.askToPair() } }
     while sessions.contains(where: Self.pending), ContinuousClock.now - start < Self.hostWait, !Task.isCancelled {
       try? await Task.sleep(for: .milliseconds(150))
+      // A desktop lists the servers behind it once it is reached.
+      sessions = BotDirectory.sessions(model)
     }
     switch link {
     case .bot(let id, let item, let conversation, let sessionId):

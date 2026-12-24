@@ -38,5 +38,39 @@ extension BotSettingsViewController {
     ]
   }
 
-  func sharingSections(_ bot: Bot) -> [Section] { [] }
+  func sharingSections(_ bot: Bot) -> [Section] {
+    route.sharing.follow(online: route.online)
+    let value: String =
+      switch route.sharing.read {
+      case .read(nil): BotSettingsText.off
+      case .read: String(localized: "bots.settingsView.sharingOn", defaultValue: "On")
+      case .offline: String(localized: "bots.settings.readFailed", defaultValue: "Couldn’t load")
+      case .loading, .signIn: ""
+      }
+    return [
+      Section(rows: [
+        .value(title: BotShareText.sharing, value: value, navigates: true) { [weak self] in
+          guard let self else { return }
+          if case .offline = route.sharing.read { route.sharing.reread() }
+          open(.sharing)
+        }
+      ])
+    ]
+  }
+
+  /// Whose copy it is, for a bot made from a link.
+  func originalRows(_ bot: Bot) -> [Row] {
+    guard let from = bot.sharedFrom else { return [] }
+    let who = from.sharedBy ?? BotShareText.someone
+    // Where teammates can share the bot itself, a link's is a copy.
+    let by = AppModel.shared.sharedAgents.offersSharing(route.session.host.id)
+      ? String(localized: "bots.share.original.copiedFrom", defaultValue: "Copied from \(who)")
+      : String(localized: "bots.share.original.sharedBy", defaultValue: "Shared by \(who)")
+    return [
+      .value(
+        title: String(localized: "bots.share.original.viewOriginal", defaultValue: "View original"),
+        subtitle: from.sharedAt.map { "\(by) · \(BotShareText.date($0))" } ?? by, navigates: true
+      ) { [weak self] in self?.open(.original) }
+    ]
+  }
 }

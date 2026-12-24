@@ -52,14 +52,6 @@
         "listening": "Listening",
         "cloudBlocked": "Cloud speech models are turned off by your team. Choose a model that runs on the computer in Settings > Voice."
       },
-      "automation": {
-        "enabled": "Enabled",
-        "runStarted": "The run started on the desktop.",
-        "saveFailed": "Couldn’t save the automation",
-        "deleteFailed": "Couldn’t delete the automation",
-        "runFailed": "Couldn’t start the run",
-        "sshHostUnknown": "This project’s SSH host isn’t available on the desktop. Pick another project."
-      },
       "about": {
         "licenses": "Open-source licenses",
         "thisApp": "This app’s source code",
@@ -466,14 +458,6 @@
         "unavailable": "语音输入暂时不可用。",
         "listening": "正在听",
         "cloudBlocked": "你的团队已关闭云端语音模型。请在“设置 > 语音”中选择在电脑上运行的模型。"
-      },
-      "automation": {
-        "enabled": "启用",
-        "runStarted": "已在桌面上开始运行。",
-        "saveFailed": "无法保存自动化",
-        "deleteFailed": "无法删除自动化",
-        "runFailed": "无法开始运行",
-        "sshHostUnknown": "桌面上找不到这个项目的 SSH 主机，请换一个项目。"
       },
       "about": {
         "licenses": "开源许可",
@@ -1033,14 +1017,6 @@
         "unavailable": "語音輸入暫時無法使用。",
         "listening": "正在聽",
         "cloudBlocked": "你的團隊已關閉雲端語音模型。請在「設定 > 語音」中選擇在電腦上執行的模型。"
-      },
-      "automation": {
-        "enabled": "啟用",
-        "runStarted": "已在桌面上開始執行。",
-        "saveFailed": "無法儲存自動化",
-        "deleteFailed": "無法刪除自動化",
-        "runFailed": "無法開始執行",
-        "sshHostUnknown": "桌面上找不到這個專案的 SSH 主機，請換一個專案。"
       },
       "about": {
         "licenses": "開源授權",

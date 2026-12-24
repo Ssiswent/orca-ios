@@ -7,6 +7,8 @@ public enum HostCapability {
   public static let botsOnPhone = "bots.mobile.v1"
   public static let botChatMentions = "bots.chat-mentions.v1"
   public static let botGroupAttachments = "bots.group-attachments.v1"
+  /// An older desktop reads `/compact` in a room as words.
+  public static let botGroupCompact = "bots.group-compact.v1"
   public static let structuredChat = "agent-session.structured.v1"
   public static let phoneAttachments = "agent-session.attachments.phone.v1"
   public static let conversationStop = "agent-session.conversation-stop.v1"

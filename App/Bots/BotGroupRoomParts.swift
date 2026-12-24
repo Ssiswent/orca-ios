@@ -114,3 +114,43 @@ final class BotGroupEmptyView: UIView {
     return String(format: String(localized: "bots.groups.membersHere", defaultValue: "%1$@ are here."), everyone)
   }
 }
+
+/// A room's nav title: its faces, its name over who is there or working, and its rooms under a tap.
+final class BotGroupTitleView: UIButton {
+  private let faces = BotFaceStackView(size: 24)
+  private let name = TextLabel(size: 17, weight: .semibold)
+  private let line = TextLabel(size: 11, color: Palette.textSecondary)
+  private let chevron = LucideView(.chevronDown, size: 12, strokeWidth: 2.4, color: Palette.textMuted)
+
+  init(menu: @escaping () -> [UIMenuElement]) {
+    super.init(frame: .zero)
+    let top = UIStackView(arrangedSubviews: [name, chevron])
+    top.spacing = Spacing.xs
+    top.alignment = .center
+    let column = UIStackView(arrangedSubviews: [top, line])
+    column.axis = .vertical
+    let row = UIStackView(arrangedSubviews: [faces, column])
+    row.spacing = Spacing.sm
+    row.alignment = .center
+    row.isUserInteractionEnabled = false
+    row.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(row)
+    row.pin(to: self)
+    chevron.setContentCompressionResistancePriority(.required, for: .horizontal)
+    self.menu = UIMenu(children: [UIDeferredMenuElement.uncached { $0(menu()) }])
+    showsMenuAsPrimaryAction = true
+    accessibilityTraits = .button
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func show(title: String, line words: String?, faces bots: [Bot], session: HostSession) {
+    faces.show(bots, session: session)
+    guard name.text != title || line.text != words else { return }
+    name.text = title
+    line.text = words
+    line.isHidden = words == nil
+    accessibilityLabel = [title, words].compactMap { $0 }.joined(separator: ", ")
+    sizeToFit()
+  }
+}

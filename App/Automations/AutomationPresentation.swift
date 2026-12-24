@@ -88,6 +88,11 @@ enum AutomationPresentation {
     }
   }
 
+  /// A row's one line: its schedule and project, or what broke its owner (AutomationList.tsx automationRowSubtitle).
+  static func line(_ automation: Automation, project: String?) -> String {
+    automation.orphanIssue.map(orphanIssue) ?? [schedule(automation), project].compactMap { $0 }.joined(separator: " · ")
+  }
+
   /// A run matches the Runs page's Outcome choice.
   static func matches(_ run: AutomationRun, outcome: String) -> Bool {
     switch outcome {
@@ -133,10 +138,71 @@ enum AutomationPresentation {
     }
   }
 
+  /// The computer is too old for the phone's automations (automation-error.ts automationUpdateRefusal).
+  static func isOutdated(_ error: Error?) -> Bool {
+    guard let error = error as? RPCError else { return false }
+    return ["forbidden", "method_not_found"].contains(error.code)
+  }
+
+  /// Why an automation call failed (automation-error.ts automationErrorMessage).
+  static func failure(_ error: Error) -> String {
+    switch (error as? RPCError)?.code {
+    case "automation_owner_changed":
+      return String(
+        localized: "automations.mobile.ownerChanged", defaultValue: "This automation's host changed. Reload it before continuing.")
+    case "automation_target_removed":
+      return String(
+        localized: "automations.mobile.targetRemoved",
+        defaultValue: "This automation's SSH host was removed, so it cannot run. Delete it or re-add that host.")
+    case "automation_owner_fencing_required":
+      return String(
+        localized: "automations.mobile.fencingRequired",
+        defaultValue: "This automation is pinned to an SSH host, so the request must name the host it expects.")
+    case "automation_destination_invalid":
+      return invalidDestination
+    default: break
+    }
+    if isOutdated(error) {
+      return String(
+        localized: "automations.mobile.hostUnavailable",
+        defaultValue: "Automations are unavailable on this host. Update Orca on that host and reconnect.")
+    }
+    switch error as? AutomationEditError {
+    case .unknownDestination: return invalidDestination
+    case .agentDiscoveryUnavailable:
+      return String(
+        localized: "automations.mobile.agentDiscoveryUnavailable",
+        defaultValue: "Agent discovery is unavailable for this project host. Saved agent choices are preserved.")
+    case .agentCheckUnavailable:
+      return String(
+        localized: "automations.mobile.agentVerificationUnavailable",
+        defaultValue: "This host cannot verify agents for this project. Update the host and try again.")
+    case nil: break
+    }
+    switch error as? ConnectionError {
+    case .interrupted, .timedOut:
+      return String(
+        localized: "automations.mobile.outcomeUnknown",
+        defaultValue: "The host may have applied this action. Refresh to check before trying again.")
+    case nil: break
+    default:
+      return String(
+        localized: "automations.mobile.hostUnreachable",
+        defaultValue: "Could not reach this host. Reconnect, then refresh to check its current state.")
+    }
+    return String(
+      localized: "automations.mobile.actionFailed", defaultValue: "Could not complete this action on the host. Refresh and try again.")
+  }
+
+  private static let invalidDestination = String(
+    localized: "automations.mobile.invalidDestination",
+    defaultValue: "That host is no longer available on this authority. Pick a host and try again.")
+
   /// A failed run's reason by its code; an unknown code, or params it can't use, keeps the host's English.
   static func runError(_ run: AutomationRun) -> String? {
-    guard let error = run.error, let code = run.errorCode else { return run.error }
+    guard let error = run.error else { return nil }
     let params = run.errorParams
+    guard let code = run.errorCode else { return AutomationRun.blockedPrompt(error).map(blocked) ?? error }
     switch code {
     case "noDispatchHost":
       return String(
@@ -285,7 +351,129 @@ enum AutomationPresentation {
       guard let bot = params["bot"] else { return error }
       return String(
         format: String(localized: "automations.runFailures.botPaused", defaultValue: "%1$@ is paused, so Orca skipped this run."), bot)
+    case "wslBridgeOffline":
+      guard let distro = params["distro"] else { return error }
+      return String(
+        localized: "automations.runFailures.wslBridgeOffline",
+        defaultValue: "Projects in \(distro) opened from Windows are offline. Move them to the \(distro) host, or remove them from Orca.")
+    case "wslBridgeOfflineDrive":
+      guard let distro = params["distro"] else { return error }
+      return String(
+        localized: "automations.runFailures.wslBridgeOfflineDrive",
+        defaultValue: "Windows-drive projects opened through \(distro) are offline. Open them at their Windows drive path, or remove them from Orca.")
+    case "earlierRunQueued":
+      return String(localized: "automations.runFailures.earlierRunQueued", defaultValue: "An earlier scheduled run was still waiting to start, so Orca skipped this one.")
+    case "sessionBusy":
+      return String(localized: "automations.runFailures.sessionBusy", defaultValue: "Session busy")
+    case "runCancelled":
+      return String(localized: "automations.runFailures.runCancelled", defaultValue: "Cancelled before Orca saw it finish.")
+    case "precheckDidNotExit":
+      guard let seconds = params["seconds"] else { return error }
+      return String(
+        localized: "automations.runFailures.precheckDidNotExit",
+        defaultValue: "Precheck did not exit within \(seconds) s.")
+    case "newWorkspaceDidNotStart":
+      guard let seconds = params["seconds"] else { return error }
+      return String(
+        localized: "automations.runFailures.newWorkspaceDidNotStart",
+        defaultValue: "The new workspace and its agent did not start within \(seconds) s.")
+    case "chatDidNotTakeRun":
+      guard let seconds = params["seconds"] else { return error }
+      return String(
+        localized: "automations.runFailures.chatDidNotTakeRun",
+        defaultValue: "The agent's chat did not take this run within \(seconds) s.")
+    case "terminalDidNotStart":
+      guard let seconds = params["seconds"] else { return error }
+      return String(
+        localized: "automations.runFailures.terminalDidNotStart",
+        defaultValue: "The agent's terminal did not start within \(seconds) s.")
+    case "agentDidNotReceiveQueuedPrompt":
+      guard let agent = params["agent"] else { return error }
+      return String(
+        localized: "automations.runFailures.agentDidNotReceiveQueuedPrompt",
+        defaultValue: "\(agent) did not receive this queued prompt. Open the chat before running again.")
+    case "agentCouldNotConfirmPromptOpenChatRunningItAgain":
+      guard let agent = params["agent"] else { return error }
+      return String(
+        localized: "automations.runFailures.agentCouldNotConfirmPromptOpenChatRunningItAgain",
+        defaultValue: "\(agent) could not confirm this run's prompt. Open the chat before running it again.")
+    case "agentCouldNotConfirmPromptOpenChat":
+      guard let agent = params["agent"] else { return error }
+      return String(
+        localized: "automations.runFailures.agentCouldNotConfirmPromptOpenChat",
+        defaultValue: "\(agent) could not confirm this run's prompt. Open the chat before running again.")
+    case "agentCouldNotConfirmPromptOpenRun":
+      guard let agent = params["agent"] else { return error }
+      return String(
+        localized: "automations.runFailures.agentCouldNotConfirmPromptOpenRun",
+        defaultValue: "\(agent) could not confirm this run's prompt. Open the run before trying again.")
+    case "agentInterruptedOpenChat":
+      guard let agent = params["agent"] else { return error }
+      return String(
+        localized: "automations.runFailures.agentInterruptedOpenChat",
+        defaultValue: "\(agent) was Interrupted. Open the chat or run the automation again.")
+    case "agentDidNotComplete":
+      guard let agent = params["agent"] else { return error }
+      return String(
+        localized: "automations.runFailures.agentDidNotComplete",
+        defaultValue: "\(agent) did not complete this run. Open the chat and try again.")
+    case "agentDidNotStartSlept":
+      guard let agent = params["agent"] else { return error }
+      return String(
+        localized: "automations.runFailures.agentDidNotStartSlept",
+        defaultValue: "\(agent) did not start (the machine may have slept or startup timed out), so it never received this run's prompt. Run the automation again.")
+    case "agentResultNotRecorded":
+      guard let agent = params["agent"] else { return error }
+      return String(
+        localized: "automations.runFailures.agentResultNotRecorded",
+        defaultValue: "Orca restarted before this run's result was recorded. Open \(agent)'s chat to see how it ended.")
+    case "agentNoResultWithin6h":
+      guard let agent = params["agent"] else { return error }
+      return String(
+        localized: "automations.runFailures.agentNoResultWithin6h",
+        defaultValue: "\(agent) did not report a result within 6 hours. Open the chat before running again.")
+    case "agentUnconfirmedAfterRestart":
+      guard let agent = params["agent"] else { return error }
+      return String(
+        localized: "automations.runFailures.agentUnconfirmedAfterRestart",
+        defaultValue: "\(agent) could not confirm this run after Orca restarted. Open its workspace before running again.")
+    case "agentStoppedReporting":
+      guard let agent = params["agent"] else { return error }
+      return String(
+        localized: "automations.runFailures.agentStoppedReporting",
+        defaultValue: "\(agent) stopped reporting this run's result. Open the chat before running again.")
+    case "agentCommandMissing":
+      guard let missingCommandLine = params["missingCommandLine"] else { return error }
+      return String(
+        localized: "automations.runFailures.agentCommandMissing",
+        defaultValue: "Automation agent did not start; this host could not run its command (\(missingCommandLine)).")
     default: return error
+    }
+  }
+
+  /// What a blocked agent waits for; the prompt's own id is an internal detector's.
+  private static func blocked(_ prompt: String) -> String {
+    switch prompt {
+    case "trust-workspace":
+      String(localized: "automations.runFailures.blocked.trustWorkspace", defaultValue: "The agent is waiting for you to trust this folder.")
+    case "update-prompt":
+      String(localized: "automations.runFailures.blocked.update", defaultValue: "The agent is waiting for you to answer an update prompt.")
+    case "cwd-prompt":
+      String(localized: "automations.runFailures.blocked.folder", defaultValue: "The agent is asking which folder to work in.")
+    case "model-migration-prompt":
+      String(localized: "automations.runFailures.blocked.model", defaultValue: "The agent is asking you to choose a model.")
+    case "hooks-review-prompt":
+      String(
+        localized: "automations.runFailures.hooksReviewBlocked",
+        defaultValue:
+          "The agent is waiting for someone to review new or changed hooks (\"Hooks need review\"). Open this run and trust them, or remove them. Scheduled runs keep going and succeed once nothing needs review."
+      )
+    case "approval-prompt":
+      String(localized: "automations.runFailures.blocked.approval", defaultValue: "The agent is waiting for you to approve an action.")
+    case "sign-in-prompt":
+      String(localized: "automations.runFailures.blocked.signIn", defaultValue: "The agent is waiting for you to sign in.")
+    default:
+      String(localized: "automations.runFailures.blocked.prompt", defaultValue: "The agent stopped at a prompt that needs your answer.")
     }
   }
 }

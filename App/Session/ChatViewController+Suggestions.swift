@@ -128,11 +128,7 @@ extension ChatViewController {
     let own = orcaCommands
     // A name Orca runs is Orca's; a skill has its own group.
     let agents = model.commands.filter { command in command.kind != "skill" && !own.contains { $0.name == command.name } }
-    let needle = query.lowercased()
-    let all = own + agents
-    let found = all.filter { $0.name.lowercased().hasPrefix(needle) }
-      + all.filter { !$0.name.lowercased().hasPrefix(needle) && $0.name.lowercased().contains(needle) }
-    return found.prefix(30).map { command in
+    return ChatCommand.matching(query, in: own + agents).prefix(30).map { command in
       ChatSuggestionPanel.Row(
         icon: .squareChevronRight, title: "/" + command.name + (command.argumentHint.map { " " + $0 } ?? ""),
         detail: command.unavailableReason ?? command.description, insert: "/" + command.name, isEnabled: command.unavailableReason == nil)

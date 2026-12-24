@@ -187,6 +187,21 @@ extension BotSidebarView {
     }
   }
 
+  /// `entries` in the order of `ids`; a row not in it, made since, leads as a new row does.
+  public static func ordered(_ entries: [Entry], by ids: [String]) -> [Entry] {
+    let rank = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+    return entries.enumerated().sorted {
+      (rank[$0.element.id] ?? -1, $0.offset) < (rank[$1.element.id] ?? -1, $1.offset)
+    }.map(\.element)
+  }
+
+  /// The places these rows may take, lowest first. The desktop numbers one list across every computer, so these
+  /// rows trade the places they hold; rows never placed, or sharing a place, are numbered from 0.
+  public static func places(_ entries: [Entry]) -> [Double] {
+    let held = entries.compactMap(\.order)
+    return held.count == entries.count && Set(held).count == held.count ? held.sorted() : entries.indices.map(Double.init)
+  }
+
   /// A phone starts with three rows, and every one that needs the owner or works; it never hides a single row.
   public static func capped(_ entries: [Entry], limit: Int = 3) -> [Entry] {
     let shown = entries.enumerated().filter { $0.offset < limit || $0.element.priority == 0 || $0.element.priority == 2 }

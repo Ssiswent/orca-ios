@@ -31,6 +31,8 @@ public struct Automation: Sendable, Equatable, Identifiable {
   /// A wait, which runs at most once; `onceBy` is its deadline.
   public var once: Bool
   public var onceBy: Double?
+  /// The phone's own id for a create, to find the automation when the answer was lost.
+  public var creationKey: String?
   var createdAt: Double?
   var dtstart: Double
 
@@ -73,6 +75,7 @@ public struct Automation: Sendable, Equatable, Identifiable {
     }
     once = json["once"]?.objectValue != nil
     onceBy = json["once"]?["by"]?.doubleValue
+    creationKey = json["creationKey"]?.stringValue
     createdAt = json["createdAt"]?.doubleValue
     dtstart = json["dtstart"]?.doubleValue ?? 0
     if let context = json["runContext"], let hostId = context["hostId"]?.stringValue,

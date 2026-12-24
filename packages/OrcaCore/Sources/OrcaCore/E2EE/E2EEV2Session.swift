@@ -144,16 +144,18 @@ public final class E2EEV2ClientSession {
     )
   }
 
-  /// The same frame signed with this phone's own key instead of the shared token.
-  func sealDeviceKeyAuth(_ key: DeviceKey) throws -> String {
+  /// The same frame signed with this phone's own key instead of the shared token. `clientCapabilities` is for a host
+  /// that takes no `runtime.clientCapabilities.update` from this phone.
+  func sealDeviceKeyAuth(_ key: DeviceKey, clientCapabilities: [String]? = nil) throws -> String {
     guard let transcriptHashB64, let deviceId = key.deviceId else {
       throw E2EEError.notReady
     }
-    return try sealText(
-      Self.serialize([
-        "type": "e2ee_auth", "v": 2, "transcriptHashB64": transcriptHashB64, "deviceId": deviceId,
-        "deviceProofB64": try key.proof(.auth, transcriptHashB64: transcriptHashB64),
-      ]))
+    var frame: [String: Any] = [
+      "type": "e2ee_auth", "v": 2, "transcriptHashB64": transcriptHashB64, "deviceId": deviceId,
+      "deviceProofB64": try key.proof(.auth, transcriptHashB64: transcriptHashB64),
+    ]
+    if let clientCapabilities { frame["clientCapabilities"] = clientCapabilities }
+    return try sealText(Self.serialize(frame))
   }
 
   /// A ready that is well formed but proves another key: some other Orca answers at this address.

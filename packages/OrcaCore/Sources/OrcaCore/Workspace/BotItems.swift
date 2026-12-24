@@ -54,6 +54,7 @@ public struct BotItem: Sendable, Equatable, Identifiable {
   public var chatGone: Bool
   public var madeByBotId: String?
   public var madeByName: String?
+  public var madeByChatId: String?
   /// The teammates it is for; empty for the owner's own.
   public var people: [Person]
   public var question: Question?
@@ -90,6 +91,7 @@ public struct BotItem: Sendable, Equatable, Identifiable {
     chatGone = json["chat"]?["gone"]?.boolValue == true
     madeByBotId = json["madeBy"]?["botId"]?.stringValue
     madeByName = json["madeBy"]?["name"]?.stringValue
+    madeByChatId = json["madeBy"]?["chatId"]?.stringValue
     people = (json["people"]?.arrayValue ?? []).compactMap { person in
       guard let id = person["accountId"]?.stringValue, let name = person["name"]?.stringValue else { return nil }
       return Person(accountId: id, name: name)
@@ -112,6 +114,20 @@ public struct BotItem: Sendable, Equatable, Identifiable {
     lastActivityAt = json["lastActivityAt"]?.doubleValue ?? 0
     createdAt = json["createdAt"]?.doubleValue ?? 0
     closedAt = json["closedAt"]?.doubleValue
+  }
+
+  /// The chat it belongs to: the one it was handed over from, for one a Home Chat was given.
+  public var originChatId: String { chatKind == "home" ? madeByChatId ?? chatId : chatId }
+
+  public func isIn(chats: Set<String>) -> Bool { chats.contains(chatId) || chats.contains(originChatId) }
+
+  /// Several bots' loaded closed items, newest first. Each bot pages its own, so only what every bot's reading has
+  /// passed shows; the rest waits for its place (bot-item-groups.ts botItemsClosedInTimeOrder).
+  public static func closedInTimeOrder(_ bots: [(closed: [BotItem], more: Bool)]) -> [BotItem] {
+    let cutoff = bots.compactMap { $0.more ? $0.closed.map(\.lastActivityAt).min() : nil }.max() ?? -.infinity
+    return bots.flatMap(\.closed).filter { $0.lastActivityAt >= cutoff }.sorted {
+      ($0.lastActivityAt, $0.number) > ($1.lastActivityAt, $1.number)
+    }
   }
 
   /// `e41` or `41`; 0 for anything else.
@@ -264,8 +280,13 @@ public enum BotItemWriteFailure: Error, Sendable, Equatable {
 
 extension HostAPI {
   /// The bot's items (`bots.items.owner.list`); with `closedCursor`, the next page of closed ones.
-  public func botItems(botId: String, closedCursor: String? = nil) async throws -> BotItemsListing {
+  /// `chatIds` keeps to those chats and what a Home Chat was handed from them.
+  public func botItems(botId: String, chatIds: [String]? = nil, closedCursor: String? = nil) async throws -> BotItemsListing {
     var params: [String: JSONValue] = ["botId": .string(botId), "summary": true]
+    if let chatIds {
+      // An older desktop knows only one.
+      params[chatIds.count == 1 ? "chatId" : "chatIds"] = chatIds.count == 1 ? .string(chatIds[0]) : .array(chatIds.map(JSONValue.string))
+    }
     if let closedCursor { params["closedCursor"] = .string(closedCursor) }
     let reply = try await connection.request("bots.items.owner.list", .object(params))
     var counts: [BotItem.Status: Int] = [:]

@@ -86,6 +86,19 @@ private func worktree(_ id: String, agents: [JSONValue] = [], parent: String? = 
   #expect(BotSidebarView.capped([entries[0], entries[1], entries[2], entries[1], entries[3]], limit: 2).map(\.id) == ["b", "a", "new"])
 }
 
+@Test func reorderedRowsTradeTheirOwnPlaces() {
+  typealias Entry = BotSidebarView.Entry
+  func entry(_ id: String, _ order: Double?) -> Entry { Entry(id: id, name: id, isBot: true, order: order, createdAt: 0, activityAt: 0) }
+  // 3 and 5 belong to another computer's bots.
+  let rows = [entry("a", 2), entry("b", 4), entry("c", 6)]
+  #expect(BotSidebarView.places(rows) == [2, 4, 6])
+  #expect(BotSidebarView.ordered(rows, by: ["c", "a", "b"]).map(\.id) == ["c", "a", "b"])
+  // A row made since the drop leads.
+  #expect(BotSidebarView.ordered(rows, by: ["c", "a"]).map(\.id) == ["b", "c", "a"])
+  #expect(BotSidebarView.places([entry("a", 2), entry("b", 2)]) == [0, 1])
+  #expect(BotSidebarView.places([entry("a", nil), entry("b", 2)]) == [0, 1])
+}
+
 @Test func groupDraftKeepsItsSeats() {
   #expect(BotGroupDraft.missing(picked: 1, name: "Room", existing: false) == .pickTwo)
   #expect(BotGroupDraft.missing(picked: 1, name: "Room", existing: true) == nil)

@@ -57,7 +57,16 @@ final class BotItemsViewController: UITableViewController {
   private var seenSuggestions = false
   private var sections: [(section: Section, count: Int, rows: [Row])] = []
   private var filterItem: UIBarButtonItem!
-  private lazy var images = ChatImageLoader(api: session.api, worktreeId: route.bot?.homeWorktreeId ?? "")
+  private lazy var desk: BotItemRowDesk = {
+    let desk = BotItemRowDesk(
+      session: session, homeOf: { [weak self] _ in self?.bot?.homeWorktreeId ?? "" },
+      moves: { [unowned self] in self.moves })
+    desk.onOpen = { [weak self] in self?.open($0) }
+    desk.onOpenChat = { [weak self] item in
+      if item.chatGone { self?.onOpenHome?() } else { self?.onOpenChat?(item.chatId) }
+    }
+    return desk
+  }()
   private var ticking: Timer?
   private var visible = false
   /// The automation whose menu opens once its row is on screen.
@@ -497,18 +506,16 @@ final class BotItemsViewController: UITableViewController {
       }
     case .item(let item):
       guard case .group(let group) = entry.section else { break }
-      cell.contentConfiguration = configuration(item, in: group, dead: dead)
+      cell.contentConfiguration = desk.configuration(
+        item, in: group, unseen: model.unseen(item), checked: selecting ? selected.contains(item.uid) : nil, dead: dead,
+        width: tableView.bounds.width - tableView.layoutMargins.left - tableView.layoutMargins.right)
       cell.contentView.alpha = dead ? 0.6 : 1
       cell.accessibilityLabel =
         selecting
         ? String(localized: "bots.items.row.select", defaultValue: "Select \(item.title)")
         : "#\(item.number) \(item.title), \(BotItemStatusText.name(item.status))"
     case .ask(let ask):
-      var row = BotItemRowConfiguration(
-        glyph: .image((ask.approval ? Lucide.shield : .circleHelp).image(size: 17), Palette.agentQuestion), title: ask.title)
-      row.line = ask.text
-      row.trailing = RelativeTime.short(ask.at)
-      cell.contentConfiguration = row
+      cell.contentConfiguration = BotItemRowDesk.ask(ask)
       cell.contentView.alpha = dead || ask.target == nil ? 0.5 : 1
       cell.accessibilityLabel = Self.actionFor(String(localized: "bots.needs.open", defaultValue: "Open"), ask.title)
     case .access(let request):
@@ -569,99 +576,6 @@ final class BotItemsViewController: UITableViewController {
 
   private static func actionFor(_ action: String, _ title: String) -> String {
     String(localized: "bots.needs.actionFor", defaultValue: "\(action): \(title)")
-  }
-
-  private func configuration(_ item: BotItem, in group: Group, dead: Bool) -> BotItemRowConfiguration {
-    let quiet = group == .stale || group == .snoozed
-    let asking = group == .needsYou
-    let glyph: BotItemRowConfiguration.Glyph
-    if selecting {
-      let checked = selected.contains(item.uid)
-      glyph = .image((checked ? Lucide.circleCheck : .circle).image(size: 18), checked ? Palette.textPrimary : Palette.textMuted)
-    } else if asking {
-      glyph = .image(Lucide.circleHelp.image(size: 17), Palette.agentQuestion)
-    } else if item.status == .working, item.isLive, !quiet {
-      glyph = .spinner
-    } else {
-      glyph = .image(BotItemStatusText.glyph(item.status, faded: quiet), nil)
-    }
-    var row = BotItemRowConfiguration(glyph: glyph, number: item.number, title: item.title)
-    row.dimmed = quiet
-    row.unseen = model.unseen(item)
-    row.strong = row.unseen
-    row.line = asking ? BotItemStatusText.question(item) : group != .snoozed && item.status == .waiting ? item.waitText : nil
-    row.trailing =
-      group == .snoozed
-      ? item.snoozedUntil.map {
-        String(localized: "bots.items.snooze.rowUntil", defaultValue: "until \(BotItemStatusText.snoozeTime($0))")
-      }
-      : RelativeTime.short(item.activityAt(now: Date().timeIntervalSince1970 * 1000))
-    guard asking else { return row }
-    row.lines = 2
-    if let path = item.question?.images.first?.path, !dead {
-      let images = images
-      row.thumbnail = images.cached(path).map { .image($0) } ?? .load { again in await images.image(path, again: again) }
-    }
-    if !selecting, !dead {
-      row.chips = chips(item)
-      if !row.chips.isEmpty { row.lines = 3 }
-    }
-    row.width = tableView.bounds.width - tableView.layoutMargins.left - tableView.layoutMargins.right
-    return row
-  }
-
-  /// One question with single picks answers from its row, on a desktop that ties the reply to the question; anything
-  /// else opens the item.
-  private func chips(_ item: BotItem) -> [BotItemRowConfiguration.Chip] {
-    guard session.status?.supports(HostCapability.botItemQuestionId) == true,
-      let ask = BotItemOpenAsk(item, events: [], asks: BotItemAsks(status: item.status, events: []))
-    else { return [] }
-    let single = ask.shape.decisions.count == 1 && !ask.shape.decisions[0].multi ? ask.shape.decisions[0].replies : []
-    let replies = single.enumerated().map { index, reply in
-      BotItemRowConfiguration.Chip(label: reply.label) { [weak self] in self?.answer(item, ask, reply: index, reply.label) }
-    }
-    let other = BotItemRowConfiguration.Chip(
-      label: replies.isEmpty
-        ? String(localized: "bots.needs.answer", defaultValue: "Answer…")
-        : String(localized: "chat.ask.other", defaultValue: "Other…"), quiet: !replies.isEmpty
-    ) { [weak self] in self?.open(item) }
-    return replies + [other]
-  }
-
-  private func answer(_ item: BotItem, _ ask: BotItemOpenAsk, reply: Int, _ label: String) {
-    let session = session
-    let moves = moves
-    BotNeedsYouAnswers.shared.hold(
-      BotNeedsYouAnswers.key(item), toast: String(localized: "bots.needs.sent", defaultValue: "Sent “\(label)”")
-    ) {
-      let changed = String(localized: "bots.needs.changed", defaultValue: "It changed before your answer went. Check it again.")
-      do {
-        // The same ask must still wait, also on hosts that don't refuse an answer to one that ended.
-        guard let now = try await session.api.botItem(uid: item.uid), now.item.status.isOpen,
-          BotItemOpenAsk(now.item, events: now.events, asks: BotItemAsks(status: now.item.status, events: now.events))?.askId
-            == ask.askId
-        else { return changed }
-      } catch let error as RPCError where error.code == "not_found" {
-        return changed
-      } catch {
-        return session.connectionState == .connected
-          ? String(localized: "common.loadError.generic", defaultValue: "Something went wrong. Try again.")
-          : moves.why(.notSent)
-      }
-      var comment = BotItemComment(text: label)
-      comment.questionId = ask.askId
-      // The same reply to the same ask is one comment, however often a lost answer is sent again.
-      comment.requestId = "needs-you:\(ask.askId):\(reply)"
-      do throws(BotItemWriteFailure) {
-        try await session.api.commentOnBotItem(uid: item.uid, comment, status: session.status)
-        return nil
-      } catch {
-        if case .refused("item_changed", let message) = error, message.isEmpty {
-          return String(localized: "bots.items.ask.replaced", defaultValue: "The agent asked a new question. Read it, then reply.")
-        }
-        return moves.why(error)
-      }
-    }
   }
 
   private func review(_ request: BotAccessRequest) { push(BotWhoCanAskViewController(route: route, review: request.id)) }
@@ -745,38 +659,7 @@ final class BotItemsViewController: UITableViewController {
     guard case .item(let item) = sections[indexPath.section].rows[indexPath.row], !selecting, online, model.error == nil else { return nil }
     return UIContextMenuConfiguration(actionProvider: { [weak self] _ in
       guard let self else { return nil }
-      let moves = self.moves
-      var actions: [UIMenuElement] = [
-        UIAction(title: String(localized: "bots.items.menu.select", defaultValue: "Select"), image: Lucide.circleCheck.image(size: 18)) {
-          [weak self] _ in self?.select([item.uid])
-        }
-      ]
-      if item.status.isOpen {
-        actions.append(
-          UIAction(title: String(localized: "bots.items.menu.done", defaultValue: "Done"), image: Lucide.check.image(size: 18)) { _ in
-            moves.move([item], to: .done)
-          })
-      }
-      actions.append(
-        moves.moveMenu(
-          [item], title: String(localized: "bots.items.menu.changeStatus", defaultValue: "Change status"),
-          image: Lucide.circleDashed.image(size: 18)))
-      if item.status.isOpen { actions.append(moves.snoozeMenu([item])) }
-      actions.append(
-        UIAction(
-          title: String(localized: "bots.items.menu.openChat", defaultValue: "Open \(BotItemStatusText.chat(item))"),
-          image: (item.chatKind == "home" || item.chatGone ? Lucide.house : .messageSquare).image(size: 18)
-        ) { [weak self] _ in
-          if item.chatGone { self?.onOpenHome?() } else { self?.onOpenChat?(item.chatId) }
-        })
-      guard item.status.isOpen else { return UIMenu(children: actions) }
-      let cancel = UIAction(
-        title: String(localized: "bots.items.menu.cancelShort", defaultValue: "Cancel"), image: Lucide.circleSlash.image(size: 18),
-        attributes: .destructive
-      ) { _ in moves.move([item], to: .canceled) }
-      return UIMenu(children: [
-        UIMenu(options: .displayInline, children: actions), UIMenu(options: .displayInline, children: [cancel]),
-      ])
+      return self.desk.menu(item, onSelect: { [weak self] in self?.select([item.uid]) })
     })
   }
 

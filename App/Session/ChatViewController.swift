@@ -94,6 +94,9 @@ final class ChatViewController: UIViewController {
   private let emptyState = ChatEmptyStateView()
   /// `/btw question`: fork through the newest finished answer and ask there, beside this chat.
   var onSideQuestion: ((_ question: String, _ throughItemId: String) -> Void)?
+  /// False while a teammate's agent can't be reached: nothing is queued for its host.
+  var canReachAgent = true { didSet { composer.setSendAvailable(canReachAgent) } }
+  /// Reads the images messages point at from the workspace's host.
   /// The bot whose chat this is.
   var botId: String?
   /// A bot's chat: its quiet answers (NO_REPLY) don't show their marker.

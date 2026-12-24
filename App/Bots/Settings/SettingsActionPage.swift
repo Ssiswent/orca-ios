@@ -16,6 +16,19 @@ class SettingsActionPageController: SettingsPageViewController {
     var accessory: UIView? = nil
   }
 
+  typealias Styled = (row: Row, decor: Decor?)
+
+  /// The table section a page's first one becomes.
+  var firstSection: Int { 0 }
+
+  /// Rows with what each wears.
+  func add(_ rows: [Styled], header: String? = nil, footer: String? = nil, to sections: inout [Section]) {
+    for (row, styled) in rows.enumerated() where styled.decor != nil {
+      decor[IndexPath(row: row, section: firstSection + sections.count)] = styled.decor
+    }
+    sections.append(Section(header: header, footer: footer, rows: rows.map(\.row)))
+  }
+
   /// A row's own small button, such as Fix key.
   static func rowButton(_ title: String, enabled: Bool = true, label: String? = nil, action: @escaping () -> Void) -> UIButton {
     var configuration = UIButton.Configuration.plain()

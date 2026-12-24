@@ -34,6 +34,9 @@ final class AppModel {
     return id
   }()
 
+  /// The agents teammates shared with the paired desktops' accounts.
+  @ObservationIgnored private(set) lazy var sharedAgents = SharedAgents(clientId: clientId)
+
   private init() {}
 
   func load() async {
@@ -51,6 +54,7 @@ final class AppModel {
       credentialsUnavailable = true
     }
     loaded = true
+    sharedAgents.load()
     let fresh = hosts.filter { sessions[$0.id] == nil }.map(makeSession)
     let turns = Set(admitted())
     for session in fresh {
@@ -60,6 +64,7 @@ final class AppModel {
     network.start { [weak self] in
       guard let self, foreground else { return }
       for session in sessions.values { session.revive(.networkChange) }
+      sharedAgents.revive(.networkChange)
     }
     if !credentialsUnavailable { recoverPairing() }
     // Two weeks without a write means nothing here has been opened in as long.
@@ -151,6 +156,7 @@ final class AppModel {
     // The desktop hears that this phone wants no more alerts while the connection can still say so.
     await PushCenter.shared.unregister(removed: id)
     let kept = sessions[id]?.savedIds ?? [id]
+    sharedAgents.forget(pairedHostId: id)
     hosts = try await store.remove(id)
     sessions.removeValue(forKey: id)?.stop()
     takeTurns()
@@ -182,6 +188,8 @@ final class AppModel {
       Task { await session.setParked(false) }
       session.revive(reason)
     }
+    Task { await sharedAgents.setParked(false) }
+    sharedAgents.revive(reason)
   }
 
   func enteredBackground() {
@@ -192,11 +200,13 @@ final class AppModel {
   /// The system is about to suspend the app: stop redialing and let relay sockets go.
   func park() async {
     for session in sessions.values { await session.setParked(true) }
+    await sharedAgents.setParked(true)
   }
 
   private func setForeground(_ foreground: Bool) {
     self.foreground = foreground
     for session in sessions.values { session.setForeground(foreground) }
+    sharedAgents.setForeground(foreground)
   }
 
   private static var deviceLabel: String {
@@ -237,6 +247,7 @@ final class AppModel {
     sessions[host.id] = session
     session.setForeground(foreground)
     session.onConnectionChange = { [weak self] in self?.takeTurns() }
+    sharedAgents.follow(session)
     return session
   }
 
