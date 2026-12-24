@@ -454,6 +454,8 @@ private final class UsageBarRow: UIView {
     let title = TextLabel(named ? label : nil, size: 13, color: Palette.textSecondary, lines: 1)
     title.lineBreakMode = .byTruncatingTail
     let name = TextLabel(named ? nil : label, size: 13, color: Palette.textSecondary, lines: 1)
+    name.setContentHuggingPriority(.required, for: .horizontal)
+    name.setContentCompressionResistancePriority(.required, for: .horizontal)
     name.adjustsFontSizeToFitWidth = true
     name.minimumScaleFactor = 0.7
     let track = UIView()
@@ -478,7 +480,8 @@ private final class UsageBarRow: UIView {
       title.topAnchor.constraint(equalTo: topAnchor),
       name.leadingAnchor.constraint(equalTo: leadingAnchor),
       name.centerYAnchor.constraint(equalTo: percent.centerYAnchor),
-      name.widthAnchor.constraint(equalToConstant: named ? 0 : 26),
+      // Longer window names push the track in rather than being cut.
+      named ? name.widthAnchor.constraint(equalToConstant: 0) : name.widthAnchor.constraint(greaterThanOrEqualToConstant: 26),
       track.leadingAnchor.constraint(equalTo: leadingAnchor, constant: named ? 0 : 36),
       track.centerYAnchor.constraint(equalTo: percent.centerYAnchor),
       track.heightAnchor.constraint(equalToConstant: 6),
