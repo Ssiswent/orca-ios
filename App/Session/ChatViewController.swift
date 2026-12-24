@@ -1835,6 +1835,7 @@ final class ChatViewController: UIViewController {
       view.onHeightChange = { [weak self] in self?.rowGrew() }
       view.onOpenURL = { [weak self] in self?.open($0) }
       view.onOpenPath = { [weak self] in self?.openPath($0) }
+      view.onQuote = self.readOnly ? nil : { [weak self] in self?.quote($0) }
       view.links = self.fileLinks
       view.show(message.text, id: id, streaming: message.isStreaming, measuring: measuring, width: self.collection.bounds.width)
     }

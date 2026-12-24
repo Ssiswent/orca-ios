@@ -15,6 +15,10 @@ final class ChatAnswerMarkdownView: UIView {
   var onQuote: ((String) -> Void)? {
     didSet { markdown.onQuote = onQuote }
   }
+  /// All the words here in plain text, for a menu that translates them whole; without it only the selected ones.
+  var wholeText: (() -> String)? {
+    didSet { markdown.wholeText = wholeText }
+  }
   /// Says which paths are files, and draws them as links once they are known to be.
   var links: ChatFileLinks? {
     didSet {
@@ -320,22 +324,39 @@ extension ChatAnswerMarkdownView: CodeBlockActionProvider {
 private final class ReportingStreamView: MarkdownStreamView {
   var onApplied: (() -> Void)?
   var onQuote: ((String) -> Void)?
+  var wholeText: (() -> String)?
 
-  /// The selection's menu: the system's (Copy, Look Up, Translate, Share) with Quote after Copy, which puts
-  /// the selected words over the composer as a quote.
+  /// The selection's menu: the system's (Copy, Look Up, Share) with Quote after Copy, which puts the selected
+  /// words over the composer as a quote, and Translate, which the system leaves out of text drawn this way.
   override func textLabelView(
     _ label: TextLabelView, editMenuForSelection range: NSRange, suggestedActions: [UIMenuElement]
   ) -> UIMenu? {
-    guard let onQuote else { return nil }
-    let quote = UIAction(
-      title: String(localized: "orcaios.chat.quote", defaultValue: "Quote"), image: UIImage(systemName: "text.quote")
-    ) { [weak label] _ in
-      guard let label, let text = label.selectionGroup?.selectedPlainText() ?? label.selectedPlainText() else { return }
-      label.clearSelection()
-      onQuote(text)
+    let selected = { [weak label] in label?.selectionGroup?.selectedPlainText() ?? label?.selectedPlainText() }
+    var added: [UIMenuElement] = []
+    if let onQuote {
+      added.append(UIAction(
+        title: String(localized: "orcaios.chat.quote", defaultValue: "Quote"), image: UIImage(systemName: "text.quote")
+      ) { [weak label] _ in
+        guard let text = selected() else { return }
+        label?.clearSelection()
+        onQuote(text)
+      })
     }
-    var actions = suggestedActions
-    actions.insert(quote, at: min(1, actions.count))
+    added.append(ChatTranslate.action { [weak label] in
+      guard let label, let text = selected() else { return }
+      let words = label.textLayout.rects(for: range).map(label.textLayout.viewRect(fromLayoutRect:))
+      ChatTranslate.show(text, from: label, at: words.reduce(.null) { $0.union($1) })
+    })
+    var actions = ChatTranslate.removed(from: suggestedActions)
+    actions.insert(contentsOf: added, at: min(1, actions.count))
+    if let wholeText {
+      let title = String(localized: "orcaios.chat.translateAll", defaultValue: "Translate All")
+      actions.insert(ChatTranslate.action(title: title) { [weak self, weak label] in
+        guard let self else { return }
+        label?.clearSelection()
+        ChatTranslate.show(wholeText(), from: self, at: bounds)
+      }, at: 0)
+    }
     return UIMenu(children: actions)
   }
 

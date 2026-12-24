@@ -407,6 +407,7 @@ final class ThoughtTextView: UIView {
   var onOpenURL: ((URL) -> Void)? { didSet { body.onOpenURL = onOpenURL } }
   var onOpenPath: ((String) -> Void)? { didSet { body.onOpenPath = onOpenPath } }
   var links: ChatFileLinks? { didSet { body.links = links } }
+  var onQuote: ((String) -> Void)? { didSet { body.onQuote = onQuote } }
 
   private let body = ChatAnswerMarkdownView()
   private let scroll = UIScrollView()
@@ -449,6 +450,8 @@ final class ThoughtTextView: UIView {
   func show(_ text: String, id: String, streaming: Bool, measuring: Bool, width: CGFloat) {
     let words = text.replacingOccurrences(of: "\n[ \t]*(\n[ \t]*)+", with: "\n\n", options: .regularExpression)
     if id != identity { scroll.contentOffset = .zero }
+    let plain = words.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")
+    body.wholeText = { plain }
     identity = id
     body.measures = measuring
     body.reveals = streaming && !measuring

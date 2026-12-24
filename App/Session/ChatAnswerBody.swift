@@ -29,7 +29,10 @@ protocol AnswerBlock: UIView {
 final class AnswerBodyView: UIView {
   var onOpenURL: ((URL) -> Void)?
   var onOpenPath: ((String) -> Void)?
-  var onQuote: ((String) -> Void)?
+  /// Set after the first words are drawn too: the parts already here learn of it.
+  var onQuote: ((String) -> Void)? {
+    didSet { if (onQuote == nil) != (oldValue == nil) { blocks.forEach(wireQuote) } }
+  }
   var onHeightChange: (() -> Void)?
   var onRevealFinished: (() -> Void)?
   var reveals = false
@@ -126,7 +129,7 @@ final class AnswerBodyView: UIView {
       block.view.onOpenPath = { [weak self] in self?.onOpenPath?($0) }
       block.view.onHeightChange = changed
       block.view.onRevealFinished = { [weak self] in self?.onRevealFinished?() }
-      if onQuote != nil { block.view.onQuote = { [weak self] in self?.onQuote?($0) } }
+      wireQuote(block)
       block.view.onWrapCode = { [weak self] in self?.wrap($0, true) }
       return block
     case .code(let language, let code):
@@ -180,12 +183,22 @@ final class AnswerBodyView: UIView {
     setNeedsLayout()
   }
 
+  private func wireQuote(_ block: UIView) {
+    let quote: ((String) -> Void)? = onQuote == nil ? nil : { [weak self] in self?.onQuote?($0) }
+    switch block {
+    case let block as AnswerProse: block.view.onQuote = quote
+    case let block as AnswerCallout: block.body.onQuote = quote
+    case let block as AnswerDetails: block.body.onQuote = quote
+    default: break
+    }
+  }
+
   private func wire(_ body: AnswerBodyView) {
     body.measures = measures
     body.services = services
     body.onOpenURL = { [weak self] in self?.onOpenURL?($0) }
     body.onOpenPath = { [weak self] in self?.onOpenPath?($0) }
-    if onQuote != nil { body.onQuote = { [weak self] in self?.onQuote?($0) } }
+    body.onQuote = onQuote == nil ? nil : { [weak self] in self?.onQuote?($0) }
     body.onHeightChange = { [weak self] in
       self?.invalidateIntrinsicContentSize()
       self?.setNeedsLayout()
