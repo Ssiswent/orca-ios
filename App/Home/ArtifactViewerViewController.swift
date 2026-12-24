@@ -3,7 +3,7 @@ import UIKit
 import WebKit
 
 /// One published page in a web view that keeps nothing and goes nowhere else (artifacts/ArtifactViewer.tsx).
-final class ArtifactViewerViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
+final class ArtifactViewerViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, DetailPage {
   private enum State { case loading, ready, failed }
 
   private let artifact: PublishedArtifact

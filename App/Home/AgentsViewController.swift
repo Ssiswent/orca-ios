@@ -3,7 +3,7 @@ import UIKit
 
 /// Sessions (home/tabs/MobileHomeAgentsTab.tsx): every desktop's agents, grouped and filtered as the user picks, each
 /// section cut to its first rows until asked for more; or, on its other segment, every desktop's workspaces.
-final class AgentsViewController: UIViewController {
+final class AgentsViewController: UIViewController, OpenRowList {
   private enum Item: Hashable {
     /// An agent, under its coordinator when it is one of its workers.
     case agent(String)
@@ -237,12 +237,9 @@ final class AgentsViewController: UIViewController {
     return rows[key]?.row
   }
 
+  func showOpenRow() { if isViewLoaded { dataSource.redraw(collection) } }
+
   private func configureDataSource() {
-    func panel() -> UIBackgroundConfiguration {
-      var background = UIBackgroundConfiguration.listCell()
-      background.backgroundColor = Palette.bgPanel
-      return background
-    }
     let cell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [weak self] cell, _, key in
       guard let self, let (row, workersOpen, section) = self.rows[key] else { return }
       let bot = section.footerNamesAgent ? nil : self.home.bot(of: row)
@@ -253,7 +250,7 @@ final class AgentsViewController: UIViewController {
       cell.contentConfiguration = AgentCardConfiguration(
         row: row, place: place.compactMap { $0 }.joined(separator: " · "), bot: bot, workersOpen: workersOpen
       ) { [weak self] in self?.toggle(AgentListPaging.workersKey(row.id), open: workersOpen == true) }
-      cell.backgroundConfiguration = panel()
+      cell.backgroundConfiguration = self.rowBackground(Palette.bgPanel, isOpen: self.isOpen(agent: row))
     }
     let actionCell = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { [weak self] cell, _, item in
       var content = UIListContentConfiguration.valueCell()
@@ -265,7 +262,7 @@ final class AgentsViewController: UIViewController {
       content.secondaryTextProperties.font = .systemFont(ofSize: 13)
       content.secondaryTextProperties.color = Palette.textMuted
       cell.contentConfiguration = content
-      cell.backgroundConfiguration = panel()
+      cell.backgroundConfiguration = self?.rowBackground(Palette.bgPanel)
       cell.accessibilityTraits = .button
     }
     let header = UICollectionView.SupplementaryRegistration<AgentSectionHeader>(

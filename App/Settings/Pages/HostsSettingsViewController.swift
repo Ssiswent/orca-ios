@@ -134,7 +134,7 @@ final class HostDetailsViewController: SettingsPageViewController {
         .button(title: String(localized: "host.edit.removeComputer", defaultValue: "Remove computer"), destructive: true) { [weak self] in
           guard let self else { return }
           HostActions.confirmRemove(session, from: self) { [weak self] in
-            self?.navigationController?.popViewController(animated: true)
+            self?.closePage()
           }
         }
       ]),

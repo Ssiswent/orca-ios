@@ -3,7 +3,7 @@ import UIKit
 
 /// One desktop's workspaces (host-screen/HostScreen.tsx): Bots, then each project's workspaces.
 /// System chrome: large title with a connection subtitle, ⋯ menu, and a bottom toolbar with filter, search and +.
-final class HostViewController: UIViewController {
+final class HostViewController: UIViewController, OpenRowList {
   private enum Section: Hashable {
     case notice
     case bots
@@ -505,6 +505,8 @@ final class HostViewController: UIViewController {
     }
   }
 
+  func showOpenRow() { if isViewLoaded { dataSource.redraw(collection) } }
+
   private func configureDataSource() {
     let worktreeCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [weak self] cell, _, id in
       guard let self, let (owner, worktree) = self.workspace(id) else { return }
@@ -528,10 +530,9 @@ final class HostViewController: UIViewController {
         configuration.onToggleChildren = { [weak self] in self?.toggleGroup(worktree.lineageGroupKey) }
       }
       cell.contentConfiguration = configuration
-      var background = UIBackgroundConfiguration.listCell()
-      // The workspace open on the desktop.
-      background.backgroundColor = worktree.isActive ? Palette.bgPanel : Palette.bgBase
-      cell.backgroundConfiguration = background
+      // Tinted: the workspace open on the desktop.
+      cell.backgroundConfiguration = self.rowBackground(
+        worktree.isActive ? Palette.bgPanel : Palette.bgBase, isOpen: self.isOpen(workspace: worktree.id, on: owner))
     }
     let moreCell = UICollectionView.CellRegistration<UICollectionViewListCell, Section> { [weak self] cell, _, section in
       guard let self else { return }
@@ -591,10 +592,15 @@ final class HostViewController: UIViewController {
       elementKind: UICollectionView.elementKindSectionHeader
     ) { header, _, indexPath in configureHeader(header, indexPath) }
     let botCell = UICollectionView.CellRegistration<UICollectionViewListCell, BotHostRow> { [weak self] cell, _, row in
-      self?.bots.configure(cell, row)
-      var background = UIBackgroundConfiguration.listCell()
-      background.backgroundColor = Palette.bgBase
-      cell.backgroundConfiguration = background
+      guard let self else { return }
+      bots.configure(cell, row)
+      let opened =
+        switch row {
+        case .bot(let id): session.bot(id: id).map { self.isOpen(workspace: $0.homeWorktreeId, on: self.session) } ?? false
+        case .group(let id): isOpen(group: id, on: session)
+        default: false
+        }
+      cell.backgroundConfiguration = rowBackground(isOpen: opened)
     }
     let noticeCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { cell, _, text in
       var content = UIListContentConfiguration.cell()

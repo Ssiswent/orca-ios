@@ -66,7 +66,7 @@ enum GitDiffItem: Hashable {
 /// The files of one section, one diff at a time (source-control/review): lines with additions and removals
 /// coloured, three lines of context around each change and the rest folded until tapped. Tapping lines selects them
 /// for a note; the toolbar steps through the files, staging or marking them viewed on the way.
-final class GitDiffViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, CreaseReader {
+final class GitDiffViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, CreaseReader, DetailPage {
   /// How a file that isn't a working-tree change is read.
   enum Comparison {
     case workingTree
@@ -773,7 +773,7 @@ final class GitDiffViewController: UIViewController, UITableViewDataSource, UITa
         let acted = items.firstIndex(of: .change(entry)) ?? index
         items.remove(at: acted)
         if items.isEmpty {
-          navigationController?.popViewController(animated: true)
+          closePage()
         } else {
           show((acted < index ? index - 1 : index) % items.count)
         }

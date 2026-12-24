@@ -4,7 +4,7 @@ import UIKit
 
 /// One item's page (items/MobileBotItemPage.tsx): its title and words, Status, Snoozed and Chat, Done means, its
 /// links, and its Activity with a comment box below. The agent's question opens on a sheet of its own.
-final class BotItemViewController: UIViewController {
+final class BotItemViewController: UIViewController, DetailPage {
   var onOpenChat: ((String) -> Void)?
   /// The section it was opened from, in order; empty for a closed item not read yet.
   var walk: [String] = []

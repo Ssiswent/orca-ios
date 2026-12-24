@@ -683,7 +683,7 @@ final class AgentHistoryViewController: UITableViewController, UISearchResultsUp
 }
 
 /// One past session: where and when it ran, its recent messages, and the ways to pick it up again.
-final class AgentHistoryDetailViewController: UITableViewController {
+final class AgentHistoryDetailViewController: UITableViewController, DetailPage {
   private enum Row {
     case header
     case detail(String, String)

@@ -110,7 +110,7 @@ final class CrashReportsViewController: SettingsPageViewController {
   @objc private func rebuild() {
     let reports = CrashReports.shared.reports
     if reports.isEmpty, viewIfLoaded?.window != nil {
-      navigationController?.popViewController(animated: true)
+      closePage()
       return
     }
     sections = [

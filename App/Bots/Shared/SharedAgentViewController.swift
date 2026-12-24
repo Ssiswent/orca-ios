@@ -3,7 +3,8 @@ import UIKit
 
 /// A teammate's agent (bots/shared-agents/MobileSharedAgentPage.tsx): New chat, then your own chats with it. Opens
 /// while its owner's computer is away too, saying so.
-final class SharedAgentViewController: UITableViewController {
+final class SharedAgentViewController: UITableViewController, DetailPage {
+  var shareId: String { row.id }
   private enum Section { case start, chats }
 
   private var row: SharedAgents.Row

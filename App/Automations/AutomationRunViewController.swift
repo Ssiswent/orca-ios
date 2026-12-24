@@ -2,7 +2,7 @@ import OrcaCore
 import UIKit
 
 /// One run: how it went, what it left, and its agent (automations/AutomationRunDetails.tsx).
-final class AutomationRunViewController: AutomationPageController {
+final class AutomationRunViewController: AutomationPageController, DetailPage {
   private let history: AutomationRunHistory
   private let opened: AutomationRun
   /// The full row, read when the list's preview was cut.

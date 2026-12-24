@@ -4,8 +4,9 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// A room is tied to the paired host that listed it, including when another host has the same group ID.
-final class BotGroupViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
-  private let session: HostSession
+final class BotGroupViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, DetailPage {
+  let session: HostSession
+  var groupId: String { group.id }
   private let room: BotGroupRoom
   private var group: BotGroup
   private var history: BotGroupHistory?
@@ -443,7 +444,7 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
     }
     return menu + BotGroupActions.menu(
       for: group, session: session, from: self, onSaved: { [weak self] saved in self?.apply(saved) },
-      onDeleted: { [weak self] in self?.navigationController?.popViewController(animated: true) })
+      onDeleted: { [weak self] in self?.closePage() })
   }
 
   /// Takes this room's place, so Back still leaves the group.

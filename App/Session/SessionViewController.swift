@@ -424,6 +424,17 @@ final class SessionViewController: UIViewController, DetailPage {
   }
 
   /// Shows an agent's tab, brought back first when it has none.
+  /// Whether the tab on screen is this agent's.
+  func shows(sessionId: String?, paneKey: String?) -> Bool {
+    shownTabId != nil && tabs.agentTab(sessionId: sessionId, paneKey: paneKey)?.id == shownTabId
+  }
+
+  /// The lists beside and below mark what is on screen here.
+  private func pageShownChanged() {
+    shelf?.showOpenRow()
+    (splitViewController as? ColumnsController)?.pageChanged()
+  }
+
   func focus(sessionId: String?, paneKey: String?) {
     focusTask?.cancel()
     focusTask = nil
@@ -619,6 +630,7 @@ final class SessionViewController: UIViewController, DetailPage {
       refreshBodyState()
       return
     }
+    defer { pageShownChanged() }
     shownTabId = tab?.id
     shownTabKind = tab?.kind
     shownTerminalChat = terminalChat

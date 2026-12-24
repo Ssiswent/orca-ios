@@ -82,7 +82,7 @@ enum BotDirectory {
 
 /// The Bots tab (home/tabs/MobileHomeBotsTab.tsx): the bots that need the owner first, then every bot, room and
 /// desktop folder, newest activity first.
-final class BotsViewController: UIViewController, UICollectionViewDelegate, UISearchResultsUpdating {
+final class BotsViewController: UIViewController, UICollectionViewDelegate, UISearchResultsUpdating, OpenRowList {
   private enum Section: Hashable { case requests, needsYou, all, notes }
 
   private struct FolderKey: Hashable {
@@ -218,12 +218,22 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
     clock?.invalidate()
   }
 
+  private func isOpen(_ key: RowKey) -> Bool {
+    switch key {
+    case .bot(let id): bots[id].map { isOpen(workspace: $0.0.homeWorktreeId, on: $0.1) } ?? false
+    case .group(_, let id): groups[key].map { isOpen(group: id, on: $0.1) } ?? false
+    case .shared(_, let id): isOpen(sharedAgent: id)
+    default: false
+    }
+  }
+
+  func showOpenRow() { if isViewLoaded { dataSource.redraw(collection) } }
+
   private func makeDataSource() {
     let cell = UICollectionView.CellRegistration<UICollectionViewListCell, RowKey> { [weak self] cell, _, key in
-      self?.fill(cell, key)
-      var background = UIBackgroundConfiguration.listCell()
-      background.backgroundColor = Palette.bgBase
-      cell.backgroundConfiguration = background
+      guard let self else { return }
+      fill(cell, key)
+      cell.backgroundConfiguration = rowBackground(isOpen: isOpen(key))
     }
     dataSource = UICollectionViewDiffableDataSource(collectionView: collection) { collection, indexPath, key in
       collection.dequeueConfiguredReusableCell(using: cell, for: indexPath, item: key)

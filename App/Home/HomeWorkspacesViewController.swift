@@ -3,7 +3,7 @@ import UIKit
 
 /// The Sessions tab's Workspaces (home/workspaces/MobileHomeWorkspaces.tsx): every connected computer's workspaces, in
 /// the sections and rows of one computer's own list, with options that stay on this phone.
-final class HomeWorkspacesViewController: UIViewController {
+final class HomeWorkspacesViewController: UIViewController, OpenRowList {
   private enum Item: Hashable {
     case workspace(String)
     /// The quiet workspaces a section folds away.
@@ -266,7 +266,7 @@ final class HomeWorkspacesViewController: UIViewController {
         configuration.onToggleChildren = { [weak self] in self?.toggle(row.foldKey) }
       }
       cell.contentConfiguration = configuration
-      cell.backgroundConfiguration = Self.background()
+      cell.backgroundConfiguration = self.rowBackground(isOpen: self.isOpen(workspace: worktree.id, on: session))
     }
     let moreCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [weak self] cell, _, id in
       guard let self else { return }
@@ -277,7 +277,7 @@ final class HomeWorkspacesViewController: UIViewController {
           : String.localizedStringWithFormat(
             String(localized: "homeWorkspaces.simple.more", defaultValue: "%1$lld more"), self.sections[id]?.foldedCount ?? 0),
         open: open)
-      cell.backgroundConfiguration = Self.background()
+      cell.backgroundConfiguration = self.rowBackground()
     }
     let configureHeader = { [weak self] (header: WorkspaceSectionHeader, path: IndexPath) in
       guard let self, let id = self.dataSource.sectionIdentifier(for: path.section), let section = self.sections[id] else { return }
@@ -298,11 +298,7 @@ final class HomeWorkspacesViewController: UIViewController {
     }
   }
 
-  private static func background() -> UIBackgroundConfiguration {
-    var background = UIBackgroundConfiguration.listCell()
-    background.backgroundColor = Palette.bgBase
-    return background
-  }
+  func showOpenRow() { if isViewLoaded { dataSource.redraw(collection) } }
 }
 
 extension HomeWorkspacesViewController: UICollectionViewDelegate {

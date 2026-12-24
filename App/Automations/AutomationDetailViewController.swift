@@ -2,7 +2,7 @@ import OrcaCore
 import UIKit
 
 /// An automation: its switch, when and where it runs, what it does and its last runs (automations/AutomationDetail.tsx).
-final class AutomationDetailViewController: AutomationPageController {
+final class AutomationDetailViewController: AutomationPageController, DetailPage {
   private let id: String
   private let history: AutomationRunHistory
   /// Shows the Runs tab with this automation's runs.
@@ -30,7 +30,7 @@ final class AutomationDetailViewController: AutomationPageController {
     history.follow()
     // Deleted on the computer or by another phone.
     if model.loaded, model.row(id) == nil, !model.busy, navigationController?.topViewController === self, presentedViewController == nil {
-      navigationController?.popViewController(animated: true)
+      closePage()
     }
   }
 
@@ -179,7 +179,7 @@ final class AutomationDetailViewController: AutomationPageController {
       UIAlertAction(title: String(localized: "common.delete", defaultValue: "Delete"), style: .destructive) { [weak self] _ in
         self?.model.delete(automation) { [weak self] in
           guard let self, self.navigationController?.topViewController === self else { return }
-          self.navigationController?.popViewController(animated: true)
+          self.closePage()
         }
       })
     sheet.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))

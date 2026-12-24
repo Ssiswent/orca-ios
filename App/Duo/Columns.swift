@@ -106,11 +106,16 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
   func showDetail(_ page: UIViewController) {
     setViewController(page, for: .secondary)
     show(.secondary)
+    pageChanged()
   }
+
+  /// The lists mark the row whose page is open beside them.
+  func pageChanged() { list.openRowChanged() }
 
   /// Back to the placeholder: the page on show went away (its workspace was deleted, its tab closed).
   func closeDetail() {
     setViewController(EmptyDetailViewController(), for: .secondary)
+    pageChanged()
   }
 
   /// The second column's own stack, when the columns are side by side.
@@ -146,6 +151,7 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     }
     foldedStack = nil
     movingColumns = false
+    pageChanged()
     list.updateTabBar(animated: false)
   }
 
@@ -161,10 +167,12 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
       movingColumns = false
       list.updateTabBar(animated: false)
       view.setNeedsLayout()
+      pageChanged()
     }
     // Unfolded while a detail page was on top of the list: it moves beside the list with everything pushed on it.
     let stack = list.viewControllers
-    guard let index = stack.firstIndex(where: { $0 is DetailPage }), index > 0 else { return }
+    guard let index = stack.indices.dropFirst().first(where: { ListNavigationController.opensBeside(stack[$0], over: stack[$0 - 1]) })
+    else { return }
     let moved = Array(stack[index...])
     list.setViewControllers(Array(stack[..<index]), animated: false)
     setViewController(moved[0], for: .secondary)
@@ -203,8 +211,13 @@ final class ListNavigationController: UINavigationController, UINavigationContro
     if tabBarController.isTabBarHidden != hidden { tabBarController.setTabBarHidden(hidden, animated: animated) }
   }
 
+  /// Pages to read or work in, and whatever Settings leads to.
+  static func opensBeside(_ page: UIViewController, over top: UIViewController?) -> Bool {
+    top != nil && (page is DetailPage || top is SettingsViewController)
+  }
+
   override func pushViewController(_ viewController: UIViewController, animated: Bool) {
-    if let columns, !columns.isCollapsed, !columns.movingColumns, viewController is DetailPage, !viewControllers.isEmpty {
+    if let columns, !columns.isCollapsed, !columns.movingColumns, Self.opensBeside(viewController, over: topViewController) {
       columns.showDetail(viewController)
       return
     }

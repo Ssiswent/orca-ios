@@ -6,7 +6,7 @@ import UIKit
 /// highlighted, images zoomable, PDFs, Office files and audio/video copied to the phone and shown by Quick Look.
 /// Whole text can be edited and saved while disk still holds what was read. Also a session's Markdown tab,
 /// which reads and saves the desktop editor's own text.
-final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, QLPreviewControllerDataSource, UITextViewDelegate, CreaseReader {
+final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, QLPreviewControllerDataSource, UITextViewDelegate, CreaseReader, DetailPage {
   enum Kind {
     case text, image, media
 
@@ -449,7 +449,7 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
       UIAlertAction(title: String(localized: "files.filePreviewScreen.discard", defaultValue: "Discard"), style: .destructive) {
         [weak self] _ in
         self?.edit?.discard()
-        self?.navigationController?.popViewController(animated: true)
+        self?.closePage()
       })
     present(alert, animated: true)
   }

@@ -475,7 +475,7 @@ private final class CommitRowCell: UITableViewCell {
 
 /// One commit (MobileCommitDetailPage.tsx): its message, author, date and whether origin has it, then the
 /// files it changed. The ⋯ menu copies the SHA.
-final class CommitDetailViewController: UIViewController, CreaseLister {
+final class CommitDetailViewController: UIViewController, CreaseLister, DetailPage {
   private let session: HostSession
   private let worktreeId: String
   private let commit: GitHistoryItem
