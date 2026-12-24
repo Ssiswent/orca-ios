@@ -11,7 +11,7 @@ import Testing
   }
 
   @Test func lookupReadsEveryOutcome() throws {
-    guard case .found(let found) = try PullRequestLookup(["kind": "found", "pr": ["number": 3, "state": "draft"]]) else {
+    guard case .found(let found, _) = try PullRequestLookup(["kind": "found", "pr": ["number": 3, "state": "draft"]]) else {
       Issue.record("expected found")
       return
     }
@@ -22,7 +22,7 @@ import Testing
     #expect(try PullRequestLookup(["kind": "upstream-error", "message": "rate limited"]) == .upstreamError("rate limited"))
     #expect(try PullRequestLookup(["revalidation": ["invalidated": true, "retryAfterMs": 500]]) == .revalidating(retryAfter: 0.5))
     // Older hosts answer with the bare PR.
-    guard case .found(let bare) = try PullRequestLookup(["number": 9, "state": "merged"]) else {
+    guard case .found(let bare, _) = try PullRequestLookup(["number": 9, "state": "merged"]) else {
       Issue.record("expected bare PR")
       return
     }

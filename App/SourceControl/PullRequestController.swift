@@ -146,7 +146,7 @@ final class PullRequestController {
         linkedPR = linked
         refreshFailed = false
         switch lookup {
-        case .found(let pr):
+        case .found(let pr, let retry):
           let previous = self.pr?.number
           state = .ready(pr)
           if previous != pr.number {
@@ -156,7 +156,11 @@ final class PullRequestController {
           }
           changed()
           await readDetails(pr, intent: intent)
-          if !Task.isCancelled { scheduleLiveRead() }
+          if !Task.isCancelled {
+            scheduleLiveRead()
+            // Ten seconds at least, so a host that keeps asking isn't hurried.
+            retryLater(retry.map { max(10, $0) }, intent: .background)
+          }
         case .none(let retry):
           state = .none(orphanLinkedPR: linked)
           details = nil
@@ -216,13 +220,13 @@ final class PullRequestController {
         ? String(localized: "session.prSidebarState.loadFailed", defaultValue: "Unable to load pull request") : message)
   }
 
-  private func retryLater(_ seconds: Double?) {
+  private func retryLater(_ seconds: Double?, intent: ReviewReadIntent = .open) {
     guard let seconds, let branch else { return }
     let headSha = headSha
     retryTask = Task { [weak self] in
       try? await Task.sleep(for: .seconds(max(1, seconds)))
       guard !Task.isCancelled else { return }
-      self?.load(branch: branch, headSha: headSha, gitStatus: nil)
+      self?.load(branch: branch, headSha: headSha, gitStatus: nil, intent: intent)
     }
   }
 

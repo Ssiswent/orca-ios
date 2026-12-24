@@ -228,7 +228,7 @@ extension HostAPI {
     if let headSha { params["currentHeadOid"] = .string(headSha) }
     if intent == .refresh { params.merge(["force": true, "userRefresh": true, "wakeWslDistro": true]) { $1 } }
     let reply = try await connection.request("hostedReview.forBranch", prParams(worktreeId, params), timeout: .seconds(60))
-    return PullRequestInfo(gitLab: reply).map(PullRequestLookup.found) ?? .none(retryAfter: nil)
+    return PullRequestInfo(gitLab: reply).map { .found($0) } ?? .none(retryAfter: nil)
   }
 
   private func gitLabItem(worktreeId: String, pr: PullRequestInfo, wake: Bool = false) async throws -> JSONValue {

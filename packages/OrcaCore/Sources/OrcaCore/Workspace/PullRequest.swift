@@ -167,7 +167,8 @@ public struct PullRequestInfo: Sendable, Equatable {
 
 /// What `github.prForBranch` found for the branch.
 public enum PullRequestLookup: Sendable, Equatable {
-  case found(PullRequestInfo)
+  /// `retryAfter` when this is the host's last answer and a newer one is on its way.
+  case found(PullRequestInfo, retryAfter: Double? = nil)
   /// No pull request; `retryAfter` when the host is still revalidating and asks to be read again that soon.
   case none(retryAfter: Double?)
   /// The host kept no answer yet; read again after this many seconds.
@@ -184,7 +185,7 @@ public enum PullRequestLookup: Sendable, Equatable {
       self = .none(retryAfter: retry)
     case "found":
       guard let pr = PullRequestInfo(json["pr"] ?? .null) else { throw PullRequestReplyError.unreadable }
-      self = .found(pr)
+      self = .found(pr, retryAfter: retry)
     case .some:
       throw PullRequestReplyError.unreadable
     case nil:
@@ -194,7 +195,7 @@ public enum PullRequestLookup: Sendable, Equatable {
         self = .revalidating(retryAfter: retry ?? 5)
       } else if let pr = PullRequestInfo(json) {
         // Older hosts answer with the bare PR.
-        self = .found(pr)
+        self = .found(pr, retryAfter: retry)
       } else {
         throw PullRequestReplyError.unreadable
       }
