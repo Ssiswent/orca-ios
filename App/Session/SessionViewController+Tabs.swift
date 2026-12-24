@@ -286,53 +286,37 @@ extension SessionViewController {
     }
   }
 
-  /// `typed` and `failure`: a rename that didn't take asks again with what was typed.
-  func rename(_ tab: SessionTab, typed: String? = nil, failure: String? = nil, was: ChatStatus? = nil) {
+  func rename(_ tab: SessionTab) {
     let chat = tab.chatSessionId
-    let baseline = was ?? chat.flatMap { session.chatStatuses[$0] }
-    let alert = UIAlertController(
-      title: chat != nil
-        ? String(localized: "session.sheets.renameChat", defaultValue: "Rename chat")
-        : String(localized: "session.sheets.renameTerminal", defaultValue: "Rename terminal"),
-      message: failure, preferredStyle: .alert)
-    alert.addTextField { field in
-      field.text = typed ?? tab.title
-      field.placeholder =
-        chat != nil
-        ? String(localized: "session.sheets.chatName", defaultValue: "Chat name")
-        : String(localized: "session.sheets.terminalName", defaultValue: "Terminal name")
-      field.clearButtonMode = .always
-      field.autocapitalizationType = .sentences
-      field.returnKeyType = .done
-    }
-    alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
-    let save = UIAlertAction(title: String(localized: "common.save", defaultValue: "Save"), style: .default) {
-      [weak self, weak alert] _ in
-      let text = alert?.textFields?.first?.text ?? ""
-      guard text != tab.title || failure != nil else { return }
-      self?.send(rename: tab, to: text, was: baseline)
-    }
-    alert.addAction(save)
-    alert.preferredAction = save
-    present(alert, animated: true)
-  }
-
-  private func send(rename tab: SessionTab, to text: String, was: ChatStatus?) {
+    let was = chat.flatMap { session.chatStatuses[$0] }
     let api = session.api
     let selector = selector
     let capabilities = hostCapabilities
-    Task { [weak self] in
-      do {
-        if let chat = tab.chatSessionId {
+    NamePrompt(
+      session: session, draftKey: "tab:\(session.host.id):\(tab.id)",
+      title: chat != nil
+        ? String(localized: "session.sheets.renameChat", defaultValue: "Rename chat")
+        : String(localized: "session.sheets.renameTerminal", defaultValue: "Rename terminal"),
+      current: tab.title,
+      field: { field in
+        field.placeholder =
+          chat != nil
+          ? String(localized: "session.sheets.chatName", defaultValue: "Chat name")
+          : String(localized: "session.sheets.terminalName", defaultValue: "Terminal name")
+        field.clearButtonMode = .always
+        field.autocapitalizationType = .sentences
+      },
+      isTaken: { [weak self] name in self?.tabs.tabs.first { $0.id == tab.id }?.title == name },
+      failure: { Self.renameFailure($0, chat: chat != nil) },
+      write: { text in
+        if let chat {
           guard let name = normalizedChatName(text) else { throw ChatRenameFailure.empty }
           try await api.renameTab(chat: chat, to: name, was: was, capabilities: capabilities, worktree: selector)
         } else if let handle = tab.terminalHandle {
-          try await api.renameTab(terminal: handle, to: text.trimmingCharacters(in: .whitespacesAndNewlines))
+          try await api.renameTab(terminal: handle, to: text)
         }
-      } catch {
-        self?.rename(tab, typed: text, failure: Self.renameFailure(error, chat: tab.chatSessionId != nil), was: was)
       }
-    }
+    ).present(from: self)
   }
 
   private static func renameFailure(_ error: Error, chat: Bool) -> String {

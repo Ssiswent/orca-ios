@@ -881,17 +881,18 @@ final class FileExplorerViewController: UITableViewController, UISearchResultsUp
         ? String(localized: "files.fileExplorerRowActions.newFolder", defaultValue: "New folder")
         : String(localized: "files.fileExplorerRowActions.newFile", defaultValue: "New file"),
       message: folder, isDirectory: isDirectory, initial: "",
-      submit: String(localized: "files.fileExplorerRowActions.create", defaultValue: "Create")
-    ) { [weak self] name in
-      guard let self else { return }
-      let target = FilePaths.child(folder, name)
-      change({ [worktreeId] in try await $0.createEntry(worktreeId: worktreeId, path: target, isDirectory: isDirectory) }) {
+      submit: String(localized: "files.fileExplorerRowActions.create", defaultValue: "Create"),
+      failure: {
         String(
           format: isDirectory
             ? String(localized: "files.fileExplorerRowActions.newFolderFailed", defaultValue: "Couldn't create the folder. %1$@")
             : String(localized: "files.fileExplorerRowActions.newFileFailed", defaultValue: "Couldn't create the file. %1$@"),
           Self.reason($0))
-      } then: { [weak self] in
+      }
+    ) { [weak self, worktreeId, api = session.api] name in
+      let target = FilePaths.child(folder, name)
+      try await api.createEntry(worktreeId: worktreeId, path: target, isDirectory: isDirectory)
+      return { [weak self] in
         guard let self, !isDirectory else { return }
         push(FilePreviewViewController(session: session, worktreeId: worktreeId, path: target, startsEditing: true))
       }
@@ -902,15 +903,15 @@ final class FileExplorerViewController: UITableViewController, UISearchResultsUp
     let name = FilePaths.name(target)
     askName(
       title: String(localized: "files.fileExplorerRowActions.rename", defaultValue: "Rename"), message: target,
-      isDirectory: isDirectory, initial: name, submit: String(localized: "files.fileExplorerRowActions.rename", defaultValue: "Rename")
-    ) { [weak self] next in
-      guard let self, next != name else { return }
-      let destination = FilePaths.child(FilePaths.parent(target), next)
-      change({ [worktreeId] in try await $0.renameEntry(worktreeId: worktreeId, from: target, to: destination) }) {
+      isDirectory: isDirectory, initial: name, submit: String(localized: "files.fileExplorerRowActions.rename", defaultValue: "Rename"),
+      failure: {
         String(
           format: String(localized: "files.fileExplorerRowActions.renameFailed", defaultValue: "Couldn't rename %1$@. %2$@"), name,
           Self.reason($0))
       }
+    ) { [worktreeId, api = session.api] next in
+      try await api.renameEntry(worktreeId: worktreeId, from: target, to: FilePaths.child(FilePaths.parent(target), next))
+      return nil
     }
   }
 
@@ -953,44 +954,46 @@ final class FileExplorerViewController: UITableViewController, UISearchResultsUp
     present(sheet, animated: true)
   }
 
+  /// `write` returns what follows once the folder is read again.
   private func askName(
-    title: String, message: String, isDirectory: Bool, initial: String, submit: String, _ done: @escaping (String) -> Void
+    title: String, message: String, isDirectory: Bool, initial: String, submit: String, failure: @escaping (Error) -> String,
+    _ write: @escaping (String) async throws -> (() -> Void)?
   ) {
-    let alert = UIAlertController(title: title, message: message.isEmpty ? nil : message, preferredStyle: .alert)
-    let send = UIAlertAction(title: submit, style: .default) { [weak alert] _ in
-      let name = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-      let parts = name.split(separator: "/", omittingEmptySubsequences: false)
-      guard !name.isEmpty, !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else { return }
-      done(name)
-    }
-    send.isEnabled = !initial.isEmpty
-    alert.addTextField { field in
-      field.placeholder =
-        isDirectory
-        ? String(localized: "files.fileExplorerRowActions.folderName", defaultValue: "Folder name")
-        : String(localized: "files.fileExplorerRowActions.fileName", defaultValue: "File name")
-      field.text = initial
-      field.autocapitalizationType = .none
-      field.autocorrectionType = .no
-      field.smartDashesType = .no
-      field.smartQuotesType = .no
-      field.addAction(
-        UIAction { [weak field, weak send] _ in
-          send?.isEnabled = field?.text?.contains { !$0.isWhitespace } ?? false
-        }, for: .editingChanged)
-    }
-    alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
-    alert.addAction(send)
-    alert.preferredAction = send
-    present(alert, animated: true) { [weak alert] in
-      // The name without its extension, ready to type over.
-      guard let field = alert?.textFields?.first, !initial.isEmpty else { return }
-      let stem = isDirectory ? "" : (initial as NSString).deletingPathExtension
-      let length = stem.isEmpty || initial.hasPrefix(".") && !initial.dropFirst().contains(".") ? initial.utf16.count : stem.utf16.count
-      if let end = field.position(from: field.beginningOfDocument, offset: length) {
-        field.selectedTextRange = field.textRange(from: field.beginningOfDocument, to: end)
+    NamePrompt(
+      session: session, draftKey: "file:\(session.host.id):\(worktreeId):\(message):\(initial):\(isDirectory)", title: title,
+      hint: message.isEmpty ? nil : message, current: initial, save: submit,
+      field: { field in
+        field.placeholder =
+          isDirectory
+          ? String(localized: "files.fileExplorerRowActions.folderName", defaultValue: "Folder name")
+          : String(localized: "files.fileExplorerRowActions.fileName", defaultValue: "File name")
+        field.autocapitalizationType = .none
+        field.autocorrectionType = .no
+        field.smartDashesType = .no
+        field.smartQuotesType = .no
+      },
+      shown: { field in
+        // The name without its extension, ready to type over.
+        guard field.text == initial, !initial.isEmpty else { return }
+        let stem = isDirectory ? "" : (initial as NSString).deletingPathExtension
+        let length = stem.isEmpty || initial.hasPrefix(".") && !initial.dropFirst().contains(".") ? initial.utf16.count : stem.utf16.count
+        if let end = field.position(from: field.beginningOfDocument, offset: length) {
+          field.selectedTextRange = field.textRange(from: field.beginningOfDocument, to: end)
+        }
+      },
+      allows: { name in
+        !name.isEmpty && !name.split(separator: "/", omittingEmptySubsequences: false).contains { $0.isEmpty || $0 == "." || $0 == ".." }
+      },
+      failure: failure,
+      write: { [weak self] name in
+        let after = try await write(name)
+        guard let self else { return }
+        state.changed()
+        reload()
+        if !query.isEmpty { rebuild() }
+        after?()
       }
-    }
+    ).present(from: self)
   }
 
   // MARK: Uploads

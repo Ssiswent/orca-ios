@@ -317,45 +317,34 @@ struct WorkspaceMenu {
   // MARK: Rename
 
   /// Empty goes back to the automatic name; unchanged text isn't written, as that would pin it.
-  private func rename(draft: String? = nil, failure: String? = nil) {
+  private func rename() {
     let hint: String? =
       !worktree.branch.isEmpty
       ? String(localized: "hostScreen.workspaceRenameSheet.emptyUsesBranch", defaultValue: "Leave empty to use the branch name.")
       : worktree.detachedHead
         ? nil
         : String(localized: "hostScreen.workspaceRenameSheet.emptyUsesFolder", defaultValue: "Leave empty to use the folder name.")
-    let alert = UIAlertController(
-      title: String(localized: "hostScreen.workspaceRenameSheet.title", defaultValue: "Rename Workspace"),
-      message: failure ?? hint, preferredStyle: .alert)
-    alert.addTextField { field in
-      field.text = draft ?? worktree.displayName
-      field.placeholder = worktree.automaticName
-      field.clearButtonMode = .whileEditing
-      field.returnKeyType = .done
-      Task { @MainActor in field.selectAll(nil) }
-    }
-    alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
-    let save = UIAlertAction(title: String(localized: "common.save", defaultValue: "Save"), style: .default) { [weak alert] _ in
-      let name = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-      guard name != worktree.displayName else { return }
-      let shown = name.isEmpty ? worktree.automaticName : name
-      Task {
-        do {
-          try await session.edit(worktree: worktree.id) { $0.displayName = shown } write: {
-            try await api.rename(worktree: worktree.selector, to: name)
-          }
-        } catch {
-          let reason = (error as? RPCError)?.message ?? Self.refused
-          rename(
-            draft: name,
-            failure: String(
-              format: String(
-                localized: "hostScreen.workspaceRenameSheet.failed", defaultValue: "Couldn't rename the workspace. %1$@"), reason))
-        }
+    let id = worktree.id
+    NamePrompt(
+      session: session, draftKey: "workspace:\(session.host.id):\(id)",
+      title: String(localized: "hostScreen.workspaceRenameSheet.title", defaultValue: "Rename Workspace"), hint: hint,
+      current: worktree.displayName,
+      field: { field in
+        field.placeholder = worktree.automaticName
+        field.clearButtonMode = .whileEditing
+      },
+      shown: { $0.selectAll(nil) },
+      isTaken: { name in session.worktree(id: id)?.displayName == (name.isEmpty ? worktree.automaticName : name) },
+      failure: { error in
+        String(
+          format: String(
+            localized: "hostScreen.workspaceRenameSheet.failed", defaultValue: "Couldn't rename the workspace. %1$@"),
+          (error as? RPCError)?.message ?? Self.refused)
+      },
+      write: { name in
+        let shown = name.isEmpty ? worktree.automaticName : name
+        try await session.edit(worktree: id) { $0.displayName = shown } write: { try await api.rename(worktree: worktree.selector, to: name) }
       }
-    }
-    alert.addAction(save)
-    alert.preferredAction = save
-    presenter?.topPresenter.present(alert, animated: true)
+    ).present(from: presenter)
   }
 }

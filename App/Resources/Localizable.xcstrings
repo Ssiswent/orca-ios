@@ -364889,6 +364889,60 @@
             "state": "translated",
             "value": "%1$@ 已离线，你输入的内容会保留在这里，直到可以保存"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 已離線。你的文字會保留在這裡，直到可以儲存為止。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ist offline. Der Text bleibt hier, bis gespeichert werden kann."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ está sin conexión. Tu texto se queda aquí hasta que puedas guardarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ est hors ligne. Votre texte reste ici jusqu'à ce que vous puissiez l'enregistrer."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ はオフラインです。保存できるようになるまで、入力内容はここに残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@이(가) 오프라인입니다. 저장할 수 있을 때까지 입력한 내용이 여기에 유지됩니다."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ está offline. Seu texto fica aqui até que você possa salvar."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ не в сети. Ваш текст останется здесь, пока вы не сможете сохранить."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ çevrimdışı. Metniniz, kaydedebilene kadar burada kalır."
+          }
         }
       }
     },
@@ -364905,6 +364959,60 @@
           "stringUnit": {
             "state": "translated",
             "value": "尚未确认，%1$@ 恢复连接后 Orca 会检查名称"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未確認。%1$@ 恢復連線後，Orca 會檢查名稱。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nicht bestätigt. Orca prüft den Namen, sobald %1$@ wieder erreichbar ist."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún sin confirmar. Orca comprobará el nombre cuando %1$@ vuelva a estar conectado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas encore confirmé. Orca vérifiera le nom quand %1$@ sera de retour."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まだ確認されていません。%1$@ が復帰すると、Orca が名前を確認します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 확인되지 않았습니다. %1$@이(가) 다시 연결되면 Orca가 이름을 확인합니다."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ainda não confirmado. O Orca verifica o nome quando %1$@ voltar."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока не подтверждено. Orca проверит имя, когда %1$@ вернётся."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henüz doğrulanmadı. %1$@ yeniden bağlandığında Orca adı kontrol edecek."
           }
         }
       }
