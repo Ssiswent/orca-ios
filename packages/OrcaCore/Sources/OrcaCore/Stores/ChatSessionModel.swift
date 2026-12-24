@@ -244,6 +244,13 @@ public final class ChatSessionModel {
   /// The last frames this session showed, kept across launches (`FrameCache`).
   @ObservationIgnored private lazy var cache = FrameCache(name: "chat-" + sessionId)
 
+  @ObservationIgnored private lazy var reader = ChatStreamReader(api: api, sessionId: sessionId)
+
+  /// Whether the chat is on screen: its replies only stream word by word while it is.
+  public func setOnScreen(_ shown: Bool) {
+    if !isTerminalChat { reader.setShown(shown) }
+  }
+
   public func start() {
     guard streamTask == nil else {
       return
@@ -266,13 +273,15 @@ public final class ChatSessionModel {
           return
         }
         // Every open starts from a snapshot, which replaces what is held.
-        let subscription = await self.api.chat(sessionId: self.sessionId, resumingFrom: nil)
+        let subscription = await self.reader.open(capabilities: self.host?.status?.capabilities ?? self.capabilities)
         do {
           for try await frame in subscription.events {
+            guard let frame = self.reader.read(frame) else { break }
             self.apply(frame)
             delay = .milliseconds(500)
           }
         } catch let error as RPCError {
+          if self.reader.refused(error) { continue }
           if self.transcript.items.isEmpty {
             self.phase = .failed(error.message.isEmpty ? error.code : error.message)
           }
@@ -290,6 +299,7 @@ public final class ChatSessionModel {
   public func stop() {
     streamTask?.cancel()
     streamTask = nil
+    if !isTerminalChat { reader.close() }
     if isTerminalChat { applyTerminal(["type": "end"]) }
     stopWatchingWorkers()
   }

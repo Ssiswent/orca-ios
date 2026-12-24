@@ -239,17 +239,20 @@ public struct HostAPI: Sendable {
   // MARK: Chat
 
   /// Opens a chat's stream. Without `capabilities` the host sends whole items every time.
-  public func chat(sessionId: String, resumingFrom cursor: TranscriptCursor?) async -> RPCSubscription {
-    var params: [String: JSONValue] = ["sessionId": .string(sessionId)]
-    if let cursor {
-      params["cursor"] = cursor.json
-    }
-    return await connection.subscribe(
-      "agentSession.subscribe", .object(params),
+  public func chat(sessionId: String, resumingFrom cursor: TranscriptCursor?, capabilities: JSONValue? = nil) async -> RPCSubscription {
+    await connection.subscribe(
+      "agentSession.subscribe", chatParams(sessionId: sessionId, resumingFrom: cursor, capabilities: capabilities),
       // Without the opener's id the host would end every stream of this session on the socket.
       release: .requestKeyed(method: "agentSession.unsubscribe") { openerId in
         ["sessionId": .string(sessionId), "subscriptionId": .string(openerId)]
       })
+  }
+
+  func chatParams(sessionId: String, resumingFrom cursor: TranscriptCursor?, capabilities: JSONValue?) -> JSONValue {
+    var params: [String: JSONValue] = ["sessionId": .string(sessionId)]
+    params["cursor"] = cursor?.json
+    params["capabilities"] = capabilities
+    return .object(params)
   }
 
   /// An older page, or nil when the host answered with a reset instead.
