@@ -149,6 +149,37 @@ public struct SessionTabs: Sendable, Equatable {
   }
 }
 
+/// Whether and how the desktop can update itself (host-descriptors/host-orca-update-support.ts).
+public struct HostUpdateSupport: Sendable, Equatable {
+  public var installMode: String
+  public var automatic: Bool
+  public var reason: String
+  public var manualOnly: Bool
+
+  init?(_ json: JSONValue?) {
+    guard let mode = json?["installMode"]?.stringValue, let automatic = json?["automatic"]?.boolValue,
+      let reason = json?["reason"]?.stringValue
+    else {
+      return nil
+    }
+    installMode = mode
+    self.automatic = automatic
+    self.reason = reason
+    manualOnly = json?["manualOnly"]?.boolValue == true
+  }
+}
+
+/// Whether this app and the desktop understand each other (transport/connection/protocol-compat.ts).
+public enum ProtocolCompatibility: Sendable, Equatable {
+  /// The protocol this client speaks, and the oldest desktop it can talk to.
+  public static let mobileVersion = 3
+  public static let minDesktopVersion = 2
+
+  case compatible
+  case appTooOld
+  case desktopTooOld
+}
+
 /// The parts of `status.get` this client reads. Every field is optional on the wire.
 public struct HostStatus: Sendable, Equatable {
   public var machineName: String?
@@ -161,8 +192,22 @@ public struct HostStatus: Sendable, Equatable {
   public var pairedDeviceId: String?
   /// The desktop has its Floating Workspace turned on (host-status-gates.ts): only an explicit true counts.
   public var floatingWorkspaceEnabled: Bool
+  public var protocolVersion: Int?
+  public var minCompatibleMobileVersion: Int?
+  public var runtimeId: String?
+  /// The desktop's own store identity, the same however the phone reaches it.
+  public var installationId: String?
+  /// This phone was paired with a link for another desktop, so the host leaves every chat out of its tabs.
+  public var agentSessionsHidden: Bool
+  public var updateSupport: HostUpdateSupport?
 
   public init(_ json: JSONValue) {
+    protocolVersion = json["protocolVersion"]?.intValue
+    minCompatibleMobileVersion = json["minCompatibleMobileVersion"]?.intValue
+    runtimeId = json["runtimeId"]?.stringValue
+    installationId = json["hostDescriptor"]?["installationId"]?.stringValue
+    agentSessionsHidden = json["agentSessionsHidden"]?.boolValue == true
+    updateSupport = HostUpdateSupport(json["remoteUpdateSupport"])
     machineName = json["machineName"]?.stringValue
     appVersion = json["appVersion"]?.stringValue
     hostPlatform = json["hostPlatform"]?.stringValue
@@ -175,6 +220,12 @@ public struct HostStatus: Sendable, Equatable {
     let entries = json["capabilities"]?.arrayValue ?? []
     let strings = entries.compactMap(\.stringValue)
     capabilities = strings.count == entries.count ? Set(strings) : []
+  }
+
+  public var compatibility: ProtocolCompatibility {
+    if ProtocolCompatibility.mobileVersion < minCompatibleMobileVersion ?? 0 { return .appTooOld }
+    if protocolVersion ?? 0 < ProtocolCompatibility.minDesktopVersion { return .desktopTooOld }
+    return .compatible
   }
 
   public func supports(_ capability: String) -> Bool {

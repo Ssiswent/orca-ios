@@ -21,6 +21,9 @@ public enum HostCapability {
   public static let terminalSource = "agent-session.structured.cli-source.v1"
   public static let chatPlacement = "agentSession.create.tab-placement.v1"
   public static let restartResume = "agent-session.restart-resume.phone.v1"
+  public static let deviceKey = "pairing.device-key.v1"
+  public static let deviceLabelRefresh = "pairing.device-label-refresh.v1"
+  public static let remotePush = "notifications.remote-push.v1"
   public static let ticketExchange = "pairing.ticket-exchange.v1"
   public static let terminalQueryReply = "terminal.query-reply-input.v1"
 }
@@ -44,7 +47,8 @@ public enum ClientCapability {
 /// See `docs/protocol/rpc-surface.md` for the wire shapes.
 public struct HostAPI: Sendable {
   public let connection: OrcaConnection
-  /// This install's stable id, which names the phone as a terminal viewer and input driver.
+  /// Names the phone as a terminal viewer and input driver: this install's id, or the id the host gave
+  /// this device when it signs in with its own key, by which the host names that socket.
   public let clientId: String
 
   public init(connection: OrcaConnection, clientId: String) {
@@ -262,7 +266,7 @@ public struct HostAPI: Sendable {
         throw AgentLaunchFailure(error, replayed: replayed)
       } catch is CancellationError {
         throw CancellationError()
-      } catch let error as ConnectionError where !replayed && (error == .interrupted || error == .closed) {
+      } catch let error as ConnectionError where !replayed && (error == .interrupted || error == .notSent || error == .closed) {
         replayed = true
       } catch {
         throw AgentLaunchFailure.unconfirmed(nil)

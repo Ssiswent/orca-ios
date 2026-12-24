@@ -136,7 +136,8 @@ public enum RelayError: Error, Sendable, Equatable {
   /// The cell refused or closed with one of its codes.
   case closed(code: Int)
   case invalidHello
-  case directorRefused(status: Int)
+  /// `retryAfter`: seconds the director asked to be left alone, within its cap.
+  case directorRefused(status: Int, retryAfter: Double? = nil)
   case noUsableCredential
 }
 
@@ -169,29 +170,66 @@ public protocol RelayDirector: Sendable {
 }
 
 public struct HTTPRelayDirector: RelayDirector {
+  static let maxResponseBytes = 16 * 1024
+  static let maxRetryAfter: Double = 120
+
   private let session: URLSession
+  private let budget = TimeoutBudget()
 
   public init(session: URLSession = URLSession(configuration: .ephemeral)) {
     self.session = session
   }
 
   public func resolve(_ endpoint: RelayEndpoint, resumeToken: String) async throws -> RelayEndpoint {
-    guard let url = URL(string: "/v1/resolve", relativeTo: URL(string: endpoint.directorUrl)) else {
+    do {
+      return try await post(endpoint, resumeToken: resumeToken, to: endpoint.directorUrl)
+    } catch let refusal as RelayError {
+      throw refusal
+    } catch {
+      // Where the director's name is unreachable, the cell last assigned often answers for it. Only an
+      // answer naming that cell itself is used, and only its pause is honoured; other refusals say nothing.
+      guard Self.isOrigin(endpoint.cellUrl), endpoint.cellUrl != endpoint.directorUrl else { throw error }
+      do {
+        let resolved = try await post(endpoint, resumeToken: resumeToken, to: endpoint.cellUrl)
+        guard resolved.cellUrl == endpoint.cellUrl else { throw error }
+        return resolved
+      } catch RelayError.directorRefused(let status, let retryAfter?) where status == 429 || status == 503 {
+        throw RelayError.directorRefused(status: status, retryAfter: retryAfter)
+      } catch _ {
+        throw error
+      }
+    }
+  }
+
+  private func post(_ endpoint: RelayEndpoint, resumeToken: String, to origin: String) async throws -> RelayEndpoint {
+    guard let url = URL(string: "/v1/resolve", relativeTo: URL(string: origin)) else {
       throw RelayError.directorRefused(status: 0)
     }
-    var request = URLRequest(url: url, timeoutInterval: 5)
+    var request = URLRequest(url: url, timeoutInterval: budget.seconds)
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "content-type")
     request.httpBody = Data(
       (["v": 1, "relayHostId": .string(endpoint.relayHostId), "resumeToken": .string(resumeToken)] as JSONValue).serialized().utf8)
-    let (data, response) = try await session.data(for: request)
-    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-    guard (200..<300).contains(status), data.count <= 64 * 1024 else {
+    let data: Data
+    let response: URLResponse
+    do {
+      (data, response) = try await session.data(for: request)
+    } catch {
+      if (error as? URLError)?.code == .timedOut { budget.widen(true) }
+      throw error
+    }
+    budget.widen(false)
+    let http = response as? HTTPURLResponse
+    let status = http?.statusCode ?? 0
+    guard (200..<300).contains(status) else {
+      throw RelayError.directorRefused(status: status, retryAfter: Self.retryAfter(http?.value(forHTTPHeaderField: "retry-after")))
+    }
+    guard data.count <= Self.maxResponseBytes else {
       throw RelayError.directorRefused(status: status)
     }
     let reply = JSONValue.parse(String(decoding: data, as: UTF8.self))
     guard
-      let cellUrl = reply?["cellUrl"]?.stringValue, cellUrl.hasPrefix("https://"),
+      let cellUrl = reply?["cellUrl"]?.stringValue, Self.isOrigin(cellUrl),
       let epoch = reply?["assignmentEpoch"]?.intValue
     else {
       throw RelayError.directorRefused(status: status)
@@ -200,6 +238,30 @@ public struct HTTPRelayDirector: RelayDirector {
     resolved.cellUrl = cellUrl
     resolved.assignmentEpoch = epoch
     return resolved
+  }
+
+  /// Seconds or an HTTP date, capped so one header cannot park recovery.
+  static func retryAfter(_ header: String?, now: Date = Date()) -> Double? {
+    guard let header = header?.trimmingCharacters(in: .whitespaces), !header.isEmpty else { return nil }
+    if let seconds = Double(header) { return seconds >= 0 ? min(seconds, maxRetryAfter) : nil }
+    let format = DateFormatter()
+    format.locale = Locale(identifier: "en_US_POSIX")
+    format.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+    return format.date(from: header).map { min(max(0, $0.timeIntervalSince(now)), maxRetryAfter) }
+  }
+
+  static func isOrigin(_ text: String) -> Bool {
+    guard let url = URLComponents(string: text), url.scheme == "https", url.host?.isEmpty == false else { return false }
+    return url.path.isEmpty && url.query == nil && url.fragment == nil && url.user == nil
+  }
+
+  /// A TCP connect alone can take over 4 s on a lossy network, so one timeout widens the next try.
+  private final class TimeoutBudget: @unchecked Sendable {
+    private let lock = NSLock()
+    private var widened = false
+
+    var seconds: TimeInterval { lock.withLock { widened ? 10 : 5 } }
+    func widen(_ value: Bool) { lock.withLock { widened = value } }
   }
 }
 

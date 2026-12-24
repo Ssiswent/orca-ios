@@ -12,6 +12,7 @@ public struct ConnectionLogEntry: Sendable, Equatable, Identifiable {
     case networkChanged = "network-changed"
     case connectTimeout = "connect-timeout"
     case handshakeTimeout = "handshake-timeout"
+    case suspendedDial = "suspended-dial"
     case authenticationRejected = "authentication-rejected"
     case socketClosed = "socket-closed"
     case livenessTimeout = "liveness-timeout"

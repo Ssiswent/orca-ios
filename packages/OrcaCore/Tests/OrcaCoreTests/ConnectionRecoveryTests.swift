@@ -164,9 +164,7 @@ private struct DelayedCloseDialer: WebSocketDialer {
     }
     var config = RelayTests.configuration(host, bundle: RelayTests.bundle())
     config.connectionMode = .relayOnly
-    config.livenessIdle = .milliseconds(30)
-    config.livenessProbeTimeout = .milliseconds(20)
-    config.missedProbeLimit = 2
+    config.relayLiveness = LivenessTiming(idle: .milliseconds(30), probeTimeout: .milliseconds(20), missedLimit: 2)
     let connection = OrcaConnection(configuration: config, dialer: DelayedCloseDialer(host: host))
     await connection.start()
     _ = try await connection.request("echo", 1, timeout: .seconds(2))
