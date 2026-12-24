@@ -421,6 +421,11 @@ public struct PullRequestUser: Sendable, Equatable {
   public var login: String
   public var name: String?
 
+  public init(login: String, name: String? = nil) {
+    self.login = login
+    self.name = name
+  }
+
   init?(_ json: JSONValue) {
     guard let login = json["login"]?.stringValue else { return nil }
     self.login = login

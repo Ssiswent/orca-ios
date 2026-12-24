@@ -354,27 +354,85 @@ final class PullRequestController {
 
   // MARK: Writing
 
-  /// Runs one PR write as `key`, then rereads; a failure lands in `error`.
+  /// Runs one PR write as `key`, then rereads; a failure lands in `error`. `edit` shows at once, and is put back when
+  /// the host refuses. A write whose answer was lost is never sent blindly again: the PR is read to see if it landed.
   @discardableResult
-  func run(_ key: Busy, _ body: @escaping (HostAPI, String, PullRequestInfo?) async throws -> Void) async -> Bool {
+  func run(
+    _ key: Busy, _ edit: PullRequestEdit? = nil, _ body: @escaping (HostAPI, String, PullRequestInfo?) async throws -> Void
+  ) async -> Bool {
     guard !busy.contains(key) else { return false }
     busy.insert(key)
     error = nil
-    changed()
     let pr = pr
-    var ok = true
+    let details = details
+    if let edit { change { edit.apply(&$0, &$1) } }
+    changed()
+    var failure: String?
     do {
-      try await body(api, worktreeId, pr)
-      UINotificationFeedbackGenerator().notificationOccurred(.success)
+      try await send(edit, pr, body)
+    } catch ConnectionError.interrupted, ConnectionError.timedOut {
+      failure = await settle(edit, pr, details)
     } catch {
-      UINotificationFeedbackGenerator().notificationOccurred(.error)
-      self.error = Self.message(error)
-      ok = false
+      if let edit, let pr, self.pr?.number == pr.number { change { edit.revert(&$0, &$1, to: pr, details) } }
+      failure =
+        error as? ConnectionError == .notSent
+        ? String(localized: "session.usePrTitleAction.disconnected", defaultValue: "Not connected to desktop.") : Self.message(error)
     }
+    UINotificationFeedbackGenerator().notificationOccurred(failure == nil ? .success : .error)
     busy.remove(key)
+    // Another PR on show by now has nothing to do with this one's trouble.
+    if self.pr?.number == pr?.number { error = failure }
     changed()
     reread()
-    return ok
+    return failure == nil
+  }
+
+  private func send(
+    _ edit: PullRequestEdit?, _ pr: PullRequestInfo?, _ body: (HostAPI, String, PullRequestInfo?) async throws -> Void
+  ) async throws {
+    do {
+      try await body(api, worktreeId, pr)
+    } catch ConnectionError.interrupted, ConnectionError.timedOut where edit?.repeats == true {
+      guard await reconnected() else { throw ConnectionError.interrupted }
+      try await body(api, worktreeId, pr)
+    }
+  }
+
+  /// What to say of a write whose answer was lost; nil when the PR shows it.
+  private func settle(_ edit: PullRequestEdit?, _ pr: PullRequestInfo?, _ details: PullRequestDetails?) async -> String? {
+    let unconfirmed = String(
+      localized: "session.failure.unconfirmed", defaultValue: "Couldn't confirm whether this was sent. It hasn't been resent.")
+    guard let edit, let pr, await reconnected() else { return unconfirmed }
+    refreshFailed = false
+    detailsFailed = false
+    reread()
+    await loadTask?.value
+    guard let read = self.pr, read.number == pr.number, !refreshFailed else { return unconfirmed }
+    switch edit.landed(read, detailsFailed ? nil : self.details) {
+    case true?: return nil
+    case false?:
+      switch edit {
+      case .comment, .deleteComment, .resolve:
+        return String(localized: "session.usePrCommentActions.actionFailed", defaultValue: "Comment action failed")
+      default: return unconfirmed
+      }
+    case nil: return unconfirmed
+    }
+  }
+
+  /// Waits a little for the computer to come back.
+  private func reconnected() async -> Bool {
+    for _ in 0..<40 {
+      if session.connectionState == .connected { return true }
+      try? await Task.sleep(for: .milliseconds(500))
+    }
+    return session.connectionState == .connected
+  }
+
+  private func change(_ edit: (inout PullRequestInfo, inout PullRequestDetails?) -> Void) {
+    guard case .ready(var pr) = state else { return }
+    edit(&pr, &details)
+    state = .ready(pr)
   }
 
   func isBusy(_ key: Busy) -> Bool { busy.contains(key) }
@@ -388,28 +446,28 @@ final class PullRequestController {
   }
 
   func setAutoMerge(_ enabled: Bool) {
-    Task { await run(.autoMerge) { api, id, pr in if let pr { try await api.setPullRequestAutoMerge(worktreeId: id, pr: pr, enabled: enabled) } } }
+    Task { await run(.autoMerge, .autoMerge(enabled)) { api, id, pr in if let pr { try await api.setPullRequestAutoMerge(worktreeId: id, pr: pr, enabled: enabled) } } }
   }
 
   func setOpen(_ open: Bool) {
-    Task { await run(.state) { api, id, pr in if let pr { try await api.setPullRequestState(worktreeId: id, pr: pr, open: open) } } }
+    Task { await run(.state, .open(open)) { api, id, pr in if let pr { try await api.setPullRequestState(worktreeId: id, pr: pr, open: open) } } }
   }
 
   func setDraft(_ draft: Bool) {
-    Task { await run(.draft) { api, id, pr in if let pr { try await api.setPullRequestDraft(worktreeId: id, pr: pr, draft: draft) } } }
+    Task { await run(.draft, .draft(draft)) { api, id, pr in if let pr { try await api.setPullRequestDraft(worktreeId: id, pr: pr, draft: draft) } } }
   }
 
   func updateTitle(_ title: String) async -> Bool {
-    await run(.title) { api, id, pr in if let pr { try await api.updatePullRequestTitle(worktreeId: id, pr: pr, title: title) } }
+    await run(.title, .title(title)) { api, id, pr in if let pr { try await api.updatePullRequestTitle(worktreeId: id, pr: pr, title: title) } }
   }
 
   func updateBody(_ body: String) async -> Bool {
-    await run(.body) { api, id, pr in if let pr { try await api.updatePullRequestBody(worktreeId: id, pr: pr, body: body) } }
+    await run(.body, .body(body)) { api, id, pr in if let pr { try await api.updatePullRequestBody(worktreeId: id, pr: pr, body: body) } }
   }
 
   func setReviewer(_ login: String, requested: Bool) {
     Task {
-      await run(.reviewer(login.lowercased())) { api, id, pr in
+      await run(.reviewer(login.lowercased()), .reviewer(login, requested: requested)) { api, id, pr in
         if let pr { try await api.setPullRequestReviewer(worktreeId: id, pr: pr, login: login, requested: requested) }
       }
     }
@@ -425,11 +483,11 @@ final class PullRequestController {
   }
 
   func editComment(_ id: Int, body: String) async -> Bool {
-    await run(.editComment(id)) { api, _, pr in if let pr { try await api.editPullRequestComment(pr: pr, commentId: id, body: body) } }
+    await run(.editComment(id), .comment(id, body: body)) { api, _, pr in if let pr { try await api.editPullRequestComment(pr: pr, commentId: id, body: body) } }
   }
 
   func deleteComment(_ id: Int) async -> Bool {
-    await run(.deleteComment(id)) { api, _, pr in if let pr { try await api.deletePullRequestComment(pr: pr, commentId: id) } }
+    await run(.deleteComment(id), .deleteComment(id)) { api, _, pr in if let pr { try await api.deletePullRequestComment(pr: pr, commentId: id) } }
   }
 
   func reply(to comment: PullRequestComment, body: String) async -> Bool {
@@ -440,7 +498,7 @@ final class PullRequestController {
 
   func resolveThread(_ threadId: String, resolve: Bool) {
     Task {
-      await run(.resolve(threadId)) { api, id, pr in
+      await run(.resolve(threadId), .resolve(thread: threadId, resolve)) { api, id, pr in
         if let pr { try await api.resolveReviewThread(worktreeId: id, pr: pr, threadId: threadId, resolve: resolve) }
       }
     }
