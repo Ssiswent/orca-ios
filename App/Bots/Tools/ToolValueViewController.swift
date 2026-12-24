@@ -26,6 +26,9 @@ final class ToolValueViewController: SettingsPageViewController {
   private var cells: [BotFieldCell] = []
   private var shown = false
   private var shownState: [AnyHashable] = []
+  /// Saves from this page, which then closes its sheet; false stays, having said why.
+  var onSave: (([String]) async -> Bool)?
+  private var saving = false
 
   init(
     title: String, initial: [String], fields: @escaping ([String]) -> [Field], problem: @escaping ([String]) -> Problem? = { _ in nil },
@@ -78,7 +81,8 @@ final class ToolValueViewController: SettingsPageViewController {
 
   private func update() {
     let values = values
-    navigationItem.rightBarButtonItem?.isEnabled = ready
+    navigationItem.rightBarButtonItem?.isEnabled = ready && !saving
+    navigationItem.leftBarButtonItem?.isEnabled = !saving
     for (cell, field) in zip(cells, fields(values)) {
       cell.field.placeholder = field.placeholder ?? field.label
       guard field.secret else { continue }
@@ -130,7 +134,18 @@ final class ToolValueViewController: SettingsPageViewController {
   }
 
   private func done() {
-    guard ready else { return }
+    guard ready, !saving else { return }
+    if let onSave {
+      saving = true
+      update()
+      let values = values
+      Task {
+        if await onSave(values) { return dismiss(animated: true) }
+        saving = false
+        update()
+      }
+      return
+    }
     onDone(values)
     navigationController?.popViewController(animated: true)
   }

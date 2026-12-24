@@ -437,6 +437,10 @@ final class HostViewController: UIViewController {
         $0.push(HostAccountsViewController(session: $0.session))
       },
     ]
+    if session.status?.supports(HostCapability.mcpServers) == true {
+      navigation.append(
+        item(String(localized: "mcpServers.title", defaultValue: "MCP servers"), .blocks) { $0.push(McpServersViewController(session: $0.session)) })
+    }
     // The desktop's own bot links, once it lists bots.
     if session.bots.enabled {
       navigation.append(

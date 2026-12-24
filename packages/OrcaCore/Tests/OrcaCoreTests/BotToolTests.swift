@@ -131,3 +131,21 @@ import Testing
     #expect(McpCatalogEntry.filled("Basic abc", prefix: "Bearer ") == "Basic abc")
   }
 }
+
+@Test func reenteringSecretsReplacesEveryHeaderButKeepsOtherVariables() throws {
+  let server = try #require(McpServer(["id": "1", "name": "github", "detail": "https://api.githubcopilot.com/mcp/", "transport": "http"]))
+  let http = try #require(
+    ToolDetails(["version": "v", "server": ["name": "github", "url": "https://api.githubcopilot.com/mcp/", "headers": [["key": "Old", "configured": true]]]]))
+  let headers = http.reentering([("Authorization", "abc"), ("X-Team", "two words")], of: server)["headers"]?.arrayValue
+  #expect(headers?.map { $0["key"]?.stringValue } == ["Authorization", "X-Team"])
+  #expect(headers?.map { $0["value"]?.stringValue } == ["Bearer abc", "two words"])
+
+  let command = try #require(
+    ToolDetails([
+      "version": "v",
+      "server": ["name": "db", "command": "npx", "args": ["x"], "env": [["key": "A", "configured": true], ["key": "B", "configured": true]]],
+    ]))
+  let env = command.reentering([("B", "2")], of: server)["env"]?.arrayValue
+  #expect(env?.first?["keep"]?.boolValue == true && env?.first?["key"] == "A")
+  #expect(env?.last?["value"] == "2" && env?.count == 2)
+}

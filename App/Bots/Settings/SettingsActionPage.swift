@@ -8,6 +8,35 @@ class SettingsActionPageController: SettingsPageViewController {
     /// Lines the subtitle may take; 0 for all of it.
     var lines = 1
     var code = false
+    /// A control at the row's end: a button or a ⋯ menu.
+    var accessory: UIView? = nil
+  }
+
+  /// A row's own small button, such as Fix key.
+  static func rowButton(_ title: String, enabled: Bool = true, label: String? = nil, action: @escaping () -> Void) -> UIButton {
+    var configuration = UIButton.Configuration.plain()
+    configuration.attributedTitle = AttributedString(
+      title, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 14, weight: .medium)]))
+    configuration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 0)
+    let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in action() })
+    button.isEnabled = enabled
+    button.accessibilityLabel = label ?? title
+    button.sizeToFit()
+    return button
+  }
+
+  static func rowMenu(_ label: String, enabled: Bool, _ menu: UIMenu) -> UIButton {
+    var configuration = UIButton.Configuration.plain()
+    configuration.image = Lucide.moreHorizontal.image(size: 18)
+    configuration.baseForegroundColor = Palette.textSecondary
+    configuration.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 0)
+    let button = UIButton(configuration: configuration)
+    button.menu = menu
+    button.showsMenuAsPrimaryAction = true
+    button.isEnabled = enabled
+    button.accessibilityLabel = label
+    button.sizeToFit()
+    return button
   }
 
   /// What a row wears beyond its plain form.
@@ -46,6 +75,7 @@ class SettingsActionPageController: SettingsPageViewController {
     content.secondaryTextProperties.numberOfLines = decor.lines
     if decor.code { content.secondaryTextProperties.font = .monospacedSystemFont(ofSize: 12, weight: .regular) }
     cell.contentConfiguration = content
+    if let accessory = decor.accessory { cell.accessoryView = accessory }
     return cell
   }
 }

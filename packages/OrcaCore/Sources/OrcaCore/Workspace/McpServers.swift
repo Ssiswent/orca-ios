@@ -241,6 +241,11 @@ public struct McpWorkspace: Sendable, Equatable, Identifiable {
   public var key: String
   public var name: String
   public var id: String { key }
+
+  public init(key: String, name: String) {
+    self.key = key
+    self.name = name
+  }
 }
 
 extension HostAPI {
@@ -379,5 +384,32 @@ extension HostAPI {
   private static func server(_ json: JSONValue) throws -> McpServer {
     guard let server = json["server"].flatMap(McpServer.init) else { throw RPCError(code: "bad_response", message: "", data: nil) }
     return server
+  }
+}
+
+extension ToolDetails {
+  /// The saved form with its secrets entered again. A URL's headers are sealed together, so every one is replaced; a
+  /// command's other variables stay as saved.
+  public func reentering(_ secrets: [(key: String, value: String)], of server: McpServer) -> JSONValue {
+    switch self.server {
+    case .url(let url, _):
+      [
+        "name": .string(name), "url": .string(url), "transport": "http",
+        "headers": .array(
+          secrets.map {
+            [
+              "key": .string($0.key),
+              "value": .string(McpCatalogEntry.filled($0.value, prefix: server.catalogEntry?.prefix(of: $0.key))),
+            ]
+          }),
+      ]
+    case .command(let command, let args, let env):
+      [
+        "name": .string(name), "command": .string(command), "args": .array(args.map(JSONValue.string)),
+        "env": .array(
+          env.filter { saved in !secrets.contains { $0.key == saved.key } }.map { ["key": .string($0.key), "keep": true] }
+            + secrets.map { ["key": .string($0.key), "value": .string($0.value)] }),
+      ]
+    }
   }
 }
