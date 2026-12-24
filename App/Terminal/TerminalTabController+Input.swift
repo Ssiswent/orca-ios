@@ -516,9 +516,7 @@ extension TerminalTabController: PHPickerViewControllerDelegate, UIDocumentPicke
     toolbar.setMicrophone(listening: true)
     toolbar.show(status: TerminalToolbarStatus(
       text: String(localized: "session.terminalLiveInputStatus.startingMic", defaultValue: "Starting mic"), busy: true, cancels: true))
-    let connection = api.connection
-    let model = AppModel.shared
-    let host = model.orderedHosts.lazy.compactMap { model.session(for: $0.id) }.first { $0.api.connection === connection }
+    let host = AppModel.shared.session(over: api.connection)
     Dictation.shared.start(
       .init(
         onChange: { [weak self] in self?.dictationChanged() }, onLevel: { _ in },

@@ -141,7 +141,8 @@
       "host": {
         "projectFolder": "Project folder",
         "hideChildWorkspaces": "Hide child workspaces",
-        "showChildWorkspaces": "Show child workspaces"
+        "showChildWorkspaces": "Show child workspaces",
+        "servers": "Servers"
       },
       "tip": {
         "sendTitle": "Hold to queue",
@@ -518,7 +519,8 @@
       "host": {
         "projectFolder": "项目目录",
         "hideChildWorkspaces": "折叠子工作区",
-        "showChildWorkspaces": "展开子工作区"
+        "showChildWorkspaces": "展开子工作区",
+        "servers": "服务器"
       },
       "tip": {
         "sendTitle": "长按加入队列",
@@ -1049,7 +1051,8 @@
       "host": {
         "projectFolder": "專案目錄",
         "hideChildWorkspaces": "收合子工作區",
-        "showChildWorkspaces": "展開子工作區"
+        "showChildWorkspaces": "展開子工作區",
+        "servers": "伺服器"
       },
       "tip": {
         "sendTitle": "長按加入佇列",

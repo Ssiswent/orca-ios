@@ -187,7 +187,7 @@ final class HostViewController: UIViewController {
     }
     let wall = protocolWall
     contentUnavailableConfiguration =
-      wall ?? (!needle.isEmpty && botRows == nil && sorted.isEmpty ? noMatches() : nil)
+      wall ?? HostServers.notice(session) ?? (!needle.isEmpty && botRows == nil && sorted.isEmpty ? noMatches() : nil)
     collection.isHidden = wall != nil
     toolbarItems?.forEach { $0.isEnabled = wall == nil }
     let roots = Worktree.lineage(sorted)
@@ -471,7 +471,13 @@ final class HostViewController: UIViewController {
         needsConnection: false
       ) { $0.push(NetworkDiagnosticsViewController(session: $0.session)) },
     ]
-    var groups = [UIMenu(options: .displayInline, children: navigation), UIMenu(options: .displayInline, children: host)]
+    var groups = [UIMenu(options: .displayInline, children: navigation)]
+    // A server has no saved pairing to edit or hang up on; its desktop has.
+    guard session.server == nil else { return UIMenu(children: groups) }
+    if let servers = HostServers.menu(session, open: { [weak self] in self?.push(HostViewController(session: $0)) }) {
+      groups.append(UIMenu(options: .displayInline, children: [servers]))
+    }
+    groups.append(UIMenu(options: .displayInline, children: host))
     // The official header offers Reconnect beside the status line during an outage; the bar's subtitle can't hold a button.
     var link: [UIMenuElement] = []
     if !connected, session.connectionState != .authFailed {

@@ -63,16 +63,16 @@ final class PushCenter: NSObject {
   /// Whether an alert is about the workspace being looked at, and the user asked not to be told about that one.
   private static func suppressesWhileViewing(_ alert: Payload, host: PairedHost) -> Bool {
     guard Settings.current.suppressWhileViewing, UIApplication.shared.applicationState == .active, let viewing,
-      let worktreeId = alert.worktreeId, isViewing(hostId: host.id, worktreeId: worktreeId)
+      let worktreeId = alert.worktreeId
     else { return false }
-    return alert.executionHost == viewing.executionHost
+    return isViewing(hostId: host.id, worktreeId: worktreeId, server: alert.server)
   }
 
-  /// Whether `worktreeId` on host `hostId` is the workspace on screen now.
-  static func isViewing(hostId: UUID, worktreeId: String) -> Bool {
+  /// Whether `worktreeId` on host `hostId`, or on a server behind it, is the workspace on screen now.
+  static func isViewing(hostId: UUID, worktreeId: String, server: String? = nil) -> Bool {
     guard let viewing else { return false }
     return viewing.hostKey.caseInsensitiveCompare(hostId.uuidString) == .orderedSame
-      && workspaceId(viewing.worktreeId) == workspaceId(worktreeId)
+      && workspaceId(viewing.worktreeId) == workspaceId(worktreeId) && viewing.executionHost == server
   }
 
   /// A workspace id as the desktop compares them (normalizeWorkspaceSessionKeyToWorkspaceId): a push may
@@ -519,6 +519,9 @@ final class PushCenter: NSObject {
       agentState = orca["agentState"] as? String
     }
 
+    /// The server behind the desktop it came from; a folder reached over SSH is still the desktop's own.
+    var server: String? { executionHost.flatMap { $0.hasPrefix("runtime:") ? $0 : nil } }
+
     var identity: AlertIdentity? { AlertIdentity(id: notificationId, epoch: epoch, seq: seq) }
 
     func isFrom(_ paired: PairedHost) -> Bool {
@@ -559,7 +562,8 @@ final class PushCenter: NSObject {
     // At launch the paired desktops are still loading; the id the gateway echoes is enough.
     guard let host = model?.hosts.first(where: alert.isFrom)?.id ?? (model?.loaded == true ? nil : alert.host) else { return nil }
     components.queryItems = [URLQueryItem(name: "host", value: host.uuidString)]
-    switch AlertDestination(worktreeId: alert.worktreeId, paneKey: alert.paneKey, executionHost: alert.executionHost) {
+    if let server = alert.server { components.queryItems?.append(URLQueryItem(name: "server", value: server)) }
+    switch AlertDestination(worktreeId: alert.worktreeId, paneKey: alert.paneKey) {
     case .host: break
     case .botGroup(let id): components.queryItems?.append(URLQueryItem(name: "group", value: id))
     case .workspace(let id, let paneKey):

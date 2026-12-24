@@ -1198,7 +1198,8 @@ final class SessionViewController: UIViewController, DetailPage {
 
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-    PushCenter.viewing = (hostKey: session.host.id.uuidString, worktreeId: worktreeId, executionHost: nil)
+    PushCenter.viewing = (
+      hostKey: (session.computer ?? session).host.id.uuidString, worktreeId: worktreeId, executionHost: session.server?.id)
     Self.visible = self
     PiPCenter.shared.attachTranscript(to: view) { [weak self] in self?.pipFrame() }
     watchTitleSwipes(true)

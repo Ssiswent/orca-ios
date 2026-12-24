@@ -212783,6 +212783,54 @@
             "state": "translated",
             "value": "伺服器"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le serveur"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバー"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서버"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O servidor"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sunucu"
+          }
         }
       }
     },
@@ -212806,6 +212854,54 @@
             "state": "translated",
             "value": "%1$@ 已停止。請在你的電腦上啟動它。"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ist gestoppt. Starte es auf deinem Computer."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ está detenido. Inícialo en tu ordenador."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ est arrêté. Démarrez-le sur votre ordinateur."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ は停止しています。コンピューターで起動してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@이(가) 중지되었습니다. 컴퓨터에서 시작하세요."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ está parado. Inicie-o no seu computador."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ остановлен. Запустите его на компьютере."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ durduruldu. Bilgisayarınızda başlatın."
+          }
         }
       }
     },
@@ -212828,6 +212924,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "無法從手機存取 %1$@。請在你的電腦上開啟它的一個專案。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ist von deinem Telefon aus nicht verfügbar. Öffne eines seiner Projekte auf deinem Computer."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ no está disponible desde tu teléfono. Abre uno de sus proyectos en tu ordenador."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ n’est pas disponible depuis votre téléphone. Ouvrez l’un de ses projets sur votre ordinateur."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ はスマートフォンから利用できません。コンピューターでそのプロジェクトのいずれかを開いてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "휴대폰에서 %1$@을(를) 사용할 수 없습니다. 컴퓨터에서 해당 프로젝트 중 하나를 여세요."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ não está disponível no seu telefone. Abra um dos projetos dele no seu computador."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ недоступен с телефона. Откройте один из его проектов на компьютере."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ telefonunuzdan kullanılamıyor. Bilgisayarınızda projelerinden birini açın."
           }
         }
       }
@@ -265492,6 +265636,77 @@
           "stringUnit": {
             "state": "translated",
             "value": "僅能在同一 Wi-Fi 或 Tailscale 下連線。若要隨時隨地連線，請在電腦上登入並重新配對"
+          }
+        }
+      }
+    },
+    "components.hostCard.serverTooLarge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: too many workspaces to list"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@：工作区过多，无法列出"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@：工作區過多，無法列出"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: zu viele Arbeitsbereiche zum Auflisten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: demasiados espacios de trabajo para listar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ : trop d’espaces de travail à lister"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: ワークスペースが多すぎて一覧表示できません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: 워크스페이스가 너무 많아 표시할 수 없음"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: espaços de trabalho demais para listar"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: слишком много рабочих пространств для списка"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: listelenemeyecek kadar çok çalışma alanı"
           }
         }
       }
@@ -339853,6 +340068,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "專案目錄"
+          }
+        }
+      }
+    },
+    "orcaios.host.servers": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Servers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "伺服器"
           }
         }
       }
@@ -460593,6 +460831,148 @@
         }
       }
     },
+    "worktree.desktopWslHostNotice.notConnected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projects on %1$@ aren’t available: %2$@ isn’t connected to it. Open Orca on %2$@ to connect it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@ 尚未连接到主机，无法使用 %1$@ 上的项目。请在 %2$@ 上打开 Orca 并连接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@ 尚未連線到主機，無法使用 %1$@ 上的專案。請在 %2$@ 上開啟 Orca 並連線。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Projekte auf %1$@ sind nicht verfügbar, weil auf %2$@ keine Verbindung zu diesem Host besteht. Öffne Orca auf %2$@, um sie herzustellen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los proyectos de %1$@ no están disponibles porque %2$@ no está conectado a ese host. Abre Orca en %2$@ para conectarte."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les projets sur %1$@ sont indisponibles : %2$@ n’est pas connecté à cet hôte. Ouvrez Orca sur %2$@ pour vous connecter."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@がホストに接続されていないため、%1$@ のプロジェクトを利用できません。%2$@で Orca を開いて接続してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@에서 %1$@에 연결되어 있지 않아 프로젝트를 사용할 수 없습니다. %2$@에서 Orca를 열어 연결하세요."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os projetos em %1$@ não estão disponíveis porque %2$@ não está conectado a esse host. Abra o Orca em %2$@ para se conectar."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проекты на хосте %1$@ недоступны: на %2$@ нет подключения к этому хосту. Откройте Orca на %2$@, чтобы подключиться."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@ bu ana makineye bağlı olmadığı için %1$@ üzerindeki projeler kullanılamıyor. Bağlanmak için %2$@ üzerinde Orca’yı açın."
+          }
+        }
+      }
+    },
+    "worktree.desktopWslHostNotice.stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projects on %1$@ aren’t available: the distro is stopped. Open Orca on %2$@ to start it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发行版已停止，无法使用 %1$@ 上的项目。请在 %2$@ 上打开 Orca 并启动该发行版。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發行版已停止，無法使用 %1$@ 上的專案。請在 %2$@ 上開啟 Orca 並啟動該發行版。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Projekte auf %1$@ sind nicht verfügbar, weil die Distribution gestoppt ist. Öffne Orca auf %2$@, um sie zu starten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los proyectos de %1$@ no están disponibles porque la distribución está detenida. Abre Orca en %2$@ para iniciarla."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les projets sur %1$@ sont indisponibles, car la distribution est arrêtée. Ouvrez Orca sur %2$@ pour la démarrer."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ディストリビューションが停止しているため、%1$@ のプロジェクトを利用できません。%2$@で Orca を開いて起動してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "배포판이 중지되어 %1$@의 프로젝트를 사용할 수 없습니다. %2$@에서 Orca를 열어 배포판을 시작하세요."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os projetos em %1$@ não estão disponíveis porque a distribuição está parada. Abra o Orca em %2$@ para iniciá-la."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проекты на хосте %1$@ недоступны: дистрибутив остановлен. Откройте Orca на %2$@, чтобы запустить дистрибутив."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dağıtım durdurulduğu için %1$@ üzerindeki projeler kullanılamıyor. Dağıtımı başlatmak için %2$@ üzerinde Orca’yı açın."
+          }
+        }
+      }
+    },
     "worktree.hostWorkspaceListStates.checkHost": {
       "extractionState": "manual",
       "localizations": {
@@ -460784,6 +461164,148 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在自动重试"
+          }
+        }
+      }
+    },
+    "worktree.serverHostHealth.openOnComputer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open on computer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在计算机上打开"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在電腦上開啟"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf dem Computer öffnen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir en el equipo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir sur l’ordinateur"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コンピューターで開く"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컴퓨터에서 열기"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir no computador"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть на компьютере"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilgisayarda aç"
+          }
+        }
+      }
+    },
+    "worktree.serverHostHealth.startOnComputer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start on computer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在计算机上启动"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在電腦上啟動"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf dem Computer starten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar en el equipo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Démarrer sur l’ordinateur"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コンピューターで開始"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컴퓨터에서 시작"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar no computador"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить на компьютере"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilgisayarda başlat"
           }
         }
       }

@@ -68,7 +68,15 @@ final class AppModel {
     hosts.sorted { $0.pairedAt > $1.pairedAt }
   }
 
-  func session(for id: PairedHost.ID) -> HostSession? { sessions[id] }
+  /// Also finds a server behind a desktop, by the id of its own that links and saved places carry.
+  func session(for id: PairedHost.ID) -> HostSession? {
+    sessions[id] ?? sessions.values.lazy.compactMap { $0.serverSession(id: id) }.first
+  }
+
+  /// The computer, or the server behind one, that `link` leads to.
+  func session(over link: HostLink) -> HostSession? {
+    sessions.values.lazy.flatMap { [$0] + $0.openServerSessions }.first { $0.api.connection === link }
+  }
 
   /// Pairs with the desktop that showed `offer`; re-pairing the same desktop renews its entry in place.
   func pair(_ offer: PairingOffer, onLog: (@Sendable (ConnectionLogEntry) -> Void)? = nil) async throws -> PairedHost {
@@ -138,12 +146,13 @@ final class AppModel {
   func remove(_ id: PairedHost.ID) async throws {
     // The desktop hears that this phone wants no more alerts while the connection can still say so.
     await PushCenter.shared.unregister(removed: id)
+    let kept = sessions[id]?.savedIds ?? [id]
     hosts = try await store.remove(id)
     sessions.removeValue(forKey: id)?.stop()
     takeTurns()
     // A removed host's history goes with it, as the official discardConnectionLogs.
     PersistedConnectionLog.shared.discard(hostId: id.uuidString)
-    FrameCache.removeAll(containing: id.uuidString)
+    for id in kept { FrameCache.removeAll(containing: id.uuidString) }
     HostPathMemory(hostId: id).forget()
   }
 

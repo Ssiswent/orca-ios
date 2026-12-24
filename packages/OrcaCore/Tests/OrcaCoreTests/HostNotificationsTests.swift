@@ -75,10 +75,9 @@ struct HostNotificationsTests {
 
   @Test func tapsLeadToTheirPlace() {
     #expect(
-      AlertDestination(worktreeId: "w", paneKey: "t:l", executionHost: nil) == .workspace(id: "w", paneKey: "t:l"))
-    #expect(AlertDestination(worktreeId: "w", paneKey: "bot-group-room:g1", executionHost: nil) == .botGroup("g1"))
-    #expect(AlertDestination(worktreeId: "w", paneKey: nil, executionHost: "runtime:x") == .host)
-    #expect(AlertDestination(worktreeId: nil, paneKey: nil, executionHost: nil) == .host)
+      AlertDestination(worktreeId: "w", paneKey: "t:l") == .workspace(id: "w", paneKey: "t:l"))
+    #expect(AlertDestination(worktreeId: "w", paneKey: "bot-group-room:g1") == .botGroup("g1"))
+    #expect(AlertDestination(worktreeId: nil, paneKey: nil) == .host)
   }
 
   @Test func turningOffIsRememberedForADesktopThatIsAway() throws {

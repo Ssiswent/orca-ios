@@ -115,13 +115,14 @@ public enum ClientCapability {
     "bots.persistent-needs-you.v1",
     "items.wait-ended.v1",
     "bots.chat-tree-connector-origins.v1",
+    "mobile.relay-host-rows-changed-event.v1",
   ]
 }
 
 /// The application-level calls, typed. One per paired host, over its connection.
 /// See `docs/protocol/rpc-surface.md` for the wire shapes.
 public struct HostAPI: Sendable {
-  public let connection: OrcaConnection
+  public let connection: HostLink
   /// Names the phone as a terminal viewer and input driver: this install's id, or the id the host gave
   /// this device when it signs in with its own key, by which the host names that socket.
   public let clientId: String
@@ -129,7 +130,11 @@ public struct HostAPI: Sendable {
   public let answers: HostAnswers?
 
   public init(connection: OrcaConnection, clientId: String, answers: HostAnswers? = nil) {
-    self.connection = connection
+    self.init(link: HostLink(connection), clientId: clientId, answers: answers)
+  }
+
+  init(link: HostLink, clientId: String, answers: HostAnswers?) {
+    connection = link
     self.clientId = clientId
     self.answers = answers
   }

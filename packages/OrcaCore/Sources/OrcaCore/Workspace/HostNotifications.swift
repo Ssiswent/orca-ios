@@ -268,12 +268,7 @@ public enum AlertDestination: Sendable, Equatable {
   case botGroup(String)
   case workspace(id: String, paneKey: String?)
 
-  public init(worktreeId: String?, paneKey: String?, executionHost: String?) {
-    // This app has no pages for a desktop's own paired servers; their alerts open the desktop.
-    if let executionHost, !executionHost.isEmpty, executionHost != "local" {
-      self = .host
-      return
-    }
+  public init(worktreeId: String?, paneKey: String?) {
     let room = "bot-group-room:"
     if let paneKey, paneKey.hasPrefix(room), paneKey.count > room.count {
       self = .botGroup(String(paneKey.dropFirst(room.count)))

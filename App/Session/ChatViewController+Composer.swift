@@ -75,7 +75,7 @@ extension ChatViewController {
 
   /// The computer this chat runs on.
   var hostSession: HostSession? {
-    AppModel.shared.sessions.values.first { $0.api.connection === model.api.connection }
+    AppModel.shared.session(over: model.api.connection)
   }
 
   // MARK: Draft

@@ -10,7 +10,7 @@ enum HostUpdateNotice {
   }
 
   static func actionTitle(_ session: HostSession) -> String {
-    session.status?.takesOrcaUpdateFromPhone == true
+    session.server == nil && session.status?.takesOrcaUpdateFromPhone == true
       ? String(localized: "host.updateNotice.update", defaultValue: "Update")
       : String(localized: "host.updateNotice.howToUpdate", defaultValue: "How to update")
   }
@@ -53,6 +53,15 @@ enum HostUpdateNotice {
 
   static func open(_ session: HostSession, from controller: UIViewController?) {
     guard let controller else { return }
+    // The updater this phone reaches is the desktop's; a server is updated where it runs.
+    if session.server != nil {
+      let steps = UIAlertController(
+        title: title(session), message: String(localized: "host.edit.updateStepsServer", defaultValue: "Update Orca on the server, then restart it."),
+        preferredStyle: .alert)
+      steps.addAction(UIAlertAction(title: String(localized: "common.ok", defaultValue: "OK"), style: .default))
+      controller.present(steps, animated: true)
+      return
+    }
     let page = EditHostViewController(session: session, opensUpdate: true)
     if let navigation = controller.navigationController {
       navigation.pushViewController(page, animated: true)
