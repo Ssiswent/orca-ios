@@ -136,6 +136,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       openWorkspace(url)
       return
     }
+    if let workspace = PageDeepLink(url)?.workspaceURL {
+      openWorkspace(workspace)
+      return
+    }
     if let link = ConnectorReturnLink(url) {
       ConnectorReturns.shared.receive(link)
       return
@@ -177,12 +181,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     let reachable = server == nil || behind != nil
     if behind != nil { session.connect() }
     let worktreeId = reachable ? item("worktree") : nil
+    let page = item("page").flatMap(PageDeepLink.Page.init)
     // Already looking at it (the banner came while it was open, or the app was left on it): stay, on the
     // tab that raised it.
     if let worktreeId, PushCenter.isViewing(hostId: (session.computer ?? session).host.id, worktreeId: worktreeId, server: session.server?.id) {
       if item("pane") != nil || item("session") != nil {
         SessionViewController.visible?.focus(sessionId: item("session"), paneKey: item("pane"))
       }
+      if let page { SessionViewController.visible?.open(page) }
       return
     }
     // A group's room opens from the desktop's list of groups, which arrives after it connects.
@@ -208,6 +214,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       }
     if session.server != nil { navigation.pushViewController(HostViewController(session: session.computer ?? computer), animated: false) }
     navigation.pushViewController(HostViewController(session: session), animated: destination == nil)
-    if let destination { navigation.pushViewController(destination, animated: true) }
+    if let destination { navigation.pushViewController(destination, animated: page == nil) }
+    if let page, let chat = destination as? SessionViewController { DispatchQueue.main.async { chat.open(page) } }
   }
 }

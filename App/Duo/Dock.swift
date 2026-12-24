@@ -35,6 +35,8 @@ extension ColumnsController {
     return true
   }
 
+  func isDocked(_ name: String) -> Bool { hasRoomForDock && isShowing(.inspector) && dock?.restorationIdentifier == name }
+
   func closeDock() {
     guard dock != nil else { return }
     hide(.inspector)

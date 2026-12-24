@@ -1075,6 +1075,18 @@ final class SessionViewController: UIViewController, DetailPage {
     return String(path.dropFirst(root.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
   }
 
+  /// The page a link asked for. One already beside the chat stays: opening it again would close it.
+  func open(_ page: PageDeepLink.Page) {
+    loadViewIfNeeded()
+    if (splitViewController as? ColumnsController)?.isDocked(page.rawValue) == true { return }
+    switch page {
+    case .session: break
+    case .changes: openSourceControl()
+    case .pr: openChecks()
+    case .files: openFiles()
+    }
+  }
+
   func openSourceControl() {
     openAlongside(FolderSourceControlViewController.page(session: session, worktreeId: worktreeId), as: "changes")
   }
