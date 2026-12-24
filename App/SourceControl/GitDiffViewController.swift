@@ -353,7 +353,7 @@ final class GitDiffViewController: UITableViewController {
 }
 
 /// One diff line: its line number, a +/- sign and the text, wrapped, on the added/removed tint.
-private final class DiffLineCell: UITableViewCell {
+final class DiffLineCell: UITableViewCell {
   static let reuseIdentifier = "diffLine"
 
   private let numberLabel = UILabel()
@@ -399,6 +399,21 @@ private final class DiffLineCell: UITableViewCell {
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  /// A line of a diff in the chat. Without known numbers the gutter closes.
+  func configure(_ kind: ChatEdit.Line.Kind, number: Int?, text: NSAttributedString, numberWidth: Int) {
+    let line = LineDiff.Line(
+      kind: kind == .added ? .added : kind == .removed ? .removed : .context, oldNumber: number, newNumber: number, text: " ")
+    configure(line, numberWidth: numberWidth)
+    if kind == .gap {
+      textLine.text = "⋯"
+      textLine.textColor = Palette.textMuted
+      accessibilityLabel = String(localized: "chat.diffCard.diffGap", defaultValue: "Lines not shown")
+    } else {
+      accessibilityLabel = nil
+      if text.length > 0 { textLine.attributedText = text }
+    }
+  }
 
   func configure(_ line: LineDiff.Line, numberWidth: Int) {
     let digit = ("0" as NSString).size(withAttributes: [.font: Typography.mono(12)]).width

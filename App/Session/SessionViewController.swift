@@ -326,6 +326,7 @@ final class SessionViewController: UIViewController, DetailPage {
           connectionId: worktree.flatMap { session.repo(id: $0.repoId)?.connectionId }, host: session, agent: agentId)
         let chat = ChatViewController(model: model)
         chat.worktreeId = worktreeId
+        chat.rootPath = worktree?.path
         chat.imageLoader = ChatImageLoader(api: session.api, worktreeId: worktreeId)
         chat.isBotChat = bot != nil
         let api = session.api
@@ -393,6 +394,7 @@ final class SessionViewController: UIViewController, DetailPage {
       if let terminalChat {
         let chat = ChatViewController(model: ChatSessionModel(api: session.api, terminal: terminalChat), terminalGround: ground)
         chat.readOnly = true
+        chat.rootPath = session.worktree(id: worktreeId)?.path
         chat.imageLoader = ChatImageLoader(api: session.api, worktreeId: worktreeId)
         chat.onOpenPath = { [weak self] in self?.openPath($0) }
         chat.onActivity = { [weak self] _, _ in self?.setNeedsUpdateProperties() }

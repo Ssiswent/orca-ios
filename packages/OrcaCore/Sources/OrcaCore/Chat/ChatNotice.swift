@@ -128,6 +128,8 @@ public struct ChatNotice: Sendable, Equatable {
     /// Something a review settled, folded behind one sentence.
     case review(Review)
     case line(Tone?)
+    /// Where a reply ends before the agent wakes again inside the same turn. It draws nothing.
+    case replyBoundary
   }
 
   public enum Review: Sendable, Equatable {
@@ -177,6 +179,7 @@ public struct ChatNotice: Sendable, Equatable {
     {
       return .hidden
     }
+    if notice.frame?.provider == "orca", notice.frame?.kind == "reply-boundary" { return .replyBoundary }
     let compaction = body["compaction"]
     if notice.presentation == "compaction" {
       return .compacted(

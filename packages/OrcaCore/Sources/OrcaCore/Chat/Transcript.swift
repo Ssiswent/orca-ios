@@ -31,6 +31,13 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     public var outputTruncated: Bool
     public var exitCode: Int?
     public var durationMs: Double?
+    /// What the whole output weighs on the host, when only its start is here.
+    public var outputBytes: Int?
+    /// How a call that never finished ended: `interrupted` when a stop cut it short.
+    public var endedAs: String?
+    public var mcpServer: String?
+    public var mcpTool: String?
+    public var searchResults: [SearchResult] = []
     /// Images the call returned to the agent (stored on the host).
     public var outputImagePaths: [String] = []
 
@@ -53,7 +60,30 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
       outputTruncated = json["output"]?["truncated"]?.boolValue ?? false
       exitCode = json["exitCode"]?.intValue
       durationMs = json["durationMs"]?.doubleValue
+      outputBytes = json["output"]?["byteLength"]?.intValue
+      endedAs = json["endedAs"]?.stringValue
+      mcpServer = json["mcpIdentity"]?["server"]?.stringValue
+      mcpTool = json["mcpIdentity"]?["tool"]?.stringValue
+      searchResults = SearchResult.list(json["webSearchResults"])
       outputImagePaths = (json["outputImagePaths"]?.arrayValue ?? []).compactMap(\.stringValue)
+    }
+
+    /// A page a web search found.
+    public struct SearchResult: Sendable, Equatable {
+      public var title: String
+      public var url: URL
+
+      static func list(_ json: JSONValue?) -> [SearchResult] {
+        var seen = Set<URL>()
+        return Array(
+          (json?.arrayValue ?? []).prefix(100).lazy.compactMap { entry -> SearchResult? in
+            guard let text = entry["url"]?.stringValue?.trimmingCharacters(in: .whitespaces), text.count <= 2048, let url = URL(string: text),
+              ["http", "https"].contains(url.scheme?.lowercased()), url.host?.isEmpty == false, url.user == nil, seen.insert(url).inserted
+            else { return nil }
+            let title = entry["title"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return SearchResult(title: title.isEmpty ? text : String(title.prefix(200)), url: url)
+          }.prefix(5))
+      }
     }
 
     public enum ActivityKind: String, Sendable, Equatable, Hashable {
@@ -111,6 +141,7 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     case image(path: String?, url: String?)
     case subagent(ChatSubagent)
     case subagentGroup([ChatSubagent])
+    case backgroundTask(ChatBackgroundRun)
     case other(type: String)
 
     init(_ json: JSONValue) {
@@ -130,6 +161,8 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
         self = ChatSubagent(json).map(Block.subagent) ?? .other(type: type)
       case "subagent-group":
         self = .subagentGroup((json["agents"]?.arrayValue ?? []).compactMap(ChatSubagent.init))
+      case "background-task":
+        self = ChatBackgroundRun(json).map(Block.backgroundTask) ?? .other(type: type)
       default:
         self = .other(type: type)
       }
@@ -236,6 +269,10 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
         default: []
         }
       }
+    }
+
+    public var backgroundRuns: [ChatBackgroundRun] {
+      blocks.compactMap { if case .backgroundTask(let run) = $0 { run } else { nil } }
     }
 
     public var isSubagentNotice: Bool {
@@ -381,10 +418,26 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     }
   }
 
+  /// A file change the host recorded itself. `path` is a count ("3 files") when `paths` lists them.
+  public struct Diff: Sendable, Equatable {
+    public var path: String
+    public var paths: [String]?
+    public var patch: String
+    public var truncated: Bool
+
+    /// The same change as a step of the agent's work.
+    public var call: ToolCall {
+      var call = ToolCall(name: "Diff", input: .object(["path": .string(path)]), output: patch)
+      call.outputTruncated = truncated
+      if let paths { call.input = .object(["path": .string(path), "paths": .array(paths.map(JSONValue.string))]) }
+      return call
+    }
+  }
+
   public enum Body: Sendable, Equatable {
     case message(Message)
     case toolCall(ToolCall)
-    case diff(path: String, patch: String, truncated: Bool)
+    case diff(Diff)
     case approval(Prompt)
     case question(Prompt)
     case status(text: String, tone: String?)
@@ -485,9 +538,9 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     case "tool-call":
       return .toolCall(ToolCall(json))
     case "diff":
-      return .diff(
-        path: json["path"]?.stringValue ?? "", patch: json["patch"]?["head"]?.stringValue ?? "",
-        truncated: json["patch"]?["truncated"]?.boolValue ?? false)
+      return .diff(Diff(
+        path: json["path"]?.stringValue ?? "", paths: json["paths"]?.arrayValue?.compactMap(\.stringValue),
+        patch: json["patch"]?["head"]?.stringValue ?? "", truncated: json["patch"]?["truncated"]?.boolValue ?? false))
     case "approval":
       return .approval(prompt(json, title: json["displayName"]?.stringValue ?? json["title"]?.stringValue ?? "", detail: json["detail"]?.stringValue ?? json["description"]?.stringValue))
     case "question":

@@ -33,7 +33,8 @@
         "sendFooter": "While the agent works, tapping send does this; holding send offers the other.",
         "sendWhileWorking": "Send while working",
         "quote": "Quote",
-        "quoting": "Quoting"
+        "quoting": "Quoting",
+        "thoughtFor": "Thought for {{duration}}"
       },
       "dictation": {
         "denied": "Allow Microphone and Speech Recognition for Orca in Settings.",
@@ -268,7 +269,8 @@
         "sendFooter": "智能体工作时，轻点发送按这里的方式发出；长按发送可以选另一种。",
         "sendWhileWorking": "工作中点发送",
         "quote": "引用",
-        "quoting": "引用"
+        "quoting": "引用",
+        "thoughtFor": "思考了 {{duration}}"
       },
       "dictation": {
         "denied": "请在“设置”中允许 Orca 使用麦克风和语音识别。",
@@ -524,7 +526,8 @@
         "sendFooter": "代理工作時，輕點傳送按這裡的方式送出；長按傳送可以選另一種。",
         "sendWhileWorking": "工作中點傳送",
         "quote": "引用",
-        "quoting": "引用"
+        "quoting": "引用",
+        "thoughtFor": "思考了 {{duration}}"
       },
       "dictation": {
         "denied": "請在「設定」中允許 Orca 使用麥克風和語音辨識。",

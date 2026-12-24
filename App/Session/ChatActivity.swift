@@ -3,31 +3,15 @@ import UIKit
 
 /// What a tool call is, as the official transcript classifies it (native-chat-tool-icon.ts): it picks the
 /// run's icon and the words of its one-line summary.
-enum ToolCategory: CaseIterable {
-  case read, search, listFiles, command, fileChange, webSearch, browser, integration, subagent, plan, other
+typealias ToolCategory = ToolLine.Category
 
+extension ToolLine.Category {
   /// Asking the person is its own row (the question), never a counted call (isNativeChatAskCall).
   static func isAsk(_ call: TranscriptItem.ToolCall) -> Bool {
     ["askuserquestion", "ask_user_question", "request_user_input", "askuser"].contains(call.name.lowercased())
   }
 
-  static func of(_ call: TranscriptItem.ToolCall) -> ToolCategory {
-    let word = call.name.trimmingCharacters(in: .whitespaces).lowercased()
-    if word.hasPrefix("mcp__") { return .integration }
-    if ["bash", "shell", "exec", "local_shell", "exec_command", "run_command", "command"].contains(word) {
-      return (call.input["command"]?.stringValue ?? "").contains("orca browser") ? .browser : .command
-    }
-    if TranscriptItem.ToolCall.isWebSearch(name: word) { return .webSearch }
-    switch word {
-    case "read", "read_file", "view": return .read
-    case "search", "grep", "glob": return .search
-    case "list", "ls": return .listFiles
-    case "diff", "edit", "multiedit", "write", "notebookedit", "apply_patch", "str_replace_based_edit_tool": return .fileChange
-    case "task", "agent", "subagent": return .subagent
-    case "todowrite", "update_plan": return .plan
-    default: return .other
-    }
-  }
+  static func of(_ call: TranscriptItem.ToolCall) -> ToolCategory { call.category }
 
   var icon: Lucide {
     switch self {
@@ -90,9 +74,15 @@ enum ToolCategory: CaseIterable {
     case 1: return clauses[0]
     case 2: return String(format: word("pair", "%1$@ and %2$@"), clauses[0], clauses[1])
     default:
-      let head = clauses.dropLast().joined(separator: word("separator", ", "))
+      let head = clauses.dropLast().joined(separator: Self.separator)
       return String(format: word("list", "%1$@, and %2$@"), head, clauses.last!)
     }
+  }
+
+  /// The catalogs put a space after the Chinese mark, which already has its own.
+  private static var separator: String {
+    let mark = word("separator", ", ")
+    return mark.hasPrefix("、") ? "、" : mark
   }
 
   /// The icon a run shows: its one shared category's, else the generic wrench.
@@ -143,6 +133,8 @@ final class ActivityRowView: UIView {
   private let icon = LucideView(.wrench, size: 15, strokeWidth: 2, color: Palette.textMuted)
   private let label = TextLabel(size: ChatProse.metaSize, color: Palette.textSecondary, lines: 1)
   private let detail = TextLabel(size: ChatProse.metaSize, color: Palette.textMuted, lines: 1)
+  /// What went wrong, in the failure colour.
+  private let mark = TextLabel(size: ChatProse.metaSize, color: Palette.statusRed, lines: 1)
   private let spinner = UIActivityIndicatorView(style: .medium)
   private let chevron = LucideView(.chevronRight, size: 13, strokeWidth: 2, color: Palette.textMuted)
 
@@ -154,8 +146,10 @@ final class ActivityRowView: UIView {
     spinner.hidesWhenStopped = true
     detail.lineBreakMode = .byTruncatingTail
     detail.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    // A long sentence gives way before what went wrong does.
     label.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
-    let row = UIStackView(arrangedSubviews: [spinner, icon, label, detail, chevron, UIView()])
+    mark.setContentCompressionResistancePriority(.required, for: .horizontal)
+    let row = UIStackView(arrangedSubviews: [spinner, icon, label, detail, mark, chevron, UIView()])
     row.spacing = Spacing.sm
     row.alignment = .center
     row.setCustomSpacing(4, after: spinner)
@@ -175,9 +169,11 @@ final class ActivityRowView: UIView {
   /// Joins this row to the activity above and below it.
   func connect(up: Bool, down: Bool) { rails?.show(up: up, down: down) }
 
-  func show(icon glyph: Lucide, text: String, detail extra: String? = nil, running: Bool, attention: Bool = false, opens: Bool = true, expanded: Bool = false) {
+  func show(icon glyph: Lucide, text: String, detail extra: String? = nil, failure: String? = nil, running: Bool, attention: Bool = false, opens: Bool = true, expanded: Bool = false) {
     icon.icon = glyph
-    icon.color = attention ? Palette.statusAmber : Palette.textMuted
+    icon.color = attention ? Palette.statusAmber : failure != nil ? Palette.statusRed : Palette.textMuted
+    mark.text = failure
+    mark.isHidden = failure == nil
     label.numberOfLines = wrapsText ? 0 : 1
     label.font = .systemFont(ofSize: ChatProse.metaSize)
     label.text = text
@@ -189,7 +185,7 @@ final class ActivityRowView: UIView {
     icon.isHidden = running
     chevron.isHidden = !opens
     chevron.transform = expanded ? CGAffineTransform(rotationAngle: .pi / 2) : .identity
-    accessibilityLabel = [text, extra].compactMap { $0 }.joined(separator: ", ")
+    accessibilityLabel = [text, extra, failure].compactMap { $0 }.joined(separator: ", ")
     accessibilityTraits = opens ? .button : .staticText
     isAccessibilityElement = true
   }
@@ -275,149 +271,6 @@ final class ThoughtTextView: UIView {
   private func stop() {
     link?.invalidate()
     link = nil
-  }
-}
-
-/// The files a turn changed (MobileNativeChatTurnDiffRollup): a count with its +/−, then a row per file
-/// that opens its patch.
-final class ChangedFilesView: UIView {
-  struct File {
-    let path: String
-    let patch: String
-    let truncated: Bool
-    var added: Int { patch.split(separator: "\n", omittingEmptySubsequences: false).filter { $0.hasPrefix("+") && !$0.hasPrefix("+++") }.count }
-    var removed: Int { patch.split(separator: "\n", omittingEmptySubsequences: false).filter { $0.hasPrefix("-") && !$0.hasPrefix("---") }.count }
-  }
-
-  var onOpen: ((File) -> Void)?
-  private let stack = UIStackView()
-
-  init() {
-    super.init(frame: .zero)
-    let card = UIView()
-    card.layer.cornerRadius = Radius.surface
-    card.layer.cornerCurve = .continuous
-    card.layer.borderWidth = 1
-    card.layer.borderColor = Palette.borderSubtle.cgColor
-    card.translatesAutoresizingMaskIntoConstraints = false
-    stack.axis = .vertical
-    stack.translatesAutoresizingMaskIntoConstraints = false
-    card.addSubview(stack)
-    addSubview(card)
-    NSLayoutConstraint.activate([
-      card.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.sm),
-      card.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Spacing.sm),
-      card.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg),
-      card.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg),
-      stack.topAnchor.constraint(equalTo: card.topAnchor, constant: Spacing.sm),
-      stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Spacing.sm),
-      stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Spacing.md),
-      stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Spacing.md),
-    ])
-  }
-
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  override func traitCollectionDidChange(_ previous: UITraitCollection?) {
-    super.traitCollectionDidChange(previous)
-    stack.superview?.layer.borderColor = Palette.borderSubtle.cgColor
-  }
-
-  func show(_ files: [File]) {
-    stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-    let added = files.reduce(0) { $0 + $1.added }
-    let removed = files.reduce(0) { $0 + $1.removed }
-    let title = TextLabel(
-      String(
-        format: String(localized: "components.native-chat.turnDiff.changedFiles", defaultValue: "%lld changed files"), files.count),
-      size: ChatProse.metaSize, color: Palette.textSecondary)
-    let head = UIStackView(arrangedSubviews: [title, Self.counts(added, removed)])
-    if files.contains(where: \.truncated) {
-      head.addArrangedSubview(
-        TextLabel(
-          String(localized: "components.native-chat.turnDiff.partial", defaultValue: "Partial diff"), size: ChatProse.metaSize,
-          color: Palette.textMuted))
-    }
-    head.addArrangedSubview(UIView())
-    head.spacing = Spacing.sm
-    head.alignment = .center
-    head.heightAnchor.constraint(greaterThanOrEqualToConstant: 32).isActive = true
-    stack.addArrangedSubview(head)
-    for file in files {
-      let name = (file.path as NSString).lastPathComponent
-      let folder = (file.path as NSString).deletingLastPathComponent
-      let chevron = LucideView(.chevronRight, size: 13, strokeWidth: 2, color: Palette.textMuted)
-      let nameLabel = TextLabel(name, size: ChatProse.metaSize, color: Palette.textPrimary, lines: 1)
-      let folderLabel = TextLabel(folder, size: ChatProse.metaSize, color: Palette.textMuted, lines: 1)
-      folderLabel.lineBreakMode = .byTruncatingHead
-      folderLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-      let row = UIStackView(arrangedSubviews: [chevron, nameLabel, folderLabel, UIView(), Self.counts(file.added, file.removed)])
-      row.spacing = Spacing.sm
-      row.alignment = .center
-      row.heightAnchor.constraint(greaterThanOrEqualToConstant: 34).isActive = true
-      let tap = UIButton(type: .custom)
-      tap.addAction(UIAction { [weak self] _ in self?.onOpen?(file) }, for: .primaryActionTriggered)
-      tap.accessibilityLabel = file.path
-      tap.translatesAutoresizingMaskIntoConstraints = false
-      row.addSubview(tap)
-      tap.pin(to: row)
-      stack.addArrangedSubview(row)
-    }
-  }
-
-  private static func counts(_ added: Int, _ removed: Int) -> UIView {
-    let plus = TextLabel("+\(added)", size: ChatProse.metaSize, color: Palette.statusGreen, tabular: true)
-    let minus = TextLabel("−\(removed)", size: ChatProse.metaSize, color: Palette.statusRed, tabular: true)
-    let row = UIStackView(arrangedSubviews: [plus, minus])
-    row.spacing = 6
-    return row
-  }
-}
-
-/// A file's patch from the changed-files card: coloured +/− lines, monospaced, scrolling both ways.
-final class PatchSheetController: UIViewController {
-  private let file: ChangedFilesView.File
-
-  init(file: ChangedFilesView.File) {
-    self.file = file
-    super.init(nibName: nil, bundle: nil)
-    title = (file.path as NSString).lastPathComponent
-  }
-
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  static func sheet(_ file: ChangedFilesView.File) -> UIViewController {
-    let navigation = UINavigationController(rootViewController: PatchSheetController(file: file))
-    if let sheet = navigation.sheetPresentationController {
-      sheet.detents = [.large()]
-      sheet.prefersGrabberVisible = true
-    }
-    return navigation
-  }
-
-  override func viewDidLoad() {
-    super.viewDidLoad()
-    view.backgroundColor = Palette.bgBase
-    navigationItem.subtitle = file.path
-    navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
-      self?.dismiss(animated: true)
-    })
-    let text = UITextView()
-    text.isEditable = false
-    text.backgroundColor = .clear
-    text.textContainerInset = UIEdgeInsets(top: Spacing.md, left: Spacing.md, bottom: Spacing.xl, right: Spacing.md)
-    let output = NSMutableAttributedString()
-    let font = UIFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-    for line in file.patch.split(separator: "\n", omittingEmptySubsequences: false) {
-      let color: UIColor =
-        line.hasPrefix("+") ? Palette.statusGreen : line.hasPrefix("-") ? Palette.statusRed : line.hasPrefix("@@") ? Palette.accentBlue
-        : Palette.textSecondary
-      output.append(NSAttributedString(string: line + "\n", attributes: [.font: font, .foregroundColor: color]))
-    }
-    text.attributedText = output
-    text.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(text)
-    text.pin(to: view)
   }
 }
 

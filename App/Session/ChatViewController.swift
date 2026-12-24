@@ -48,8 +48,13 @@ final class ChatViewController: UIViewController {
   private var expanded: Set<String> = []
   private var openThoughts: Set<String> = []
   /// Activity lines opened to their calls, and calls opened to their input and output.
-  private var openRuns: Set<String> = []
-  private var openCalls: Set<String> = []
+  /// The runs the reader opened or closed themselves.
+  private var openRuns: [String: Bool] = [:]
+  /// Changed-files cards folded away, and those showing every file.
+  private var foldedChanges: Set<String> = []
+  private var allChanges: Set<String> = []
+  /// The workspace's folder on its computer: an edit may spell a file whole or from there.
+  var rootPath: String?
   /// Long messages of the person's shown in full.
   private var openUserMessages: Set<String> = []
   private var lastWorking: Bool?
@@ -314,7 +319,7 @@ final class ChatViewController: UIViewController {
     super.updateProperties()
     projection = ChatProjection(
       rows: model.rows, expanded: expanded, openThoughts: openThoughts, openRuns: openRuns, transcript: model.transcript,
-      showsQuestionCalls: model.isTerminalChat, speaksUp: liveLineSpeaksUp, older: showsOlder)
+      showsQuestionCalls: model.isTerminalChat, speaksUp: liveLineSpeaksUp, older: showsOlder, showsChanges: !isBotChat, root: rootPath)
     if model.isTerminalChat { updateTerminalStatus() }
     if let open = retrySheet, !(projection.pending[open.id].map(Self.isStuck) ?? false) {
       retrySheet = nil
@@ -932,9 +937,10 @@ final class ChatViewController: UIViewController {
     case status(ChatNoticeLook)
     case divider(NoticeDividerView.Look)
     case activity(ActivityLook)
-    case call(TranscriptItem.ToolCall)
     case images(Int)
-    case files([String], partial: Bool)
+    case files([ChatEdit.TurnFile], folded: Bool, all: Bool)
+    case tasks(ChatTasks?, since: ChatTasks?)
+    case backgroundRun(ChatBackgroundRun?)
     case work(running: Bool)
   }
 
@@ -956,15 +962,16 @@ final class ChatViewController: UIViewController {
       return .words(message.text, images: 0, settled: settled, whole: model.wholeState(id))
     case .workItem(let id):
       return projection.items[id].map(RowStamp.item) ?? .fixed
-    case .call(let id):
-      // Closed, a call is one line whatever it ran.
-      guard openCalls.contains(id), let item = projection.items[id], case .toolCall(let call) = item.body else { return .fixed }
-      return .call(call)
+    case .call, .edit:
+      return .fixed
+    case .tasks(let id):
+      return .tasks(projection.items[id]?.step.flatMap(ChatTasks.init), since: projection.earlierTasks[id])
+    case .backgroundRun(let id):
+      return .backgroundRun(projection.backgroundRuns[id])
     case .viewedImages(let key):
       return .images(projection.viewedImages[key]?.count ?? 0)
     case .files(let key):
-      let list = projection.files[key] ?? []
-      return .files(list.map(\.path), partial: list.contains(where: \.truncated))
+      return .files(projection.files[key] ?? [], folded: foldedChanges.contains(key), all: allChanges.contains(key))
     case .work(let key):
       return .work(running: projection.work[key]?.running ?? false)
     case .run, .thoughts, .prompt, .subagent, .agentStarted, .agentMail, .working:
@@ -1047,6 +1054,13 @@ final class ChatViewController: UIViewController {
   }
 
   /// Heights changed: lays the rows out again without moving what the reader is looking at.
+  /// A row's own button opened or closed it.
+  private func unfold() {
+    followsBottom = false
+    animatesNextChange = true
+    setNeedsUpdateProperties()
+  }
+
   private func relayout() {
     guard isViewLoaded, dataSource != nil else { return }
     let anchor = followsBottom ? nil : visibleAnchor()
@@ -1081,17 +1095,20 @@ final class ChatViewController: UIViewController {
     while index < items.count {
       let item = items[index]
       switch item.body {
-      case .toolCall(let call) where !detailed:
+      case .toolCall, .diff:
+        guard let call = item.step else { break }
+        if detailed {
+          lines.append(("$ " + ToolStepWords.sentence(call.line).prefix(120), .call))
+          break
+        }
         // As the chat draws them: a run of calls is one line saying what it did.
         var calls = [call]
-        while index + 1 < items.count, case .toolCall(let next) = items[index + 1].body {
+        while index + 1 < items.count, let next = items[index + 1].step {
           calls.append(next)
           index += 1
         }
         let running = model.isWorking && index == items.count - 1
         lines.append((ToolCategory.sentence(for: calls, live: running), .muted))
-      case .toolCall(let call):
-        lines.append(("$ \(call.name) \(call.summary.replacingOccurrences(of: "\n", with: " ").prefix(120))", .call))
       case .message(let message) where message.role == "reasoning":
         if detailed {
           let thought = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1174,7 +1191,7 @@ final class ChatViewController: UIViewController {
   /// line do; the person's words, the agent's words and cards break it.
   private static func onThread(_ line: ChatLine?) -> Bool {
     switch line {
-    case .run, .thoughts, .thoughtText, .call, .viewedImages, .prompt, .workItem, .status, .subagent, .agentStarted, .working: true
+    case .run, .thoughts, .thoughtText, .call, .edit, .tasks, .viewedImages, .prompt, .workItem, .status, .subagent, .agentStarted, .working: true
     default: false
     }
   }
@@ -1392,6 +1409,7 @@ final class ChatViewController: UIViewController {
     var icon: Lucide
     var text: String
     var detail: String?
+    var failure: String?
     var running: Bool
     var attention = false
     var opens = true
@@ -1403,16 +1421,25 @@ final class ChatViewController: UIViewController {
     case .run(let key):
       guard let run = projection.runs[key] else { return nil }
       let calls = run.calls
-      // A running run names what it is doing now; a settled one counts what it did.
-      let detail = run.running ? calls.last?.summary : nil
+      // A running run names the step it is on; a settled one counts what it did.
+      if run.running, let step = calls.last {
+        return ActivityLook(
+          icon: step.category.icon, text: ToolStepWords.sentence(step.line), running: true, expanded: projection.opened.contains(key))
+      }
+      let failed = calls.count { $0.outcome == .failed }
+      let stopped = calls.count { $0.outcome == .stopped }
       return ActivityLook(
-        icon: ToolCategory.icon(for: calls), text: ToolCategory.sentence(for: calls, live: run.running), detail: detail,
-        running: run.running, expanded: openRuns.contains(key))
+        icon: failed > 0 ? .circleAlert : ToolCategory.icon(for: calls), text: ToolCategory.sentence(for: calls, live: false),
+        detail: stopped == 0 ? nil
+          : String(format: String(localized: "chat.toolActivity.interruptedCount", defaultValue: "%1$@ interrupted"), "\(stopped)"),
+        failure: failed == 0 ? nil
+          : String(format: String(localized: "chat.toolActivity.failedCount", defaultValue: "%1$@ failed"), "\(failed)"),
+        running: false, expanded: projection.opened.contains(key))
     case .thoughts(let key):
       guard let group = projection.thoughts[key] else { return nil }
       let text = group.live
         ? String(localized: "chat.turnStatus.thinking", defaultValue: "Thinking")
-        : "Thought for " + Self.shortDuration(group.seconds ?? 1)
+        : String(format: String(localized: "orcaios.chat.thoughtFor", defaultValue: "Thought for %1$@"), WorkSummaryView.duration(group.seconds ?? 1))
       // While it thinks, its newest words stream beside it; settled, it folds to its time.
       let latest = group.live ? group.items.last.flatMap(Self.latestThought) : nil
       return ActivityLook(
@@ -1594,7 +1621,7 @@ final class ChatViewController: UIViewController {
       view.connect(up: joins.up, down: joins.down)
       guard let look = self.activityLook(line) else { return }
       view.show(
-        icon: look.icon, text: look.text, detail: look.detail, running: look.running, attention: look.attention,
+        icon: look.icon, text: look.text, detail: look.detail, failure: look.failure, running: look.running, attention: look.attention,
         opens: look.opens, expanded: look.expanded)
     }
     let thoughtText = registration(ThoughtTextView.init) { [weak self] view, line, measuring in
@@ -1604,26 +1631,37 @@ final class ChatViewController: UIViewController {
     }
     let files = registration(ChangedFilesView.init) { [weak self] view, line, _ in
       guard let self, case .files(let key) = line, let list = self.projection.files[key] else { return }
-      view.show(list)
-      view.onOpen = { [weak self] file in self?.present(PatchSheetController.sheet(file), animated: true) }
-    }
-    let call = registration(ToolCallView.init) { [weak self] view, line, _ in
-      guard let self, case .call(let id) = line, let item = self.projection.items[id], case .toolCall(let call) = item.body
-      else { return }
-      view.show(call, open: self.openCalls.contains(id))
-      view.onShowFull = { [weak self] in
+      view.show(list, folded: self.foldedChanges.contains(key), all: self.allChanges.contains(key))
+      view.onOpen = { [weak self] file in self?.openChanges(file) }
+      view.onFold = { [weak self] in
         guard let self else { return }
-        let model = self.model
-        if model.isTerminalChat {
-          self.present(ToolOutputViewController.sheet(call: call, load: nil), animated: true)
-          return
-        }
-        self.present(
-          ToolOutputViewController.sheet(call: call) {
-            guard let full = await model.fullItem(id), case .toolCall(let whole) = full.body else { return nil }
-            return whole
-          }, animated: true)
+        self.foldedChanges.formSymmetricDifference([key])
+        self.unfold()
       }
+      view.onShowAll = { [weak self] in
+        self?.allChanges.insert(key)
+        self?.unfold()
+      }
+    }
+    let step = registration(ToolStepView.init) { [weak self] view, line, _ in
+      guard let self else { return }
+      switch line {
+      case .call(let id):
+        guard let call = self.projection.items[id]?.step else { return }
+        let task = self.launchedTask(call)
+        view.show(call, task: task, opens: ToolStepController.hasDetail(call, task: task) || call.line.filePath != nil)
+      case .edit(let id, let index):
+        if let file = self.editedFile(id, index) { view.show(file) }
+      default: break
+      }
+    }
+    let tasks = registration({ TaskListView() }) { [weak self] view, line, _ in
+      guard let self, case .tasks(let id) = line, let list = self.projection.items[id]?.step.flatMap(ChatTasks.init) else { return }
+      view.show(list, since: self.projection.earlierTasks[id])
+    }
+    let backgroundRun = registration(BackgroundRunView.init) { [weak self] view, line, _ in
+      guard let self, case .backgroundRun(let id) = line, let run = self.projection.backgroundRuns[id] else { return }
+      view.show(run)
     }
     let viewed = registration(ViewedImagesView.init) { [weak self] view, line, measuring in
       guard let self, case .viewedImages(let key) = line, let paths = self.projection.viewedImages[key] else { return }
@@ -1655,7 +1693,9 @@ final class ChatViewController: UIViewController {
       case .answer: answer
       case .run, .thoughts, .prompt, .subagent, .agentStarted, .agentMail, .working: activity
       case .thoughtText: thoughtText
-      case .call: call
+      case .call, .edit: step
+      case .tasks: tasks
+      case .backgroundRun: backgroundRun
       case .viewedImages: viewed
       case .files: files
       }
@@ -1689,10 +1729,6 @@ final class ChatViewController: UIViewController {
   }
 
   /// "1s", "2m 3s": the reasoning row's own short form, unlocalised as the official row writes it.
-  static func shortDuration(_ seconds: Int) -> String {
-    seconds < 60 ? "\(seconds)s" : seconds < 3600 ? "\(seconds / 60)m \(seconds % 60)s" : "\(seconds / 3600)h \(seconds / 60 % 60)m"
-  }
-
   static func promptTitle(_ item: TranscriptItem) -> String? {
     switch item.body {
     case .approval(let prompt), .question(let prompt): prompt.title
@@ -2154,19 +2190,15 @@ extension ChatViewController: UICollectionViewDelegateFlowLayout {
       // Opens in place to its calls, as the official tool lines do.
       followsBottom = false
       UISelectionFeedbackGenerator().selectionChanged()
-      if openRuns.contains(key) { openRuns.remove(key) } else { openRuns.insert(key) }
+      openRuns[key] = !projection.opened.contains(key)
       animatesNextChange = true
       setNeedsUpdateProperties()
     case .call(let id):
-      followsBottom = false
-      UISelectionFeedbackGenerator().selectionChanged()
-      if openCalls.contains(id) { openCalls.remove(id) } else { openCalls.insert(id) }
-      // The row keeps its identity, so it has to be redrawn to open, and measured again.
-      heights[.call(id: id)] = nil
-      var snapshot = dataSource.snapshot()
-      snapshot.reconfigureItems([.call(id: id)])
-      dataSource.apply(snapshot, animatingDifferences: true)
-      collection.performBatchUpdates(nil)
+      openStep(id)
+    case .edit(let id, let index):
+      openEdit(id, index)
+    case .backgroundRun(let id):
+      if let run = projection.backgroundRuns[id] { openBackgroundRun(run) }
     case .prompt(let id):
       if let item = projection.items[id] { presentPrompt(item) }
     case .pending(let id):

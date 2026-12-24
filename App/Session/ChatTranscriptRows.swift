@@ -21,12 +21,18 @@ enum ChatLine: Hashable {
   case run(key: String)
   /// One call of an opened run.
   case call(id: String)
+  /// One file an edit of an opened run changed.
+  case edit(id: String, file: Int)
+  /// A plan update of an opened run.
+  case tasks(id: String)
+  /// A background task that failed, or that no step on screen started.
+  case backgroundRun(id: String)
   /// The images a run's reads showed the agent, under its line (native-chat-tool-viewed-images.ts).
   case viewedImages(key: String)
   /// Consecutive thoughts, keyed by the first; opens in place.
   case thoughts(key: String)
   case thoughtText(id: String)
-  /// Consecutive file edits as one card.
+  /// The files a turn changed, under its reply.
   case files(key: String)
   /// A question or approval: a line that opens its sheet.
   case prompt(id: String)
@@ -48,7 +54,22 @@ struct ChatProjection {
     var items: [TranscriptItem]
     var running: Bool
     var calls: [TranscriptItem.ToolCall] {
-      items.compactMap { if case .toolCall(let call) = $0.body { call } else { nil } }
+      steps.compactMap(\.step)
+    }
+
+    /// An ACP agent's edit can come again as the host's own diff. The pair is one step: the call when it says
+    /// what changed, else the diff.
+    var steps: [TranscriptItem] {
+      let owners = items.map { ChatEdit.companionCallId($0.id) }
+      let repeated = Set(owners.compactMap { $0 })
+      guard !repeated.isEmpty else { return items }
+      let calls = items.filter { item in item.step?.callId.map(repeated.contains) ?? false }
+      let plain = Set(calls.filter { ChatEditCache.files($0) == nil }.compactMap { $0.step?.callId })
+      let readable = Set(calls.compactMap { $0.step?.callId }).subtracting(plain)
+      return zip(items, owners).filter { item, owner in
+        if let owner { return !readable.contains(owner) }
+        return !(item.step?.callId.map(plain.contains) ?? false)
+      }.map(\.0)
     }
   }
 
@@ -70,10 +91,17 @@ struct ChatProjection {
   var work: [String: Work] = [:]
   var folded: Set<String> = []
   var runs: [String: Run] = [:]
+  /// The runs whose steps are listed.
+  var opened: Set<String> = []
   /// Each run's viewed images, by run key.
   var viewedImages: [String: [String]] = [:]
   var thoughts: [String: (items: [TranscriptItem], seconds: Int?, live: Bool)] = [:]
-  var files: [String: [ChangedFilesView.File]] = [:]
+  var files: [String: [ChatEdit.TurnFile]] = [:]
+  /// Background tasks by the call that started them: a resumed one replaces its older record.
+  var launched: [String: ChatBackgroundRun] = [:]
+  var backgroundRuns: [String: ChatBackgroundRun] = [:]
+  /// The list before a plan update, by the update's id.
+  var earlierTasks: [String: ChatTasks] = [:]
   /// Answers that end their turn: only these show the time and actions.
   var finalAnswers: Set<String> = []
   /// The live turn has nothing from the agent yet.
@@ -81,9 +109,11 @@ struct ChatProjection {
   /// Questions and approvals still waiting, oldest first.
   var waiting: [String] = []
 
+  /// `openRuns` holds what the reader chose; a run with a failed step is open until they say otherwise.
   init(
-    rows: [ChatRow], expanded: Set<String>, openThoughts: Set<String> = [], openRuns: Set<String> = [],
-    transcript: ChatTranscript, showsQuestionCalls: Bool = false, speaksUp: Bool = false, older: Bool = false
+    rows: [ChatRow], expanded: Set<String>, openThoughts: Set<String> = [], openRuns: [String: Bool] = [:],
+    transcript: ChatTranscript, showsQuestionCalls: Bool = false, speaksUp: Bool = false, older: Bool = false,
+    showsChanges: Bool = true, root: String? = nil
   ) {
     if older { lines.append(.older) }
     // Split the stream into turns: each starts at the person's message (or a pending send), and a row the host
@@ -108,6 +138,17 @@ struct ChatProjection {
       goalChecks[done.id] = done.count
       turns.append(Turn(key: done.id, head: .status(id: done.id)))
       checks = nil
+    }
+    /// The card of what a settled turn changed. A bot's chat keeps to its words.
+    func addChanges(_ key: String, _ items: [TranscriptItem]) {
+      guard showsChanges else { return }
+      let edits = items.compactMap { item in
+        ChatEditCache.files(item).map { (id: item.id, callId: item.step?.callId, files: $0) }
+      }
+      let changed = ChatEdit.turnFiles(edits, root: root)
+      guard !changed.isEmpty else { return }
+      files[key] = changed
+      lines.append(.files(key: key))
     }
     /// The turn the host says a row belongs to; nil when it isn't one on screen.
     func home(_ item: TranscriptItem) -> Int? {
@@ -160,6 +201,29 @@ struct ChatProjection {
         }
       }
     }
+    var calls = Set<String>()
+    var plans: [String: ChatTasks] = [:]
+    for case .item(let item) in rows {
+      if let call = item.step {
+        if let id = call.callId { calls.insert(id) }
+        if let tasks = ChatTasks(call) {
+          // Antigravity keeps several plans apart by id; the others rewrite the one they have.
+          let key = tasks.planId ?? call.name.lowercased()
+          if let earlier = plans[key] { earlierTasks[item.id] = earlier }
+          plans[key] = tasks
+        }
+      }
+      guard case .message(let message) = item.body else { continue }
+      for run in message.backgroundRuns { if let id = run.callId { launched[id] = run } }
+    }
+    /// A task's own row, unless its step says it all: a failure is worth its line.
+    func ownRuns(_ message: TranscriptItem.Message, _ id: String) -> [ChatLine] {
+      message.backgroundRuns.filter { run in run.state == .failed || !(run.callId.map(calls.contains) ?? false) }.map { run in
+        let key = "\(id)#\(run.taskId)"
+        backgroundRuns[key] = run
+        return .backgroundRun(id: key)
+      }
+    }
     let liveTurn = transcript.isWorking ? turns.lastIndex(where: \.running) ?? turns.indices.last : nil
 
     for (index, turn) in turns.enumerated() {
@@ -176,35 +240,33 @@ struct ChatProjection {
         case .message(let message) where message.role == "user":
           return [.user(id: item.id)]
         case .message(let message):
-          return message.subagents.map { .subagent(itemId: item.id, agentId: $0.id) }
+          return message.subagents.map { .subagent(itemId: item.id, agentId: $0.id) } + ownRuns(message, item.id)
         case .agentStarted:
           return [.agentStarted(id: item.id)]
         default:
           return []
         }
       }
-      // A turn's answer is its last words that say something: a closing bare NO_REPLY (a bot with nothing
-      // more to add) yields to what it said before, and only stands when it said nothing else.
-      let answerIndex =
-        items.lastIndex { Self.prose($0).map { !BotQuietResult.strip($0).words.isEmpty } ?? false }
-        ?? items.lastIndex { Self.prose($0) != nil }
-      let hasWork = items.indices.contains { $0 != answerIndex && !Self.standsOut(items[$0]) }
+      let answers = Self.answers(items)
+      let hasWork = items.indices.contains {
+        !answers.contains($0) && !Self.standsOut(items[$0]) && items[$0].notice?.look != .replyBoundary && agentLines(items[$0]).isEmpty
+      }
       var seconds = turn.seconds
       if seconds == nil, let first = items.first?.observedAt, let last = items.last?.observedAt, last > first {
         seconds = max(1, Int((last - first) / 1000))
       }
 
       // Orca's own setup turn shows only its answer.
-      if turn.quiet, let answerIndex {
+      if turn.quiet, let last = answers.max() {
         lines.append(contentsOf: items.flatMap(agentLines))
-        lines.append(.answer(id: items[answerIndex].id))
-        finalAnswers.insert(items[answerIndex].id)
+        lines.append(.answer(id: items[last].id))
+        finalAnswers.insert(items[last].id)
         continue
       }
       // A turn cut short folds too: the line above says how it ended.
       let cut = turn.verdict.map { $0 != .success && $0 != .unconfirmed } ?? false
-      let folds = !live && (answerIndex != nil || cut) && hasWork
-      if live, turn.startedAt != nil, hasWork || answerIndex != nil {
+      let folds = !live && (!answers.isEmpty || cut) && hasWork
+      if live, turn.startedAt != nil, hasWork || !answers.isEmpty {
         work[turn.key] = Work(items: [], running: true, startedAt: turn.startedAt)
         lines.append(.work(turnKey: turn.key))
       }
@@ -215,10 +277,7 @@ struct ChatProjection {
       if folds && !expanded.contains(turn.key) {
         folded.insert(turn.key)
         // Folded, the images the turn's reads showed the agent still show, as the official folded turn keeps them.
-        let calls = items.compactMap { item -> TranscriptItem.ToolCall? in
-          if case .toolCall(let call) = item.body { return call }
-          return nil
-        }
+        let calls = items.compactMap(\.step)
         var shown = Self.viewedImagePaths(calls)
         for item in items {
           guard case .message(let message) = item.body, message.isImageOperation else { continue }
@@ -229,39 +288,39 @@ struct ChatProjection {
           viewedImages[key] = shown
           lines.append(.viewedImages(key: key))
         }
-        // Folded: what still waits on the person, then the answer.
-        for item in items {
+        // Folded: what was said, what still waits on the person and what cut it short, where each came.
+        let last = answers.max() ?? items.lastIndex { !Self.standsOut($0) }
+        for (position, item) in items.enumerated() {
           lines.append(contentsOf: agentLines(item))
           if Self.isWaiting(item) {
             lines.append(.prompt(id: item.id))
             waiting.append(item.id)
           }
+          if answers.contains(position) {
+            lines.append(.answer(id: item.id))
+            finalAnswers.insert(item.id)
+          }
+          if Self.standsOut(item) { lines.append(.status(id: item.id)) }
+          if position == last { addChanges(turn.key, items) }
         }
-        if let answerIndex {
-          lines.append(.answer(id: items[answerIndex].id))
-          finalAnswers.insert(items[answerIndex].id)
-        }
-        for item in items where Self.standsOut(item) { lines.append(.status(id: item.id)) }
         continue
       }
 
       // In place: group consecutive calls, thoughts and edits.
       var runKey: String?
       var thoughtKey: String?
-      var filesKey: String?
       let lastIndex = items.indices.last
       for (position, item) in items.enumerated() {
         let agentRows = agentLines(item)
         if !agentRows.isEmpty {
           runKey = nil
           thoughtKey = nil
-          filesKey = nil
           lines.append(contentsOf: agentRows)
-          if case .message(let message) = item.body, !message.isSubagentNotice, message.role != "user",
+          if case .message(let message) = item.body, !message.isSubagentNotice, message.backgroundRuns.isEmpty, message.role != "user",
             message.agentSenders == nil, !message.text.isEmpty {
             if Self.prose(item) != nil {
               lines.append(.answer(id: item.id))
-              if !live && position == answerIndex { finalAnswers.insert(item.id) }
+              if !live && answers.contains(position) { finalAnswers.insert(item.id) }
             } else {
               lines.append(.workItem(id: item.id))
             }
@@ -273,16 +332,14 @@ struct ChatProjection {
           // Codex viewed or made an image: the picture, as a read's shows, not the words "Viewed image".
           runKey = nil
           thoughtKey = nil
-          filesKey = nil
           if message.imagePaths.isEmpty {
             if !message.text.isEmpty { lines.append(.workItem(id: item.id)) }
           } else {
             viewedImages[item.id] = message.imagePaths
             lines.append(.viewedImages(key: item.id))
           }
-        case .toolCall:
+        case .toolCall, .diff:
           thoughtKey = nil
-          filesKey = nil
           if let key = runKey {
             runs[key]?.items.append(item)
           } else {
@@ -293,7 +350,6 @@ struct ChatProjection {
           if live && position == lastIndex { runs[runKey!]?.running = true }
         case .message(let message) where message.role == "reasoning":
           runKey = nil
-          filesKey = nil
           if let key = thoughtKey {
             thoughts[key]?.items.append(item)
           } else {
@@ -303,49 +359,39 @@ struct ChatProjection {
             if openThoughts.contains(item.id) { lines.append(.thoughtText(id: item.id)) }
           }
           if live && position == lastIndex { thoughts[thoughtKey!]?.live = true }
-        case .diff(let path, let patch, let truncated):
-          runKey = nil
-          thoughtKey = nil
-          let file = ChangedFilesView.File(path: path, patch: patch, truncated: truncated)
-          if let key = filesKey {
-            files[key]?.append(file)
-          } else {
-            filesKey = item.id
-            files[item.id] = [file]
-            lines.append(.files(key: item.id))
-          }
         case .approval, .question:
           runKey = nil
           thoughtKey = nil
-          filesKey = nil
           lines.append(.prompt(id: item.id))
           if Self.isWaiting(item) { waiting.append(item.id) }
+        case .status where item.notice?.look == .replyBoundary:
+          runKey = nil
+          thoughtKey = nil
         case .status where item.notice != nil:
           runKey = nil
           thoughtKey = nil
-          filesKey = nil
           let documented = item.notice?.look == .plan || item.notice?.look == .commandOutput
           lines.append(Self.isDivider(item) ? .notice(id: item.id) : documented ? .document(id: item.id) : .status(id: item.id))
         default:
           runKey = nil
           thoughtKey = nil
-          filesKey = nil
           if let words = Self.prose(item) {
             // A bare NO_REPLY that isn't the turn's answer says nothing; it gets no row.
-            if position != answerIndex, BotQuietResult.strip(words).words.isEmpty, BotQuietResult.strip(words).quiet { continue }
+            if !answers.contains(position), BotQuietResult.strip(words).words.isEmpty, BotQuietResult.strip(words).quiet { continue }
             lines.append(.answer(id: item.id))
-            if !live && position == answerIndex { finalAnswers.insert(item.id) }
+            if !live && answers.contains(position) { finalAnswers.insert(item.id) }
           } else {
             lines.append(.workItem(id: item.id))
           }
         }
       }
+      if !live { addChanges(turn.key, items) }
       // The running turn's last line spins; a thought or a call already spinning there says the same.
       if live {
         let tailSpins: Bool = {
           guard let last = items.last else { return false }
           switch last.body {
-          case .toolCall: return true
+          case .toolCall, .diff: return true
           case .message(let message): return message.role == "reasoning"
           default: return false
           }
@@ -369,10 +415,11 @@ struct ChatProjection {
       viewedImages[key] = paths
       lines.insert(.viewedImages(key: key), at: at + 1)
     }
-    // An opened run lists its calls under it.
-    for (key, run) in runs where openRuns.contains(key) {
+    // An opened run lists its steps under it.
+    for (key, run) in runs where openRuns[key] ?? run.calls.contains(where: { $0.outcome == .failed }) {
+      opened.insert(key)
       if let at = lines.firstIndex(of: .run(key: key)) {
-        lines.insert(contentsOf: run.items.map { ChatLine.call(id: $0.id) }, at: at + 1)
+        lines.insert(contentsOf: run.steps.flatMap(Self.steps), at: at + 1)
       }
     }
     // The list's identities must be unique, or the data source throws; a line seen twice keeps its first place.
@@ -389,6 +436,67 @@ struct ChatProjection {
         .map(\.observedAt).min() ?? last.observedAt
       thoughts[key]?.seconds = max(1, Int((end - first.observedAt) / 1000))
     }
+  }
+
+  /// The words of a turn that stay when its work folds (native-chat-turn-fold.ts): its last, and those a message
+  /// from you, a question, a wakeup or another reply came right after. A closing bare NO_REPLY (a bot with nothing
+  /// more to add) yields to what it said before, and only stands when it said nothing else.
+  private static func answers(_ items: [TranscriptItem]) -> Set<Int> {
+    var answers = Set<Int>()
+    var latest: Int?
+    var previous: Int?
+    var lastThought = -1
+    // One reply that thinking split in two: its pieces show or fold together.
+    var splitFrom: [Int: Int] = [:]
+    func speaks(_ index: Int) -> Bool { prose(items[index]).map { !BotQuietResult.strip($0).words.isEmpty } ?? false }
+    for (index, item) in items.enumerated() {
+      if endsAnswer(item), let answer = latest {
+        answers.insert(answer)
+        latest = nil
+      }
+      if item.notice?.look == .replyBoundary { continue }
+      var asks = false
+      switch item.body {
+      case .message(let message) where message.role == "reasoning":
+        lastThought = index
+        continue
+      case .message(let message) where !message.subagents.isEmpty || !message.backgroundRuns.isEmpty:
+        // These outlive the turn; they are not work after a reply.
+        continue
+      case .question: asks = true
+      case .toolCall(let call): asks = ToolCategory.isAsk(call)
+      default: break
+      }
+      if speaks(index), let previous, speaks(previous) {
+        if lastThought > previous { splitFrom[index] = previous } else { answers.insert(previous) }
+      }
+      if asks, let latest, latest == previous { answers.insert(latest) }
+      previous = index
+      if speaks(index) { latest = index }
+    }
+    if let latest { answers.insert(latest) }
+    if answers.isEmpty, let quiet = items.lastIndex(where: { prose($0) != nil }) { answers.insert(quiet) }
+    for answer in answers.sorted(by: >) {
+      var at = answer
+      while let piece = splitFrom[at] {
+        answers.insert(piece)
+        at = piece
+      }
+    }
+    return answers
+  }
+
+  /// What was said before this stays an answer.
+  private static func endsAnswer(_ item: TranscriptItem) -> Bool {
+    if case .message(let message) = item.body { return message.role == "user" && message.agentSenders == nil }
+    return item.notice?.look == .replyBoundary || ["hook-sent-back", "goal-check"].contains(item.notice?.presentation ?? "")
+  }
+
+  /// A step's rows: a file each for an edit that landed, the list for a plan, else the step itself.
+  private static func steps(_ item: TranscriptItem) -> [ChatLine] {
+    if let files = ChatEditCache.files(item) { return files.indices.map { .edit(id: item.id, file: $0) } }
+    if let call = item.step, ChatTasks(call) != nil { return [.tasks(id: item.id)] }
+    return [.call(id: item.id)]
   }
 
   /// The agent's words, when the item is prose.
@@ -445,7 +553,7 @@ struct ChatProjection {
   private static func draws(_ item: TranscriptItem) -> Bool {
     switch item.body {
     case .message(let message):
-      !message.subagents.isEmpty || message.agentSenders != nil || !message.text.isEmpty || !message.imagePaths.isEmpty
+      !message.subagents.isEmpty || !message.backgroundRuns.isEmpty || message.agentSenders != nil || !message.text.isEmpty || !message.imagePaths.isEmpty
     case .other: false
     case .status(let text, _):
       // The live line already said a retry the host marks so.
@@ -455,7 +563,33 @@ struct ChatProjection {
   }
 }
 
+/// What an edit changed, worked out once: comparing two texts on every streamed word would hold the list up.
+enum ChatEditCache {
+  nonisolated(unsafe) private static var known: [String: (call: TranscriptItem.ToolCall, files: [ChatEdit.File]?)] = [:]
+  private static let lock = NSLock()
+
+  static func files(_ item: TranscriptItem) -> [ChatEdit.File]? {
+    guard let call = item.step, call.category == .fileChange || call.category == .command else { return nil }
+    return lock.withLock {
+      if let hit = known[item.id], hit.call == call { return hit.files }
+      if known.count > 600 { known.removeAll() }
+      let files = ChatEdit.files(of: call)
+      known[item.id] = (call, files)
+      return files
+    }
+  }
+}
+
 extension TranscriptItem {
+  /// The step of work an item is: a call, or a file change the host recorded.
+  var step: ToolCall? {
+    switch body {
+    case .toolCall(let call): call
+    case .diff(let diff): diff.call
+    default: nil
+    }
+  }
+
   var isProviderRetry: Bool { notice?.failure?.kind == "providerRetrying" }
 }
 
@@ -981,17 +1115,17 @@ final class WorkItemView: UIView {
   func show(_ item: TranscriptItem) {
     switch item.body {
     case .toolCall(let call):
-      icon.icon = call.name.lowercased().contains("bash") ? .squareTerminal : .wrench
-      label.text = [call.name, call.summary].filter { !$0.isEmpty }.joined(separator: "  ")
+      icon.icon = call.category.icon
+      label.text = ToolStepWords.sentence(call.line)
     case .message(let message) where message.role == "reasoning":
       icon.icon = .brain
       label.text = message.text
     case .message(let message):
       icon.icon = .messageSquareText
       label.text = message.text
-    case .diff(let path, _, _):
+    case .diff(let diff):
       icon.icon = .filePen
-      label.text = path
+      label.text = diff.path
     default:
       icon.icon = .circleDot
       label.text = ""
