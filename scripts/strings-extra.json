@@ -1,6 +1,14 @@
 {
   "en": {
     "orcaios": {
+      "workspaces": {
+        "layout": "Child workspaces",
+        "nested": "Under parent",
+        "flat": "One list",
+        "flatFooter": "Every workspace in one list, the latest first.",
+        "nestedFooter": "Child workspaces sit under their parent. Sorted by time, a parent moves with the latest of them."
+      },
+      "rotationLock": "Lock screen orientation",
       "crease": {
         "showBars": "Show Toolbars"
       },
@@ -449,6 +457,14 @@
   },
   "zh": {
     "orcaios": {
+      "workspaces": {
+        "layout": "子工作区",
+        "nested": "归在主工作区下",
+        "flat": "全部平铺",
+        "flatFooter": "所有工作区排成一个列表，最近有动静的在最前面。",
+        "nestedFooter": "子工作区收在各自的主工作区下面。\n按时间排序时，子工作区有动静，主工作区会一起往前排。"
+      },
+      "rotationLock": "锁定屏幕方向",
       "crease": {
         "showBars": "显示工具栏"
       },
@@ -1106,6 +1122,14 @@
   },
   "zh-Hant": {
     "orcaios": {
+      "workspaces": {
+        "layout": "子工作區",
+        "nested": "歸在主工作區下",
+        "flat": "全部平鋪",
+        "flatFooter": "所有工作區排成一個列表，最近有動靜的在最前面。",
+        "nestedFooter": "子工作區收在各自的主工作區下面。\n按時間排序時，子工作區有動靜，主工作區會一起往前排。"
+      },
+      "rotationLock": "鎖定螢幕方向",
       "crease": {
         "showBars": "顯示工具列"
       },

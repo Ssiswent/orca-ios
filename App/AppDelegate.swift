@@ -9,6 +9,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     _ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     ScrollEdges.install()
+    RotationLock.install()
     try? Tips.configure()
     // Before launch finishes: a tap that launched the app is delivered to whoever is the delegate by then.
     UNUserNotificationCenter.current().delegate = PushCenter.shared
@@ -57,6 +58,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     window.tintColor = Palette.accentBlue
     window.makeKeyAndVisible()
     self.window = window
+    RotationLock.follow(scene)
     PiPCenter.shared.attachCompact(to: window)
     // First launch: who makes this app, notifications, and its license, before anything else.
     if !WelcomeViewController.seen {
@@ -117,6 +119,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       UIApplication.shared.endBackgroundTask(background)
       background = .invalid
     }
+  }
+
+  func windowScene(_ windowScene: UIWindowScene, didUpdateEffectiveGeometry previous: UIWindowScene.Geometry) {
+    RotationLock.follow(windowScene)
   }
 
   func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {

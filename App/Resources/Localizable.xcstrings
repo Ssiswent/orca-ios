@@ -417840,6 +417840,29 @@
         }
       }
     },
+    "orcaios.rotationLock": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock screen orientation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "锁定屏幕方向"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鎖定螢幕方向"
+          }
+        }
+      }
+    },
     "orcaios.session.tabUnsupported": {
       "extractionState": "manual",
       "localizations": {
@@ -419758,6 +419781,121 @@
           "stringUnit": {
             "state": "translated",
             "value": "Orca iOS"
+          }
+        }
+      }
+    },
+    "orcaios.workspaces.flat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One list"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部平铺"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部平鋪"
+          }
+        }
+      }
+    },
+    "orcaios.workspaces.flatFooter": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every workspace in one list, the latest first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有工作区排成一个列表，最近有动静的在最前面。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有工作區排成一個列表，最近有動靜的在最前面。"
+          }
+        }
+      }
+    },
+    "orcaios.workspaces.layout": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Child workspaces"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "子工作区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "子工作區"
+          }
+        }
+      }
+    },
+    "orcaios.workspaces.nested": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Under parent"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "归在主工作区下"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "歸在主工作區下"
+          }
+        }
+      }
+    },
+    "orcaios.workspaces.nestedFooter": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Child workspaces sit under their parent. Sorted by time, a parent moves with the latest of them."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "子工作区收在各自的主工作区下面。\n按时间排序时，子工作区有动静，主工作区会一起往前排。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "子工作區收在各自的主工作區下面。\n按時間排序時，子工作區有動靜，主工作區會一起往前排。"
           }
         }
       }

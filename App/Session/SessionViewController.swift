@@ -1572,6 +1572,11 @@ final class SessionViewController: UIViewController, DetailPage {
       UIAction(
         title: String(localized: "session.header.textSize", defaultValue: "Text size"),
         image: Lucide.aLargeSmall.image(size: 18)) { [weak self] _ in self?.openTextSize() })
+    pages.append(
+      UIAction(
+        title: String(localized: "orcaios.rotationLock", defaultValue: "Lock screen orientation"),
+        image: UIImage(systemName: "lock.rotation"), state: RotationLock.isOn ? .on : .off
+      ) { [weak self] _ in RotationLock.toggle(in: self?.view.window?.windowScene) })
     if PiPCenter.shared.isSupported { pages.append(pipMenu()) }
     sections.append(UIMenu(options: .displayInline, children: pages))
     if let shown { sections.append(closeMenu(shown, at: moreButton)) }

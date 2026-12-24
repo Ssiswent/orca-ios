@@ -39,8 +39,18 @@ final class HomeMoreViewController: UIViewController {
         HomeTab.order = HomeTab.defaultOrder
         self?.show(animated: true)
       })
-    navigationItem.rightBarButtonItem = UIBarButtonItem(
-      systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
+    let lock = UIBarButtonItem(
+      title: String(localized: "orcaios.rotationLock", defaultValue: "Lock screen orientation"),
+      image: UIImage(systemName: "lock.rotation"),
+      primaryAction: UIAction { [weak self] action in
+        Haptics.select()
+        RotationLock.toggle(in: self?.view.window?.windowScene)
+        (action.sender as? UIBarButtonItem)?.isSelected = RotationLock.isOn
+      })
+    lock.isSelected = RotationLock.isOn
+    navigationItem.rightBarButtonItems = [
+      UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) }), lock,
+    ]
     // The half-height sheet keeps its Liquid Glass behind the rows.
     collection.backgroundColor = .clear
     collection.delegate = self
