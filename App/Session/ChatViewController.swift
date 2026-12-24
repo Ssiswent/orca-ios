@@ -24,6 +24,12 @@ final class ChatViewController: UIViewController {
   /// Dims the chat behind a full-screen composer.
   private let dim = UIView()
   private var suggestionTask: Task<Void, Never>?
+  /// The workspace this chat runs in: what agents it can switch to depends on it.
+  var worktreeId: String?
+  /// The options of the agents picked to switch to, by agent, as the host lists them here.
+  private var targetOptions: [String: ChatOptions] = [:]
+  private var loadingTargets: Set<String> = []
+  private var lastAgent: String?
   /// Workspace files matching a query, for @ mentions.
   var searchFiles: ((String) async -> [String])?
   private let toBottom = UIButton(configuration: .glass())
@@ -216,6 +222,7 @@ final class ChatViewController: UIViewController {
         }
       }
     }
+    dock.onCancelSwitch = { [weak self] in self?.pickAgent(nil) }
     dock.onGoal = { [weak self] change in
       guard let self else { return }
       Task { if let refusal = await self.model.changeGoal(change) { self.say(refusal) } }
@@ -347,7 +354,12 @@ final class ChatViewController: UIViewController {
         tasks: model.transcript.backgroundTasks,
         subagents: model.transcript.subagents.map(currentSubagent).filter { $0.state == "working" },
         workers: model.workers.filter(\.isWorking), stopsAll: model.transcript.stopsBackgroundTasks, goal: model.goal,
-        queued: model.transcript.queuedMessages)
+        queued: model.transcript.queuedMessages,
+        pending: model.pendingSwitch.map { target in
+          ChatDockView.PendingAgent(
+            agent: target.agent, name: Self.agentName(target.agent), viaCli: target.via == "cli",
+            cancellable: !model.isSwitchingAgent)
+        })
     }
     if projection.lines.isEmpty, model.transcript.hasOlder, let cursor = model.transcript.oldestCursor,
       cursor != lastInvisiblePage, !model.isLoadingOlder {
@@ -393,33 +405,120 @@ final class ChatViewController: UIViewController {
     terminalStatus.isHidden = !projection.lines.isEmpty
   }
 
+  private static func agentName(_ agent: String) -> String { NewWorkspaceViewController.agentNames[agent] ?? agent }
+
   private func updateModelChip() {
+    if let agent = model.agent, agent != lastAgent {
+      // The chat runs another agent now: its models and levels are different.
+      if lastAgent != nil { Task { await model.loadOptions() } }
+      lastAgent = agent
+    }
+    if let target = model.pendingSwitch {
+      loadTarget(target.agent)
+      let options = targetOptions[target.agent]?.applying(target)
+      let title = options?.currentModel?.label ?? target.modelLabel ?? Self.agentName(target.agent)
+      composer.setModel(
+        title: title, detail: options.flatMap(Self.chipEffort),
+        menu: optionsMenu(options) { [weak self] key, value in
+          guard let self, let listed = self.targetOptions[target.agent], let target = self.model.pendingSwitch else { return }
+          self.pickAgent(listed.changing(key, to: value, in: target))
+        })
+      return
+    }
     guard let options = model.options else {
-      composer.setModel(title: nil, menu: nil)
+      let agent = model.canSwitchAgent ? model.agent : nil
+      composer.setModel(title: agent.map(Self.agentName), menu: agent == nil ? nil : optionsMenu(nil) { _, _ in })
       return
     }
     // "Opus 5.5 Med": the model's label, then the effort's.
-    let current = options.currentModel
-    // The chip uses the short effort names: Med, XHigh (native-chat-session-option-labels.ts).
-    let effortChoice = current?.efforts.first { $0.id == options.effort }
-    let effort: String? =
-      switch effortChoice?.id {
-      case "medium": "Med"
-      case "xhigh": "XHigh"
-      default: effortChoice?.label
-      }
-    composer.setModel(title: current?.label, detail: effort, menu: modelMenu(options))
+    composer.setModel(
+      title: options.currentModel?.label ?? (model.canSwitchAgent ? model.agent.map(Self.agentName) : nil),
+      detail: Self.chipEffort(options),
+      menu: optionsMenu(options) { [weak self] key, value in self?.setOption(key, value) })
   }
 
-  /// The chip's menu (native-chat session options): the model, its effort, fast and plan mode.
-  /// The model chip's menu, in levels: the model and the effort as submenus naming the current choice, the
-  /// toggles beside them. Under Model, the newest of each family and the one in use; the rest under More.
-  private func modelMenu(_ options: ChatOptions) -> UIMenu {
+  /// The chip uses the short effort names: Med, XHigh (native-chat-session-option-labels.ts).
+  private static func chipEffort(_ options: ChatOptions) -> String? {
+    let choice = options.currentModel?.efforts.first { $0.id == options.effort }
+    return switch choice?.id {
+    case "medium": "Med"
+    case "xhigh": "XHigh"
+    default: choice?.label
+    }
+  }
+
+  /// The models and levels of the agent the chat switches to, read once.
+  private func loadTarget(_ agent: String) {
+    guard targetOptions[agent] == nil, loadingTargets.insert(agent).inserted else { return }
+    let selector = worktreeId.flatMap { $0 == "global-floating-terminal" || $0.hasPrefix("shared:") ? nil : "id:\($0)" }
+    Task { [weak self] in
+      let options = try? await self?.model.modelCatalog(agent: agent, worktree: selector)
+      guard let self else { return }
+      self.loadingTargets.remove(agent)
+      guard let options else { return }
+      self.targetOptions[agent] = options
+      self.updateModelChip()
+    }
+  }
+
+  private func pickAgent(_ target: ChatTargetSelection?) {
+    UISelectionFeedbackGenerator().selectionChanged()
+    Task {
+      if let refusal = await model.pickAgent(target) { say(refusal) }
+    }
+  }
+
+  /// The agents this chat can go to with its next message, asked for as the menu opens.
+  private func agentMenu() -> UIMenu? {
+    guard model.canSwitchAgent, let current = model.agent, let worktreeId else { return nil }
+    let selected = model.pendingSwitch?.agent ?? current
+    let menu = UIMenu(
+      title: String(localized: "chat.sessionOptionPickers.agent", defaultValue: "Agent"), image: Lucide.bot.image(size: 18),
+      children: [
+        UIDeferredMenuElement.uncached { [weak self] done in
+          Task {
+            guard let self else { return done([]) }
+            let listed = await self.model.chatAgents(worktreeId: worktreeId)
+            var agents = listed ?? []
+            if !agents.contains(current) { agents.insert(current, at: 0) }
+            var rows: [UIMenuElement] = agents.map { agent in
+              UIAction(
+                title: Self.agentName(agent),
+                subtitle: agent == current && selected != current
+                  ? String(localized: "chat.harnessSwitch.currentAgent", defaultValue: "Current") : nil,
+                image: AgentMark.menuImage(for: agent, size: 18), attributes: self.model.isSwitchingAgent ? .disabled : [],
+                state: agent == selected ? .on : .off
+              ) { [weak self] _ in
+                guard agent != selected else { return }
+                self?.pickAgent(agent == current ? nil : ChatTargetSelection(agent: agent))
+              }
+            }
+            if listed == nil {
+              rows.append(
+                UIAction(
+                  title: String(localized: "chat.harnessSwitch.loadFailed", defaultValue: "Couldn't load agents"),
+                  attributes: .disabled) { _ in })
+            }
+            done(rows)
+          }
+        }
+      ])
+    menu.subtitle = Self.agentName(selected)
+    return menu
+  }
+
+  /// The chip's menu (native-chat session options), in levels: the agent, the model and the effort as submenus
+  /// naming the current choice, the toggles beside them. Under Model, the newest of each family and the one in
+  /// use; the rest under More. Without `options`, only the agent.
+  private func optionsMenu(_ options: ChatOptions?, set: @escaping (String, String) -> Void) -> UIMenu {
+    let title = String(localized: "chat.sessionOptionCopy.sessionOptions", defaultValue: "Session options")
+    let agents = agentMenu()
+    guard let options else { return UIMenu(title: title, children: [agents].compactMap { $0 }) }
     let current = options.currentModel
     let all = options.models.filter { !$0.id.isEmpty }
     let action: (ChatOptions.Model) -> UIAction = { choice in
       UIAction(title: choice.label, subtitle: choice.description, state: choice.id == current?.id ? .on : .off) {
-        [weak self] _ in self?.setOption("model", choice.id)
+         _ in set("model", choice.id)
       }
     }
     let common = Self.commonModels(all, current: current?.id)
@@ -436,13 +535,14 @@ final class ChatViewController: UIViewController {
       title: String(localized: "chat.sessionOptionCopy.model", defaultValue: "Model"), image: UIImage(systemName: "cpu"),
       children: modelItems)
     modelMenu.subtitle = current?.label
-    var children: [UIMenuElement] = [modelMenu]
+    var children: [UIMenuElement] = [agents].compactMap { $0 }
+    if !all.isEmpty { children.append(modelMenu) }
     if let efforts = current?.efforts, !efforts.isEmpty {
       let effortMenu = UIMenu(
         title: String(localized: "chat.sessionOptionCopy.effort", defaultValue: "Effort"), image: UIImage(systemName: "gauge.with.dots.needle.50percent"),
         children: efforts.map { effort in
-          UIAction(title: Self.effortLabel(effort), state: effort.id == options.effort ? .on : .off) { [weak self] _ in
-            self?.setOption("effort", effort.id)
+          UIAction(title: Self.effortLabel(effort), state: effort.id == options.effort ? .on : .off) { _ in
+            set("effort", effort.id)
           }
         })
       effortMenu.subtitle = efforts.first { $0.id == options.effort }.map(Self.effortLabel)
@@ -458,15 +558,15 @@ final class ChatViewController: UIViewController {
           UIAction(
             title: String(localized: "chat.sessionOptionCopy.fastMode", defaultValue: "Fast mode"), image: UIImage(systemName: "hare"),
             state: on ? .on : .off
-          ) { [weak self] _ in self?.setOption("serviceTier", on ? "default" : fast.id) })
+          ) { _ in set("serviceTier", on ? "default" : fast.id) })
       } else {
         let standard = (id: "default", label: String(localized: "chat.sessionOptionCopy.standard", defaultValue: "Standard"))
         let speeds = [standard] + current.serviceTiers.map { (id: $0.id, label: $0.label) }
         let speedMenu = UIMenu(
           title: String(localized: "chat.sessionOptionCopy.speed", defaultValue: "Speed"), image: UIImage(systemName: "hare"),
           children: speeds.map { speed in
-            UIAction(title: speed.label, state: speed.id == tier ? .on : .off) { [weak self] _ in
-              self?.setOption("serviceTier", speed.id)
+            UIAction(title: speed.label, state: speed.id == tier ? .on : .off) { _ in
+              set("serviceTier", speed.id)
             }
           })
         speedMenu.subtitle = speeds.first { $0.id == tier }?.label
@@ -478,7 +578,7 @@ final class ChatViewController: UIViewController {
         UIAction(
           title: String(localized: "chat.sessionOptionCopy.fastMode", defaultValue: "Fast mode"), image: UIImage(systemName: "hare"),
           state: on ? .on : .off
-        ) { [weak self] _ in self?.setOption("fastMode", on ? "false" : "true") })
+        ) { _ in set("fastMode", on ? "false" : "true") })
     }
     if options.planModeSupported {
       let planning = options.interactionMode == "plan"
@@ -486,10 +586,10 @@ final class ChatViewController: UIViewController {
         UIAction(
           title: String(localized: "chat.notice.plan", defaultValue: "Plan"), image: UIImage(systemName: "list.bullet.clipboard"),
           state: planning ? .on : .off
-        ) { [weak self] _ in self?.setOption("interactionMode", planning ? "default" : "plan") })
+        ) { _ in set("interactionMode", planning ? "default" : "plan") })
     }
     if !toggles.isEmpty { children.append(UIMenu(options: .displayInline, children: toggles)) }
-    return UIMenu(title: String(localized: "chat.sessionOptionCopy.sessionOptions", defaultValue: "Session options"), children: children)
+    return UIMenu(title: title, children: children)
   }
 
   /// The newest model of each family ("Opus 5.5" over "Opus 4.8"), the default, and the one in use, in the
@@ -1450,8 +1550,12 @@ final class ChatViewController: UIViewController {
       let joins = self.threadJoins(line)
       view.connect(up: joins.up, down: joins.down)
     }
-    let notice = registration(NoticeDividerView.init) { view, _, _ in
-      view.show(String(localized: "chat.notice.botCreated", defaultValue: "Bot created"))
+    let notice = registration(NoticeDividerView.init) { [weak self] view, line, _ in
+      if case .notice(let id) = line, let change = self?.projection.items[id]?.harnessSwitch {
+        view.show(change)
+      } else {
+        view.show(String(localized: "chat.notice.botCreated", defaultValue: "Bot created"))
+      }
     }
     func row(_ line: ChatLine) -> Row {
       switch line {

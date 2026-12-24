@@ -15,6 +15,9 @@ public final class HostSession {
   /// A catalog read succeeded on the current connection. Disk and previous connection data don't qualify.
   public private(set) var hasLiveWorktrees = false
   public private(set) var repos: [Repo] = []
+  /// Chats by session id, once `watchChatStatuses` has been called.
+  public private(set) var chatStatuses: [String: ChatStatus] = [:]
+  @ObservationIgnored private var statusFeedTask: Task<Void, Never>?
   /// The host's bots; empty on a host without them.
   public private(set) var bots = BotsListing()
   public private(set) var botGroups: [BotGroup] = []
@@ -250,6 +253,27 @@ public final class HostSession {
         }
       } catch {
         // Polling keeps the lists and any open room fresh on hosts without this stream.
+      }
+    }
+  }
+
+  /// Follows every chat's status on this host. The stream stays open once asked for: the phone can't end one of its
+  /// own on the host, and the connection replays it after a drop.
+  public func watchChatStatuses() {
+    guard statusFeedTask == nil else { return }
+    let api = api
+    statusFeedTask = Task { [weak self] in
+      while !Task.isCancelled {
+        let feed = await api.connection.subscribe("agentSession.subscribeStatus", [:])
+        do {
+          for try await frame in feed.events {
+            guard let self else { return }
+            ChatStatus.fold(&self.chatStatuses, frame)
+          }
+        } catch let error as RPCError where ["method_not_found", "forbidden"].contains(error.code) {
+          return
+        } catch {}
+        guard (try? await Task.sleep(for: .seconds(5))) != nil else { return }
       }
     }
   }

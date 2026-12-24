@@ -11,6 +11,8 @@ public enum HostCapability {
   public static let agentLaunch = "agent.launch.v2"
   public static let agentLaunchReplay = "agent.launch.replay-required.v1"
   public static let sessionHandoff = "aiVault.session-handoff.v1"
+  public static let switchAgent = "agent-session.switch-provider.v2"
+  public static let stagedAgent = "agent-session.staged-target-selection.v1"
   public static let restartResume = "agent-session.restart-resume.phone.v1"
   public static let ticketExchange = "pairing.ticket-exchange.v1"
   public static let terminalQueryReply = "terminal.query-reply-input.v1"

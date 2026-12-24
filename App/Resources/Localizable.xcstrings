@@ -7150,7 +7150,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在刷新 Claude 登录，代理会话可能仍处于登录状态"
+            "value": "正在刷新 Claude 登录，智能体会话可能仍处于登录状态"
           }
         },
         "zh-Hant": {
@@ -7196,7 +7196,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 用量无法刷新，代理会话可能仍处于登录状态"
+            "value": "%1$@ 用量无法刷新，智能体会话可能仍处于登录状态"
           }
         },
         "zh-Hant": {
@@ -9840,7 +9840,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请添加名称、指令和代理。"
+            "value": "请添加名称、指令和智能体。"
           }
         },
         "zh-Hant": {
@@ -9909,7 +9909,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "代理 · 正在检测…"
+            "value": "智能体 · 正在检测…"
           }
         },
         "zh-Hant": {
@@ -9932,7 +9932,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此项目主机不支持代理发现。已保存的代理选择将保留。"
+            "value": "此项目主机不支持智能体发现。已保存的智能体选择将保留。"
           }
         },
         "zh-Hant": {
@@ -9955,7 +9955,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此主机无法验证此项目的代理。请更新主机后重试。"
+            "value": "此主机无法验证此项目的智能体。请更新主机后重试。"
           }
         },
         "zh-Hant": {
@@ -10231,7 +10231,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请检查额外的代理参数。"
+            "value": "请检查额外的智能体参数。"
           }
         },
         "zh-Hant": {
@@ -10300,7 +10300,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择代理"
+            "value": "选择智能体"
           }
         },
         "zh-Hant": {
@@ -10432,7 +10432,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法验证原始代理窗格。请重新连接后重试。"
+            "value": "无法验证原始智能体窗格。请重新连接后重试。"
           }
         },
         "zh-Hant": {
@@ -11076,7 +11076,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请在此主机上安装并启用代理，然后重试。"
+            "value": "请在此主机上安装并启用智能体，然后重试。"
           }
         },
         "zh-Hant": {
@@ -11214,7 +11214,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "让代理按计划工作"
+            "value": "让智能体按计划工作"
           }
         },
         "zh-Hant": {
@@ -11720,7 +11720,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开代理"
+            "value": "打开智能体"
           }
         },
         "zh-Hant": {
@@ -12157,7 +12157,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "复用代理会话"
+            "value": "复用智能体会话"
           }
         },
         "zh-Hant": {
@@ -12824,7 +12824,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "原始代理窗格已无法打开。已保存的输出仍保留在此处。"
+            "value": "原始智能体窗格已无法打开。已保存的输出仍保留在此处。"
           }
         },
         "zh-Hant": {
@@ -12847,7 +12847,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "原始代理窗格不可用。已保存的输出仍保留在此处。"
+            "value": "原始智能体窗格不可用。已保存的输出仍保留在此处。"
           }
         },
         "zh-Hant": {
@@ -58793,6 +58793,121 @@
         }
       }
     },
+    "chat.harnessSwitch.currentAgent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前"
+          }
+        }
+      }
+    },
+    "chat.harnessSwitch.loadFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load agents"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法加载智能体"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法載入代理程式"
+          }
+        }
+      }
+    },
+    "chat.harnessSwitch.pendingNextTurn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switches to %1$@ for your next message"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送下一条消息时将切换到 %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一則訊息將使用 %1$@"
+          }
+        }
+      }
+    },
+    "chat.harnessSwitch.queuedMessageSwitchesTo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued message switches to %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排队的消息将切换到 %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "佇列中的訊息會切換至 %1$@"
+          }
+        }
+      }
+    },
+    "chat.harnessSwitch.viaCli": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "via CLI"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过 CLI"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透過 CLI"
+          }
+        }
+      }
+    },
     "chat.hostOutage.offlineAsOf": {
       "extractionState": "manual",
       "localizations": {
@@ -61439,6 +61554,75 @@
         }
       }
     },
+    "chat.notice.changedAt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changed · %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已更改 · %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已變更 · %1$@"
+          }
+        }
+      }
+    },
+    "chat.notice.changedFromCli": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changed from the command line · %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已从命令行更改 · %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已從命令列變更 · %1$@"
+          }
+        }
+      }
+    },
+    "chat.notice.changedInChat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changed in this chat · %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在此聊天中更改 · %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在此聊天中變更 · %1$@"
+          }
+        }
+      }
+    },
     "chat.notice.compaction": {
       "extractionState": "manual",
       "localizations": {
@@ -61504,6 +61688,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "分支來源"
+          }
+        }
+      }
+    },
+    "chat.notice.harnessSwitched": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switched from %1$@ to %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已从 %1$@ 切换到 %2$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已從 %1$@ 切換為 %2$@"
           }
         }
       }
@@ -63289,6 +63496,29 @@
         }
       }
     },
+    "chat.scrollToBottom": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scroll to bottom"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "滚动到底部"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "捲動到底部"
+          }
+        }
+      }
+    },
     "chat.selectionQuote.action": {
       "extractionState": "manual",
       "localizations": {
@@ -64043,6 +64273,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "極高"
+          }
+        }
+      }
+    },
+    "chat.sessionOptionPickers.agent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理程式"
           }
         }
       }
@@ -74440,6 +74693,121 @@
         }
       }
     },
+    "components.native-chat.sideChat.argumentHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<question>"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<问题>"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<問題>"
+          }
+        }
+      }
+    },
+    "components.native-chat.sideChat.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask a side question in a fork beside this chat"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在旁边开一个分支聊天，另外问个问题"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在旁邊開一個分支聊天，另外問個問題"
+          }
+        }
+      }
+    },
+    "components.native-chat.sideChat.noReply": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available after the first reply."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收到第一条回复后可用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收到第一則回覆後可用。"
+          }
+        }
+      }
+    },
+    "components.native-chat.sideChat.replyRunning": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available when this reply finishes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这条回复结束后可用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這則回覆結束後可用。"
+          }
+        }
+      }
+    },
+    "components.native-chat.sideChat.textOnly": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Side chats take text only. Remove attachments, then send it again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旁聊只支持文字。请移除附件后再发送。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旁聊只支援文字。請移除附件後再傳送。"
+          }
+        }
+      }
+    },
     "components.native-chat.slackMirror.delete": {
       "extractionState": "manual",
       "localizations": {
@@ -74971,7 +75339,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "设置完成后再启动代理"
+            "value": "设置完成后再启动智能体"
           }
         },
         "zh-Hant": {
@@ -85702,6 +86070,29 @@
         }
       }
     },
+    "home.automationsTab.lastRun": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last: %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次：%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次：%1$@"
+          }
+        }
+      }
+    },
     "home.automationsTab.lastStatus": {
       "extractionState": "manual",
       "localizations": {
@@ -92947,6 +93338,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "拍照"
+          }
+        }
+      }
+    },
+    "orcaios.composer.fullScreen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full screen editor"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全屏编辑"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全螢幕編輯"
           }
         }
       }
@@ -105227,7 +105641,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 机器人需要代理状态钩子：机器人的工具正是通过它们以机器人身份运行。请在“设置”→“智能体”中为 %1$@ 开启，然后开始新的聊天。"
+            "value": "%1$@ 机器人需要智能体状态钩子：机器人的工具正是通过它们以机器人身份运行。请在“设置”→“智能体”中为 %1$@ 开启，然后开始新的聊天。"
           }
         },
         "zh-Hant": {
@@ -109383,6 +109797,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "代理程式已啟動，但無法確認提示詞是否已傳送。"
+          }
+        }
+      }
+    },
+    "session.openingWorkspace": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening workspace"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在打开工作区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在開啟工作區"
           }
         }
       }

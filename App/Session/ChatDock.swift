@@ -15,6 +15,15 @@ final class ChatDockView: UIView {
   enum QueuedAction { case send, edit, delete }
   var onQueued: ((QueuedMessage, QueuedAction) -> Void)?
 
+  /// The agent the next message goes to, when it isn't the chat's own.
+  struct PendingAgent: Equatable {
+    var agent: String
+    var name: String
+    var viaCli: Bool
+    var cancellable: Bool
+  }
+  var onCancelSwitch: (() -> Void)?
+
   private let glass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
   /// The segments scroll sideways when they outgrow the screen; the glass is as wide as they are otherwise.
   private let scroll = UIScrollView()
@@ -25,6 +34,7 @@ final class ChatDockView: UIView {
   private var stopsAll = false
   private var goal: ChatOptions.Goal?
   private var queued: [QueuedMessage] = []
+  private var pending: PendingAgent?
   /// What the row shows, segment by segment: while it stays the same the buttons stay, so an open menu
   /// isn't torn down by a running task's ticking time or tokens.
   private var drawn: [String] = []
@@ -70,16 +80,17 @@ final class ChatDockView: UIView {
 
   func show(
     tasks: [BackgroundTask], subagents: [ChatSubagent], workers: [ChatWorker], stopsAll: Bool,
-    goal: ChatOptions.Goal?, queued: [QueuedMessage]
+    goal: ChatOptions.Goal?, queued: [QueuedMessage], pending: PendingAgent? = nil
   ) {
     guard tasks != self.tasks || subagents != self.subagents || workers != self.workers || stopsAll != self.stopsAll
-      || goal != self.goal || queued != self.queued else { return }
+      || goal != self.goal || queued != self.queued || pending != self.pending else { return }
     self.tasks = tasks
     self.subagents = subagents
     self.workers = workers
     self.stopsAll = stopsAll
     self.goal = goal
     self.queued = queued
+    self.pending = pending
     redraw()
   }
 
@@ -121,6 +132,9 @@ final class ChatDockView: UIView {
     }
     if let goal {
       segments.append(("goal \(goal)", { [unowned self] in self.goalSegment(goal) }))
+    }
+    if let pending {
+      segments.insert(("switch \(pending)", { [unowned self] in self.switchSegment(pending) }), at: 0)
     }
     let keys = segments.map(\.key)
     isHidden = segments.isEmpty
@@ -281,8 +295,29 @@ final class ChatDockView: UIView {
         message.state == "returned"
         ? String(localized: "chat.queuedMessages.pausedState", defaultValue: "Paused")
         : String(localized: "chat.queuedMessages.queuedState", defaultValue: "Queued")
+      if let agent = message.targetAgent {
+        submenu.subtitle = String(
+          format: String(localized: "chat.harnessSwitch.queuedMessageSwitchesTo", defaultValue: "Queued message switches to %@"),
+          NewWorkspaceViewController.agentNames[agent] ?? agent)
+      }
       return submenu
     })
+  }
+
+  /// "Switches to Codex for your next message", with the way back out of it.
+  private func switchSegment(_ pending: PendingAgent) -> UIButton {
+    var title = String(
+      format: String(localized: "chat.harnessSwitch.pendingNextTurn", defaultValue: "Switches to %@ for your next message"),
+      pending.name)
+    if pending.viaCli { title += " · " + String(localized: "chat.harnessSwitch.viaCli", defaultValue: "via CLI") }
+    return segment(icon: .arrowLeftRight, title: title) {
+      UIMenu(children: [
+        UIAction(
+          title: String(localized: "common.cancel", defaultValue: "Cancel"), image: Lucide.x.image(size: 18),
+          attributes: pending.cancellable ? [] : .disabled
+        ) { [weak self] _ in self?.onCancelSwitch?() }
+      ])
+    }
   }
 
   private func goalSegment(_ goal: ChatOptions.Goal) -> UIButton {

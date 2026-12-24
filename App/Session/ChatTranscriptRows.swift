@@ -9,7 +9,7 @@ import UIKit
 enum ChatLine: Hashable {
   case user(id: String)
   case pending(id: String)
-  /// A quiet divider in place of a message Orca sent itself, such as a new bot's first turn.
+  /// A quiet divider: a message Orca sent itself, such as a new bot's first turn, or a change of agent or model.
   case notice(id: String)
   /// "Worked for …" (folded or opened) or the running turn's clock.
   case work(turnKey: String)
@@ -88,6 +88,9 @@ struct ChatProjection {
           let head: ChatLine = message.agentSenders != nil ? .agentMail(id: item.id)
             : botCreated ? .notice(id: item.id) : .user(id: item.id)
           turns.append(Turn(key: item.id, head: head, quiet: botCreated))
+        case .status where item.harnessSwitch != nil:
+          // Another agent or model from here on: a boundary, never folded into the turn it falls in.
+          turns.append(Turn(key: item.id, head: .notice(id: item.id)))
         case .turn(let turn):
           if let duration = turn.durationMs, !turns.isEmpty {
             turns[turns.count - 1].seconds = max(1, Int((duration / 1000).rounded(.down)))
@@ -539,7 +542,10 @@ final class NoticeDividerView: UIView {
       right.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: Spacing.md),
       right.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg),
       right.centerYAnchor.constraint(equalTo: label.centerYAnchor),
+      left.widthAnchor.constraint(greaterThanOrEqualToConstant: Spacing.lg),
+      right.widthAnchor.constraint(greaterThanOrEqualToConstant: Spacing.lg),
     ])
+    label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -547,6 +553,39 @@ final class NoticeDividerView: UIView {
   func show(_ text: String) {
     label.text = text
     accessibilityLabel = text
+    isAccessibilityElement = true
+  }
+
+  /// "Opus 5.5 → GPT-6 · via CLI · 14:15"; older rows, which say neither where nor when, name the agents.
+  func show(_ change: HarnessSwitch) {
+    let namesAgents = change.changedAt == nil && change.via == nil && change.fromAgent != change.toAgent
+    func name(_ agent: String, _ model: String?) -> String {
+      let agentName = NewWorkspaceViewController.agentNames[agent] ?? agent
+      return namesAgents ? agentName : model ?? agentName
+    }
+    let from = name(change.fromAgent, change.fromModel)
+    let to = name(change.toAgent, change.toModel)
+    var facts: [String] = []
+    if change.via == "cli" { facts.append(String(localized: "chat.harnessSwitch.viaCli", defaultValue: "via CLI")) }
+    if let at = change.changedAt { facts.append(MessageClock.time(at)) }
+    label.runs = [("\(from) → ", Palette.textMuted), (to, Palette.textPrimary)]
+      + (facts.isEmpty ? [] : [(" · " + facts.joined(separator: " · "), Palette.textMuted)])
+    label.lineBreakMode = .byTruncatingMiddle
+    var spoken = [
+      String(
+        format: String(localized: "chat.notice.harnessSwitched", defaultValue: "Switched from %1$@ to %2$@"), from, to)
+    ]
+    if let at = change.changedAt {
+      let when = MessageClock.time(at)
+      let format =
+        switch change.via {
+        case "cli": String(localized: "chat.notice.changedFromCli", defaultValue: "Changed from the command line · %@")
+        case "composer": String(localized: "chat.notice.changedInChat", defaultValue: "Changed in this chat · %@")
+        default: String(localized: "chat.notice.changedAt", defaultValue: "Changed · %@")
+        }
+      spoken.append(String(format: format, when))
+    }
+    accessibilityLabel = spoken.joined(separator: ", ")
     isAccessibilityElement = true
   }
 }

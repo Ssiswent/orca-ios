@@ -60,7 +60,7 @@ public final class ChatSessionModel {
 
   @ObservationIgnored private let api: HostAPI
   /// What each send wrote, kept while it is unsettled so it can be written again.
-  @ObservationIgnored private var writes: [String: (body: JSONValue, queue: Bool)] = [:]
+  @ObservationIgnored private var writes: [String: (body: JSONValue, queue: Bool, target: ChatTargetSelection?)] = [:]
   @ObservationIgnored private var writing: Set<String> = []
   @ObservationIgnored private var resent: Set<String> = []
   /// An image this phone sent, with the host path its message will name: the chat keeps it as the
@@ -74,7 +74,27 @@ public final class ChatSessionModel {
   @ObservationIgnored private var streamTask: Task<Void, Never>?
   @ObservationIgnored private var workersTask: Task<Void, Never>?
 
-  private init(api: HostAPI, sessionId: String, capabilities: Set<String>, connectionId: String?, terminalSource: TerminalChatSource?) {
+  /// Where the host's own word on this chat is read: its agent, and the one picked for the next message.
+  @ObservationIgnored private weak var host: HostSession?
+  @ObservationIgnored private let openedWith: String?
+  /// A pick made here that the host's status doesn't show yet, or never will on hosts that don't hold one.
+  private var localPick: LocalPick?
+
+  private struct LocalPick {
+    var from: String
+    /// Nil: a cancelled switch.
+    var target: ChatTargetSelection?
+    var pending: Bool
+    /// What the host's status said when it was made; anything newer replaces the pick.
+    var baseline: ChatTargetSelection?
+  }
+
+  private init(
+    api: HostAPI, sessionId: String, capabilities: Set<String>, connectionId: String?, terminalSource: TerminalChatSource?,
+    host: HostSession? = nil, agent: String? = nil
+  ) {
+    self.host = host
+    openedWith = agent
     self.api = api
     self.sessionId = sessionId
     self.capabilities = capabilities
@@ -82,8 +102,14 @@ public final class ChatSessionModel {
     self.terminalSource = terminalSource
   }
 
-  public convenience init(api: HostAPI, sessionId: String, capabilities: Set<String>, connectionId: String?) {
-    self.init(api: api, sessionId: sessionId, capabilities: capabilities, connectionId: connectionId, terminalSource: nil)
+  public convenience init(
+    api: HostAPI, sessionId: String, capabilities: Set<String>, connectionId: String?, host: HostSession? = nil,
+    agent: String? = nil
+  ) {
+    self.init(
+      api: api, sessionId: sessionId, capabilities: capabilities, connectionId: connectionId, terminalSource: nil, host: host,
+      agent: agent)
+    if capabilities.contains(HostCapability.stagedAgent) { host?.watchChatStatuses() }
   }
 
   public convenience init(api: HostAPI, terminal source: TerminalChatSource) {
@@ -133,6 +159,67 @@ public final class ChatSessionModel {
   }
 
   var apiForTests: HostAPI { api }
+
+  // MARK: Switching agents
+
+  /// The agent this chat runs now.
+  public var agent: String? { host?.chatStatuses[sessionId]?.agent ?? openedWith }
+
+  /// The chat can go to another agent with its next message.
+  public var canSwitchAgent: Bool { !isTerminalChat && agent != nil && capabilities.contains(HostCapability.switchAgent) }
+
+  private var hostHoldsPick: Bool { capabilities.contains(HostCapability.stagedAgent) }
+
+  /// The other agent the next message goes to; nil when it stays on this one.
+  public var pendingSwitch: ChatTargetSelection? {
+    guard canSwitchAgent, let agent else { return nil }
+    let staged = host?.chatStatuses[sessionId]?.stagedTarget
+    var target = staged
+    if let localPick, localPick.from == agent, localPick.pending || !hostHoldsPick || localPick.baseline == staged {
+      target = localPick.target
+    }
+    return target?.agent == agent ? nil : target
+  }
+
+  public func chatAgents(worktreeId: String) async -> [String]? { await api.chatAgents(worktreeId: worktreeId) }
+
+  public func modelCatalog(agent: String, worktree selector: String?) async throws -> ChatOptions {
+    try await api.modelCatalog(agent: agent, worktree: selector)
+  }
+
+  /// A pick is on its way to the host.
+  public var isSwitchingAgent: Bool { localPick?.pending == true }
+
+  /// Picks the agent for the next message; nil goes back to this one. Returns the refusal when the host declines.
+  public func pickAgent(_ target: ChatTargetSelection?) async -> String? {
+    guard canSwitchAgent, let from = agent else { return nil }
+    let target = target?.agent == from ? nil : target
+    let staged = host?.chatStatuses[sessionId]?.stagedTarget
+    guard hostHoldsPick else {
+      localPick = target.map { LocalPick(from: from, target: $0, pending: false) }
+      return nil
+    }
+    let before = localPick
+    localPick = LocalPick(from: from, target: target, pending: true, baseline: staged)
+    let mutation = AgentSessionMutation(
+      method: "agentSession.setTargetSelection", sessionId: sessionId, fields: ["targetSelection": target?.json ?? .null],
+      expectedRuntimeFence: transcript.fence)
+    do {
+      switch try await perform(mutation) {
+      case .accepted(_, let fence, _):
+        transcript.noteFence(fence)
+        // A later pick is settling on its own.
+        if localPick?.target == target { localPick?.pending = false }
+        return nil
+      case .refused(let code, let message):
+        localPick = before
+        return message.isEmpty ? code : message
+      }
+    } catch {
+      localPick = before
+      return HostSession.describe(error)
+    }
+  }
 
   public var acceptsFiles: Bool {
     capabilities.contains(HostCapability.phoneAttachments)
@@ -515,8 +602,11 @@ public final class ChatSessionModel {
       $0.state = .sending
       $0.imagePaths = imagePaths
     }
-    writes[operationId] = (body, queue)
-    await write(operationId: operationId, body: body, queue: queue, retryOnStaleFence: true)
+    // A message for another agent never joins the running agent's turn.
+    let target = pendingSwitch
+    let queue = queue || (target != nil && capabilities.contains(HostCapability.queuedMessages))
+    writes[operationId] = (body, queue, target)
+    await write(operationId: operationId, body: body, queue: queue, target: target, retryOnStaleFence: true)
   }
 
   /// Writes a send again that failed or was never confirmed. It keeps its operation id, so a host that
@@ -528,7 +618,7 @@ public final class ChatSessionModel {
     default: return
     }
     update(id) { $0.state = .sending }
-    await self.write(operationId: id, body: write.body, queue: write.queue, retryOnStaleFence: true)
+    await self.write(operationId: id, body: write.body, queue: write.queue, target: write.target, retryOnStaleFence: true)
   }
 
   /// Sends whose reply was lost (the app left the screen, the connection dropped) and that the journal
@@ -562,11 +652,14 @@ public final class ChatSessionModel {
   /// Why an upload failed, in words for the user.
   public static func uploadFailure(_ error: Error) -> String { describeUpload(error) }
 
-  private func write(operationId: String, body: JSONValue, queue: Bool = false, retryOnStaleFence: Bool) async {
+  private func write(
+    operationId: String, body: JSONValue, queue: Bool, target: ChatTargetSelection?, retryOnStaleFence: Bool
+  ) async {
     writing.insert(operationId)
     defer { writing.remove(operationId) }
     var fields: [String: JSONValue] = ["body": body]
     if queue { fields["delivery"] = "queue-if-active" }
+    if let target { fields["targetSelection"] = target.json }
     let mutation = AgentSessionMutation(
       method: "agentSession.send", sessionId: sessionId, fields: fields,
       expectedRuntimeFence: transcript.fence, clientOperationId: operationId)
@@ -574,6 +667,8 @@ public final class ChatSessionModel {
       switch try await perform(mutation) {
       case .accepted(let value, let fence, _):
         transcript.noteFence(fence)
+        // The pick went with this message.
+        if target != nil, localPick?.target == target { localPick = nil }
         // Held for after the turn: it shows in the queue, not as a bubble.
         if let queued = value["queued"], queued != .null { pending.removeAll { $0.id == operationId } }
         reconcilePending()
@@ -582,7 +677,7 @@ public final class ChatSessionModel {
           // The stream carries the new fence; give it a moment to land, then try once more.
           try? await Task.sleep(for: .milliseconds(400))
           writing.remove(operationId)
-          await write(operationId: operationId, body: body, queue: queue, retryOnStaleFence: false)
+          await write(operationId: operationId, body: body, queue: queue, target: target, retryOnStaleFence: false)
         } else {
           update(operationId) { $0.state = .failed(reason: message.isEmpty ? code : message) }
         }

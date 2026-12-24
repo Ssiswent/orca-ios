@@ -1,0 +1,175 @@
+import Foundation
+
+/// The agent a chat's next message goes to, with the options picked for it (agent-session-provider-switch.ts).
+public struct ChatTargetSelection: Sendable, Equatable {
+  public var agent: String
+  /// `model`, `effort`, `fastMode`, `serviceTier`.
+  public var options: [String: String]
+  public var permissionMode: String?
+  /// The picked model's name, for a list this phone hasn't read.
+  public var modelLabel: String?
+  /// `composer`, `settings` or `cli`: where the pick was made.
+  public var via: String?
+
+  public init(agent: String, options: [String: String] = [:], permissionMode: String? = nil, modelLabel: String? = nil) {
+    self.agent = agent
+    self.options = options
+    self.permissionMode = permissionMode
+    self.modelLabel = modelLabel
+  }
+
+  init?(_ json: JSONValue?) {
+    guard let agent = json?["agent"]?.stringValue else { return nil }
+    self.agent = agent
+    options = (json?["options"]?.objectValue ?? [:]).compactMapValues(\.stringValue)
+    permissionMode = json?["permissionMode"]?.stringValue
+    modelLabel = json?["modelLabel"]?.stringValue
+    via = json?["changedBy"]?["via"]?.stringValue
+  }
+
+  var json: JSONValue {
+    var fields: [String: JSONValue] = ["agent": .string(agent)]
+    if !options.isEmpty { fields["options"] = .object(options.mapValues(JSONValue.string)) }
+    if let permissionMode { fields["permissionMode"] = .string(permissionMode) }
+    return .object(fields)
+  }
+}
+
+/// A chat as the host reports it to every client, open or not (`agentSession.subscribeStatus`).
+public struct ChatStatus: Sendable, Equatable {
+  public var sessionId: String
+  public var workspaceId: String
+  public var agent: String
+  /// `working`, `attention`, `idle`…; nil before the first message.
+  public var status: String?
+  public var model: String?
+  /// The agent its next message goes to, when another is picked.
+  public var stagedTarget: ChatTargetSelection?
+
+  init?(_ json: JSONValue) {
+    guard let sessionId = json["sessionId"]?.stringValue, let agent = json["agent"]?.stringValue else { return nil }
+    self.sessionId = sessionId
+    self.agent = agent
+    workspaceId = json["workspaceId"]?.stringValue ?? ""
+    status = json["status"]?.stringValue
+    model = json["model"]?.stringValue
+    stagedTarget = ChatTargetSelection(json["stagedTargetSelection"])
+  }
+
+  /// One frame of the feed over what is held: `snapshot` replaces it, `status` sets a chat, `removed` drops some.
+  static func fold(_ statuses: inout [String: ChatStatus], _ frame: JSONValue) {
+    var next = statuses
+    switch frame["type"]?.stringValue {
+    case "snapshot":
+      let rows = (frame["sessions"]?.arrayValue ?? []).compactMap(ChatStatus.init)
+      next = Dictionary(rows.map { ($0.sessionId, $0) }, uniquingKeysWith: { $1 })
+    case "status":
+      if let row = frame["session"].flatMap(ChatStatus.init) { next[row.sessionId] = row }
+    case "removed":
+      for id in (frame["sessionIds"]?.arrayValue ?? []).compactMap(\.stringValue) { next[id] = nil }
+    default: return
+    }
+    if next != statuses { statuses = next }
+  }
+}
+
+/// A change of agent or model written into the transcript.
+public struct HarnessSwitch: Sendable, Equatable {
+  public var fromAgent: String
+  public var toAgent: String
+  public var fromModel: String?
+  public var toModel: String?
+  /// When and from where, on hosts that say.
+  public var changedAt: Double?
+  public var via: String?
+
+  init?(_ json: JSONValue?) {
+    guard let json, let from = json["fromAgent"]?.stringValue, let to = json["toAgent"]?.stringValue else { return nil }
+    fromAgent = from
+    toAgent = to
+    fromModel = json["fromModelLabel"]?.stringValue ?? json["fromModel"]?.stringValue
+    toModel = json["toModelLabel"]?.stringValue ?? json["toModel"]?.stringValue
+    changedAt = json["changedBy"]?["at"]?.doubleValue
+    via = json["changedBy"]?["via"]?.stringValue
+  }
+}
+
+extension HostAPI {
+  /// The agents a chat here can switch to: startable in the workspace and able to run as a chat. Nil when the host
+  /// couldn't be asked.
+  public func chatAgents(worktreeId: String) async -> [String]? {
+    async let launchable = launchableAgents(worktreeId: worktreeId)
+    async let registered = try? connection.request("agentSession.agents", [:], timeout: .seconds(15))
+    guard let agents = await launchable, let rows = await registered?["agents"]?.arrayValue else { return nil }
+    let chats = Set(rows.compactMap { $0["agent"]?.stringValue })
+    return agents.filter(chats.contains)
+  }
+
+  /// The models another agent offers in the workspace, with what a new chat there would start on
+  /// (`agentSession.modelCatalog`, `agentSession.createSupport`). A listing the host is still running is waited for.
+  public func modelCatalog(agent: String, worktree selector: String?) async throws -> ChatOptions {
+    var params: [String: JSONValue] = ["agent": .string(agent)]
+    if let selector { params["worktree"] = .string(selector) }
+    async let seeds = seedOptions(agent: agent, worktree: selector)
+    var catalog = try await connection.request("agentSession.modelCatalog", .object(params), timeout: .seconds(35))
+    params["waitForListing"] = true
+    for _ in 0..<3 where catalog["listingInProgress"]?.boolValue == true {
+      catalog = try await connection.request("agentSession.modelCatalog", .object(params), timeout: .seconds(35))
+    }
+    var options = ChatOptions(catalog)
+    let seed = await seeds
+    options.model = seed?["model"]?.stringValue
+    options.effort = seed?["effort"]?.stringValue
+    options.fastMode = seed?["fastMode"]?.stringValue.map { $0 == "true" }
+    options.serviceTier = seed?["serviceTier"]?.stringValue
+    return options
+  }
+
+  /// What a new chat with the agent starts on in the workspace: the host's saved model, effort and speed.
+  private func seedOptions(agent: String, worktree selector: String?) async -> JSONValue? {
+    guard let selector else { return nil }
+    let support = try? await connection.request(
+      "agentSession.createSupport", ["worktree": .string(selector), "agent": .string(agent)], timeout: .seconds(35))
+    return support?["seedOptions"]
+  }
+}
+
+extension ChatOptions {
+  /// These choices with a pick for the next message laid over them.
+  public func applying(_ target: ChatTargetSelection) -> ChatOptions {
+    var options = self
+    options.model = target.options["model"] ?? model
+    if target.options["model"] != nil, target.options["model"] != model {
+      // The seeds belong to the model they came with.
+      options.effort = nil
+      options.serviceTier = nil
+      options.fastMode = nil
+    }
+    let current = options.currentModel
+    options.effort = target.options["effort"] ?? options.effort ?? current?.defaultEffort
+    options.serviceTier = target.options["serviceTier"] ?? options.serviceTier
+    options.fastMode = target.options["fastMode"].map { $0 == "true" } ?? options.fastMode
+    return options
+  }
+
+  /// `target` with one option changed. A new model drops the picks it doesn't have.
+  public func changing(_ key: String, to value: String, in target: ChatTargetSelection) -> ChatTargetSelection {
+    var target = target
+    target.via = nil
+    target.options[key] = value
+    if key == "model" {
+      let next = models.first { $0.id == value }
+      target.modelLabel = next?.label
+      if let effort = target.options["effort"], next?.efforts.contains(where: { $0.id == effort }) != true {
+        target.options["effort"] = nil
+      }
+      if let tier = target.options["serviceTier"], tier != "default",
+        next?.serviceTiers.contains(where: { $0.id == tier }) != true
+      {
+        target.options["serviceTier"] = nil
+      }
+      if next?.supportsFastMode != true { target.options["fastMode"] = nil }
+    }
+    return target
+  }
+}

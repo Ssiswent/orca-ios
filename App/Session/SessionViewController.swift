@@ -316,15 +316,16 @@ final class SessionViewController: UIViewController, DetailPage {
     shownTerminalChat = terminalChat
     let next: UIViewController
     switch tab?.kind {
-    case .agentSession(let sessionId, _):
+    case .agentSession(let sessionId, let agentId):
       if let existing = chats[sessionId] {
         next = existing
       } else {
         let worktree = session.worktree(id: worktreeId)
         let model = ChatSessionModel(
           api: session.api, sessionId: sessionId, capabilities: session.status?.capabilities ?? [],
-          connectionId: worktree.flatMap { session.repo(id: $0.repoId)?.connectionId })
+          connectionId: worktree.flatMap { session.repo(id: $0.repoId)?.connectionId }, host: session, agent: agentId)
         let chat = ChatViewController(model: model)
+        chat.worktreeId = worktreeId
         chat.imageLoader = ChatImageLoader(api: session.api, worktreeId: worktreeId)
         chat.isBotChat = bot != nil
         let api = session.api

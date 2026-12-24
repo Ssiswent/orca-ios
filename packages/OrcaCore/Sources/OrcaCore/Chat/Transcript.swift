@@ -316,6 +316,8 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
   public var body: Body
   /// On a goal transition row: the goal it set, or `.cleared` (agent-session-journal-types.ts threadGoal).
   public var goalChange: GoalChange?
+  /// On a status row that marks a change of agent or model.
+  public var harnessSwitch: HarnessSwitch?
   /// The row starts a fresh context (a /clear): whatever goal was before it no longer holds.
   public var clearsContext: Bool
 
@@ -337,6 +339,7 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     parentAgentId = json["parentAgentId"]?.stringValue
     producerKind = json["producerKind"]?.stringValue
     let rawBody = json["body"]
+    harnessSwitch = HarnessSwitch(rawBody?["harnessSwitch"])
     clearsContext = rawBody?["contextClear"] != nil && rawBody?["contextClear"] != .null
     switch rawBody?["threadGoal"]?["state"]?.stringValue {
     case "set":
@@ -756,6 +759,8 @@ public struct QueuedMessage: Sendable, Equatable, Identifiable {
   public var state: String
   /// Sent to steer the running turn; held only until the turn takes it in.
   public var steers: Bool
+  /// The agent it switches the chat to when it goes out.
+  public var targetAgent: String?
 
   init?(_ json: JSONValue) {
     guard let id = json["messageId"]?.stringValue else { return nil }
@@ -766,6 +771,7 @@ public struct QueuedMessage: Sendable, Equatable, Identifiable {
     text = blocks.isEmpty ? (body?["text"]?.stringValue ?? "") : blocks.joined(separator: "\n\n")
     state = json["state"]?.stringValue ?? "waiting"
     steers = json["steers"]?.boolValue ?? false
+    targetAgent = json["targetAgent"]?.stringValue
   }
 }
 
