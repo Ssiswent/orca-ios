@@ -41,7 +41,8 @@ final class AgentStatusDot: UIView {
 
   func set(status: String) {
     let working = status == "working"
-    dot.isHidden = working
+    // Nothing going on, or finished and read: no dot, as a read message has none.
+    dot.isHidden = working || Self.color(for: status) == AgentColor.idle
     dot.backgroundColor = Self.color(for: status)
     ring.isHidden = !working
     ring.strokeColor = AgentColor.working.cgColor
@@ -253,6 +254,7 @@ private final class AgentLineView: UIView {
     let dot = UIView()
     dot.translatesAutoresizingMaskIntoConstraints = false
     dot.backgroundColor = AgentStatusDot.color(for: state)
+    if dot.backgroundColor == AgentColor.idle { dot.backgroundColor = .clear }
     dot.layer.cornerRadius = 3
     let mark = FilledIconView(size: 14)
     mark.icon = AgentMark.icon(for: agentType)
