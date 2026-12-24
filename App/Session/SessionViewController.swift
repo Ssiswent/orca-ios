@@ -71,7 +71,7 @@ final class SessionViewController: UIViewController, DetailPage {
     if bot != nil {
       // A bot's home: its items instead of source control, and its face beside its name.
       let items = UIBarButtonItem(
-        image: Lucide.listChecks.image(size: 20, strokeWidth: 2), primaryAction: UIAction { [weak self] _ in self?.openItems() })
+        image: Lucide.listChecks.image(size: 20, strokeWidth: 2), primaryAction: UIAction { [weak self] _ in self?.openPanel() })
       items.accessibilityLabel = String(localized: "session.header.items", defaultValue: "Items")
       navigationItem.rightBarButtonItems = [more, items]
       navigationItem.titleView = botTitle
@@ -158,7 +158,7 @@ final class SessionViewController: UIViewController, DetailPage {
     if let bot {
       // The title view carries the bot's own line; the branch is the bot's business.
       navigationItem.attributedSubtitle = nil
-      botTitle.show(bot: bot, status: BotRowConfiguration.statusWord(bot, home: worktree), dot: status.dot)
+      botTitle.show(bot: bot, status: BotRowText.statusWord(bot, home: worktree), dot: status.dot)
     }
     updateStrip()
   }
@@ -653,17 +653,54 @@ final class SessionViewController: UIViewController, DetailPage {
     navigationController?.pushViewController(history, animated: true)
   }
 
-  /// A bot's items; an item's chat opens here, in its home.
-  private func openItems() {
+  /// The bot's panel; what it opens in a chat shows here, in its home.
+  private func openPanel() {
     guard let bot else { return }
-    let items = BotItemsViewController(session: session, botId: bot.id)
-    items.onOpenChat = { [weak self] sessionId in
-      guard let self else { return }
-      self.focusSessionId = sessionId
-      self.navigationController?.popToViewController(self, animated: true)
-      self.apply(self.tabs)
+    navigationController?.pushViewController(BotPanelViewController(session: session, botId: bot.id, home: self), animated: true)
+  }
+
+  // MARK: Bot home
+
+  /// Brings a chat of this workspace to the front, opening its tab when it has none. `draft` is added to what is
+  /// already typed there, unsent.
+  func showChat(_ sessionId: String, draft: String? = nil) {
+    if let draft { addDraft(draft, to: sessionId) }
+    if navigationController?.topViewController !== self, navigationController?.viewControllers.contains(self) == true {
+      navigationController?.popToViewController(self, animated: true)
     }
-    navigationController?.pushViewController(items, animated: true)
+    focusSessionId = sessionId
+    focusPaneKey = nil
+    guard isViewLoaded else { return }
+    apply(hostTabs, cached: !tabsLoaded)
+    guard focusSessionId != nil, tabs.agentTab(sessionId: sessionId, paneKey: nil) == nil else { return }
+    let api = session.api
+    run { _ = try await api.revealChat(sessionId: sessionId) }
+  }
+
+  /// Starts the bot's Home Chat if it has none, and shows it unless another tab was picked meanwhile.
+  func startHomeChat(of bot: Bot, draft: String? = nil) {
+    let api = session.api
+    let shown = shownTabId
+    Task { [weak self] in
+      // A refusal still leaves the workspace open, which beats not opening it.
+      guard let id = (try? await api.openBotHomeChat(botId: bot.id)) ?? (draft == nil ? nil : bot.chatSessionId), let self
+      else { return }
+      if let draft { self.addDraft(draft, to: id) }
+      guard draft != nil || self.shownTabId == shown || shown == nil else { return }
+      self.focusSessionId = id
+      self.focusPaneKey = nil
+      if self.tabsLoaded { self.apply(self.hostTabs) }
+    }
+  }
+
+  private func addDraft(_ text: String, to sessionId: String) {
+    if let chat = current as? ChatViewController, chat.model.sessionId == sessionId, !chat.model.isTerminalChat {
+      chat.appendDraft(text)
+      return
+    }
+    let draft = ChatDraftStore.load(sessionId)
+    ChatDraftStore.save(
+      sessionId, text: draft.text.isEmpty ? text : draft.text + "\n\n" + text, attachments: draft.attachments)
   }
 
   /// A terminal, a chat with an agent, a browser or a note.

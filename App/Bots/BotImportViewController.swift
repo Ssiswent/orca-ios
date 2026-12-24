@@ -23,7 +23,9 @@ final class BotImportViewController: UITableViewController {
   }
 
   private let session: HostSession
-  private let onCreated: (Bot) -> Void
+  /// The bot, and words for its Home Chat when an earlier import made it.
+  private let onCreated: (Bot, String?) -> Void
+  private let agents: [NewBotViewController.Agent]
   private var read: Read
   private var mascotId: String?
   private var agent: NewBotViewController.Agent
@@ -50,7 +52,11 @@ final class BotImportViewController: UITableViewController {
   private lazy var header = makeHeader()
   private let reply = OutlinedField(multiline: true, minHeight: 3 * 22 + 4 + 24)
 
-  init(session: HostSession, read: Read, mascotId: String?, agent: NewBotViewController.Agent, onCreated: @escaping (Bot) -> Void) {
+  init(
+    session: HostSession, read: Read, mascotId: String?, agent: NewBotViewController.Agent, agents: [NewBotViewController.Agent],
+    onCreated: @escaping (Bot, String?) -> Void
+  ) {
+    self.agents = agents
     self.session = session
     self.read = read
     self.mascotId = mascotId
@@ -361,7 +367,7 @@ final class BotImportViewController: UITableViewController {
         else { throw CancellationError() }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         await session.refresh()
-        navigationController?.dismiss(animated: true) { self.onCreated(bot) }
+        navigationController?.dismiss(animated: true) { self.onCreated(bot, nil) }
       } catch {
         UINotificationFeedbackGenerator().notificationOccurred(.error)
         creating = false
@@ -374,8 +380,11 @@ final class BotImportViewController: UITableViewController {
 
   /// The bot an earlier import made gets what's new instead of a second bot: its Home Chat opens.
   private func update() {
-    guard let existing else { return }
-    navigationController?.dismiss(animated: true) { self.onCreated(existing) }
+    guard let existing, let pick else { return }
+    let app = BotImportSource.appNames[pick.app] ?? pick.app
+    let draft = String(
+      localized: "bots.import.updateDraft", defaultValue: "Bring over anything new from \(pick.bot.name) in \(app).")
+    navigationController?.dismiss(animated: true) { self.onCreated(existing, draft) }
   }
 
   private func copyPrompt() {
@@ -598,7 +607,7 @@ final class BotImportViewController: UITableViewController {
   private func agentCell(_ cell: UITableViewCell) -> UITableViewCell {
     var content = UIListContentConfiguration.valueCell()
     content.text = String(localized: "bots.new.agent", defaultValue: "Agent")
-    let value = NSMutableAttributedString(attachment: NSTextAttachment(image: agent.mark.image(size: 16)))
+    let value = NSMutableAttributedString(attachment: NSTextAttachment(image: agent.image(16)))
     value.append(NSAttributedString(string: " " + agent.title))
     content.secondaryAttributedText = value
     cell.contentConfiguration = content
@@ -606,8 +615,8 @@ final class BotImportViewController: UITableViewController {
     picker.tag = 9
     picker.showsMenuAsPrimaryAction = true
     picker.menu = UIMenu(
-      children: NewBotViewController.agents.map { choice in
-        UIAction(title: choice.title, image: choice.mark.image(size: 18), state: choice.id == agent.id ? .on : .off) {
+      children: agents.map { choice in
+        UIAction(title: choice.title, image: choice.image(18), state: choice.id == agent.id ? .on : .off) {
           [weak self] _ in
           self?.agent = choice
           self?.tableView.reloadSections([3], with: .none)

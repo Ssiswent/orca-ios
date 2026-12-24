@@ -261,13 +261,13 @@ final class HandToBotViewController: UITableViewController {
     let agents = worktree.agents.compactMap(\.agentType)
     let seed = NewBotViewController.Seed(
       name: opened.suggestedBotName, purpose: opened.suggestedBotPurpose,
-      agent: agents.first { id in NewBotViewController.agents.contains { $0.id == id } },
+      agent: agents.first(where: BotAgentChoices.known.contains),
       origin: String(
         format: String(
           localized: "bots.handToBot.newBotOrigin",
           defaultValue: "From %@. It takes the workspace over when you create it."), name))
     present(
-      NewBotViewController.sheet(session: session, seed: seed) { [weak self] bot in
+      NewBotViewController.sheet(session: session, seed: seed) { [weak self] bot, _, _ in
         guard let self else { return }
         made = bot
         pickedId = bot.id

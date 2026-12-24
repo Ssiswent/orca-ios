@@ -7,6 +7,8 @@ import UIKit
 final class BotItemsViewController: UITableViewController {
   /// Called with an item's chat id when its Chat row is tapped, so the caller can open that chat.
   var onOpenChat: ((String) -> Void)?
+  /// Called with words to put in the Home Chat's composer, unsent.
+  var onDraft: ((String) -> Void)?
 
   enum Group: String, CaseIterable {
     case needsYou = "needs_you", working, waiting, planned, snoozed, stale, closed
@@ -34,11 +36,10 @@ final class BotItemsViewController: UITableViewController {
 
   /// Rows a group shows before Show N more.
   private static let groupRows = 5
-  /// The bot's stale setting isn't on the bot list this app reads, so the desktop's default applies.
-  private static let staleDays: Double = 5
 
-  private let session: HostSession
-  private let botId: String
+  private let route: BotRoute
+  private var session: HostSession { route.session }
+  private var botId: String { route.botId }
   private var listing: BotItemsListing?
   private var closedPages: [BotItem] = []
   private var closedCursor: String?
@@ -51,15 +52,14 @@ final class BotItemsViewController: UITableViewController {
   private var sections: [(group: Group, count: Int, rows: [Row])] = []
   private var filterItem: UIBarButtonItem!
 
-  init(session: HostSession, botId: String) {
-    self.session = session
-    self.botId = botId
+  init(route: BotRoute) {
+    self.route = route
     super.init(style: .insetGrouped)
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  private var bot: Bot? { session.bots.bots.first { $0.id == botId } }
+  private var bot: Bot? { route.bot }
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -136,12 +136,14 @@ final class BotItemsViewController: UITableViewController {
     Int(id.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "e"))) ?? 0
   }
 
-  static func group(of item: BotItem, now: Double) -> Group {
+  private func group(of item: BotItem, now: Double) -> Group {
     if !item.status.isOpen { return .closed }
     if item.isSnoozed(now: now) { return .snoozed }
     if item.isStale(days: staleDays, now: now) { return .stale }
     return Group(rawValue: item.status.rawValue) ?? .planned
   }
+
+  private var staleDays: Double { bot?.itemsStale.days ?? .infinity }
 
   private func rebuild() {
     let now = Date().timeIntervalSince1970 * 1000
@@ -150,7 +152,7 @@ final class BotItemsViewController: UITableViewController {
     all += closedPages.filter { !known.contains($0.uid) }
     if needsYouOnly { all = all.filter { $0.status == .needsYou } }
     var groups: [Group: [BotItem]] = [:]
-    for item in all { groups[Self.group(of: item, now: now), default: []].append(item) }
+    for item in all { groups[group(of: item, now: now), default: []].append(item) }
     sections = Group.allCases.compactMap { group in
       var rows = groups[group] ?? []
       let canLoadMore = group == .closed && closedCursor != nil && !needsYouOnly
@@ -244,11 +246,13 @@ final class BotItemsViewController: UITableViewController {
     filterItem.isSelected = needsYouOnly
   }
 
-  private func open(_ item: BotItem) {
+  func open(_ item: BotItem, animated: Bool = true) {
     let page = BotItemViewController(session: session, item: item)
     page.onOpenChat = onOpenChat
-    navigationController?.pushViewController(page, animated: true)
+    navigationController?.pushViewController(page, animated: animated)
   }
+
+  func openAutomation(_ id: String) {}
 
   // MARK: Table
 
@@ -262,7 +266,7 @@ final class BotItemsViewController: UITableViewController {
     let header = tableView.dequeueReusableHeaderFooterView(withIdentifier: "group") as? BotItemGroupHeader
     let entry = sections[section]
     let unseenCount = (listing?.items ?? []).filter {
-      Self.group(of: $0, now: Date().timeIntervalSince1970 * 1000) == entry.group && unseen($0)
+      group(of: $0, now: Date().timeIntervalSince1970 * 1000) == entry.group && unseen($0)
     }.count
     header?.configure(
       title: entry.group.title, count: entry.count, unseen: unseenCount, folded: folded.contains(entry.group)

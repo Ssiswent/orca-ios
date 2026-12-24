@@ -12,10 +12,7 @@ final class HostViewController: UIViewController {
   }
 
   private enum Item: Hashable {
-    case bot(String)
-    /// The bot's Home Chat, under its row while unfolded.
-    case botHome(String)
-    case botsEmpty
+    case bots(BotHostRow)
     case worktree(String)
   }
 
@@ -29,7 +26,7 @@ final class HostViewController: UIViewController {
   private var dataSource: UICollectionViewDiffableDataSource<Section, Item>!
   private var collapsed: Set<String> = []
   private var foldedWorktrees: Set<String> = []
-  private var foldedBots: Set<String> = []
+  private lazy var bots = BotHostSection(session: session, host: self) { [weak self] in self?.applySnapshot() }
   private var placements: [String: WorkspacePlacement] = [:]
   private var sectionCounts: [Section: Int] = [:]
   private var query = ""
@@ -86,11 +83,17 @@ final class HostViewController: UIViewController {
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
     navigationController?.setToolbarHidden(false, animated: animated)
+    setNeedsUpdateProperties()
   }
 
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
     navigationController?.setToolbarHidden(true, animated: animated)
+  }
+
+  override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    bots.stop()
   }
 
   override func updateProperties() {
@@ -132,7 +135,7 @@ final class HostViewController: UIViewController {
   }
 
   private func showOptions() {
-    let botHomes = Set(session.bots.bots.map(\.homeWorktreeId))
+    let botHomes = bots.listedElsewhere()
     var projects: [WorkspaceOptionsViewController.Project] = []
     for worktree in session.worktrees where !worktree.isArchived && !botHomes.contains(worktree.id) {
       guard !worktree.isFolderWorkspace, !projects.contains(where: { $0.id == worktree.repoId }) else { continue }
@@ -158,7 +161,7 @@ final class HostViewController: UIViewController {
   }
 
   private var visibleWorktrees: [Worktree] {
-    let botHomes = Set(session.bots.bots.map(\.homeWorktreeId))
+    let botHomes = bots.listedElsewhere()
     let repoIds = Set(session.worktrees.map(\.repoId))
     let all = session.worktrees.filter {
       !botHomes.contains($0.id) && workspaceView.keeps($0, knownRepoIds: repoIds)
@@ -175,17 +178,13 @@ final class HostViewController: UIViewController {
     var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
     // A search narrows the bots to the ones it names, and drops the section when none match.
     let needle = query.lowercased()
-    let bots = session.bots.bots.filter { needle.isEmpty || $0.name.lowercased().contains(needle) }
+    let botRows = bots.rows(search: query)
     let sorted = workspaceView.sorted(visibleWorktrees)
-    if needle.isEmpty || !bots.isEmpty {
+    if let botRows {
       snapshot.appendSections([.bots])
-      snapshot.appendItems(
-        bots.isEmpty
-          ? [.botsEmpty]
-          : bots.flatMap { foldedBots.contains($0.id) ? [Item.bot($0.id)] : [.bot($0.id), .botHome($0.id)] },
-        toSection: .bots)
+      snapshot.appendItems(botRows.map(Item.bots), toSection: .bots)
     }
-    contentUnavailableConfiguration = !needle.isEmpty && bots.isEmpty && sorted.isEmpty ? UIContentUnavailableConfiguration.search() : nil
+    contentUnavailableConfiguration = !needle.isEmpty && botRows == nil && sorted.isEmpty ? noMatches() : nil
     let roots = Worktree.lineage(sorted)
     let pinned = roots.filter { $0.entry.isPinned }
     let worktrees = roots.filter { !$0.entry.isPinned }
@@ -239,6 +238,18 @@ final class HostViewController: UIViewController {
     }
     snapshot.reconfigureItems(snapshot.itemIdentifiers)
     dataSource.apply(snapshot, animatingDifferences: view.window != nil) { [weak self] in self?.refreshHeaders() }
+  }
+
+  /// Nothing found; paused bots the desktop hides may still match.
+  private func noMatches() -> UIContentUnavailableConfiguration {
+    var empty = UIContentUnavailableConfiguration.search()
+    guard bots.pausedMatches > 0 else { return empty }
+    empty.secondaryText = String(localized: "bots.search.pausedMatches", defaultValue: "\(bots.pausedMatches) paused matches")
+    var button = UIButton.Configuration.glass()
+    button.title = String(localized: "bots.search.showPausedAction", defaultValue: "Show paused")
+    empty.button = button
+    empty.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.bots.showPausedMatches() }
+    return empty
   }
 
   /// Headers count their rows when made; a section that stays while its rows change keeps its header, so
@@ -315,19 +326,11 @@ final class HostViewController: UIViewController {
       background.backgroundColor = Palette.bgBase
       cell.backgroundConfiguration = background
     }
-    let botsEmptyCell = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { cell, _, _ in
-      cell.contentConfiguration = NoteRowConfiguration(
-        text: String(localized: "bots.list.noBotsYet", defaultValue: "No bots yet"),
-        insets: NSDirectionalEdgeInsets(top: 2, leading: Spacing.lg, bottom: Spacing.sm, trailing: Spacing.lg))
-      var background = UIBackgroundConfiguration.listCell()
-      background.backgroundColor = Palette.bgBase
-      cell.backgroundConfiguration = background
-    }
     let configureHeader = { [weak self] (header: WorkspaceSectionHeader, indexPath: IndexPath) in
       guard let self, let section = self.dataSource.sectionIdentifier(for: indexPath.section) else { return }
       switch section {
       case .bots:
-        header.configureBots(count: self.session.bots.bots.count) { [weak self] in self?.newBot() }
+        header.configureBots(self.bots.summary, add: self.bots.addMenu()) { [weak self] in self?.bots.toggleSection() }
       case .project(let repoId):
         let name = self.session.repo(id: repoId)?.displayName ?? self.session.worktrees.first { $0.repoId == repoId }?.repo ?? repoId
         header.configureProject(name: name, count: self.sectionCounts[section] ?? 0, collapsed: self.collapsed.contains(repoId)) {
@@ -343,30 +346,16 @@ final class HostViewController: UIViewController {
     let header = UICollectionView.SupplementaryRegistration<WorkspaceSectionHeader>(
       elementKind: UICollectionView.elementKindSectionHeader
     ) { header, _, indexPath in configureHeader(header, indexPath) }
-    let botCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [weak self] cell, _, id in
-      guard let self, let bot = self.session.bots.bots.first(where: { $0.id == id }) else { return }
-      var configuration = BotRowConfiguration.make(bot: bot, session: self.session, showHost: false)
-      configuration.unfolded = !self.foldedBots.contains(id)
-      configuration.onToggle = { [weak self] in self?.toggleBot(id) }
-      cell.contentConfiguration = configuration
-      var background = UIBackgroundConfiguration.listCell()
-      background.backgroundColor = Palette.bgBase
-      cell.backgroundConfiguration = background
-    }
-    let homeCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [weak self] cell, _, id in
-      guard let self, let bot = self.session.bots.bots.first(where: { $0.id == id }) else { return }
-      cell.contentConfiguration = BotHomeChatRowConfiguration(
-        updatedAt: BotRowConfiguration.make(bot: bot, session: self.session, showHost: false).updatedAt)
+    let botCell = UICollectionView.CellRegistration<UICollectionViewListCell, BotHostRow> { [weak self] cell, _, row in
+      self?.bots.configure(cell, row)
       var background = UIBackgroundConfiguration.listCell()
       background.backgroundColor = Palette.bgBase
       cell.backgroundConfiguration = background
     }
     dataSource = UICollectionViewDiffableDataSource(collectionView: collection) { collection, indexPath, item in
       switch item {
-      case .botHome(let id): collection.dequeueConfiguredReusableCell(using: homeCell, for: indexPath, item: id)
-      case .bot(let id): collection.dequeueConfiguredReusableCell(using: botCell, for: indexPath, item: id)
+      case .bots(let row): collection.dequeueConfiguredReusableCell(using: botCell, for: indexPath, item: row)
       case .worktree(let id): collection.dequeueConfiguredReusableCell(using: worktreeCell, for: indexPath, item: id)
-      case .botsEmpty: collection.dequeueConfiguredReusableCell(using: botsEmptyCell, for: indexPath, item: item)
       }
     }
     dataSource.supplementaryViewProvider = { collection, _, indexPath in
@@ -376,7 +365,7 @@ final class HostViewController: UIViewController {
 
   private func newWorkspace() {
     // Git projects only: a bot's home folder isn't somewhere to branch from.
-    let botHomes = Set(session.bots.bots.map(\.homeWorktreeId))
+    let botHomes = bots.listedElsewhere()
     let repoIds = session.worktrees.filter { !$0.isFolderWorkspace && !botHomes.contains($0.id) }.map(\.repoId)
     let projects = session.repos.filter { repoIds.contains($0.id) }
     let session = session
@@ -384,14 +373,6 @@ final class HostViewController: UIViewController {
       NewWorkspaceViewController.sheet(session: session, projects: projects.isEmpty ? session.repos : projects) {
         [weak self] id in
         self?.navigationController?.pushViewController(SessionViewController(session: session, worktreeId: id), animated: true)
-      }, animated: true)
-  }
-
-  private func newBot() {
-    let session = session
-    present(
-      NewBotViewController.sheet(session: session) { [weak self] bot in
-        BotDirectory.open(bot, in: session, from: self?.navigationController)
       }, animated: true)
   }
 
@@ -417,11 +398,6 @@ final class HostViewController: UIViewController {
     var snapshot = dataSource.snapshot()
     snapshot.reloadSections([.lane(key)])
     dataSource.apply(snapshot, animatingDifferences: true)
-  }
-
-  private func toggleBot(_ id: String) {
-    if foldedBots.contains(id) { foldedBots.remove(id) } else { foldedBots.insert(id) }
-    applySnapshot()
   }
 
   private func toggleChildren(of id: String) {
@@ -536,10 +512,7 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
     switch dataSource.itemIdentifier(for: indexPath) {
     case .worktree(let id):
       if let worktree = session.worktree(id: id) { open(worktree) }
-    case .bot(let id), .botHome(let id):
-      if let bot = session.bots.bots.first(where: { $0.id == id }) {
-        BotDirectory.open(bot, in: session, from: navigationController)
-      }
+    case .bots(let row): bots.tap(row)
     default:
       break
     }
@@ -547,7 +520,8 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
 
   func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
     switch dataSource.itemIdentifier(for: indexPath) {
-    case .worktree, .bot, .botHome: return true
+    case .worktree: return true
+    case .bots(let row): return bots.takesTap(row)
     default: return false
     }
   }
@@ -555,9 +529,18 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
   func collectionView(
     _ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint
   ) -> UIContextMenuConfiguration? {
-    guard let indexPath = indexPaths.first, case .worktree(let id) = dataSource.itemIdentifier(for: indexPath),
-      let worktree = session.worktree(id: id)
-    else { return nil }
+    guard let item = indexPaths.first.flatMap({ dataSource.itemIdentifier(for: $0) }) else { return nil }
+    let id: String
+    switch item {
+    case .worktree(let worktree): id = worktree
+    case .bots(let row):
+      if let menu = bots.menu(row) {
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in menu }
+      }
+      guard let worker = bots.worktreeId(row) else { return nil }
+      id = worker
+    }
+    guard let worktree = session.worktree(id: id) else { return nil }
     let api = session.api
     return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
       let pin = UIAction(

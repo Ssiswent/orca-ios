@@ -995,6 +995,13 @@ final class ChatViewController: UIViewController {
     model.stopWatchingWorkers()
   }
 
+  /// Adds words to what is typed, unsent.
+  func appendDraft(_ text: String) {
+    let typed = composer.draftText
+    composer.restore(text: typed.isEmpty ? text : typed + "\n\n" + text, attachments: composer.attachments)
+    saveDraft()
+  }
+
   @objc private func saveDraft() {
     guard !model.isTerminalChat else { return }
     ChatDraftStore.save(model.sessionId, text: composer.draftText, attachments: composer.attachments)
