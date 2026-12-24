@@ -391,9 +391,24 @@ struct NoteRowConfiguration: UIContentConfiguration {
 /// A drawn list row, as tall as what it holds. Lists measure rows against an unlimited height at a low priority, which
 /// a centred or baseline stack stretches to fill, and a row that tall is refused with an exception.
 class RowContentView: UIView {
+  private var measuredWidth: CGFloat?
+
+  /// A row is measured before it is on screen, where the bar beside the list takes some of its width: text that wraps
+  /// for that needs the row measured again.
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    guard let width = measuredWidth, abs(width - bounds.width) > 0.5, bounds.width > 0 else { return }
+    measuredWidth = bounds.width
+    let needed = systemLayoutSizeFitting(
+      CGSize(width: bounds.width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
+    guard abs(needed.height - bounds.height) > 0.5 else { return }
+    sequence(first: self as UIView, next: \.superview).first { $0 is UICollectionViewCell }?.invalidateIntrinsicContentSize()
+  }
+
   override func systemLayoutSizeFitting(
     _ targetSize: CGSize, withHorizontalFittingPriority horizontal: UILayoutPriority, verticalFittingPriority vertical: UILayoutPriority
   ) -> CGSize {
+    measuredWidth = targetSize.width
     let height = vertical < .required ? 0 : targetSize.height
     return super.systemLayoutSizeFitting(
       CGSize(width: targetSize.width, height: height), withHorizontalFittingPriority: horizontal, verticalFittingPriority: vertical)
