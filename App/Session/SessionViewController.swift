@@ -597,8 +597,13 @@ final class SessionViewController: UIViewController, DetailPage {
 
   func showsAsChat(_ tab: SessionTab) -> Bool { tabViews[tab.id] ?? PhoneSettings.openSessionsInChat }
 
+  /// Notes with unsaved text whose tab isn't the one on screen, by tab.
+  private var unsavedNotes: [String: FilePreviewViewController] = [:]
+
   /// Reads the shown document again.
   func showAgain() {
+    // Unsaved text stays; a document changed under it says so.
+    if let note = current as? FilePreviewViewController, note.unsavedName != nil { return note.readAgain() }
     guard let tab = tabs.tabs.first(where: { $0.id == shownTabId }) else { return }
     shownTabKind = nil
     show(tab)
@@ -631,6 +636,11 @@ final class SessionViewController: UIViewController, DetailPage {
       return
     }
     defer { pageShownChanged() }
+    // A note left with unsaved text waits as it was, for its tab or for leaving the workspace.
+    if let note = current as? FilePreviewViewController, note.unsavedName != nil, let shownTabId, shownTabId != tab?.id {
+      unsavedNotes[shownTabId] = note
+    }
+    let keptNote = tab.flatMap { unsavedNotes.removeValue(forKey: $0.id) }
     shownTabId = tab?.id
     shownTabKind = tab?.kind
     shownTerminalChat = terminalChat
@@ -770,12 +780,12 @@ final class SessionViewController: UIViewController, DetailPage {
       }
     case .markdown(let path):
       // The desktop editor's text, unsaved edits included.
-      next = FilePreviewViewController(session: session, worktreeId: worktreeId, path: path, tabId: tab?.id)
+      next = keptNote ?? FilePreviewViewController(session: session, worktreeId: worktreeId, path: path, tabId: tab?.id)
     case .file(let path, _):
       if let change = tab?.diffEntry {
         next = GitDiffViewController(session: session, worktreeId: worktreeId, items: [.change(change)], open: .change(change))
       } else {
-        next = FilePreviewViewController(session: session, worktreeId: worktreeId, path: path)
+        next = keptNote ?? FilePreviewViewController(session: session, worktreeId: worktreeId, path: path)
       }
     case .browser:
       // The desktop's page, streamed; nil support means the host's capabilities haven't been read yet.
@@ -1383,13 +1393,25 @@ final class SessionViewController: UIViewController, DetailPage {
     return nil
   }
 
-  // MARK: Leaving with an unsaved note
+  // MARK: Leaving with unsaved notes
+
+  /// The open notes holding unsaved text, in the strip's order; one whose tab closed is dropped.
+  private func openNotes() -> [(name: String, page: FilePreviewViewController)] {
+    tabs.tabs.compactMap { tab in
+      let page = tab.id == shownTabId ? current as? FilePreviewViewController : unsavedNotes[tab.id]
+      return page.flatMap { page in page.unsavedName.map { ($0, page) } }
+    }
+  }
 
   private func guardUnsavedNote() {
-    let name = (current as? FilePreviewViewController)?.unsavedName
-    guard (name != nil) != (navigationItem.backAction != nil) else { return }
-    navigationItem.backAction = name == nil ? nil : UIAction { [weak self] _ in self?.askAboutUnsavedNote() }
-    if viewIfLoaded?.window != nil { setBackSwipe(name == nil) }
+    if tabsLoaded, !unsavedNotes.isEmpty {
+      let open = Set(hostTabs.tabs.map(\.id))
+      unsavedNotes = unsavedNotes.filter { open.contains($0.key) }
+    }
+    let clean = openNotes().isEmpty
+    guard clean == (navigationItem.backAction != nil) else { return }
+    navigationItem.backAction = clean ? nil : UIAction { [weak self] _ in self?.askAboutUnsavedNotes() }
+    if viewIfLoaded?.window != nil { setBackSwipe(clean) }
   }
 
   /// A swipe back would leave without asking.
@@ -1398,23 +1420,34 @@ final class SessionViewController: UIViewController, DetailPage {
     navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = enabled
   }
 
-  /// MobileSessionLeaveDraftsSheet.tsx; one note, as only the tab on screen holds unsaved text here.
-  private func askAboutUnsavedNote() {
-    guard let note = current as? FilePreviewViewController, let name = note.unsavedName else {
+  /// Leaves only once every note is saved (MobileSessionLeaveDraftsSheet.tsx).
+  private func askAboutUnsavedNotes() {
+    let notes = openNotes()
+    guard let first = notes.first else {
       navigationController?.popViewController(animated: true)
       return
     }
     let alert = UIAlertController(
-      title: String(format: String(localized: "session.sheets.saveChangesTo", defaultValue: "Save changes to %1$@?"), name),
+      title: notes.count == 1
+        ? String(format: String(localized: "session.sheets.saveChangesTo", defaultValue: "Save changes to %1$@?"), first.name)
+        : String(localized: "session.sheets.saveChangesToNotes", defaultValue: "Save changes to \(notes.count) notes?"),
       message: String(localized: "session.sheets.editsOnPhone", defaultValue: "Your edits are only on this phone."),
       preferredStyle: .alert)
-    let save = UIAlertAction(title: String(localized: "common.save", defaultValue: "Save"), style: .default) { [weak self] _ in
+    let save = UIAlertAction(
+      title: notes.count == 1
+        ? String(localized: "common.save", defaultValue: "Save") : String(localized: "session.sheets.saveAll", defaultValue: "Save all"),
+      style: .default
+    ) { [weak self] _ in
       Task {
-        let saved = await note.saveBeforeLeaving()
+        let saves = notes.map { note in Task { await note.page.saveBeforeLeaving() } }
+        var failed: [String] = []
+        for (note, save) in zip(notes, saves) where await !save.value { failed.append(note.name) }
         guard let self, self.navigationController?.topViewController === self else { return }
-        guard saved else {
+        guard failed.isEmpty else {
           Toast.shared.show(
-            String(format: String(localized: "session.useMarkdownActions.saveNoteFailed", defaultValue: "Couldn't save %1$@"), name),
+            failed.count == 1
+              ? String(format: String(localized: "session.useMarkdownActions.saveNoteFailed", defaultValue: "Couldn't save %1$@"), failed[0])
+              : String(localized: "session.useMarkdownActions.saveNotesFailed", defaultValue: "Couldn't save \(failed.count) notes"),
             kind: .error)
           return
         }
@@ -1425,7 +1458,7 @@ final class SessionViewController: UIViewController, DetailPage {
     alert.addAction(
       UIAlertAction(title: String(localized: "session.sheets.dontSave", defaultValue: "Don’t save"), style: .destructive) {
         [weak self] _ in
-        note.dropUnsaved()
+        notes.forEach { $0.page.dropUnsaved() }
         self?.navigationController?.popViewController(animated: true)
       })
     alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))

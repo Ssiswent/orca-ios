@@ -434,6 +434,8 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
 
   func dropUnsaved() { edit?.discard() }
 
+  func readAgain() { load() }
+
   private func confirmLeaving() {
     let saving = edit?.isSaving == true
     let alert = UIAlertController(
