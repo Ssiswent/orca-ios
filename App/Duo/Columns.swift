@@ -29,8 +29,13 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
   /// The band the crease takes then.
   private(set) var bookCrease: CGRect?
 
-  /// The list's width with the device flat: a third of the screen, never narrower than a phone's list reads well.
+  /// The list's width with the device flat, until it is dragged to another.
   private static let flatListFraction: CGFloat = 0.38
+  private static let widthKey = "orca.list.share"
+  /// The list's share of the screen, as last dragged.
+  private var listShare = UserDefaults.standard.object(forKey: widthKey) as? CGFloat ?? flatListFraction
+  /// As far as either column goes.
+  private static let narrowest: CGFloat = 200
 
   init(list: ListNavigationController) {
     self.list = list
@@ -40,9 +45,15 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     preferredSplitBehavior = .tile
     presentsWithGesture = false
     displayModeButtonVisibility = .never
-    minimumPrimaryColumnWidth = 300
-    maximumPrimaryColumnWidth = 520
-    preferredPrimaryColumnWidthFraction = Self.flatListFraction
+    minimumPrimaryColumnWidth = Self.narrowest
+    minimumSecondaryColumnWidth = Self.narrowest
+    maximumPrimaryColumnWidth = 2000
+    preferredPrimaryColumnWidthFraction = listShare
+    grip.isHidden = true
+    grip.showsLine = false
+    grip.onMove = { [weak self] in self?.dragList(to: $0) }
+    grip.onEnd = { [weak self] in self?.dropList() }
+    grip.onReset = { [weak self] in self?.resetList() }
     setViewController(list, for: .primary)
     setViewController(EmptyDetailViewController(), for: .secondary)
   }
@@ -62,7 +73,103 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
+    placeList()
+    placeGrip()
     settle()
+  }
+
+  // MARK: The list's width
+
+  /// The line between the columns, dragged by this rather than the system's own, which keeps the width of an earlier
+  /// drag over any asked for later.
+  private let grip = SplitDivider()
+  /// The screen's width the list was last placed for.
+  private var placedWidth: CGFloat = 0
+  private var stop: CGFloat?
+  /// Dragged past the narrowest, the list goes away on letting go.
+  private var putsAway = false
+  private static let stops: [CGFloat] = [1 / 3, flatListFraction, 0.5]
+
+  /// Held at exactly this width, or the system would put the one it remembers over it.
+  private func setList(_ width: CGFloat) {
+    preferredPrimaryColumnWidth = width
+    minimumPrimaryColumnWidth = width
+    maximumPrimaryColumnWidth = width
+  }
+
+  private func placeList() {
+    let whole = view.bounds.width
+    guard whole != placedWidth, !isCollapsed, crease == nil else { return }
+    placedWidth = whole
+    DispatchQueue.main.async { [self] in
+      guard crease == nil, view.bounds.width == whole else { return }
+      setList(fitting(listShare * whole))
+    }
+  }
+
+  private func fitting(_ width: CGFloat) -> CGFloat {
+    let room = view.bounds.width - view.safeAreaInsets.right
+    return max(Self.narrowest, min(width, room - Self.narrowest)).rounded()
+  }
+
+  fileprivate func placeGrip() {
+    grip.isHidden = isCollapsed || displayMode != .oneBesideSecondary || crease != nil || detailPage == nil
+    guard !grip.isHidden else { return }
+    if grip.superview !== view { view.addSubview(grip) }
+    view.bringSubviewToFront(grip)
+    let top = view.safeAreaInsets.top
+    let edge = list.view.convert(list.view.bounds, to: view).maxX
+    grip.frame = CGRect(x: edge - SplitDivider.width / 2, y: top, width: SplitDivider.width, height: view.bounds.height - top)
+  }
+
+  private func dragList(to x: CGFloat) {
+    let whole = view.bounds.width
+    let away = x < Self.narrowest - 70
+    if away != putsAway {
+      putsAway = away
+      UIImpactFeedbackGenerator(style: away ? .heavy : .light).impactOccurred()
+      UIView.animate(withDuration: 0.15) { self.list.view.alpha = away ? 0.35 : 1 }
+    }
+    let near = Self.stops.first { abs($0 * whole - x) < 9 }
+    if near != stop {
+      stop = near
+      if near != nil { Haptics.select() }
+    }
+    let wanted = near.map { $0 * whole } ?? x
+    let width = fitting(wanted)
+    guard width != primaryColumnWidth else { return }
+    if width != wanted.rounded(), !away { UIImpactFeedbackGenerator(style: .rigid).impactOccurred() }
+    setList(width)
+    view.layoutIfNeeded()
+  }
+
+  private func dropList() {
+    stop = nil
+    if putsAway {
+      putsAway = false
+      hidesList = true
+      UINotificationFeedbackGenerator().notificationOccurred(.success)
+      UIView.animate(withDuration: 0.3) { [self] in
+        showList(false)
+        view.layoutIfNeeded()
+      } completion: { [self] _ in
+        list.view.alpha = 1
+        setList(fitting(listShare * view.bounds.width))
+      }
+      return
+    }
+    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    listShare = primaryColumnWidth / view.bounds.width
+    UserDefaults.standard.set(Double(listShare), forKey: Self.widthKey)
+  }
+
+  private func resetList() {
+    listShare = Self.flatListFraction
+    UserDefaults.standard.removeObject(forKey: Self.widthKey)
+    UIView.animate(springDuration: 0.42, bounce: 0.16) {
+      setList(fitting(listShare * view.bounds.width))
+      view.layoutIfNeeded()
+    }
   }
 
   private var settling = false
@@ -76,12 +183,18 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
       followCrease()
       // The second column's stack can sleep through a change of safe area, its page laid out for the last posture.
       detailNavigation?.view.setNeedsLayout()
+      detailPage?.viewIfLoaded?.setNeedsLayout()
       trimDock()
     }
   }
 
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
+    // Dragged under another tab.
+    if let kept = UserDefaults.standard.object(forKey: Self.widthKey) as? CGFloat, abs(kept - listShare) > 0.001 {
+      listShare = kept
+      placedWidth = 0
+    }
     list.updateTabBar(animated: false)
   }
 
@@ -101,7 +214,11 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
 
   override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
     CreaseImmersion.pause()
-    coordinator.animate(alongsideTransition: nil) { _ in CreaseImmersion.resume() }
+    turning += 1
+    coordinator.animate(alongsideTransition: nil) { [self] _ in
+      turning -= 1
+      CreaseImmersion.resume()
+    }
     // Ahead of the turn, so the page arrives at its new width once. Turning back waits for the crease to be known.
     let open = detailPage == nil ? nil : detailNavigation
     if Self.isUpright(size) { showOnePage(true) }
@@ -151,12 +268,7 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     creaseSeen = nil
     crease = found
     UIView.animate(withDuration: 0.3) { [self] in
-      if let found {
-        preferredPrimaryColumnWidth = found
-      } else {
-        preferredPrimaryColumnWidth = UISplitViewController.automaticDimension
-        preferredPrimaryColumnWidthFraction = Self.flatListFraction
-      }
+      setList(found ?? fitting(listShare * view.bounds.width))
       view.layoutIfNeeded()
     }
   }
@@ -172,25 +284,50 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
   /// The lists mark the row whose page is open beside them.
   func pageChanged() {
     list.openRowChanged()
+    view.setNeedsLayout()
     // The list can be put away only for a page to read instead.
     let open = detailPage != nil
     displayModeButtonVisibility = open ? .always : .never
-    showList(!open || !hidesList)
+    showList(!open || !(hidesList || makesRoom))
+  }
+
+  /// Away while the page has two panes that need its room, until asked back.
+  private var makesRoom = false
+
+  func makeRoom(_ needed: Bool) {
+    guard needed != makesRoom else { return }
+    makesRoom = needed
+    guard !isCollapsed else { return }
+    UIView.animate(withDuration: 0.3) { [self] in
+      showList(detailPage == nil || !(hidesList || makesRoom))
+      view.layoutIfNeeded()
+    }
   }
 
   /// Put away by the button in the page's bar, and back by it; kept so through a fold or a turn.
   private var hidesList = false
+  /// Turns and folds under way.
+  private var turning = 0
 
   private func showList(_ shown: Bool) {
     let mode = shown ? UISplitViewController.DisplayMode.oneBesideSecondary : .secondaryOnly
-    if preferredDisplayMode != mode { preferredDisplayMode = mode }
+    guard preferredDisplayMode != mode else { return }
+    asked = mode
+    preferredDisplayMode = mode
+    if !shown { grip.isHidden = true }
   }
 
+  /// A change made here, not by the button.
+  private var asked: UISplitViewController.DisplayMode?
+
   func splitViewController(_ svc: UISplitViewController, willChangeTo displayMode: UISplitViewController.DisplayMode) {
+    defer { asked = nil }
+    guard displayMode != asked else { return }
     // On the way to one page the system brings the list back itself.
-    guard !isCollapsed, !movingColumns, detailPage != nil, traitCollection.horizontalSizeClass != .compact,
+    guard turning == 0, !isCollapsed, !movingColumns, detailPage != nil, traitCollection.horizontalSizeClass != .compact,
       !traitOverrides.contains(UITraitHorizontalSizeClass.self)
     else { return }
+    makesRoom = false
     hidesList = displayMode == .secondaryOnly
     showList(!hidesList)
   }
@@ -251,7 +388,7 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     _ svc: UISplitViewController, displayModeForExpandingToProposedDisplayMode proposedDisplayMode: UISplitViewController.DisplayMode
   ) -> UISplitViewController.DisplayMode {
     movingColumns = true
-    return hidesList && list.viewControllers.contains { $0 is DetailPage } ? .secondaryOnly : .oneBesideSecondary
+    return (hidesList || makesRoom) && list.viewControllers.contains { $0 is DetailPage } ? .secondaryOnly : .oneBesideSecondary
   }
 
   /// A stack lets go of its old page on its next layout. Left until then, a page that has moved hears "gone" after
@@ -289,6 +426,11 @@ final class ListNavigationController: UINavigationController, UINavigationContro
   override func viewDidLoad() {
     super.viewDidLoad()
     delegate = self
+  }
+
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    columns?.placeGrip()
   }
 
   func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
