@@ -412,6 +412,15 @@
       "filterSheet": {
         "reset": "Reset"
       }
+    },
+    "pullRequest": {
+      "screens": {
+        "resolvedCount": "Resolved {{count}}",
+        "unresolvedCount": "Unresolved {{count}}"
+      },
+      "tab": {
+        "commentsOnFiles": "{{comments}} comments on {{files}} files"
+      }
     }
   },
   "zh": {
@@ -1031,7 +1040,16 @@
     "chat.botCards.webhook.urlOnComputer": "在电脑上的 Orca 里复制它的网址",
     "chat.botCards.webhookSetup.keysShort": "密钥和签名密钥",
     "chat.botCards.webhookSetup.notSet": "无",
-    "chat.botCards.webhookSetup.startsRealRun": "会真的运行一次"
+    "chat.botCards.webhookSetup.startsRealRun": "会真的运行一次",
+    "pullRequest": {
+      "screens": {
+        "resolvedCount": "已解决 {{count}}",
+        "unresolvedCount": "未解决 {{count}}"
+      },
+      "tab": {
+        "commentsOnFiles": "{{files}} 个文件上有 {{comments}} 条评论"
+      }
+    }
   },
   "zh-Hant": {
     "orcaios": {
@@ -1591,6 +1609,15 @@
     "chat.botCards.webhook.urlOnComputer": "在電腦上的 Orca 裡複製它的網址",
     "chat.botCards.webhookSetup.keysShort": "金鑰和簽章密鑰",
     "chat.botCards.webhookSetup.notSet": "無",
-    "chat.botCards.webhookSetup.startsRealRun": "會真的執行一次"
+    "chat.botCards.webhookSetup.startsRealRun": "會真的執行一次",
+    "pullRequest": {
+      "screens": {
+        "resolvedCount": "已解決 {{count}}",
+        "unresolvedCount": "未解決 {{count}}"
+      },
+      "tab": {
+        "commentsOnFiles": "{{files}} 個檔案上有 {{comments}} 則留言"
+      }
+    }
   }
 }

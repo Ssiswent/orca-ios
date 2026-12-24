@@ -167,8 +167,12 @@ const others = Object.fromEntries(OFFICIAL_ONLY.map((locale) => [locale, officia
 const values = (localization) =>
   localization?.variations ? Object.values(localization.variations.plural).map((form) => form.stringUnit.value) : [localization?.stringUnit?.value ?? '']
 const placeholders = (localization) => new Set(values(localization).flatMap((value) => value.match(/%\d+\$(?:@|lld)/g) ?? []))
+// Xcode writes a key with placeholders into a language that lacks it as itself, and the screen shows the key. Those
+// languages hold the English, marked for review, until the official app translates it.
+const borrowed = (localization) => JSON.stringify(localization ?? null).includes('"needs_review"')
 let translated = 0
 for (const [key, entry] of Object.entries(catalog.strings)) {
+  for (const locale of OFFICIAL_ONLY) if (borrowed(entry.localizations?.[locale])) delete entry.localizations[locale]
   if (!used.has(key) && !literals.has(key) && ![...prefixes].some((prefix) => key.startsWith(prefix))) continue
   if (OFFICIAL_ONLY.every((locale) => entry.localizations?.[locale])) continue
   const english = catalogs.en[key] ?? catalogs.en[`${key}_other`]
@@ -181,6 +185,12 @@ for (const [key, entry] of Object.entries(catalog.strings)) {
     entry.localizations[locale] = localization
     translated += 1
   }
+}
+for (const entry of Object.values(catalog.strings)) {
+  const english = entry.localizations?.en
+  if (!values(english).some((value) => /%\d*\$?(?:@|lld)/.test(value))) continue
+  const copy = JSON.stringify(english).replaceAll('"translated"', '"needs_review"')
+  for (const locale of OFFICIAL_ONLY) entry.localizations[locale] ??= JSON.parse(copy)
 }
 catalog.strings = Object.fromEntries(Object.entries(catalog.strings).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
 writeFileSync(out, JSON.stringify(catalog, null, 2) + '\n')
