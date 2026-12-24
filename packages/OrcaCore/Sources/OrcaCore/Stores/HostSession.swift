@@ -30,6 +30,13 @@ public final class HostSession {
   /// The newest steps of dialing this desktop, oldest first, for Network diagnostics: kept across launches.
   public private(set) var connectionLog: [ConnectionLogEntry] = []
   @ObservationIgnored private let logStore: PersistedConnectionLog?
+  /// The path in use and, while nothing is connected, the one being tried, as the diagnosis names them.
+  public var logPath: ConnectionLogEntry.Path? { connectionState == .connected ? path.map(logName) : nil }
+  public var pendingLogPath: ConnectionLogEntry.Path? { connectionState == .connected ? nil : health.pendingPath.map(logName) }
+  private func logName(_ path: ConnectionPath) -> ConnectionLogEntry.Path {
+    path == .relay ? .relay : HostEndpoint.isTailscale(host.endpoint) ? .tailscale : .lan
+  }
+
   /// When the connection last came up, for the diagnostics report.
   public private(set) var lastConnectedAt: Date?
 
@@ -163,7 +170,9 @@ public final class HostSession {
         guard let self else {
           return
         }
-        self.connectionLog = PersistedConnectionLog.trimmed(self.connectionLog + [entry.redacted()])
+        var log = self.connectionLog
+        log.fold(entry.redacted())
+        self.connectionLog = PersistedConnectionLog.trimmed(log)
         self.logStore?.save(hostId: self.host.id.uuidString, entries: self.connectionLog)
       }
     })

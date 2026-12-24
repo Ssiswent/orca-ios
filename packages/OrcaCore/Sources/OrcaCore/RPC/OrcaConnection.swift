@@ -522,6 +522,10 @@ public actor OrcaConnection {
       record(.warn, "WebSocket connect timeout", HostEndpoint.display(configuration.endpoint), code: .connectTimeout, path: path)
     case (.handshaking, ConnectionError.handshakeFailed):
       record(.warn, "Handshake timeout", "The desktop did not finish the encrypted handshake", code: .handshakeTimeout, path: path)
+    case (.open, let closed as WebSocketClosedError) where path == .relay:
+      record(
+        .error, "Active relay session failed", "Close code \(closed.code); reconnect scheduled", code: .relaySessionFailed, path: path,
+        relayCloseCode: closed.code)
     case (_, let closed as WebSocketClosedError):
       record(.warn, "WebSocket closed", "Close code \(closed.code); reconnect scheduled", code: .socketClosed, path: path)
     default:
@@ -579,10 +583,11 @@ public actor OrcaConnection {
 
   private func record(
     _ level: ConnectionLogEntry.Level, _ message: String, _ detail: String? = nil, code: ConnectionLogEntry.Code? = nil,
-    path: ConnectionLogEntry.Path? = nil, relayCloseCode: Int? = nil
+    path: ConnectionLogEntry.Path? = nil, relayCloseCode: Int? = nil, relayCredentialRejected: Bool = false
   ) {
     let entry = ConnectionLogEntry(
-      id: nextCounter(), level: level, message: message, detail: detail, code: code, path: path, relayCloseCode: relayCloseCode)
+      id: nextCounter(), level: level, message: message, detail: detail, code: code, path: path, relayCloseCode: relayCloseCode,
+      relayCredentialRejected: relayCredentialRejected)
     log.append(entry)
     if log.count > Self.logLimit {
       log.removeFirst(log.count - Self.logLimit)
@@ -865,7 +870,8 @@ public actor OrcaConnection {
           let code = Self.relayCode(of: error)
           record(
             .warn, "Relay: cell dial failed", code.map { "Close code \($0)" } ?? Self.describe(error), code: .relayDialFailed,
-            path: .relay, relayCloseCode: code ?? (error is RelayError ? nil : 1006))
+            path: .relay, relayCloseCode: code ?? (error is RelayError ? nil : 1006),
+            relayCredentialRejected: error is RelayError && code == RelayCloseCode.badCredential.rawValue)
           noteRelayFailure(error)
           if code == RelayCloseCode.badCredential.rawValue, let credential = route.relayCredential, credential != .invite {
             refuse(credential)
@@ -1139,6 +1145,10 @@ public actor OrcaConnection {
     } catch {
       if case RelayError.directorRefused(let status, let retryAfter) = error {
         if let retryAfter { relayPacing.pause(.seconds(retryAfter), at: clock.now) }
+        record(
+          .warn, "Relay: finding the host's cell failed",
+          "relay director resolve failed (\(status))" + (retryAfter.map { "; retry-after=\(Int($0 * 1000))ms" } ?? ""),
+          code: .relayDialFailed, path: .relay)
         if status == 401 {
           relayReachability.record(.credentialRefused)
           publishHealth()

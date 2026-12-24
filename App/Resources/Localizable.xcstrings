@@ -82493,6 +82493,972 @@
         }
       }
     },
+    "crashReport.closedTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca closed unexpectedly"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 意外关闭"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 意外關閉"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.authRejected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The desktop rejected this device during authentication."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电脑在认证期间拒绝了此设备。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "電腦在驗證期間拒絕了此裝置。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.authRejectedNextStep": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm the device is still paired; pair it again if the rejection repeats."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请确认此设备仍处于配对状态；如果持续被拒绝，请重新配对。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請確認此裝置仍處於配對狀態；若持續遭拒，請重新配對。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.beforeBoundary": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before %1$@: %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在%1$@之前：%2$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在%1$@之前：%2$@"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.boundaryAppResumed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the app last resumed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次应用恢复前台"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次應用程式恢復前景"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.boundaryNetworkChanged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the last network change"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次网络变更"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次網路變更"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.checkNetworkAndDesktop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the local/VPN network and confirm the desktop is awake."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请检查局域网/VPN 网络，并确认电脑处于唤醒状态。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請檢查區網／VPN 網路並確認電腦處於喚醒狀態。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.connectedHost": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connected host"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已连接的主机"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已連線的主機"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.directTimeout": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The saved direct endpoint did not answer before the connection timeout."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存的直连端点在连接超时前没有响应。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存的直接連線端點在連線逾時前沒有回應。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.handshakeTimeout": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The endpoint opened, but the encrypted Orca handshake did not finish."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端点已打开，但 Orca 加密握手未完成。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端點已開啟，但 Orca 加密交握未完成。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.handshakeTimeoutNextStep": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm the desktop is running a compatible Orca version and retry."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请确认电脑正在运行兼容的 Orca 版本后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請確認電腦正在執行相容的 Orca 版本後重試。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.healthy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection is healthy."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接正常。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連線狀態正常。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.healthyViaPath": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection is healthy via %1$@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过 %1$@ 的连接正常。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連線狀態正常（透過 %1$@）。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.keepOpenRetryAuto": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Orca open; recovery should retry automatically."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请保持 Orca 打开；恢复机制会自动重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請保持 Orca 開啟，復原機制會自動重試。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.livenessTimeout": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ stopped answering authenticated health checks."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 停止响应已认证的健康检查。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 停止回應已驗證的連線狀態檢查。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.livenessTimeoutNextStep": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca closed the stale session and started recovery."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 已关闭失效会话并开始恢复。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 已關閉失效的工作階段並開始復原。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.noActionNeeded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No action needed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无需操作。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無需採取任何動作。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.pathLanDirect": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LAN/direct"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "局域网/直连"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LAN／直接連線"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.pathTailscaleDirect": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale/direct"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale/直连"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale／直接連線"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.relayCredentialRefused": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay refused this device’s relay credential (close code %1$@)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay 拒绝了此设备的 Relay 凭据（关闭代码 %1$@）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay 拒絕了此裝置的 Relay 憑證（關閉代碼 %1$@）。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.relayCredentialRefusedNextStep": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect once on the desktop's network to refresh Relay access, or re-pair."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在电脑所在网络上连接一次以刷新 Relay 访问权限，或重新配对。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在電腦所在的網路上連線一次以更新 Relay 存取權，或重新配對。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.relayDialBeforeCell": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Relay dial failed before the cell answered."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Relay 节点响应之前拨号失败。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay 節點回應前撥號即告失敗。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.relayDialClosedNextStep": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Orca open while Relay recovery retries."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay 恢复重试期间请保持 Orca 打开。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay 復原重試期間請保持 Orca 開啟。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.relayDialClosedRetry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay closed the dial with code %1$@; recovery will retry."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay 以代码 %1$@ 关闭了拨号；恢复机制将重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay 以代碼 %1$@ 關閉撥號，復原機制將會重試。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.relayHostOffline": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay answered, but the desktop is not connected to it (close code %1$@, host offline)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay 已响应，但电脑尚未连接到 Relay（关闭代码 %1$@，主机离线）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay 已回應，但電腦尚未連線至 Relay（關閉代碼 %1$@，主機離線）。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.relayHostOfflineNextStep": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the desktop is awake, Orca is running, and it is signed in to Orca Cloud."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请确认电脑处于唤醒状态、Orca 正在运行，并且已登录 Orca Cloud。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請確認電腦處於喚醒狀態、Orca 正在執行，且已登入 Orca Cloud。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.relayPending": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay recovery is selected, but no more specific failure is recorded yet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选择 Relay 恢复，但尚未记录更具体的失败原因。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已選擇 Relay 復原，但目前尚未記錄到更具體的失敗原因。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.relayPendingNextStep": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep this page open while the next recovery event is recorded."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请保持此页面打开，以记录下一次恢复事件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請保持此頁面開啟，以記錄下一次復原事件。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.relayRecoveryInProgress": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay recovery is in progress; keep Orca open while it retries."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay 恢复进行中；重试期间请保持 Orca 打开。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay 復原進行中；重試期間請保持 Orca 開啟。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.relayResumeRejected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay rejected the saved resume credential."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay 拒绝了已保存的续连凭据。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay 拒絕了已儲存的續連憑證。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.relaySessionFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The active Relay session closed unexpectedly."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "活动 Relay 会话意外关闭。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用中的 Relay 工作階段意外關閉。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.relaySessionFailedNextStep": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca started Relay recovery; the event history includes the cell close reason."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 已启动 Relay 恢复；事件历史中包含节点关闭原因。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 已啟動 Relay 復原；事件記錄中包含節點關閉原因。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.relayUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay service was temporarily unavailable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay 服务暂时不可用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay 服務暫時無法使用。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.relayUnavailableRetry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay service was temporarily unavailable and asked Orca to retry in %1$@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay 服务暂时不可用，并要求 Orca 在 %1$@ 后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay 服務暫時無法使用，並要求 Orca 在 %1$@ 後重試。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.relayUnreachable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The phone could not reach the Relay cell (transport close %1$@)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手机无法连接到 Relay 节点（传输关闭代码 %1$@）。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手機無法連線至 Relay 節點（傳輸關閉代碼 %1$@）。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.relayUnreachableNextStep": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check this phone’s network connection; Relay recovery retries automatically."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请检查此手机的网络连接；Relay 恢复会自动重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請檢查這支手機的網路連線；Relay 復原會自動重試。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.repairPhone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Re-pair this phone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请重新配对此手机。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請重新配對這支手機。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.suspendedDial": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection deadline delivery was delayed; the app may have been suspended."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接超时通知送达延迟；应用可能曾被系统挂起。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連線逾時通知延遲送達，應用程式可能曾進入背景暫停。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.suspendedDialNextStep": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca is re-dialing to check the connection. Keep the app open while it retries."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 正在重新拨号以检查连接。重试期间请保持应用打开。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 正在重新撥號以檢查連線。重試期間請保持應用程式開啟。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.tailscaleTimeout": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The saved Tailscale endpoint did not answer before the connection timeout."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存的 Tailscale 端点在连接超时前没有响应。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存的 Tailscale 端點在連線逾時前沒有回應。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No single failure cause can be determined from the recorded events."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法从已记录的事件中确定单一失败原因。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法從已記錄的事件判定單一失敗原因。"
+          }
+        }
+      }
+    },
+    "diagnostics.analysis.unknownNextStep": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run diagnostics and copy the report again after the next connection attempt."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在下一次连接尝试后重新运行诊断并复制报告。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在下一次連線嘗試後再次執行診斷並複製報告。"
+          }
+        }
+      }
+    },
     "diagnostics.connectionDiagnosticsView.authFailed": {
       "extractionState": "manual",
       "localizations": {
@@ -82558,6 +83524,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "連線中"
+          }
+        }
+      }
+    },
+    "diagnostics.connectionDiagnosticsView.connectionLog": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection log"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連線記錄"
           }
         }
       }
@@ -82650,6 +83639,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "交握中"
+          }
+        }
+      }
+    },
+    "diagnostics.connectionDiagnosticsView.more": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More actions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多操作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多操作"
           }
         }
       }
@@ -82792,6 +83804,52 @@
         }
       }
     },
+    "diagnostics.connectionDiagnosticsView.sendHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redacted: never terminal contents or credentials."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已脱敏：绝不包含终端内容或凭据"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已遮蔽敏感資訊：絕不包含終端機內容或憑證。"
+          }
+        }
+      }
+    },
+    "diagnostics.connectionDiagnosticsView.sendReport": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send report to Orca"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "向 Orca 发送报告"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "傳送報告給 Orca"
+          }
+        }
+      }
+    },
     "diagnostics.connectionDiagnosticsView.sending": {
       "extractionState": "manual",
       "localizations": {
@@ -82861,6 +83919,144 @@
         }
       }
     },
+    "diagnostics.connectionDiagnosticsView.status.authFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs pairing again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要重新配对"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要重新配對"
+          }
+        }
+      }
+    },
+    "diagnostics.connectionDiagnosticsView.status.connected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已连接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已連線"
+          }
+        }
+      }
+    },
+    "diagnostics.connectionDiagnosticsView.status.connecting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接中"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連線中"
+          }
+        }
+      }
+    },
+    "diagnostics.connectionDiagnosticsView.status.disconnected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not connected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未连接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未連線"
+          }
+        }
+      }
+    },
+    "diagnostics.connectionDiagnosticsView.status.handshaking": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Securing the connection"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在建立安全连接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在建立安全連線"
+          }
+        }
+      }
+    },
+    "diagnostics.connectionDiagnosticsView.status.reconnecting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnecting"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新连接中"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新連線中"
+          }
+        }
+      }
+    },
     "diagnostics.connectionDiagnosticsView.title": {
       "extractionState": "manual",
       "localizations": {
@@ -82880,6 +84076,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "網路診斷"
+          }
+        }
+      }
+    },
+    "diagnostics.hostReachability.cannotReach": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot reach %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接到 %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法連線至 %1$@"
+          }
+        }
+      }
+    },
+    "diagnostics.hostReachability.cannotReachTailscale": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cannot reach %1$@ — check Tailscale"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接到 %1$@ — 请检查 Tailscale"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法連線至 %1$@。請檢查 Tailscale。"
           }
         }
       }
@@ -83206,6 +84448,29 @@
         }
       }
     },
+    "diagnostics.troubleshootCommonIssues.desktopIssue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca isn’t running on the computer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电脑上未运行 Orca"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 未在電腦上執行"
+          }
+        }
+      }
+    },
     "diagnostics.troubleshootCommonIssues.desktopTitle": {
       "extractionState": "manual",
       "localizations": {
@@ -83248,6 +84513,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "停用該 VPN，或啟用分割通道／「允許 LAN」。"
+          }
+        }
+      }
+    },
+    "diagnostics.troubleshootCommonIssues.firewallIssue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Port %1$@ is blocked"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端口 %1$@ 被阻止"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連接埠 %1$@ 遭封鎖"
           }
         }
       }
@@ -83363,6 +84651,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "試著改用行動網路或其他 Wi-Fi 網路。若切換後能收到通知，原本的網路可能導致通知延遲送達。"
+          }
+        }
+      }
+    },
+    "diagnostics.troubleshootCommonIssues.notificationsIssue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications don’t arrive"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收不到通知"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收不到通知"
           }
         }
       }
@@ -83620,6 +84931,29 @@
         }
       }
     },
+    "diagnostics.troubleshootCommonIssues.tailscaleIssue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale can’t reach it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tailscale 无法连接到它"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法透過 Tailscale 連線"
+          }
+        }
+      }
+    },
     "diagnostics.troubleshootCommonIssues.tailscaleTitle": {
       "extractionState": "manual",
       "localizations": {
@@ -83639,6 +84973,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "無法連上 Tailscale 主機"
+          }
+        }
+      }
+    },
+    "diagnostics.troubleshootCommonIssues.timeoutIssue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection times out"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接超时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連線逾時"
           }
         }
       }
@@ -83689,6 +85046,29 @@
         }
       }
     },
+    "diagnostics.troubleshootCommonIssues.vpnIssue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another VPN is on"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启了其他 VPN"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已開啟其他 VPN"
+          }
+        }
+      }
+    },
     "diagnostics.troubleshootCommonIssues.vpnRouting": {
       "extractionState": "manual",
       "localizations": {
@@ -83731,6 +85111,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "其他 VPN 干擾"
+          }
+        }
+      }
+    },
+    "diagnostics.troubleshootCommonIssues.wifiIssue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not on the same Wi-Fi"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不在同一 Wi-Fi 下"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未連上同一個 Wi-Fi"
           }
         }
       }
@@ -83804,6 +85207,52 @@
         }
       }
     },
+    "diagnostics.troubleshootView.allGood": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All good"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一切正常"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一切正常"
+          }
+        }
+      }
+    },
+    "diagnostics.troubleshootView.checkAgain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再次检查"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新檢查"
+          }
+        }
+      }
+    },
     "diagnostics.troubleshootView.commonIssues": {
       "extractionState": "manual",
       "localizations": {
@@ -83850,6 +85299,65 @@
         }
       }
     },
+    "diagnostics.troubleshootView.problems": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld problem"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld problems"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 个问题"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 个问题"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 個問題"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 個問題"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "diagnostics.troubleshootView.runAgain": {
       "extractionState": "manual",
       "localizations": {
@@ -83869,6 +85377,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "再次執行"
+          }
+        }
+      }
+    },
+    "diagnostics.troubleshootView.runCheck": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run check"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行检查"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行檢查"
           }
         }
       }
@@ -97909,6 +99440,144 @@
         }
       }
     },
+    "orcaios.crash.deleteAll": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete all reports"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除全部报告"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刪除全部報告"
+          }
+        }
+      }
+    },
+    "orcaios.crash.footer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reports stay on this phone. Copy or share one to send it yourself."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "报告只保存在这台手机上。需要时可以自己拷贝或分享。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "報告只保存在這台手機上。需要時可以自行拷貝或分享。"
+          }
+        }
+      }
+    },
+    "orcaios.crash.notResponding": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca stopped responding"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 停止响应"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 停止回應"
+          }
+        }
+      }
+    },
+    "orcaios.crash.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crash reports"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "崩溃报告"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當機報告"
+          }
+        }
+      }
+    },
+    "orcaios.diagnosis.relayOnlyNextStep": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry with Reconnect or choose Automatic in Edit computer to allow a direct connection."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请点“重新连接”再试，或在“编辑电脑”里改为“自动”以允许直连。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請點「重新連線」再試，或在「編輯電腦」裡改為「自動」以允許直連。"
+          }
+        }
+      }
+    },
+    "orcaios.diagnosis.relayOnlyUnusable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay only is selected but no usable Relay credential remains."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选择仅使用 Relay，但没有可用的 Relay 凭据。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已選擇僅使用 Relay，但沒有可用的 Relay 憑證。"
+          }
+        }
+      }
+    },
     "orcaios.dictation.cloudBlocked": {
       "extractionState": "manual",
       "localizations": {
@@ -99451,6 +101120,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "長按加入佇列"
+          }
+        }
+      }
+    },
+    "orcaios.troubleshoot.push": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push notifications"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推送通知"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推播通知"
           }
         }
       }

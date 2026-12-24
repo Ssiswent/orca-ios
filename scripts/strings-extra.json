@@ -64,7 +64,8 @@
         "pushNotAsked": "Not asked yet",
         "resetPairing": "Remove all paired desktops",
         "resetPairingMessage": "Every paired desktop and its saved credentials are removed from this phone. You can pair again later.",
-        "resetPairingConfirm": "Remove all"
+        "resetPairingConfirm": "Remove all",
+        "push": "Push notifications"
       },
       "sourceControl": {
         "stage": "Stage",
@@ -191,6 +192,16 @@
         "legal": "License (MIT) and privacy policy follow upstream Orca.",
         "license": "License (MIT)",
         "continue": "Continue"
+      },
+      "diagnosis": {
+        "relayOnlyUnusable": "Relay only is selected but no usable Relay credential remains.",
+        "relayOnlyNextStep": "Retry with Reconnect or choose Automatic in Edit computer to allow a direct connection."
+      },
+      "crash": {
+        "title": "Crash reports",
+        "notResponding": "Orca stopped responding",
+        "footer": "Reports stay on this phone. Copy or share one to send it yourself.",
+        "deleteAll": "Delete all reports"
       }
     },
     "chat": {
@@ -284,7 +295,8 @@
         "pushNotAsked": "尚未请求权限",
         "resetPairing": "移除所有已配对的桌面",
         "resetPairingMessage": "所有已配对的桌面及其保存的凭据都会从这台手机上移除。之后可以重新配对。",
-        "resetPairingConfirm": "全部移除"
+        "resetPairingConfirm": "全部移除",
+        "push": "推送通知"
       },
       "sourceControl": {
         "stage": "暂存",
@@ -410,6 +422,16 @@
         "legal": "许可证（MIT）与隐私政策继承上游 Orca。",
         "license": "许可证（MIT）",
         "continue": "开始使用"
+      },
+      "diagnosis": {
+        "relayOnlyUnusable": "已选择仅使用 Relay，但没有可用的 Relay 凭据。",
+        "relayOnlyNextStep": "请点“重新连接”再试，或在“编辑电脑”里改为“自动”以允许直连。"
+      },
+      "crash": {
+        "title": "崩溃报告",
+        "notResponding": "Orca 停止响应",
+        "footer": "报告只保存在这台手机上。需要时可以自己拷贝或分享。",
+        "deleteAll": "删除全部报告"
       }
     },
     "overrides": {
@@ -525,7 +547,8 @@
         "pushNotAsked": "尚未要求權限",
         "resetPairing": "移除所有已配對的桌面",
         "resetPairingMessage": "所有已配對的桌面及其儲存的憑證都會從這支手機上移除。之後可以重新配對。",
-        "resetPairingConfirm": "全部移除"
+        "resetPairingConfirm": "全部移除",
+        "push": "推播通知"
       },
       "sourceControl": {
         "stage": "暫存",
@@ -651,6 +674,16 @@
         "legal": "授權（MIT）與隱私權政策沿用上游 Orca。",
         "license": "授權條款（MIT）",
         "continue": "開始使用"
+      },
+      "diagnosis": {
+        "relayOnlyUnusable": "已選擇僅使用 Relay，但沒有可用的 Relay 憑證。",
+        "relayOnlyNextStep": "請點「重新連線」再試，或在「編輯電腦」裡改為「自動」以允許直連。"
+      },
+      "crash": {
+        "title": "當機報告",
+        "notResponding": "Orca 停止回應",
+        "footer": "報告只保存在這台手機上。需要時可以自行拷貝或分享。",
+        "deleteAll": "刪除全部報告"
       }
     },
     "chat": {

@@ -83,16 +83,16 @@ import Testing
   @Test func namesTheNewestFailureSinceTheSessionBegan() {
     let endpoint = "ws://192.168.1.10:6768"
     #expect(
-      ConnectionDiagnosis.diagnose(endpoint: endpoint, state: .connected, path: .lan, entries: []).likelyCause
+      ConnectionDiagnosis.diagnose(endpoint: endpoint, state: .connected, path: .lan, entries: []).likelyCause.english
         == "Connection is healthy via LAN/direct.")
     let entries = [Self.entry(1, .authenticationRejected), Self.entry(2, .directConnected), Self.entry(3, .connectTimeout)]
     #expect(
-      ConnectionDiagnosis.diagnose(endpoint: endpoint, state: .reconnecting(attempt: 2), path: nil, entries: entries).likelyCause
+      ConnectionDiagnosis.diagnose(endpoint: endpoint, state: .reconnecting(attempt: 2), path: nil, entries: entries).likelyCause.english
         == "The saved direct endpoint did not answer before the connection timeout.")
     // Relay evidence outranks a newer direct timeout.
     let relay = [Self.entry(1, .relayDialFailed, path: .relay, close: 4404), Self.entry(2, .connectTimeout)]
     #expect(
-      ConnectionDiagnosis.diagnose(endpoint: endpoint, state: .reconnecting(attempt: 1), path: nil, entries: relay).likelyCause
+      ConnectionDiagnosis.diagnose(endpoint: endpoint, state: .reconnecting(attempt: 1), path: nil, entries: relay).likelyCause.english
         .contains("host offline"))
   }
 
