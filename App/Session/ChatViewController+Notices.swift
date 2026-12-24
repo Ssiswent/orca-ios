@@ -693,6 +693,13 @@ extension ChatViewController {
   }
 
   private func rewind(to item: TranscriptItem, text: String, files: Bool, from: TranscriptCursor?) {
+    model.onRewindStalled = { [weak self] in
+      guard let self, viewIfLoaded?.window != nil else { return }
+      say(
+        String(
+          localized: "chat.rewind.timeout",
+          defaultValue: "The chat didn't update after going back to this message. Reopen it to see the latest."))
+    }
     Task {
       switch await model.rewind(to: item.id, restoringFiles: files, from: from) {
       case .done(let notice):

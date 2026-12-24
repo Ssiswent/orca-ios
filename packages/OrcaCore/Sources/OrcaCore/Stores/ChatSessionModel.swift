@@ -167,6 +167,8 @@ public final class ChatSessionModel {
   var autoContinuePending: AutoContinueChange?
   /// The journal position a rewind waits for before the chat takes messages again.
   var rewinding: Rewinding?
+  /// The host went back to a message, yet the chat never showed it.
+  @ObservationIgnored public var onRewindStalled: (() -> Void)?
   /// A pick made here that the host's status doesn't show yet, or never will on hosts that don't hold one.
   private var localPick: LocalPick?
 

@@ -235,6 +235,7 @@ extension ChatSessionModel {
         noteFence(fence)
         rewinding?.sequence = value["sequence"]?.intValue
         settleRewind()
+        if let waiting = rewinding { giveUp(on: waiting) }
         if restoringFiles, value["filesRestored"]?.boolValue == false {
           return .done(.filesKept(partial: value["filesRollbackIncomplete"]?.boolValue ?? false))
         }
@@ -248,6 +249,16 @@ extension ChatSessionModel {
     } catch {
       rewinding = nil
       return .unknown
+    }
+  }
+
+  /// A journal that never shows it must not hold the chat for good.
+  private func giveUp(on waiting: Rewinding, after: Duration = .seconds(120)) {
+    Task { [weak self] in
+      try? await Task.sleep(for: after)
+      guard let self, rewinding == waiting else { return }
+      rewinding = nil
+      onRewindStalled?()
     }
   }
 
