@@ -714,7 +714,7 @@ final class SessionViewController: UIViewController, DetailPage {
           title: String(localized: "session.header.terminalTitle", defaultValue: "Terminal"),
           image: Lucide.squareTerminal.image(size: 18)
         ) { [weak self] _ in self?.run { try await api.createTerminalTab(worktree: selector) } },
-        agentMenu(),
+        bot.map(botChatMenu) ?? agentMenu(),
         UIMenu(
           options: .displayInline,
           children: [
@@ -728,6 +728,81 @@ final class SessionViewController: UIViewController, DetailPage {
             ) { [weak self] _ in self?.run { try await api.createMarkdownNote(worktree: selector) } },
           ]),
       ])
+  }
+
+  /// In a bot's home: a fresh Home Chat, and side chats on each agent its desktop can start.
+  private func botChatMenu(_ bot: Bot) -> UIMenuElement {
+    let avatar = BotAvatarView(size: 18)
+    avatar.show(bot, session: session)
+    let home = UIAction(
+      title: String(localized: "bots.newHomeChat.sheetLabel", defaultValue: "Home chat"),
+      subtitle: String(localized: "bots.newHomeChat.hint", defaultValue: "starts fresh"), image: avatar.snapshotImage()
+    ) { [weak self] _ in self?.confirmNewHomeChat(bot) }
+    let api = session.api
+    let sides = UIDeferredMenuElement.uncached { [weak self] completion in
+      Task { @MainActor in
+        let choices = await api.botAgentChoices().chatAgents(own: bot.agent) ?? []
+        // The bot's own is always offered: if it can't start, the desktop's refusal says why.
+        let own = choices.contains { $0.agent == bot.agent } ? [] : [BotAgentChoices.NewChat(agent: bot.agent)]
+        completion((own + choices).filter { BotAgentChoices.known.contains($0.agent) || $0.agent == bot.agent }.map { choice in
+          let blocked = choice.unavailable != nil && choice.agent != bot.agent
+          return UIAction(
+            title: BotRowText.agentName(choice.agent),
+            subtitle: blocked ? String(localized: "bots.newAgentChatUnavailable", defaultValue: "Unavailable") : nil,
+            image: AgentMark.menuImage(for: choice.agent, size: 18), attributes: blocked ? .disabled : []
+          ) { [weak self] _ in
+            let id = UUID().uuidString.lowercased()
+            self?.openBotChat {
+              try await api.startBotChat(botId: bot.id, agent: choice.agent == bot.agent ? nil : choice.agent, newChatId: id)
+            }
+          }
+        })
+      }
+    }
+    return UIMenu(options: .displayInline, children: [
+      home,
+      UIMenu(
+        title: String(localized: "bots.sideChatsWith", defaultValue: "Side chats with \(bot.name)"), options: .displayInline,
+        children: [sides]),
+    ])
+  }
+
+  private func confirmNewHomeChat(_ bot: Bot) {
+    let alert = UIAlertController(
+      title: String(localized: "bots.newHomeChat.title", defaultValue: "Start a new Home Chat?"),
+      message: String(
+        localized: "bots.newHomeChat.description", defaultValue: "\(bot.name) keeps its soul and memory, but not this conversation."),
+      preferredStyle: .alert)
+    alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
+    let start = UIAlertAction(title: String(localized: "bots.newHomeChat.action", defaultValue: "New Home Chat"), style: .default) {
+      [weak self] _ in
+      guard let self else { return }
+      openBotChat { [api = session.api] in try await api.resetBotHomeChat(botId: bot.id) }
+    }
+    alert.addAction(start)
+    alert.preferredAction = start
+    present(alert, animated: true)
+  }
+
+  /// Shows the chat the desktop made, unless another tab was picked meanwhile.
+  private func openBotChat(_ ask: @escaping () async throws -> String) {
+    let shown = shownTabId
+    Task { [weak self, session] in
+      do {
+        let id = try await ask()
+        await session.refresh()
+        guard let self, shownTabId == shown else { return }
+        focusSessionId = id
+        focusPaneKey = nil
+        if tabsLoaded { apply(hostTabs) }
+      } catch {
+        UINotificationFeedbackGenerator().notificationOccurred(.error)
+        // A refused chat says why; the desktop's other errors are codes.
+        let refused = (error as? RPCError).flatMap { $0.data?["refusal"] == nil || $0.message.isEmpty ? nil : $0.message }
+        Toast.shared.show(
+          refused ?? String(localized: "bots.chatStartFailed", defaultValue: "Couldn’t start the chat"), kind: .error)
+      }
+    }
   }
 
   /// The agents the desktop found installed for this workspace, as the official New tab sheet lists them:

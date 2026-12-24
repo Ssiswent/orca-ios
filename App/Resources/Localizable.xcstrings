@@ -36764,6 +36764,29 @@
         }
       }
     },
+    "bots.newAgentChatUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不可用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法使用"
+          }
+        }
+      }
+    },
     "bots.newHomeChat.action": {
       "extractionState": "manual",
       "localizations": {
@@ -36829,6 +36852,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新開始"
+          }
+        }
+      }
+    },
+    "bots.newHomeChat.sheetLabel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home chat"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主聊天"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主聊天"
           }
         }
       }

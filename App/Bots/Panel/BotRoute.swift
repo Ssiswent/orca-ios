@@ -139,6 +139,7 @@ final class BotRoute {
     if session.connectionState != .connected {
       return String(localized: "bots.items.write.offline", defaultValue: "\(session.name) is offline.")
     }
+    if (error as? RPCError)?.data?["botFailure"] != nil { return BotFailureText.text(error) }
     switch (error as? RPCError)?.message {
     case "bot_name_taken"?: return String(localized: "bots.settings.nameTaken", defaultValue: "Another bot already has that name.")
     case "bot_avatar_invalid"?:
