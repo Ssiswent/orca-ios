@@ -246,6 +246,9 @@ public struct Worktree: Sendable, Equatable, Identifiable {
     displayStatus == "working" || agents.contains { $0.state == "working" }
   }
 
+  /// The Floating Workspace, which belongs to the computer rather than a project.
+  public static let floatingId = "global-floating-terminal"
+
   public init?(_ json: JSONValue) {
     guard
       let id = json["worktreeId"]?.stringValue,
