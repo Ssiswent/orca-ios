@@ -326,11 +326,14 @@ final class BotHostSection {
       ? UIAction(title: String(localized: "bots.groups.newGroup", defaultValue: "New group"), image: Lucide.users.image(size: 18)) {
         [weak self] _ in self?.newGroup()
       } : nil
-    switch (bot, group) {
-    case (nil, nil): return nil
-    case (let bot?, nil): return (bot, nil)
-    default: return (nil, UIMenu(children: [bot, group].compactMap { $0 }))
-    }
+    let reorder = BotsReorderViewController.offered(by: session)
+      ? UIAction(title: String(localized: "bots.section.reorder", defaultValue: "Reorder…"), image: Lucide.arrowUpDown.image(size: 18)) {
+        [weak self] _ in self?.reorder()
+      } : nil
+    let actions = [bot, group, reorder].compactMap { $0 }
+    if actions.isEmpty { return nil }
+    if let bot, actions.count == 1 { return (bot, nil) }
+    return (nil, UIMenu(children: actions))
   }
 
   private func newBot() {
@@ -338,6 +341,12 @@ final class BotHostSection {
       NewBotViewController.sheet(session: session, sessions: [session]) { [weak self] bot, session, draft in
         BotDirectory.open(bot, in: session, from: self?.host?.navigationController, draft: draft)
       }, animated: true)
+  }
+
+  private func reorder() {
+    let sheet = UINavigationController(rootViewController: BotsReorderViewController(session: session))
+    sheet.sheetPresentationController?.prefersGrabberVisible = true
+    host?.present(sheet, animated: true)
   }
 
   private func newGroup() {

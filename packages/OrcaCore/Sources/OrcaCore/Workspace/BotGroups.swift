@@ -522,6 +522,10 @@ extension HostAPI {
     return try self.group(await connection.request("bots.groups.update", .object(params)))
   }
 
+  public func reorderBotGroup(id: String, sidebarOrder: Double) async throws {
+    _ = try await connection.request("bots.groups.reorder", ["groupId": .string(id), "sidebarOrder": .number(sidebarOrder)])
+  }
+
   /// Its bots are not deleted.
   public func deleteBotGroup(id: String) async throws {
     _ = try await connection.request("bots.groups.delete", ["groupId": .string(id)])
