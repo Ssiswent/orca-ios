@@ -543,8 +543,9 @@ final class PaddedLabel: UIView {
     let label = TextLabel(text, size: 12, color: color)
     addSubview(label)
     label.pin(to: self, insets: UIEdgeInsets(top: 2, left: Spacing.sm, bottom: 2, right: Spacing.sm))
-    setContentHuggingPriority(.required, for: .horizontal)
-    setContentCompressionResistancePriority(.required, for: .horizontal)
+    // The pill has no size of its own; the text's holds it.
+    label.setContentHuggingPriority(.required, for: .horizontal)
+    label.setContentCompressionResistancePriority(.required, for: .horizontal)
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
