@@ -20,6 +20,8 @@ final class TerminalInputState {
   /// The words heard so far; nil while not dictating.
   var dictation: String?
   var uploads = 0
+  /// How far the picture on its way has come, for the note over the keys.
+  var uploadShare = 0.0
   var watches: [Any] = []
   /// Until when arrow keys are a drag's scrolling: a coasting drag still sends them after the finger lifts.
   var dragScrollsUntil: TimeInterval = 0
@@ -461,10 +463,20 @@ extension TerminalTabController: PHPickerViewControllerDelegate, UIDocumentPicke
   private func attach(_ provider: NSItemProvider) async throws(AttachFailure) {
     let pictures = await AttachmentIntake.load([provider]).attachments
     guard !pictures.isEmpty, pictures.allSatisfy({ $0.kind == .image }) else { throw .failed }
+    input.uploadShare = 0
     // A tall screenshot comes in pieces, pasted in order.
     var paths: [String] = []
     do {
-      for picture in pictures { paths.append(try await api.uploadImage(picture.data, fileName: picture.name, connectionId: nil)) }
+      for (index, picture) in pictures.enumerated() {
+        paths.append(
+          try await api.uploadImage(picture.data, fileName: picture.name, connectionId: nil) { [weak self] progress in
+            Task { @MainActor in
+              guard let self, self.input.uploads > 0 else { return }
+              self.input.uploadShare = (Double(index) + progress) / Double(pictures.count)
+              self.showInputStatus()
+            }
+          })
+      }
     } catch AttachmentError.tooLarge {
       throw .tooLarge
     } catch {
@@ -501,7 +513,8 @@ extension TerminalTabController: PHPickerViewControllerDelegate, UIDocumentPicke
       toolbar.show(status: TerminalToolbarStatus(text: text, cancels: true))
     } else if input.uploads > 0 {
       toolbar.show(status: TerminalToolbarStatus(
-        text: String(localized: "session.terminalLiveInputStatus.uploading", defaultValue: "Uploading…"), busy: true))
+        text: String(localized: "session.terminalLiveInputStatus.uploading", defaultValue: "Uploading…")
+          + " " + input.uploadShare.formatted(.percent.precision(.fractionLength(0))), busy: true))
     } else {
       toolbar.show(status: nil)
     }

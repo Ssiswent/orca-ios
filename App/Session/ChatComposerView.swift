@@ -857,8 +857,8 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   private var uploadTasks: [UUID: Task<Void, Never>] = [:]
   private var lastGroupUpload: Task<Void, Never>?
   private var failedGroupUploads: Set<UUID> = []
-  private var uploadProgress: [UUID: Float] = [:]
-  private var progressViews: [UUID: UIProgressView] = [:]
+  private var uploadProgress: [UUID: Double] = [:]
+  private var progressRings: [UUID: UploadRing] = [:]
   /// Picks still being read off the device (a video from Photos takes a moment), each a spinning chip.
   private var reading = 0 { didSet { drawAttachments() } }
 
@@ -930,18 +930,17 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     let isGroup = groupPlaceholder != nil
     // The attachment store limits simultaneous staged uploads, including those from other rooms.
     let previous = isGroup ? lastGroupUpload : nil
-    if isGroup { uploadProgress[id] = 0 }
+    uploadProgress[id] = 0
     failedGroupUploads.remove(id)
     let task = Task { [weak self] in
       await previous?.value
       guard !Task.isCancelled, self != nil else { return }
       do {
         let path = try await upload(attachment) { [weak self] progress in
-          guard isGroup else { return }
           Task { @MainActor in
             guard let self, self.uploadProgress[id] != nil else { return }
-            self.uploadProgress[id] = Float(progress)
-            self.progressViews[id]?.setProgress(Float(progress), animated: true)
+            self.uploadProgress[id] = progress
+            self.progressRings[id]?.show(progress)
           }
         }
         guard let self, !Task.isCancelled else { return }
@@ -1027,7 +1026,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   var attachAnchor: UIView { attach }
 
   private func drawAttachments() {
-    progressViews.removeAll()
+    progressRings.removeAll()
     attachmentRow.arrangedSubviews.forEach { $0.removeFromSuperview() }
     for attachment in attachments {
       let chip = chip(for: attachment)
@@ -1035,21 +1034,11 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
         let label = attachment.kind == .image
           ? String(localized: "chat.composerAttachments.uploadingImage", defaultValue: "Uploading image")
           : String(format: String(localized: "chat.composerAttachments.uploadingFile", defaultValue: "Uploading %1$@"), attachment.name)
-        Self.spin(over: chip, label: label)
-        if let progress = uploadProgress[attachment.id] {
-          let bar = UIProgressView(progressViewStyle: .bar)
-          bar.progress = progress
-          bar.accessibilityLabel = label
-          bar.isUserInteractionEnabled = false
-          bar.translatesAutoresizingMaskIntoConstraints = false
-          chip.addSubview(bar)
-          NSLayoutConstraint.activate([
-            bar.leadingAnchor.constraint(equalTo: chip.leadingAnchor, constant: 4),
-            bar.trailingAnchor.constraint(equalTo: chip.trailingAnchor, constant: -4),
-            bar.bottomAnchor.constraint(equalTo: chip.bottomAnchor, constant: -4),
-          ])
-          progressViews[attachment.id] = bar
-        }
+        let ring = UploadRing()
+        ring.accessibilityLabel = label
+        ring.show(uploadProgress[attachment.id] ?? 0, animated: false)
+        Self.cover(chip, with: ring, label: label)
+        progressRings[attachment.id] = ring
       }
       attachmentRow.addArrangedSubview(chip)
     }
@@ -1075,22 +1064,26 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     onHeightChange?()
   }
 
-  /// Dims a chip under a spinner while it uploads.
+  /// Dims a chip under a spinner while it is read.
   private static func spin(over chip: UIView, label: String) {
+    let spinner = UIActivityIndicatorView(style: .medium)
+    spinner.color = .white
+    spinner.startAnimating()
+    cover(chip, with: spinner, label: label)
+  }
+
+  private static func cover(_ chip: UIView, with mark: UIView, label: String) {
     let shade = UIView()
     shade.backgroundColor = UIColor.black.withAlphaComponent(0.45)
     shade.isUserInteractionEnabled = false
     shade.translatesAutoresizingMaskIntoConstraints = false
-    let spinner = UIActivityIndicatorView(style: .medium)
-    spinner.color = .white
-    spinner.startAnimating()
-    spinner.translatesAutoresizingMaskIntoConstraints = false
+    mark.translatesAutoresizingMaskIntoConstraints = false
     chip.addSubview(shade)
     shade.pin(to: chip)
-    shade.addSubview(spinner)
+    shade.addSubview(mark)
     NSLayoutConstraint.activate([
-      spinner.centerXAnchor.constraint(equalTo: shade.centerXAnchor),
-      spinner.centerYAnchor.constraint(equalTo: shade.centerYAnchor),
+      mark.centerXAnchor.constraint(equalTo: shade.centerXAnchor),
+      mark.centerYAnchor.constraint(equalTo: shade.centerYAnchor),
     ])
     chip.accessibilityLabel = label
   }
@@ -1174,7 +1167,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     let id = attachment.id
     let remove = UIButton(configuration: close, primaryAction: UIAction { [weak self] _ in
       guard let self, !sending else { return }
-      if groupPlaceholder != nil { cancelUpload(id) }
+      cancelUpload(id)
       attachments.removeAll { $0.id == id }
       onAttachmentEdit?()
       refresh()
@@ -1430,5 +1423,56 @@ final class MenuHoldingButton: UIButton {
     let run = whenClosed
     whenClosed = nil
     run?()
+  }
+}
+
+/// How far an attachment's upload has come: a ring filling round its percentage.
+private final class UploadRing: UIView {
+  private let track = CAShapeLayer()
+  private let filled = CAShapeLayer()
+  private let percent = UILabel()
+
+  init() {
+    super.init(frame: .zero)
+    isUserInteractionEnabled = false
+    isAccessibilityElement = true
+    accessibilityTraits = .updatesFrequently
+    for layer in [track, filled] {
+      layer.fillColor = nil
+      layer.lineWidth = 2.5
+      layer.lineCap = .round
+      layer.strokeColor = UIColor.white.cgColor
+      self.layer.addSublayer(layer)
+    }
+    track.strokeColor = UIColor.white.withAlphaComponent(0.3).cgColor
+    percent.font = .monospacedDigitSystemFont(ofSize: 10, weight: .semibold)
+    percent.textColor = .white
+    percent.textAlignment = .center
+    percent.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(percent)
+    percent.pin(to: self)
+    NSLayoutConstraint.activate([widthAnchor.constraint(equalToConstant: 32), heightAnchor.constraint(equalToConstant: 32)])
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    let circle = UIBezierPath(
+      arcCenter: CGPoint(x: bounds.midX, y: bounds.midY), radius: bounds.width / 2 - 1.25, startAngle: -.pi / 2, endAngle: .pi * 1.5,
+      clockwise: true
+    ).cgPath
+    track.path = circle
+    filled.path = circle
+  }
+
+  func show(_ progress: Double, animated: Bool = true) {
+    let part = min(1, max(0, progress))
+    CATransaction.begin()
+    CATransaction.setDisableActions(!animated)
+    filled.strokeEnd = part
+    CATransaction.commit()
+    percent.text = "\(Int(part * 100))"
+    accessibilityValue = part.formatted(.percent.precision(.fractionLength(0)))
   }
 }
