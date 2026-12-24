@@ -137,6 +137,7 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
       self?.attachmentError = error
       self?.updateControls()
     }
+    composer.dictationHost = { [session] in (session.api, nil) }
     composer.onAttachmentEdit = { [weak self] in
       self?.attachmentError = nil
       self?.updateControls()

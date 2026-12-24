@@ -85739,6 +85739,29 @@
         }
       }
     },
+    "dictation.setup.connectionTooSlow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection is too slow for voice dictation. Try again when the connection improves."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前连接过慢，无法使用语音听写。请在网络改善后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連線速度過慢，無法進行語音聽寫。請在連線改善後重試。"
+          }
+        }
+      }
+    },
     "dictation.setup.deleteFailed": {
       "extractionState": "manual",
       "localizations": {
@@ -85781,6 +85804,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "請更新已配對電腦上的 Orca 桌面版，以使用行動版語音設定。"
+          }
+        }
+      }
+    },
+    "dictation.setup.dictationUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice dictation is unavailable right now."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音听写当前不可用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "語音聽寫目前無法使用。"
           }
         }
       }
@@ -85850,6 +85896,98 @@
           "stringUnit": {
             "state": "translated",
             "value": "另一台裝置正在使用不同的語音模型聽寫。請等它結束後再試。"
+          }
+        }
+      }
+    },
+    "dictation.setup.modelInUse": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This speech model is busy. Wait a moment and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此语音模型正忙。请稍候再试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此語音模型目前忙碌中。請稍候再試。"
+          }
+        }
+      }
+    },
+    "dictation.setup.modelNotDeletable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This speech model cannot be deleted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法删除此语音模型。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法刪除此語音模型。"
+          }
+        }
+      }
+    },
+    "dictation.setup.modelNotDownloadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This speech model cannot be downloaded."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法下载此语音模型。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法下載此語音模型。"
+          }
+        }
+      }
+    },
+    "dictation.setup.modelUnknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This speech model is no longer available."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此语音模型已不可用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此語音模型已無法使用。"
           }
         }
       }
@@ -95592,6 +95730,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "上傳中…"
+          }
+        }
+      }
+    },
+    "orcaios.dictation.cloudBlocked": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloud speech models are turned off by your team. Choose a model that runs on the computer in Settings > Voice."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的团队已关闭云端语音模型。请在“设置 > 语音”中选择在电脑上运行的模型。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的團隊已關閉雲端語音模型。請在「設定 > 語音」中選擇在電腦上執行的模型。"
           }
         }
       }
@@ -124359,6 +124520,29 @@
         }
       }
     },
+    "settings.voiceSettingsScreen.autoModeHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to start and stop; hold the shortcut on the computer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻按开始和停止；在电脑上按住快捷键"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點一下開始，再點一下停止；在電腦上則按住快速鍵"
+          }
+        }
+      }
+    },
     "settings.voiceSettingsScreen.connectDesktop": {
       "extractionState": "manual",
       "localizations": {
@@ -124401,6 +124585,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "刪除失敗"
+          }
+        }
+      }
+    },
+    "settings.voiceSettingsScreen.dictation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dictation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "听写"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聽寫"
           }
         }
       }
@@ -124520,6 +124727,29 @@
         }
       }
     },
+    "settings.voiceSettingsScreen.dictationOffFooter": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Talk instead of typing in chats and terminals."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在聊天和终端中用说话代替打字"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在聊天和終端機中以說話代替打字。"
+          }
+        }
+      }
+    },
     "settings.voiceSettingsScreen.downloadFailed": {
       "extractionState": "manual",
       "localizations": {
@@ -124589,6 +124819,29 @@
         }
       }
     },
+    "settings.voiceSettingsScreen.holdModeHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Talk while you hold"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按住时说话"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按住時說話"
+          }
+        }
+      }
+    },
     "settings.voiceSettingsScreen.loadFailed": {
       "extractionState": "manual",
       "localizations": {
@@ -124652,6 +124905,52 @@
         }
       }
     },
+    "settings.voiceSettingsScreen.mode": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mode"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模式"
+          }
+        }
+      }
+    },
+    "settings.voiceSettingsScreen.model": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型"
+          }
+        }
+      }
+    },
     "settings.voiceSettingsScreen.noneSelected": {
       "extractionState": "manual",
       "localizations": {
@@ -124671,6 +124970,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "尚未選擇"
+          }
+        }
+      }
+    },
+    "settings.voiceSettingsScreen.runsOn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runs on %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 %1$@ 上运行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 %1$@ 上執行"
           }
         }
       }
@@ -124744,6 +125066,29 @@
         }
       }
     },
+    "settings.voiceSettingsScreen.swipeToDelete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swipe a downloaded model left to delete it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将已下载的模型向左滑动即可删除"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "向左滑動已下載的模型即可刪除。"
+          }
+        }
+      }
+    },
     "settings.voiceSettingsScreen.title": {
       "extractionState": "manual",
       "localizations": {
@@ -124786,6 +125131,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "切換"
+          }
+        }
+      }
+    },
+    "settings.voiceSettingsScreen.toggleModeHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to start, tap again to stop"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻按开始，再按一次停止"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點一下開始，再點一下停止"
           }
         }
       }
@@ -124924,6 +125292,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "約 %1$@ MB"
+          }
+        }
+      }
+    },
+    "settings.voiceTranscribeOn.footer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic uses this phone when it can."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择“自动”时，会尽可能使用此手机"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「自動」會在可行時使用此手機。"
           }
         }
       }

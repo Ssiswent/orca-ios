@@ -201,6 +201,7 @@ final class ChatViewController: UIViewController {
       self?.present(ImageViewerController(sources: images.map { .image($0) }, index: index), animated: true)
     }
     composer.onError = { [weak self] message in self?.say(message) }
+    composer.dictationHost = { [weak self] in (uploader.api, self?.worktreeId) }
     dock.onOpen = { [weak self] task in self?.openBackgroundTask(task) }
     dock.onSubagent = { [weak self] agent in self?.openSubagent(agent) }
     dock.onWorker = { [weak self] worker in self?.openWorker(worker.id) }

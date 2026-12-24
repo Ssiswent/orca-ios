@@ -10,15 +10,24 @@ final class VoiceSettingsViewController: SettingsPageViewController {
   private var loading = false
   private var loadError: String?
   private var changeError: String?
+  private var phone = PhoneSpeech.Status.checking
+  private var phoneCheck: Task<Void, Never>?
   /// Bumped by every change, so a reply that a newer change overtook is dropped.
   private var epoch = 0
+
+  init(hostId: PairedHost.ID? = nil) {
+    self.hostId = hostId
+    super.init()
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   private var session: HostSession? { hostId.flatMap(model.session(for:)) }
 
   override func viewDidLoad() {
     super.viewDidLoad()
     title = String(localized: "settings.voiceSettingsScreen.title", defaultValue: "Voice")
-    hostId = model.orderedHosts.first { model.session(for: $0.id)?.connectionState == .connected }?.id
+    hostId = hostId ?? model.orderedHosts.first { model.session(for: $0.id)?.connectionState == .connected }?.id
       ?? model.orderedHosts.first?.id
     rebuild()
     load()
@@ -28,6 +37,61 @@ final class VoiceSettingsViewController: SettingsPageViewController {
     super.viewWillAppear(animated)
     // Back from the model list, which may have changed the selection.
     if setup != nil { load() }
+    checkPhone()
+  }
+
+  override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    // A download goes on without the page.
+    if case .downloading = phone { return }
+    phoneCheck?.cancel()
+    phoneCheck = nil
+  }
+
+  // MARK: This phone
+
+  /// A busy speech service is asked again while this page is open.
+  private func checkPhone() {
+    guard phoneCheck == nil else { return }
+    phoneCheck = Task { [weak self] in
+      while !Task.isCancelled {
+        let status = await PhoneSpeech.status()
+        guard let self, !Task.isCancelled else { return }
+        self.show(status)
+        if status != .checking { break }
+        try? await Task.sleep(for: .seconds(3))
+      }
+      self?.phoneCheck = nil
+    }
+  }
+
+  private func show(_ status: PhoneSpeech.Status) {
+    guard phone != status else { return }
+    phone = status
+    rebuild()
+  }
+
+  private func downloadPhoneSpeech() {
+    phoneCheck?.cancel()
+    show(.downloading(0))
+    phoneCheck = Task { [weak self] in
+      do {
+        try await PhoneSpeech.download { [weak self] fraction in
+          // Whole percents only: each one redraws the page.
+          guard let self, case .downloading(let shown) = self.phone, Int(fraction * 100) > Int(shown * 100) else { return }
+          self.show(.downloading(fraction))
+        }
+      } catch {
+        if let self, !Task.isCancelled {
+          self.showAlert(
+            title: String(localized: "settings.voiceSettingsScreen.downloadFailed", defaultValue: "Download failed"),
+            message: error.localizedDescription)
+        }
+      }
+      guard let self, !Task.isCancelled else { return }
+      self.phoneCheck = nil
+      self.checkPhone()
+    }
   }
 
   private func load() {
@@ -77,7 +141,7 @@ final class VoiceSettingsViewController: SettingsPageViewController {
         if epoch == self.epoch { self.setup = reply }
       } catch {
         changeError =
-          (error as? RPCError)?.message
+          (error as? RPCError).map { DictationCopy.message($0.message) }
           ?? String(localized: "settings.voiceSettingsScreen.updateFailed", defaultValue: "Could not update")
         if epoch == self.epoch { load() }
       }
@@ -86,7 +150,7 @@ final class VoiceSettingsViewController: SettingsPageViewController {
   }
 
   private func rebuild() {
-    var sections: [Section] = [transcribeOnSection()]
+    var sections: [Section] = []
     let hosts = model.orderedHosts
     if hosts.count > 1 {
       sections.append(
@@ -113,7 +177,7 @@ final class VoiceSettingsViewController: SettingsPageViewController {
           footer: String(
             localized: "settings.voiceSettingsScreen.connectDesktop",
             defaultValue: "Connect to a desktop to manage voice settings."), rows: []))
-      self.sections = sections
+      self.sections = sections + [transcribeOnSection()]
       return
     }
     guard let setup else {
@@ -131,88 +195,118 @@ final class VoiceSettingsViewController: SettingsPageViewController {
               .button(title: String(localized: "common.retry", defaultValue: "Retry")) { [weak self] in self?.load() }
             ]))
       }
-      self.sections = sections
+      self.sections = sections + [transcribeOnSection()]
       return
     }
-    let offersAuto = setup.dictationHoldToRecord != nil
-    let modes =
-      offersAuto
-      ? [
-        ("auto", String(localized: "settings.voiceSettingsScreen.autoMode", defaultValue: "Auto")),
-        ("hold", String(localized: "settings.voiceSettingsScreen.holdMode", defaultValue: "Hold")),
-        ("toggle", String(localized: "settings.voiceSettingsScreen.toggleMode", defaultValue: "Toggle")),
-      ]
-      : [
-        ("toggle", String(localized: "settings.voiceSettingsScreen.toggleMode", defaultValue: "Toggle")),
-        ("hold", String(localized: "settings.voiceSettingsScreen.holdMode", defaultValue: "Hold")),
-      ]
-    let currentMode = offersAuto ? setup.shortcutMode : (setup.dictationMode == "hold" ? "hold" : "toggle")
     sections.append(
       Section(
-        header: String(localized: "settings.voiceSettingsScreen.dictationHeading", defaultValue: "DICTATION"),
-        footer: offersAuto
-          ? String(
-            localized: "settings.voiceSettingsScreen.dictationModeWithAutoDescription",
-            defaultValue:
-              "Auto: tap to start and stop; on your computer, holding the shortcut records until you let go. Hold: dictate while held. Toggle: press once to start, again to stop."
-          )
-          : String(
-            localized: "settings.voiceSettingsScreen.dictationModeDescription",
-            defaultValue: "Toggle: press once to start, again to stop. Hold: dictate while held."),
+        footer: setup.enabled
+          ? nil
+          : changeError ?? loadError
+            ?? String(
+              localized: "settings.voiceSettingsScreen.dictationOffFooter",
+              defaultValue: "Talk instead of typing in chats and terminals."),
         rows: [
           .toggle(
-            title: String(localized: "settings.voiceSettingsScreen.enableDictation", defaultValue: "Enable Voice Dictation"),
+            title: String(localized: "settings.voiceSettingsScreen.dictation", defaultValue: "Dictation"),
             subtitle: String(
-              localized: "settings.voiceSettingsScreen.dictationDescription",
-              defaultValue: "Dictate text into any focused pane on your desktop."),
-            isOn: setup.enabled, onChange: { [weak self] on in self?.configure(enabled: on) }),
-          .segmented(
-            title: String(localized: "settings.voiceSettingsScreen.dictationMode", defaultValue: "Dictation Mode"),
-            items: modes.map(\.1), selected: modes.firstIndex { $0.0 == currentMode } ?? 0, enabled: setup.enabled,
-            onChange: { [weak self] index in self?.configure(mode: modes[index].0) }),
+              format: String(localized: "settings.voiceSettingsScreen.runsOn", defaultValue: "Runs on %1$@"), session.name),
+            isOn: setup.enabled, onChange: { [weak self] on in self?.configure(enabled: on) })
         ]))
-    let selected = setup.models.first { $0.id == setup.selectedModelId }
-    sections.append(
-      Section(
-        header: String(localized: "settings.voiceSettingsScreen.speechModelHeading", defaultValue: "SPEECH MODEL"),
-        footer: changeError ?? loadError,
-        rows: [
-          .value(
-            title: String(localized: "settings.voiceSettingsScreen.speechModel", defaultValue: "Speech Model"),
-            subtitle: selected?.label
-              ?? String(localized: "settings.voiceSettingsScreen.noneSelected", defaultValue: "None selected"),
-            navigates: true, enabled: setup.enabled,
-            action: { [weak self] in
-              guard let self, let session = self.session, let setup = self.setup else { return }
-              self.navigationController?.pushViewController(
-                SpeechModelsViewController(session: session, setup: setup), animated: true)
-            })
-        ]))
+    if setup.enabled {
+      let modes = Self.modes(offersAuto: setup.dictationHoldToRecord != nil)
+      let current = setup.dictationHoldToRecord != nil ? setup.shortcutMode : (setup.dictationMode == "hold" ? "hold" : "toggle")
+      let selected = setup.models.first { $0.id == setup.selectedModelId }
+      sections.append(
+        Section(
+          footer: changeError ?? loadError,
+          rows: [
+            .menu(
+              title: String(localized: "settings.voiceSettingsScreen.mode", defaultValue: "Mode"),
+              value: modes.first { $0.id == current }?.title ?? "",
+              options: modes.map { mode in
+                Option(title: mode.title, subtitle: mode.hint, selected: mode.id == current) { [weak self] in
+                  self?.configure(mode: mode.id)
+                }
+              }),
+            .value(
+              title: String(localized: "settings.voiceSettingsScreen.model", defaultValue: "Model"),
+              value: selected?.label
+                ?? String(localized: "settings.voiceSettingsScreen.noneSelected", defaultValue: "None selected"),
+              navigates: true,
+              action: { [weak self] in
+                guard let self, let session = self.session, let setup = self.setup else { return }
+                self.navigationController?.pushViewController(
+                  SpeechModelsViewController(session: session, setup: setup), animated: true)
+              }),
+          ]))
+    }
+    sections.append(transcribeOnSection())
     self.sections = sections
+  }
+
+  private static func modes(offersAuto: Bool) -> [(id: String, title: String, hint: String)] {
+    let toggle = (
+      "toggle", String(localized: "settings.voiceSettingsScreen.toggleMode", defaultValue: "Toggle"),
+      String(localized: "settings.voiceSettingsScreen.toggleModeHint", defaultValue: "Tap to start, tap again to stop")
+    )
+    let hold = (
+      "hold", String(localized: "settings.voiceSettingsScreen.holdMode", defaultValue: "Hold"),
+      String(localized: "settings.voiceSettingsScreen.holdModeHint", defaultValue: "Talk while you hold")
+    )
+    let auto = (
+      "auto", String(localized: "settings.voiceSettingsScreen.autoMode", defaultValue: "Auto"),
+      String(
+        localized: "settings.voiceSettingsScreen.autoModeHint",
+        defaultValue: "Tap to start and stop; hold the shortcut on the computer")
+    )
+    return offersAuto ? [auto, hold, toggle] : [toggle, hold]
   }
 
   private func transcribeOnSection() -> Section {
     let current = PhoneSettings.dictationEngine
-    func row(_ engine: PhoneSettings.DictationEngine, _ title: String) -> Row {
-      .check(title: title, checked: current == engine) { [weak self] in
+    func row(_ engine: PhoneSettings.DictationEngine, _ title: String, subtitle: String? = nil, enabled: Bool = true) -> Row {
+      .check(title: title, subtitle: subtitle, checked: current == engine, enabled: enabled) { [weak self] in
         PhoneSettings.dictationEngine = engine
         self?.rebuild()
       }
     }
+    var rows = [
+      row(.automatic, String(localized: "settings.voiceTranscribeOn.automatic", defaultValue: "Automatic")),
+      row(
+        .phone, String(localized: "settings.voiceTranscribeOn.phone", defaultValue: "This phone"), subtitle: phoneStatus,
+        enabled: phone != .unsupported),
+      row(.computer, String(localized: "settings.voiceTranscribeOn.computer", defaultValue: "Computer")),
+    ]
+    if phone == .needsDownload {
+      rows.append(
+        .value(
+          title: String(localized: "settings.voiceTranscribeOn.download", defaultValue: "Download for this phone"),
+          subtitle: PhoneSpeech.downloadMegabytes.map {
+            String(format: String(localized: "settings.voiceTranscribeOn.downloadSize", defaultValue: "About %1$@ MB"), $0.formatted())
+          }, action: { [weak self] in self?.downloadPhoneSpeech() }))
+    }
     return Section(
-      header: String(localized: "settings.voiceTranscribeOn.heading", defaultValue: "TRANSCRIBE ON"),
-      footer: String(
-        localized: "settings.voiceTranscribeOn.description",
-        defaultValue: "Speech heard on this phone stays on it. Automatic uses your computer when this phone can’t transcribe."),
-      rows: [
-        row(.automatic, String(localized: "settings.voiceTranscribeOn.automatic", defaultValue: "Automatic")),
-        row(.phone, String(localized: "settings.voiceTranscribeOn.phone", defaultValue: "This phone")),
-        row(.computer, String(localized: "settings.voiceTranscribeOn.computer", defaultValue: "Computer")),
-      ])
+      header: String(localized: "settings.voiceTranscribeOn.heading", defaultValue: "Transcribe on"),
+      footer: String(localized: "settings.voiceTranscribeOn.footer", defaultValue: "Automatic uses this phone when it can."),
+      rows: rows)
+  }
+
+  private var phoneStatus: String {
+    switch phone {
+    case .checking: String(localized: "settings.voiceTranscribeOn.phoneChecking", defaultValue: "Checking…")
+    case .ready: String(localized: "settings.voiceTranscribeOn.phoneReady", defaultValue: "Ready on this phone")
+    case .needsDownload: String(localized: "settings.voiceTranscribeOn.phoneNeedsDownload", defaultValue: "Needs a language download")
+    case .downloading(let fraction):
+      String(
+        format: String(localized: "settings.voiceTranscribeOn.phoneDownloading", defaultValue: "Downloading… %1$@%%"),
+        "\(Int(fraction * 100))")
+    case .unsupported: String(localized: "settings.voiceTranscribeOn.phoneUnsupported", defaultValue: "Not available on this phone")
+    }
   }
 
   fileprivate static func message(_ error: Error) -> String {
-    (error as? RPCError)?.message
+    (error as? RPCError).map { DictationCopy.message($0.message) }
       ?? String(localized: "settings.voiceSettingsScreen.loadFailed", defaultValue: "Failed to load voice settings")
   }
 }
@@ -249,6 +343,8 @@ private final class SpeechModelsViewController: SettingsPageViewController {
   private func rebuild() {
     sections = [
       Section(
+        footer: setup.models.contains { $0.provider != "openai" && $0.status == "ready" }
+          ? String(localized: "settings.voiceSettingsScreen.swipeToDelete", defaultValue: "Swipe a downloaded model left to delete it.") : nil,
         rows: setup.models.map { model in
           let selected = model.id == setup.selectedModelId
           let meta = [Self.meta(model), model.recommended ? String(localized: "components.voiceModelList.recommended", defaultValue: "Recommended") : nil]
@@ -302,28 +398,28 @@ private final class SpeechModelsViewController: SettingsPageViewController {
   }
 
   private func use(_ model: SpeechModel) {
-    run(model) { try await self.session.api.configureDictation(enabled: true, modelId: model.id) }
+    run(model, failed: String(localized: "settings.voiceSettingsScreen.selectModelFailed", defaultValue: "Could not select model")) { try await self.session.api.configureDictation(enabled: true, modelId: model.id) }
   }
 
   private func delete(_ model: SpeechModel) {
-    run(model) { try await self.session.api.deleteSpeechModel(model.id) }
+    run(model, failed: String(localized: "settings.voiceSettingsScreen.deleteFailed", defaultValue: "Delete failed")) { try await self.session.api.deleteSpeechModel(model.id) }
   }
 
   private func download(_ model: SpeechModel) {
-    run(model) {
+    run(model, failed: String(localized: "settings.voiceSettingsScreen.downloadFailed", defaultValue: "Download failed")) {
       try await self.session.api.downloadSpeechModel(model.id)
       return try await self.session.api.dictationSetup()
     }
   }
 
-  private func run(_ model: SpeechModel, _ change: @escaping () async throws -> DictationSetup) {
+  private func run(_ model: SpeechModel, failed: String, _ change: @escaping () async throws -> DictationSetup) {
     busy = model.id
     rebuild()
     Task {
       do {
         setup = try await change()
       } catch {
-        showAlert(title: model.label, message: (error as? RPCError)?.message ?? error.localizedDescription)
+        showAlert(title: failed, message: (error as? RPCError).map { DictationCopy.message($0.message) } ?? DictationCopy.sessionLost)
       }
       busy = nil
       rebuild()

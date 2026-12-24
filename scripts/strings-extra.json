@@ -38,7 +38,8 @@
       "dictation": {
         "denied": "Allow Microphone and Speech Recognition for Orca in Settings.",
         "unavailable": "Dictation isn't available right now.",
-        "listening": "Listening"
+        "listening": "Listening",
+        "cloudBlocked": "Cloud speech models are turned off by your team. Choose a model that runs on the computer in Settings > Voice."
       },
       "automation": {
         "enabled": "Enabled",
@@ -257,7 +258,8 @@
       "dictation": {
         "denied": "请在“设置”中允许 Orca 使用麦克风和语音识别。",
         "unavailable": "语音输入暂时不可用。",
-        "listening": "正在听"
+        "listening": "正在听",
+        "cloudBlocked": "你的团队已关闭云端语音模型。请在“设置 > 语音”中选择在电脑上运行的模型。"
       },
       "automation": {
         "enabled": "启用",
@@ -497,7 +499,8 @@
       "dictation": {
         "denied": "請在「設定」中允許 Orca 使用麥克風和語音辨識。",
         "unavailable": "語音輸入暫時無法使用。",
-        "listening": "正在聽"
+        "listening": "正在聽",
+        "cloudBlocked": "你的團隊已關閉雲端語音模型。請在「設定 > 語音」中選擇在電腦上執行的模型。"
       },
       "automation": {
         "enabled": "啟用",
