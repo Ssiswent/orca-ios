@@ -1134,3 +1134,22 @@ public struct ChatTranscript: Sendable, Equatable {
   }
 }
 
+
+extension ChatTranscript {
+  /// Whether a send a Stop took back had opened a turn, which says itself that it stopped (native-chat-turn-membership.ts).
+  func openedTurn(_ item: TranscriptItem, _ submission: TranscriptSubmission) -> Bool {
+    if submission.answeredTurnItemId != nil { return !submission.isSteer }
+    guard let at = items.firstIndex(where: { $0.id == item.id }) else { return false }
+    // An older host doesn't say: the turn right after it, when no message there claims that turn.
+    for next in items[(at + 1)...] {
+      switch next.body {
+      case .turn(let turn):
+        guard let opener = turn.userItemId, opener != next.id, opener != item.id else { return turn.userItemId == item.id }
+        return !items.contains { $0.id == opener } && !submissions.values.contains { $0.providerItemId == opener }
+      case .message(let message) where message.role == "user": return false
+      default: continue
+      }
+    }
+    return false
+  }
+}

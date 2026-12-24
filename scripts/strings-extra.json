@@ -886,7 +886,8 @@
           "savedSoFar": "目前的进度都已保存。",
           "services": {
             "canUse": "{{bot}} 可以使用哪些服务？",
-            "changesToo": "它可以读取和更改你选择的内容。"
+            "changesToo": "它可以读取和更改你选择的内容。",
+            "findsNames": "它也会在你的通讯录里查找姓名。"
           },
           "stopSetup": "停止设置"
         },
@@ -1420,7 +1421,8 @@
           "savedSoFar": "目前的進度都已儲存。",
           "services": {
             "canUse": "{{bot}} 可以使用哪些服務？",
-            "changesToo": "它可以讀取和更改你選擇的內容。"
+            "changesToo": "它可以讀取和更改你選擇的內容。",
+            "findsNames": "它也會在你的通訊錄中查找姓名。"
           },
           "stopSetup": "停止設定"
         },

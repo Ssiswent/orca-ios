@@ -955,13 +955,17 @@ public final class ChatSessionModel {
   /// What a message of the person's says under it about its delivery.
   public enum DeliveryMark: Equatable, Sendable {
     case unread, notAnswered(beforeStop: Bool), rejected(String), unconfirmed
+    /// A Stop took it back before the agent began.
+    case stopped
   }
 
   public func deliveryMark(_ item: TranscriptItem) -> DeliveryMark? {
     guard let submission = transcript.submissions.values.first(where: { $0.itemId == item.id }) else { return nil }
     if let why = submission.notAnswered { return .notAnswered(beforeStop: why == "stop") }
     switch submission.dispatchState {
-    case "rejected": return submission.isWithdrawn ? nil : .rejected(submission.reason ?? "")
+    case "rejected" where submission.isWithdrawn:
+      return submission.queuedMessageId == nil && !transcript.openedTurn(item, submission) ? .stopped : nil
+    case "rejected": return .rejected(submission.reason ?? "")
     case "unknown": return .unconfirmed
     // Antigravity takes a message mid-turn at once and reads it only between its replies.
     case "pending" where isWorking && item.turnItemId?.hasPrefix("legacy:antigravity:") == true: return .unread

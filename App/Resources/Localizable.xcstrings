@@ -221670,6 +221670,29 @@
         }
       }
     },
+    "chat.botCards.google.services.findsNames": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It also looks up names in your contacts."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它也会在你的通讯录里查找姓名。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它也會在你的通訊錄中查找姓名。"
+          }
+        }
+      }
+    },
     "chat.botCards.google.services.note": {
       "extractionState": "manual",
       "localizations": {
@@ -226383,6 +226406,77 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@, bu uygulamanın tanımadığı bir ajanı çalıştırıyor. Ajan seçmek için düzenleyin."
+          }
+        }
+      }
+    },
+    "chat.botCards.offer.updateAndRespondOnDesktop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update the proposing server and open this chat on desktop."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请更新发起提议的服务器，并在桌面端打开此聊天。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請更新發起提議的伺服器，並在桌面版開啟此聊天。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktualisiere den vorschlagenden Server und öffne diesen Chat auf dem Desktop."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualiza el servidor proponente y abre este chat en el escritorio."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mettez à jour le serveur proposant et ouvrez ce chat sur ordinateur."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提案元のサーバーを更新し、デスクトップでこのチャットを開いてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제안한 서버를 업데이트하고 데스크톱에서 이 채팅을 여세요."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atualize o servidor proponente e abra este chat no computador."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновите предложивший сервер и откройте этот чат на компьютере."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öneriyi yapan sunucuyu güncelleyin ve bu sohbeti masaüstünde açın."
           }
         }
       }
@@ -248887,6 +248981,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "已手動停止"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manuell gestoppt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detenido manualmente"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrêté manuellement"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手動で停止しました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "수동으로 중지됨"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interrompido manualmente"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановлено вручную"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elle durduruldu"
           }
         }
       }

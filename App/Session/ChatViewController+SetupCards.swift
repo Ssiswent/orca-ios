@@ -263,6 +263,7 @@ extension ChatViewController {
     case .account: look.buttons = run.accounts.map { button("account:\($0)", $0) }
     case .services:
       look.text = String(localized: "chat.botCards.google.services.changesToo", defaultValue: "It can read and change what you pick.")
+      look.note = String(localized: "chat.botCards.google.services.findsNames", defaultValue: "It also looks up names in your contacts.")
       let picks = googlePicks(key, run)
       look.entries = GoogleSetupRun.Service.allCases.map {
         .init(id: busy ? nil : "pick:\($0.rawValue)", mark: .icon(.square), title: serviceName($0), isOn: picks.contains($0.rawValue))

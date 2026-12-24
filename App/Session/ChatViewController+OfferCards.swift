@@ -64,8 +64,19 @@ extension ChatViewController {
     look.problem = cards.problems[item.id]
     let count = offer.worktrees.count
     let shared = isShared(proposer)
-    if offer.destination != nil, !shared {
-      look.note = String(localized: "chat.botCards.offer.respondOnDesktop", defaultValue: "Open this chat on desktop to respond.")
+    if let computer = offer.destination, !shared {
+      let runs = offer.agent.map { agent in
+        let name = Self.agentName(agent)
+        return String(localized: "chat.botCards.offer.runsOn", defaultValue: "Runs on \(name)")
+      }
+      look.note = [
+        [computer, runs].compactMap { $0 }.joined(separator: " · "),
+        cards.host?.status?.supports("bots.remote-offer-accept.v1") == false
+          ? String(
+            localized: "chat.botCards.offer.updateAndRespondOnDesktop",
+            defaultValue: "Update the proposing server and open this chat on desktop.")
+          : String(localized: "chat.botCards.offer.respondOnDesktop", defaultValue: "Open this chat on desktop to respond."),
+      ].joined(separator: "\n")
       return look
     }
     switch shared ? .open : offerState(offer, proposer) {

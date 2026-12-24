@@ -96,4 +96,31 @@ import Testing
     guard case .turn(let turn)? = transcript.items.last?.body else { throw CancellationError() }
     #expect(turn.userItemId == "orca:1-a")
   }
+
+  @Test func aMessageStoppedBeforeItStartedOpensNoTurn() throws {
+    func opened(_ rows: [JSONValue], _ answered: JSONValue? = nil) throws -> Bool {
+      var send: [String: JSONValue] = ["clientMessageId": "op", "dispatchState": "rejected", "rejection": ["kind": "cancelled"]]
+      send["answeredInTurn"] = answered
+      var transcript = ChatTranscript()
+      transcript.apply(["type": "snapshot", "page": ["items": .array(rows), "submissions": [.object(send)], "hasOlder": false]])
+      let item = try #require(transcript.items.first { $0.id == "orca:op" })
+      return transcript.openedTurn(item, try #require(transcript.submissions["op"]))
+    }
+    let sent: JSONValue = [
+      "itemId": "orca:op", "revision": 1, "sequence": 1,
+      "body": ["kind": "message", "role": "user", "blocks": [["type": "text", "text": "hi"]]],
+    ]
+    func turn(_ opener: String) -> JSONValue {
+      [
+        "itemId": "t", "revision": 1, "sequence": 2,
+        "body": ["kind": "turn", "turnId": "1", "state": "interrupted", "startedAt": 1, "userItemId": .string(opener)],
+      ]
+    }
+    #expect(try !opened([sent]))
+    #expect(try opened([sent, turn("orca:op")]))
+    #expect(try opened([sent, turn("provider-1")]))
+    #expect(try !opened([sent, turn("t")]))
+    #expect(try opened([sent], ["turnItemId": "t", "via": "send"]))
+    #expect(try !opened([sent], ["turnItemId": "t", "via": "steer"]))
+  }
 }

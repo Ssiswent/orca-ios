@@ -38,7 +38,7 @@ public struct PromptReceipt: Sendable, Equatable {
   public var command: String?
   public var isPlan = false
   /// A page the person opened to answer; whether it reported back.
-  public var page: (host: String, finished: Bool)?
+  public var page: (host: String, finished: Bool, message: String?)?
   /// The person's words with a refusal.
   public var feedback: String?
   public var device: Device?
@@ -85,7 +85,8 @@ public struct PromptReceipt: Sendable, Equatable {
     if subject?["kind"]?.stringValue == "url", state == "resolved", picked == "open",
       let url = subject?["url"]?.stringValue.flatMap(URL.init), let host = url.host
     {
-      page = (host, subject?["completedAt"].map { $0 != .null } ?? false)
+      let message = body["description"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
+      page = (host, subject?["completedAt"].map { $0 != .null } ?? false, message)
     }
     command = detail.flatMap { Self.command(tool: toolName, detail: $0) }
     guard state == "resolved" else { return }

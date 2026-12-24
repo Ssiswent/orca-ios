@@ -132,6 +132,9 @@ extension ChatViewController {
       return ChatNoticeLook(icon: tone == nil ? .info : .circleAlert, tone: tone, text: ChatNoticeWords.review(review, agent: agentName), opens: true)
     case .hostStatus(let key):
       var look = ChatNoticeLook(icon: .info, muted: true, text: Self.hostStatus(key) ?? notice.text)
+      if key == "antigravity-outdated", let host = model.host, host.status?.supports(HostCapability.agentCLIUpdates) == true {
+        return cliUpdateLook(look, host, agent: "antigravity")
+      }
       if key == "antigravity-outdated", onRunInTerminal != nil {
         look.actions = [.init(kind: .run(command: "agy update"), title: String(localized: "host.updates.update", defaultValue: "Update"))]
         look.muted = false
@@ -170,6 +173,37 @@ extension ChatViewController {
       look.actions = [action]
       look.opens = false
     }
+    return look
+  }
+
+  /// The computer updates the CLI itself, and the row follows it.
+  private func cliUpdateLook(_ look: ChatNoticeLook, _ host: HostSession, agent: String) -> ChatNoticeLook {
+    var look = look
+    look.tone = .warning
+    let row = host.agentCLIUpdates.rows.first { $0.agent == agent }
+    if row?.updatedTo != nil {
+      look.icon = .circleCheck
+      look.text = String(
+        localized: "chat.hostStatus.antigravityUpdated", defaultValue: "Antigravity CLI updated. Start a new chat to use the new version.")
+      return look
+    }
+    look.icon = .circleAlert
+    look.muted = false
+    if case .message(let message)? = row?.update?.manual { look.note = message }
+    let title: String
+    switch row?.run {
+    case .running: title = String(localized: "host.updates.updating", defaultValue: "Updating…")
+    case .queued: title = String(localized: "host.updates.queued", defaultValue: "Queued")
+    case .failed(let output, _):
+      title = String(localized: "host.updates.tryAgain", defaultValue: "Try again")
+      let failed = String(localized: "host.updates.updateFailed", defaultValue: "Update failed")
+      look.note = look.note ?? [failed, output.map(AgentMail.firstLine) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    case nil: title = String(localized: "host.updates.update", defaultValue: "Update")
+    }
+    let busy = row?.run == .running || row?.run == .queued
+    look.actions = [
+      .init(kind: .updateCLI(agent: agent), title: title, enabled: !busy && host.connectionState == .connected, busy: busy)
+    ]
     return look
   }
 
@@ -337,6 +371,9 @@ extension ChatViewController {
         self?.setNeedsUpdateProperties()
       }
     case .run(let command): onRunInTerminal?(command)
+    case .updateCLI(let agent):
+      guard let updates = model.host?.agentCLIUpdates else { return }
+      Task { if await updates.run(agent) { UINotificationFeedbackGenerator().notificationOccurred(.error) } }
     case .open(let url): UIApplication.shared.open(url)
     }
   }
@@ -434,6 +471,7 @@ extension ChatViewController {
       marks.note = beforeStop
         ? String(localized: "components.native-chat.steer.notAnsweredStop", defaultValue: "Not answered before Stop")
         : String(localized: "components.native-chat.steer.notAnswered", defaultValue: "Not answered")
+    case .stopped: marks.note = String(localized: "chat.notice.stoppedManually", defaultValue: "Stopped manually")
     case .rejected(let reason):
       marks.note = reason.isEmpty
         ? String(localized: "session.structuredSendDelivery.messageNotSent", defaultValue: "Message not sent") : HostText.localized(reason)

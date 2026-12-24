@@ -9,6 +9,8 @@ struct ChatNoticeLook: Equatable {
       case continueInterrupted, continueNow, autoContinue, switchAccount
       case signInAccount(agent: String)
       case run(command: String)
+      /// An agent's CLI, on the computer running this chat.
+      case updateCLI(agent: String)
       case open(URL)
     }
     var kind: Kind

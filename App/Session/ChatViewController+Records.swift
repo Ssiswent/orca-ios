@@ -70,7 +70,7 @@ extension ChatViewController {
         text: page.finished
           ? String(localized: "chat.urlRequest.finished", defaultValue: "Sign-in finished")
           : String(localized: "chat.urlRequest.opened", defaultValue: "Opened the sign-in page in your browser."),
-        detail: page.host, running: false, opens: false, value: time)
+        detail: page.finished ? page.message ?? page.host : page.host, running: false, opens: false, value: time)
     }
     let icon: Lucide =
       switch receipt.tone {
