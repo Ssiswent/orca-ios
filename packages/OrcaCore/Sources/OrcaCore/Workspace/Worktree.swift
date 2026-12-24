@@ -428,14 +428,17 @@ public struct Worktree: Sendable, Equatable, Identifiable {
     let rows = rows.filter { !$0.isArchived }
     let byId = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     return LineageBranch.build(rows, id: \.id) { child in
-      guard let parentId = child.parentWorktreeId, let parent = byId[parentId],
-        child.lineageHostId == parent.lineageHostId, !child.isPinned || parent.isPinned
-      else { return nil }
+      func parent(_ id: String?) -> Self? {
+        id.flatMap { byId[$0] }.flatMap { child.lineageHostId == $0.lineageHostId && (!child.isPinned || $0.isPinned) ? $0 : nil }
+      }
+      // A worktree parent first, else the folder workspace it was made from.
+      let folder = parent(child.parentWorkspaceKey)?.id
+      guard let parentId = child.parentWorktreeId, let parent = parent(parentId) else { return folder }
       // A legacy host sends only an id. With instance ids, reject an edge left by a replaced checkout.
       if child.lineageWorktreeInstanceId != nil || child.parentWorktreeInstanceId != nil {
         guard child.worktreeInstanceId == child.lineageWorktreeInstanceId,
           parent.worktreeInstanceId == child.parentWorktreeInstanceId
-        else { return nil }
+        else { return folder }
       }
       return parentId
     }

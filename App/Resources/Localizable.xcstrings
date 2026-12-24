@@ -161162,6 +161162,12 @@
             "state": "translated",
             "value": "返回文件夹"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回資料夾"
+          }
         }
       }
     },
@@ -161178,6 +161184,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 的工作树可能已经创建，正在检查文件夹…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 的工作樹可能已建立。正在檢查資料夾…"
           }
         }
       }
@@ -161196,6 +161208,12 @@
             "state": "translated",
             "value": "无法在 %1$@ 中创建工作树"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法在 %1$@ 中建立工作樹。"
+          }
         }
       }
     },
@@ -161212,6 +161230,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "在 %1$@ 中创建工作树"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 %1$@ 中建立工作樹"
           }
         }
       }
@@ -161230,6 +161254,12 @@
             "state": "translated",
             "value": "创建工作树"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建立工作樹"
+          }
         }
       }
     },
@@ -161246,6 +161276,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "已在 %2$@ 中创建工作树 %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在 %2$@ 中建立工作樹 %1$@"
           }
         }
       }
@@ -161281,6 +161317,12 @@
             "state": "translated",
             "value": "从此工作区创建的工作树会显示在这里"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從此工作區建立的工作樹將顯示在這裡。"
+          }
         }
       }
     },
@@ -161297,6 +161339,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "还没有附加的工作树"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒有附加的工作樹"
           }
         }
       }
@@ -161315,6 +161363,12 @@
             "state": "translated",
             "value": "加载仓库"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "載入存放庫"
+          }
         }
       }
     },
@@ -161331,6 +161385,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Orca 无法确认上一次在 %1$@ 中的创建是否完成。重试需要选择是否运行设置；本次将不运行该仓库的设置脚本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 無法確認上次在 %1$@ 中的建立作業。重試時需要選擇設定方式；工作樹將在不執行存放庫設定的情況下建立。"
           }
         }
       }
@@ -161349,6 +161409,12 @@
             "state": "translated",
             "value": "不运行设置脚本并重试"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "略過設定並重試"
+          }
         }
       }
     },
@@ -161366,6 +161432,12 @@
             "state": "translated",
             "value": "不运行设置脚本并重试？"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要略過設定並重試嗎？"
+          }
         }
       }
     },
@@ -161382,6 +161454,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "不可用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法使用"
           }
         }
       }

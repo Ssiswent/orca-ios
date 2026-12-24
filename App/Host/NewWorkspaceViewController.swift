@@ -115,10 +115,19 @@ final class NewWorkspaceViewController: UITableViewController {
   /// A task the form was opened for.
   private let initialStart: WorkspaceStart?
 
+  /// The folder workspace the new one is attached to, whose name it takes.
+  struct Parent {
+    var workspaceId: String
+    var name: String
+  }
+  private let parentWorkspace: Parent?
+
   init(
-    session: HostSession, projects: [Repo], start: WorkspaceStart? = nil, onCreated: @escaping (String) -> Void
+    session: HostSession, projects: [Repo], start: WorkspaceStart? = nil, parent: Parent? = nil, onCreated: @escaping (String) -> Void
   ) {
     initialStart = start
+    parentWorkspace = parent
+    name = parent?.name ?? ""
     self.session = session
     self.onCreated = onCreated
     // The caller's pick of projects only chooses where the form opens; the picker lists every project.
@@ -140,11 +149,12 @@ final class NewWorkspaceViewController: UITableViewController {
   private var noteKey: String { "orca.newWorkspace.note.\(session.host.id.uuidString)" }
 
   static func sheet(
-    session: HostSession, projects: [Repo], start: WorkspaceStart? = nil, onCreated: @escaping (String) -> Void
+    session: HostSession, projects: [Repo], start: WorkspaceStart? = nil, parent: Parent? = nil,
+    onCreated: @escaping (String) -> Void
   ) -> UIViewController {
     let navigation = UINavigationController(
       rootViewController: NewWorkspaceViewController(
-        session: session, projects: projects, start: start, onCreated: onCreated))
+        session: session, projects: projects, start: start, parent: parent, onCreated: onCreated))
     if let sheet = navigation.sheetPresentationController {
       // About the form's own height, as the official drawer opens; the source picker grows it.
       sheet.detents = [.custom(identifier: .form) { min($0.maximumDetentValue, 560) }, .large()]
@@ -591,6 +601,7 @@ final class NewWorkspaceViewController: UITableViewController {
           }
         }
         var request = makeRequest(repo: repo)
+        request.parentWorkspace = parentWorkspace?.workspaceId
         request.setupDecision = decision
         // Setup is checked for the project the create lands in, which a work item may not share.
         guard let setupRepo = session.repos.first(where: { $0.id == request.repoId }) ?? (request.repoId == repo.id ? repo : nil)

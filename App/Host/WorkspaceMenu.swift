@@ -172,7 +172,7 @@ struct WorkspaceMenu {
     let (session, worktree) = (session, worktree)
     var actions: [UIMenuElement] = [
       action(String(localized: "agentHistory.worktreeNavigationActions.sourceControl", defaultValue: "Source control"), .gitBranch) {
-        push(SourceControlViewController(session: session, worktreeId: worktree.id))
+        push(FolderSourceControlViewController.page(session: session, worktreeId: worktree.id))
       }
     ]
     if session.status?.supports(HostAPI.agentHistoryCapability) == true {

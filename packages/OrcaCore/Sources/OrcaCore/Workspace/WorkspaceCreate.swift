@@ -103,7 +103,7 @@ extension HostAPI {
         if refusal.code == "mutation_ledger_full" { throw WorkspaceCreateFailure.busy }
         // This refusal may follow a create that happened.
         if sent.replayed { throw WorkspaceCreateFailure.uncertain }
-        lastMessage = refusal.message
+        lastMessage = refusal.code == Self.exactNameTaken ? refusal.code : refusal.message
         if case .launch(_, replay: true, _) = route { throw WorkspaceCreateFailure.refused(lastMessage) }
         guard WorkspaceCreateRetry.isRetryableConflict(refusal.message) else { throw WorkspaceCreateFailure.refused(lastMessage) }
       }

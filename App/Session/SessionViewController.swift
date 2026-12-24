@@ -929,7 +929,8 @@ final class SessionViewController: UIViewController, DetailPage {
   }
 
   func openSourceControl() {
-    navigationController?.pushViewController(SourceControlViewController(session: session, worktreeId: worktreeId), animated: true)
+    navigationController?.pushViewController(
+      FolderSourceControlViewController.page(session: session, worktreeId: worktreeId), animated: true)
   }
 
   func openFiles() {

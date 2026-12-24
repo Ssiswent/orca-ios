@@ -59,6 +59,10 @@ public struct WorkspaceCreateRequest: Sendable, Equatable {
   public var approvedSetupHash: String?
   /// A pull or merge request's resolved start point.
   public var base: HostedBase?
+  /// The folder workspace it is attached to.
+  public var parentWorkspace: String?
+  /// This name or none, on a host with `HostCapability.createExactName`.
+  public var exactName = false
 
   public init(
     repoId: String, name: String, displayName: String?, nameWasGenerated: Bool, source: Source = .none,
@@ -92,7 +96,8 @@ public struct WorkspaceCreateRequest: Sendable, Equatable {
 
   /// The branch is decided, so another folder name can't settle a refusal.
   var hasFixedBranch: Bool {
-    switch source {
+    if exactName { return true }
+    return switch source {
     case .branch(_, _, let reuse): reuse
     case .workItem, .gitlab: base?.branchNameOverride?.isEmpty == false
     case .linear: branchName?.isEmpty == false
@@ -153,6 +158,14 @@ public struct WorkspaceCreateRequest: Sendable, Equatable {
     if let agent {
       params["startupAgent"] = .string(agent)
       params["createdWithAgent"] = .string(agent)
+    }
+    if let parentWorkspace {
+      params["parentWorkspace"] = .string(parentWorkspace)
+      params["parentWorkspaceOrigin"] = "manual"
+    }
+    if exactName {
+      params["branchIntent"] = "create-exact"
+      params["activate"] = nil
     }
     if let note, !note.isEmpty { params["comment"] = .string(note) }
     return .object(params)
