@@ -179,7 +179,7 @@ final class PullRequestController {
       } catch {
         guard !Task.isCancelled, let self else { return }
         // A failed refresh keeps the accepted PR.
-        if pr == nil { state = Self.failure(Self.message(error)) } else { refreshFailed = true }
+        if pr == nil { state = Self.failure(words(error)) } else { refreshFailed = true }
         polling.fail()
         changed()
         scheduleLiveRead()
@@ -275,7 +275,7 @@ final class PullRequestController {
       case .failure(let error):
         detailsFailed = true
         polling.fail()
-        checksError = Self.message(error)
+        checksError = words(error)
       }
       changed()
       return
@@ -305,7 +305,7 @@ final class PullRequestController {
       checksError = nil
       polling.accept(value)
     case .failure(let error):
-      checksError = Self.message(error)
+      checksError = words(error)
       polling.fail()
     }
     changed()
@@ -332,10 +332,18 @@ final class PullRequestController {
       guard let self, self.pr?.number == pr.number else { return }
       switch result {
       case .success(let details): checkDetails[check.key] = .loaded(details)
-      case .failure(let error): checkDetails[check.key] = .failed(Self.message(error))
+      case .failure(let error): checkDetails[check.key] = .failed(words(error))
       }
       changed()
     }
+  }
+
+  /// An older computer keeps some reads and writes from phones: that is said, not its refusal.
+  private func words(_ error: Error) -> String {
+    if let refusal = error as? RPCError, refusal.code == "method_not_found" || refusal.message.contains("not available to mobile clients") {
+      return ChatCardFailure.updateNeeded(session)
+    }
+    return Self.message(error)
   }
 
   static func message(_ error: Error) -> String {
@@ -376,7 +384,7 @@ final class PullRequestController {
       if let edit, let pr, self.pr?.number == pr.number { change { edit.revert(&$0, &$1, to: pr, details) } }
       failure =
         error as? ConnectionError == .notSent
-        ? String(localized: "session.usePrTitleAction.disconnected", defaultValue: "Not connected to desktop.") : Self.message(error)
+        ? String(localized: "session.usePrTitleAction.disconnected", defaultValue: "Not connected to desktop.") : words(error)
     }
     UINotificationFeedbackGenerator().notificationOccurred(failure == nil ? .success : .error)
     busy.remove(key)
@@ -622,7 +630,7 @@ final class PullRequestController {
         }
       } catch {
         UINotificationFeedbackGenerator().notificationOccurred(.error)
-        agentNotices[action] = ((error as? AgentLaunchFailure).map(AgentHistoryActions.message) ?? Self.message(error), true)
+        agentNotices[action] = ((error as? AgentLaunchFailure).map(AgentHistoryActions.message) ?? words(error), true)
       }
       busy.remove(.agent)
       changed()
