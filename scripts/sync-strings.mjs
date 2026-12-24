@@ -1,0 +1,112 @@
+#!/usr/bin/env node
+// Adds the strings the Swift sources use but App/Resources/Localizable.xcstrings lacks, and changes nothing else.
+// An official key comes from the official app's catalogs (its newer English lives in the code, as t('key', 'English'));
+// this client's own keys come from scripts/strings-extra.json. A key found in neither is listed and the script fails.
+// Usage: node scripts/sync-strings.mjs <official mobile dir> [--find <english text>]
+import { readFileSync, writeFileSync, readdirSync } from 'node:fs'
+import path from 'node:path'
+
+const [mobileDir, flag, wanted] = process.argv.slice(2)
+if (!mobileDir) {
+  console.error('usage: sync-strings.mjs <official mobile dir> [--find <english text>]')
+  process.exit(1)
+}
+const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..')
+const LOCALES = { en: 'en', zh: 'zh-Hans', 'zh-Hant': 'zh-Hant' }
+const PLURAL = /_(zero|one|two|few|many|other)$/
+
+function flatten(object, prefix = '', out = {}) {
+  for (const [key, value] of Object.entries(object)) {
+    const full = prefix ? `${prefix}.${key}` : key
+    if (value && typeof value === 'object') flatten(value, full, out)
+    else if (typeof value === 'string') out[full] = value
+  }
+  return out
+}
+
+function files(dir, extensions) {
+  return readdirSync(dir, { withFileTypes: true, recursive: true })
+    .filter((entry) => entry.isFile() && extensions.test(entry.name) && !entry.parentPath.includes('node_modules'))
+    .map((entry) => path.join(entry.parentPath, entry.name))
+}
+
+const extra = JSON.parse(readFileSync(path.join(root, 'scripts/strings-extra.json'), 'utf8'))
+const catalogs = {}
+for (const [file, locale] of Object.entries(LOCALES)) {
+  const { overrides = {}, ...own } = extra[file] ?? {}
+  const official = flatten(JSON.parse(readFileSync(path.join(mobileDir, 'src/i18n/locales', `${file}.json`), 'utf8')))
+  catalogs[locale] = { ...flatten(own), ...official, ...flatten(overrides) }
+}
+// t('key', 'English') and t("key", `English`): the English of keys newer than en.json.
+const literal = String.raw`(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")`
+const call = new RegExp(String.raw`['"]([a-zA-Z][\w]*(?:\.[\w-]+)+)['"]\s*,\s*` + literal, 'g')
+for (const dir of ['src', 'app']) {
+  for (const file of files(path.join(mobileDir, dir), /(?<!\.test)\.tsx?$/)) {
+    for (const [, key, single, double] of readFileSync(file, 'utf8').matchAll(call)) {
+      const text = (single ?? double).replace(/\\(u[0-9a-fA-F]{4}|.)/g, (_, c) =>
+        c.length > 1 ? String.fromCharCode(parseInt(c.slice(1), 16)) : c === 'n' ? '\n' : c)
+      catalogs.en[key] ??= text
+    }
+  }
+}
+
+if (flag === '--find') {
+  for (const [key, text] of Object.entries(catalogs.en)) {
+    if (text.toLowerCase().includes(wanted.toLowerCase())) console.log(`${key}\t${text}\t${catalogs['zh-Hans'][key] ?? '-'}`)
+  }
+  process.exit(0)
+}
+
+function toFormat(text, order) {
+  if (/\{\{/.test(text)) text = text.replace(/%/g, '%%')
+  return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, name) => {
+    if (!order.includes(name)) order.push(name)
+    return name === 'count' ? `%${order.indexOf(name) + 1}$lld` : `%${order.indexOf(name) + 1}$@`
+  })
+}
+
+const out = path.join(root, 'App/Resources/Localizable.xcstrings')
+const catalog = JSON.parse(readFileSync(out, 'utf8'))
+const used = new Set()
+for (const dir of ['App', 'Shared', 'Widgets']) {
+  for (const file of files(path.join(root, dir), /\.swift$/)) {
+    for (const [, key] of readFileSync(file, 'utf8').matchAll(/localized:\s*"([a-zA-Z][\w]*(?:\.[\w-]+)+)"/g)) used.add(key)
+  }
+}
+const missing = []
+let added = 0
+for (const key of [...used].sort()) {
+  if (catalog.strings[key]) continue
+  const english = catalogs.en[key] ?? catalogs.en[`${key}_other`]
+  if (english === undefined) {
+    missing.push(key)
+    continue
+  }
+  const order = []
+  toFormat(english, order)
+  const localizations = {}
+  for (const [locale, texts] of Object.entries(catalogs)) {
+    const unit = (value) => ({ stringUnit: { state: 'translated', value: toFormat(value, [...order]) } })
+    if (texts[key] !== undefined && texts[`${key}_other`] === undefined) {
+      localizations[locale] = unit(texts[key])
+      continue
+    }
+    const forms = Object.keys(texts).filter((form) => form.replace(PLURAL, '') === key && PLURAL.test(form))
+    if (forms.length === 0) continue
+    const plural = Object.fromEntries(forms.map((form) => [PLURAL.exec(form)[1], unit(texts[form])]))
+    const values = Object.values(plural).map((form) => form.stringUnit.value)
+    localizations[locale] =
+      values.length === 1 || values.some((value) => !/%\d+\$lld/.test(value))
+        ? (plural.other ?? Object.values(plural)[0]) : { variations: { plural } }
+  }
+  for (const locale of Object.keys(catalogs)) if (!localizations[locale]) missing.push(`${key} (${locale})`)
+  catalog.strings[key] = { extractionState: 'manual', localizations }
+  added += 1
+}
+catalog.strings = Object.fromEntries(Object.entries(catalog.strings).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+writeFileSync(out, JSON.stringify(catalog, null, 2) + '\n')
+console.log(`added ${added} keys`)
+if (missing.length) {
+  console.error(`no text for:\n  ${missing.join('\n  ')}`)
+  process.exitCode = 1
+}

@@ -25267,29 +25267,6 @@
         }
       }
     },
-    "bots.groups.loadEarlierMessages": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Load earlier messages"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "加载更早的消息"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "載入較早的訊息"
-          }
-        }
-      }
-    },
     "bots.groups.linkUnavailable": {
       "extractionState": "manual",
       "localizations": {
@@ -25355,6 +25332,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "部分群聊資料無法載入"
+          }
+        }
+      }
+    },
+    "bots.groups.loadEarlierMessages": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load earlier messages"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加载更早的消息"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "載入較早的訊息"
           }
         }
       }
@@ -26139,29 +26139,6 @@
         }
       }
     },
-    "bots.groups.roomUnavailable": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This group chat is unavailable."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此群聊不可用。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此群聊無法使用。"
-          }
-        }
-      }
-    },
     "bots.groups.retryAttachment": {
       "extractionState": "manual",
       "localizations": {
@@ -26181,6 +26158,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "重試上傳附件"
+          }
+        }
+      }
+    },
+    "bots.groups.roomUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This group chat is unavailable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此群聊不可用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此群聊無法使用。"
           }
         }
       }
@@ -57695,29 +57695,6 @@
         }
       }
     },
-    "chat.composer.shortPlaceholder": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ask anything"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "随心输入"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "隨心輸入"
-          }
-        }
-      }
-    },
     "chat.composer.saveEditedMessage": {
       "extractionState": "manual",
       "localizations": {
@@ -57875,6 +57852,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "引導下一則"
+          }
+        }
+      }
+    },
+    "chat.composer.shortPlaceholder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask anything"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "随心输入"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隨心輸入"
           }
         }
       }
@@ -124292,6 +124292,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在中止…"
+          }
+        }
+      }
+    },
+    "sourceControl.conflictAbort.confirmMergeTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abort the merge?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要中止合并吗？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要中止合併嗎？"
+          }
+        }
+      }
+    },
+    "sourceControl.conflictAbort.confirmMessage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The branch goes back to where it was, and the resolved files are lost."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分支会恢复到之前的状态，已解决冲突的文件会丢失"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分支會回到先前的狀態，已完成的衝突解決結果將會遺失。"
+          }
+        }
+      }
+    },
+    "sourceControl.conflictAbort.confirmRebaseTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abort the rebase?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要中止变基吗？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要中止重定基底嗎？"
           }
         }
       }
