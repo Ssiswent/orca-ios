@@ -126,6 +126,8 @@ public struct BotMemoryChange: Sendable, Equatable, Identifiable {
     /// Orca put back what a chat's write dropped.
     case kept
     case owner
+    /// The owner, through the Orca CLI.
+    case cli
     /// The bot's own Forget.
     case bot
     case undo
@@ -151,7 +153,7 @@ public struct BotMemoryChange: Sendable, Equatable, Identifiable {
     switch json["by"]?["kind"]?.stringValue {
     case "chat"?: by = .chat(source: json["by"]?["source"]?.stringValue)
     case "kept"?: by = .kept
-    case "owner"?: by = .owner
+    case "owner"?: by = json["by"]?["via"]?.stringValue == "cli" ? .cli : .owner
     case "bot"?: by = .bot
     case "undo"?: by = .undo
     case "tidy-up"?: by = .tidyUp

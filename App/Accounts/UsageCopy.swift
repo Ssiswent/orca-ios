@@ -56,6 +56,15 @@ enum UsageCopy {
     return message == label ? (nil, label) : (label, message)
   }
 
+  /// When a figure kept from an earlier window was read (earlier-reading-copy.ts).
+  static func earlierReading(_ usage: ProviderUsage) -> String? {
+    guard usage.provider == "muse", usage.metadata.failureKind == "usage-not-reported", usage.weekly != nil, let at = usage.updatedAt
+    else { return nil }
+    let time = Date(timeIntervalSince1970: at / 1000).formatted(.dateTime.month(.abbreviated).day().hour().minute())
+    return String(
+      format: String(localized: "auto.components.status.bar.UsageRosterPanel.earlierReading", defaultValue: "Earlier reading from %1$@"), time)
+  }
+
   /// The desktop's sentence in this phone's language, when it is one both know.
   static func known(_ raw: String) -> String {
     let message = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -111,6 +120,8 @@ enum UsageCopy {
       return String(localized: "auto.components.status.bar.tooltip.bf2e739f18", defaultValue: "Sign-in unavailable")
     case ("claude", "cli-unavailable"), ("claude", "usage-unavailable"):
       return unavailable()
+    case ("muse", "usage-not-reported"):
+      return String(localized: "auto.components.status.bar.tooltip.muse.notReported.label", defaultValue: "No usage in this window yet")
     case ("claude", "missing-credentials"):
       return String(localized: "accounts.claude.usageSignInLabel", defaultValue: "Sign in again")
     case (_, "network"):

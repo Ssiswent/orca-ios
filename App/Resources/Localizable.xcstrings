@@ -27104,6 +27104,77 @@
         }
       }
     },
+    "auto.components.status.bar.UsageRosterPanel.earlierReading": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earlier reading from %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "较早的读数：%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "較早的讀數：%1$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Früherer Stand vom %1$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lectura anterior del %1$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relevé antérieur du %1$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 時点の以前の値"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@에 확인한 이전 값"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leitura anterior de %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Более ранние данные: %1$@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önceki veri: %1$@"
+          }
+        }
+      }
+    },
     "auto.components.status.bar.tooltip.0d8d7cfe15": {
       "extractionState": "manual",
       "localizations": {
@@ -29276,6 +29347,77 @@
           "stringUnit": {
             "state": "translated",
             "value": "Orca’nın çalıştığı bilgisayarda bir terminal açıp vibe komutunu çalıştırın. Başlamasını bekleyip kullanımı tekrar sorgulayın."
+          }
+        }
+      }
+    },
+    "auto.components.status.bar.tooltip.muse.notReported.label": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No usage in this window yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此窗口暂无用量"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此時段尚無用量"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Nutzung in diesem Zeitfenster"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún sin uso en esta ventana"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas encore d'utilisation dans cette fenêtre"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この期間の使用量はまだありません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 기간에는 아직 사용량 없음"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ainda sem uso nesta janela"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В этом окне использования пока нет"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu pencerede henüz kullanım yok"
           }
         }
       }
@@ -35871,6 +36013,77 @@
           "stringUnit": {
             "state": "translated",
             "value": "Muse kullanımı kullanılamıyor. Bu hesabın Muse abonelik kotası yok."
+          }
+        }
+      }
+    },
+    "auto.lib.rateLimits.errors.museUsageNotReported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muse has not reported usage in this window yet. Usage appears after you next use Muse."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muse 尚未报告此窗口的用量。下次使用 Muse 后会显示。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muse 尚未回報此時段的用量。下次使用 Muse 後會顯示。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muse hat in diesem Zeitfenster noch keine Nutzung gemeldet. Sie erscheint, sobald du Muse das nächste Mal verwendest."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muse aún no ha informado del uso en esta ventana. Aparecerá la próxima vez que uses Muse."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muse n'a pas encore signalé d'utilisation dans cette fenêtre. Elle s'affichera après votre prochaine utilisation de Muse."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muse はこの期間の使用量をまだ報告していません。次に Muse を使用すると表示されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muse가 이 기간의 사용량을 아직 보고하지 않았습니다. 다음에 Muse를 사용하면 표시됩니다."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Muse ainda não informou o uso nesta janela. Ele aparecerá depois que você usar o Muse novamente."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muse ещё не сообщил об использовании в этом окне. Данные появятся после следующего использования Muse."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muse bu pencerede henüz kullanım bildirmedi. Kullanım, Muse'u bir sonraki kullanımınızdan sonra görünür."
           }
         }
       }
@@ -475325,6 +475538,77 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ · Kaynak: %2$@"
+          }
+        }
+      }
+    },
+    "settings.bots.memoryHistory.cli": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From the Orca CLI"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自 Orca CLI"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "來自 Orca CLI"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Über die Orca-CLI"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desde la CLI de Orca"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depuis la CLI d’Orca"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca CLI から"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca CLI에서"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pela CLI do Orca"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Через Orca CLI"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca CLI üzerinden"
           }
         }
       }

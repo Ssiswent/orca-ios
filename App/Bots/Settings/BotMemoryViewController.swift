@@ -371,6 +371,7 @@ enum BotMemoryText {
       return source.map { String(localized: "settings.bots.memoryHistory.chatFrom", defaultValue: "\(chat) · from \($0)") } ?? chat
     case .kept: return String(localized: "settings.bots.memoryHistory.kept", defaultValue: "Orca · \(chat) wrote over it")
     case .owner: return String(localized: "settings.bots.memoryHistory.owner", defaultValue: "You, in Settings")
+    case .cli: return String(localized: "settings.bots.memoryHistory.cli", defaultValue: "From the Orca CLI")
     case .bot: return String(localized: "settings.bots.memoryHistory.bot", defaultValue: "Forget, from \(chat)")
     case .undo: return String(localized: "settings.bots.memoryHistory.undo", defaultValue: "Undo")
     case .tidyUp: return String(localized: "bots.memoryHistory.tidyUp", defaultValue: "Tidy-up")

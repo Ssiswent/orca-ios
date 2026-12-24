@@ -428,7 +428,7 @@ private final class UsageCard: PressableControl {
     }
     if sections.isEmpty, let balance = usage?.prepaidBalance { column.addArrangedSubview(PrepaidBalanceView(balance)) }
     if showsNote, let note = usage.flatMap({ UsageCopy.note(for: $0) }) {
-      let text = [note.label, note.message].compactMap { $0 }.joined(separator: "\n")
+      let text = [usage.flatMap(UsageCopy.earlierReading), note.label, note.message].compactMap { $0 }.joined(separator: "\n")
       column.addArrangedSubview(TextLabel(text, size: 13, color: Palette.textSecondary, lineHeight: 18, lines: 0))
     }
     onPressedChange = { [weak self] pressed in self?.backgroundColor = pressed ? Palette.translucentFill : nil }

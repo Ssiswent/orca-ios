@@ -691,6 +691,9 @@ private final class AccountRow: PressableControl {
       main.setCustomSpacing(Spacing.xs + 2, after: main.arrangedSubviews[main.arrangedSubviews.count - 2])
     }
     if let note = usage.flatMap({ UsageCopy.note(for: $0) }) {
+      if let earlier = usage.flatMap(UsageCopy.earlierReading) {
+        main.addArrangedSubview(TextLabel(earlier, size: Typography.metaSize, color: Palette.textMuted))
+      }
       if let label = note.label { main.addArrangedSubview(TextLabel(label, size: Typography.metaSize, color: Palette.textSecondary)) }
       main.addArrangedSubview(TextLabel(note.message, size: Typography.metaSize, color: Palette.textMuted, lines: 3))
     }

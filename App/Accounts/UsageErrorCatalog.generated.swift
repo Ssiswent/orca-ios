@@ -9,6 +9,7 @@ enum UsageErrorCatalog {
   }
 
   static let entries: [(match: Match, copy: () -> String)] = [
+    (.text("Muse has not reported usage in this window yet. Usage appears after you next use Muse."), { String(localized: "auto.lib.rateLimits.errors.museUsageNotReported", defaultValue: "Muse has not reported usage in this window yet. Usage appears after you next use Muse.") }),
     (.text("Session cookie not configured"), { String(localized: "auto.lib.rateLimits.errors.sessionCookieNotConfigured", defaultValue: "Session cookie not configured") }),
     (.text("No auth cookie found — paste the full Cookie header from opencode.ai DevTools"), { String(localized: "auto.lib.rateLimits.errors.opencodeNoAuthCookie", defaultValue: "No auth cookie found — paste the full Cookie header from opencode.ai DevTools") }),
     (.text("No workspace ID found — set a Workspace ID override in settings"), { String(localized: "auto.lib.rateLimits.errors.opencodeNoWorkspaceId", defaultValue: "No workspace ID found — set a Workspace ID override in settings") }),
