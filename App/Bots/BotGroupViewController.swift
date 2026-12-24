@@ -76,6 +76,9 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
   private let suggestions = ChatSuggestionPanel()
   private let toBottom = UIButton(configuration: .glass())
   private let dim = UIView()
+  /// Half open like a laptop: the room above the crease, what is typed or answered below it, then other sessions.
+  private let creaseLayout = CreaseLayout()
+  private var shelf: AgentsViewController?
 
   init(session: HostSession, group: BotGroup, threadId: String? = nil) {
     self.session = session
@@ -141,21 +144,25 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
       table.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
       table.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
       table.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-      table.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
       input.topAnchor.constraint(greaterThanOrEqualTo: table.topAnchor),
       input.leadingAnchor.constraint(equalTo: table.leadingAnchor),
       input.trailingAnchor.constraint(equalTo: table.trailingAnchor),
-      input.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
       dim.topAnchor.constraint(equalTo: table.frameLayoutGuide.topAnchor),
       dim.leadingAnchor.constraint(equalTo: table.frameLayoutGuide.leadingAnchor),
       dim.trailingAnchor.constraint(equalTo: table.frameLayoutGuide.trailingAnchor),
       dim.bottomAnchor.constraint(equalTo: table.frameLayoutGuide.bottomAnchor),
-      toBottom.bottomAnchor.constraint(equalTo: input.topAnchor, constant: -Spacing.sm),
       toBottom.trailingAnchor.constraint(equalTo: table.trailingAnchor, constant: -Spacing.lg),
       suggestions.leadingAnchor.constraint(equalTo: input.leadingAnchor),
       suggestions.trailingAnchor.constraint(equalTo: input.trailingAnchor),
-      suggestions.bottomAnchor.constraint(equalTo: composer.topAnchor),
     ])
+    creaseLayout.rest = [
+      table.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+      input.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+      toBottom.bottomAnchor.constraint(equalTo: input.topAnchor, constant: -Spacing.sm),
+      suggestions.bottomAnchor.constraint(equalTo: composer.topAnchor),
+    ]
+    NSLayoutConstraint.activate(creaseLayout.rest)
+    registerForTraitChanges([CreaseTrait.self]) { (self: Self, _) in self.view.setNeedsLayout() }
     view.keyboardLayoutGuide.usesBottomSafeArea = true
     composer.onSend = { [weak self] text, attachments, _ in self?.send(text, attachments: attachments) }
     composer.dictationPlace = { [weak self] in (self?.session, nil) }
@@ -220,6 +227,62 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
       render(followTail: true)
     }
     updateControls()
+  }
+
+  override func viewWillLayoutSubviews() {
+    super.viewWillLayoutSubviews()
+    creaseLayout.update(view) { band in
+      let fold = view.topAnchor
+      return [
+        table.bottomAnchor.constraint(equalTo: fold, constant: band.minY),
+        input.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor),
+        toBottom.bottomAnchor.constraint(lessThanOrEqualTo: input.topAnchor, constant: -Spacing.sm),
+        suggestions.bottomAnchor.constraint(lessThanOrEqualTo: composer.topAnchor),
+      ]
+        + [
+          // A tall draft pushes up past the crease, never under the keyboard.
+          input.topAnchor.constraint(equalTo: fold, constant: band.maxY + Spacing.sm),
+          toBottom.bottomAnchor.constraint(equalTo: fold, constant: band.minY - Spacing.sm),
+          suggestions.bottomAnchor.constraint(equalTo: fold, constant: band.minY),
+        ].map { $0.priority = .defaultHigh; return $0 }
+    }
+    followShelf()
+  }
+
+  /// Under the composer, the sessions to switch to, as below any chat; the keyboard takes their place.
+  private func followShelf() {
+    guard let band = creaseLayout.band else {
+      guard let shelf else { return }
+      shelf.willMove(toParent: nil)
+      shelf.view.removeFromSuperview()
+      shelf.removeFromParent()
+      self.shelf = nil
+      return
+    }
+    if let shelf {
+      let typing = view.keyboardLayoutGuide.layoutFrame.minY < band.maxY
+      // A tall composer leaves it a sliver.
+      shelf.view.isHidden = typing || (1..<120).contains(shelf.view.frame.height)
+      return
+    }
+    let shelf = AgentsViewController()
+    self.shelf = shelf
+    shelf.onOpen = { [weak self] host, row in
+      guard let navigation = self?.navigationController else { return }
+      let next = SessionViewController(
+        session: host, worktreeId: row.worktreeId, sessionId: row.agent.orcaSessionId, paneKey: row.agent.paneKey)
+      navigation.setViewControllers(navigation.viewControllers.dropLast() + [next], animated: false)
+    }
+    addChild(shelf)
+    shelf.view.translatesAutoresizingMaskIntoConstraints = false
+    view.insertSubview(shelf.view, aboveSubview: table)
+    NSLayoutConstraint.activate([
+      shelf.view.topAnchor.constraint(equalTo: input.bottomAnchor, constant: Spacing.sm),
+      shelf.view.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+      shelf.view.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+      shelf.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+    ])
+    shelf.didMove(toParent: self)
   }
 
   override func viewDidLayoutSubviews() {
