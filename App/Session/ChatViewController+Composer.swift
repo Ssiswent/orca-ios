@@ -308,7 +308,7 @@ extension ChatViewController {
         guard model.takeOffline(id) != nil else { return }
         giveBack(waiting.text, waiting.attachments, skills: waiting.skills)
         composer.focus()
-      case .moveUp, .moveDown: break
+      case .moveUp, .moveDown, .move: break
       }
       return
     }
@@ -328,6 +328,7 @@ extension ChatViewController {
       case .edit: await edit(cards[index].message)
       case .moveUp: await move(id, before: cards[index - 1].id)
       case .moveDown: await move(id, before: index + 2 < cards.count ? cards[index + 2].id : nil)
+      case .move(let next): await move(id, before: next)
       }
     }
   }
@@ -337,8 +338,11 @@ extension ChatViewController {
     switch await model.moveQueued(id, before: next) {
     case .success(true): break
     case .success(false):
+      composerParts.queue.redraw()
       say(String(localized: "chat.queuedMessages.queueChangedMove", defaultValue: "This queue changed. Try moving the message again."))
-    case .failure(let refusal): say(refusal)
+    case .failure(let refusal):
+      composerParts.queue.redraw()
+      say(refusal)
     }
   }
 
