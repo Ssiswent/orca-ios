@@ -18,7 +18,9 @@ final class ChatViewController: UIViewController {
   private var dataSource: UICollectionViewDiffableDataSource<Int, ChatLine>!
   let composer = ChatComposerView()
   /// What the next message quotes, shown over the composer until sent or dismissed.
-  private let quoteBar = ChatQuoteBar()
+  let trays = ChatTrays()
+  let composerParts = ChatComposerParts()
+  let quoteBar = ChatQuoteBar()
   private let dock = ChatDockView()
   private let suggestions = ChatSuggestionPanel()
   /// Dims the chat behind a full-screen composer.
@@ -60,10 +62,8 @@ final class ChatViewController: UIViewController {
   private var lastWorking: Bool?
   /// Ticks each second while a line on screen counts time.
   private var liveClock: Timer?
-  /// Questions this screen already opened on its own; closing one never reopens it unasked.
-  private var presentedPrompts: Set<String> = []
   var followsBottom = true
-  private let links = ChatLinkHandler()
+  let links = ChatLinkHandler()
   /// Called when the agent starts or stops, or its latest words change: (working, latest text).
   var onActivity: ((Bool, String?) -> Void)?
   /// Types a command in a new terminal on the computer, such as an agent's login.
@@ -121,6 +121,7 @@ final class ChatViewController: UIViewController {
     quoteBar.isHidden = true
     quoteBar.onDismiss = { [weak self] in self?.setQuote(nil) }
     view.addSubview(quoteBar)
+    view.addSubview(trays)
     view.addSubview(suggestions)
     collection.translatesAutoresizingMaskIntoConstraints = false
 
@@ -157,6 +158,9 @@ final class ChatViewController: UIViewController {
       quoteBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Spacing.lg),
       quoteBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Spacing.lg),
       quoteBar.bottomAnchor.constraint(equalTo: composer.topAnchor, constant: -Spacing.xs),
+      trays.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      trays.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      dock.bottomAnchor.constraint(equalTo: trays.topAnchor),
 
       toBottom.bottomAnchor.constraint(equalTo: model.isTerminalChat ? composer.topAnchor : dock.topAnchor, constant: -Spacing.sm),
       suggestions.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -167,33 +171,11 @@ final class ChatViewController: UIViewController {
       dim.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       dim.bottomAnchor.constraint(equalTo: view.bottomAnchor),
     ])
-    dockAboveQuote = dock.bottomAnchor.constraint(equalTo: composer.topAnchor)
+    dockAboveQuote = trays.bottomAnchor.constraint(equalTo: composer.topAnchor)
     dockAboveQuote?.isActive = true
     view.keyboardLayoutGuide.usesBottomSafeArea = true
 
-    // What was typed here before, and not sent, comes back.
-    if !model.isTerminalChat {
-      let draft = ChatDraftStore.load(model.sessionId)
-      composer.restore(text: draft.text, attachments: draft.attachments)
-      NotificationCenter.default.addObserver(
-        self, selector: #selector(saveDraft), name: UIApplication.willResignActiveNotification, object: nil)
-    }
-    composer.onSend = { [weak self] typed, attachments, queue in
-      guard let self else { return }
-      if let question = ChatCommand.sideQuestion(typed), self.onSideQuestion != nil {
-        self.askAside(question, typed: typed, attachments: attachments)
-        return
-      }
-      // A quote goes first, as a Markdown block quote the agent reads as quoted.
-      let text = ChatQuote.wrap(self.quoteBar.quoted, around: typed)
-      self.setQuote(nil)
-      ChatDraftStore.save(self.model.sessionId, text: "", attachments: [])
-      self.followsBottom = true
-      self.expectPin()
-      Task {
-        if let refusal = await self.model.submit(text: text, attachments: attachments, queue: queue) { self.say(refusal) }
-      }
-    }
+    setUpComposer()
     composer.onToken = { [weak self] token in self?.suggest(token) }
     let uploader = model
     composer.upload = { attachment, progress in try await uploader.upload(attachment, progress: progress) }
@@ -206,6 +188,7 @@ final class ChatViewController: UIViewController {
     composer.onFullScreen = { [weak self] progress in
       self?.dim.alpha = 0.22 * progress
       self?.dock.alpha = 1 - progress
+      self?.trays.alpha = 1 - progress
     }
     composer.contextRing.addAction(
       UIAction { [weak self] _ in
@@ -222,24 +205,6 @@ final class ChatViewController: UIViewController {
     dock.onOpen = { [weak self] task in self?.openBackgroundTask(task) }
     dock.onSubagent = { [weak self] agent in self?.openSubagent(agent) }
     dock.onWorker = { [weak self] worker in self?.openWorker(worker.id) }
-    dock.onQueued = { [weak self] message, action in
-      guard let self else { return }
-      Task {
-        switch action {
-        case .send:
-          if let refusal = await self.model.queuedMessage(message.id, send: true) { self.say(refusal) }
-        case .delete:
-          if let refusal = await self.model.queuedMessage(message.id, send: false) { self.say(refusal) }
-        case .edit:
-          // Back into the composer to change, out of the queue.
-          if let refusal = await self.model.queuedMessage(message.id, send: false) {
-            self.say(refusal)
-          } else {
-            self.composer.setText(message.text)
-          }
-        }
-      }
-    }
     dock.onCancelSwitch = { [weak self] in self?.pickAgent(nil) }
     dock.onGoal = { [weak self] change in
       guard let self else { return }
@@ -298,7 +263,7 @@ final class ChatViewController: UIViewController {
     if readOnly && !model.isTerminalChat {
       top = view.bounds.height - view.safeAreaInsets.bottom
     } else {
-      top = !dock.isHidden ? dock.frame.minY : !quoteBar.isHidden ? quoteBar.frame.minY : composer.frame.minY
+      top = !dock.isHidden ? dock.frame.minY : min(trays.frame.minY, quoteBar.isHidden ? composer.frame.minY : quoteBar.frame.minY)
     }
     let bottom = view.bounds.height - top + Spacing.sm - view.safeAreaInsets.bottom
     // Rows wrap at the list's width: a new width measures them all again.
@@ -376,7 +341,6 @@ final class ChatViewController: UIViewController {
         tasks: model.transcript.backgroundTasks,
         subagents: model.transcript.subagents.map(currentSubagent).filter { $0.state == "working" },
         workers: model.workers.filter(\.isWorking), stopsAll: model.transcript.stopsBackgroundTasks, goal: model.goal,
-        queued: model.transcript.queuedMessages,
         pending: model.pendingSwitch.map { target in
           ChatDockView.PendingAgent(
             agent: target.agent, name: Self.agentName(target.agent), viaCli: target.via == "cli",
@@ -390,7 +354,7 @@ final class ChatViewController: UIViewController {
       Task { await model.loadOlder() }
     }
     view.setNeedsLayout()
-    presentNewPrompt()
+    updateTrays()
     updateModelChip()
     composer.contextRing.show(model.options?.contextUsage)
     // The newest words of the current turn: its latest answer, else what was asked, never the last turn's reply.
@@ -1081,11 +1045,6 @@ final class ChatViewController: UIViewController {
     model.stopWatchingWorkers()
   }
 
-  @objc private func saveDraft() {
-    guard !model.isTerminalChat else { return }
-    ChatDraftStore.save(model.sessionId, text: composer.draftText, attachments: composer.attachments)
-  }
-
   /// The chat for picture in picture: what the agent is doing now, then its newest words, calls and thoughts.
   func pipLines() -> (working: Bool, lines: [(text: String, style: PiPFrame.Style)]) {
     var lines: [(text: String, style: PiPFrame.Style)] = []
@@ -1267,8 +1226,8 @@ final class ChatViewController: UIViewController {
 
   /// A message that didn't go: send it again, or take it out of the chat.
   private func offerRetry(_ send: PendingSend) {
-    let reason: String =
-      if case .failed(let reason) = send.state, !reason.isEmpty { reason } else {
+    let reason: String? =
+      if case .failed(let reason) = send.state { reason.isEmpty ? nil : reason } else {
         String(localized: "session.failure.unconfirmed", defaultValue: "Couldn't confirm whether this was sent. It hasn't been resent.")
       }
     let sheet = UIAlertController(
@@ -1292,12 +1251,6 @@ final class ChatViewController: UIViewController {
 
   /// The sheet offering to resend a message, closed if the message goes on its own meanwhile.
   private var retrySheet: (id: String, sheet: UIAlertController)?
-
-  func say(_ message: String) {
-    let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
-    alert.addAction(UIAlertAction(title: String(localized: "common.ok", defaultValue: "OK"), style: .default))
-    present(alert, animated: true)
-  }
 
   // MARK: Attach
 
@@ -1359,6 +1312,7 @@ final class ChatViewController: UIViewController {
       self.composer.alpha = 0
       self.dock.alpha = 0
       self.quoteBar.alpha = 0
+      self.trays.alpha = 0
     }
   }
 
@@ -1371,6 +1325,7 @@ final class ChatViewController: UIViewController {
       self.composer.alpha = 1
       self.dock.alpha = 1
       self.quoteBar.alpha = 1
+      self.trays.alpha = 1
     } completion: { _ in
       panel.willMove(toParent: nil)
       panel.view.removeFromSuperview()
@@ -1706,29 +1661,6 @@ final class ChatViewController: UIViewController {
     }
   }
 
-  /// A question that arrives while this chat is on screen opens its sheet once.
-  private func presentNewPrompt() {
-    guard !model.isTerminalChat, view.window != nil, presentedViewController == nil,
-      let id = projection.waiting.first(where: { !presentedPrompts.contains($0) }), let item = projection.items[id]
-    else { return }
-    presentedPrompts.insert(id)
-    presentPrompt(item)
-  }
-
-  private func presentPrompt(_ item: TranscriptItem) {
-    guard !model.isTerminalChat, presentedViewController == nil,
-      let sheet = PromptSheetController.sheet(item: item, onAnswer: { [weak self] response in
-        switch response {
-        case .option(let id): return await self?.model.respond(to: item, optionId: id)
-        case .answers(let answers): return await self?.model.answer(item, with: answers)
-        }
-      })
-    else { return }
-    presentedPrompts.insert(item.id)
-    present(sheet, animated: true)
-  }
-
-  /// "1s", "2m 3s": the reasoning row's own short form, unlocalised as the official row writes it.
   static func promptTitle(_ item: TranscriptItem) -> String? {
     switch item.body {
     case .approval(let prompt), .question(let prompt): prompt.title
@@ -1779,7 +1711,7 @@ final class ChatViewController: UIViewController {
     }
   }
 
-  private func expectPin() {
+  func expectPin() {
     pinExpected = (newestOwnLine, .now)
   }
 
@@ -1969,7 +1901,7 @@ final class ChatViewController: UIViewController {
 
   /// Asks `/btw`'s question in a fork through the newest finished answer; while a reply runs, or before
   /// the first, says why not and keeps the draft.
-  private func askAside(_ question: String, typed: String, attachments: [OutgoingAttachment]) {
+  func askAside(_ question: String, typed: String, attachments: [OutgoingAttachment]) {
     let refuse = { (reason: String) in
       self.composer.restore(text: typed, attachments: attachments)
       self.say(reason)
@@ -2006,10 +1938,10 @@ final class ChatViewController: UIViewController {
     composer.focus()
   }
 
-  private func setQuote(_ text: String?) {
+  func setQuote(_ text: String?) {
     quoteBar.show(text)
     dockAboveQuote?.isActive = false
-    dockAboveQuote = dock.bottomAnchor.constraint(equalTo: text == nil ? composer.topAnchor : quoteBar.topAnchor, constant: text == nil ? 0 : -Spacing.xs)
+    dockAboveQuote = trays.bottomAnchor.constraint(equalTo: text == nil ? composer.topAnchor : quoteBar.topAnchor, constant: text == nil ? 0 : -Spacing.xs)
     dockAboveQuote?.isActive = true
     UIView.animate(withDuration: 0.25) { self.view.layoutIfNeeded() }
   }
@@ -2200,7 +2132,7 @@ extension ChatViewController: UICollectionViewDelegateFlowLayout {
     case .backgroundRun(let id):
       if let run = projection.backgroundRuns[id] { openBackgroundRun(run) }
     case .prompt(let id):
-      if let item = projection.items[id] { presentPrompt(item) }
+      showPrompt(id)
     case .pending(let id):
       if let send = projection.pending[id] { offerRetry(send) }
     case .status(let id):
@@ -2248,68 +2180,6 @@ private final class HostedRowView<Content: UIView>: UIView {
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-}
-
-/// An approval or question waiting on the user: its title and one glass button per option, the allow
-/// option prominent.
-final class PromptCardView: UIView {
-  private let card = UIView()
-  private let title = TextLabel(size: 15, weight: .semibold, lines: 0)
-  private let detail = TextLabel(size: Typography.bodySize, color: Palette.textSecondary, lineHeight: 20, lines: 6)
-  private let buttons = UIStackView()
-
-  init() {
-    super.init(frame: .zero)
-    card.translatesAutoresizingMaskIntoConstraints = false
-    card.backgroundColor = Palette.bgPanel
-    card.layer.cornerRadius = Radius.surface
-    card.layer.borderWidth = 1
-    buttons.axis = .vertical
-    buttons.spacing = Spacing.sm
-    let stack = UIStackView(arrangedSubviews: [title, detail, buttons])
-    stack.axis = .vertical
-    stack.spacing = Spacing.sm
-    stack.setCustomSpacing(Spacing.md, after: detail)
-    stack.translatesAutoresizingMaskIntoConstraints = false
-    addSubview(card)
-    card.addSubview(stack)
-    NSLayoutConstraint.activate([
-      card.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.sm),
-      card.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg),
-      card.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg),
-      card.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Spacing.sm),
-      stack.topAnchor.constraint(equalTo: card.topAnchor, constant: Spacing.lg),
-      stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Spacing.lg),
-      stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Spacing.lg),
-      stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Spacing.lg),
-    ])
-    card.layer.borderColor = Palette.floatingCardBorder.resolvedColor(with: traitCollection).cgColor
-  }
-
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  func show(_ item: TranscriptItem, onChoose: @escaping (String) -> Void) {
-    let prompt: TranscriptItem.Prompt
-    switch item.body {
-    case .approval(let value), .question(let value): prompt = value
-    default: return
-    }
-    title.text = prompt.title
-    detail.text = prompt.detail
-    detail.isHidden = (prompt.detail ?? "").isEmpty
-    buttons.arrangedSubviews.forEach { $0.removeFromSuperview() }
-    for option in prompt.options {
-      let primary = option.intent?.hasPrefix("allow") ?? false
-      var configuration: UIButton.Configuration = primary ? .prominentGlass() : .glass()
-      configuration.title = option.label
-      configuration.baseForegroundColor = primary ? Palette.onAccent : Palette.textPrimary
-      if primary { configuration.baseBackgroundColor = Palette.accentBlue }
-      let button = UIButton(configuration: configuration)
-      button.isEnabled = prompt.isPending
-      button.addAction(UIAction { _ in onChoose(option.id) }, for: .primaryActionTriggered)
-      buttons.addArrangedSubview(button)
-    }
-  }
 }
 
 extension ChatViewController: PHPickerViewControllerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate,

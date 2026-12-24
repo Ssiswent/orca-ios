@@ -12,9 +12,6 @@ final class ChatDockView: UIView {
   var onSubagent: ((ChatSubagent) -> Void)?
   var onWorker: ((ChatWorker) -> Void)?
   var onGoal: ((ChatSessionModel.GoalChange) -> Void)?
-  enum QueuedAction { case send, edit, delete }
-  var onQueued: ((QueuedMessage, QueuedAction) -> Void)?
-
   /// The agent the next message goes to, when it isn't the chat's own.
   struct PendingAgent: Equatable {
     var agent: String
@@ -33,7 +30,6 @@ final class ChatDockView: UIView {
   private var workers: [ChatWorker] = []
   private var stopsAll = false
   private var goal: ChatOptions.Goal?
-  private var queued: [QueuedMessage] = []
   private var pending: PendingAgent?
   /// What the row shows, segment by segment: while it stays the same the buttons stay, so an open menu
   /// isn't torn down by a running task's ticking time or tokens.
@@ -80,16 +76,15 @@ final class ChatDockView: UIView {
 
   func show(
     tasks: [BackgroundTask], subagents: [ChatSubagent], workers: [ChatWorker], stopsAll: Bool,
-    goal: ChatOptions.Goal?, queued: [QueuedMessage], pending: PendingAgent? = nil
+    goal: ChatOptions.Goal?, pending: PendingAgent? = nil
   ) {
     guard tasks != self.tasks || subagents != self.subagents || workers != self.workers || stopsAll != self.stopsAll
-      || goal != self.goal || queued != self.queued || pending != self.pending else { return }
+      || goal != self.goal || pending != self.pending else { return }
     self.tasks = tasks
     self.subagents = subagents
     self.workers = workers
     self.stopsAll = stopsAll
     self.goal = goal
-    self.queued = queued
     self.pending = pending
     redraw()
   }
@@ -122,13 +117,6 @@ final class ChatDockView: UIView {
       segments.append((title, { [unowned self] in
         self.segment(icon: .workflow, title: title) { [weak self] in self?.workerMenu() }
       }))
-    }
-    if !queued.isEmpty {
-      let title = String.localizedStringWithFormat(
-        String(localized: "chat.queuedMessages.queuedCount", defaultValue: "%lld queued"), queued.count)
-      segments.insert((title, { [unowned self] in
-        self.segment(icon: .listEnd, title: title) { [weak self] in self?.queuedMenu() }
-      }), at: 0)
     }
     if let goal {
       segments.append(("goal \(goal)", { [unowned self] in self.goalSegment(goal) }))
@@ -268,40 +256,6 @@ final class ChatDockView: UIView {
     case "waiting": String(localized: "session.backgroundTask.stateWaiting", defaultValue: "Waiting")
     default: String(localized: "chat.subagentGroup.stateUnverifiable", defaultValue: "Unverified")
     }
-  }
-
-  /// Each queued message as a submenu: send it now, take it back to edit, or delete it (confirmed).
-  private func queuedMenu() -> UIMenu {
-    UIMenu(children: queued.map { message in
-      let delete = String(localized: "chat.queuedMessages.deleteMessage", defaultValue: "Delete message")
-      let title = message.text.replacingOccurrences(of: "\n", with: " ")
-      let submenu = UIMenu(
-        title: title.isEmpty ? "…" : String(title.prefix(80)), image: Lucide.messageSquare.image(size: 18),
-        children: [
-          UIAction(
-            title: String(localized: "chat.composer.sendSteer", defaultValue: "Steer"), image: Lucide.send.image(size: 18)
-          ) { [weak self] _ in self?.onQueued?(message, .send) },
-          UIAction(
-            title: String(localized: "chat.queuedMessages.editMessage", defaultValue: "Edit message"),
-            image: Lucide.pencil.image(size: 18)
-          ) { [weak self] _ in self?.onQueued?(message, .edit) },
-          UIMenu(
-            title: delete, image: Lucide.trash2.image(size: 18), options: .destructive,
-            children: [
-              UIAction(title: delete, attributes: .destructive) { [weak self] _ in self?.onQueued?(message, .delete) }
-            ]),
-        ])
-      submenu.subtitle =
-        message.state == "returned"
-        ? String(localized: "chat.queuedMessages.pausedState", defaultValue: "Paused")
-        : String(localized: "chat.queuedMessages.queuedState", defaultValue: "Queued")
-      if let agent = message.targetAgent {
-        submenu.subtitle = String(
-          format: String(localized: "chat.harnessSwitch.queuedMessageSwitchesTo", defaultValue: "Queued message switches to %@"),
-          NewWorkspaceViewController.agentNames[agent] ?? agent)
-      }
-      return submenu
-    })
   }
 
   /// "Switches to Codex for your next message", with the way back out of it.

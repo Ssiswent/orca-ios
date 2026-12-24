@@ -8,9 +8,17 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     case send, stop, loading, dictate
   }
 
-  /// The text and attachments, and whether to hold them until the running turn ends (queue) rather than
-  /// steer into it.
+  /// The text and attachments, and whether they go the other way than a tap does while the agent works.
   var onSend: ((String, [OutgoingAttachment], Bool) -> Void)?
+  /// Whether a message sent now would wait for the turn to end; the argument asks about the hold menu's other way.
+  var queuesSend: ((Bool) -> Bool)?
+  /// The words or the attachments changed.
+  var onDraftChange: (() -> Void)?
+  /// Skills picked from the menu for this message.
+  var skills: [PickedSkill] = []
+  /// A queued message is open here: sending saves it.
+  private(set) var isEditingMessage = false
+  private var takesAttachments = true
   var onStop: (() -> Void)?
   var onHeightChange: (() -> Void)?
   /// The + menu's sources: photos, the camera, files. The composer pastes on its own.
@@ -26,7 +34,12 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
 
   let textView = ComposerTextView()
   /// What goes with the next message, shown as chips above the text.
-  private(set) var attachments: [OutgoingAttachment] = [] { didSet { drawAttachments() } }
+  private(set) var attachments: [OutgoingAttachment] = [] {
+    didSet {
+      drawAttachments()
+      onDraftChange?()
+    }
+  }
   private let attachmentStrip = UIScrollView()
   private let attachmentRow = UIStackView()
   private let placeholder = TextLabel(size: 16, color: Palette.textMuted, lines: 1)
@@ -194,7 +207,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     grabberArea.accessibilityLabel = String(localized: "orcaios.composer.fullScreen", defaultValue: "Full screen editor")
     textView.onHardwareReturn = { [weak self] in
       guard self?.sendButton.action == .send else { return }
-      self?.send(queue: (self?.working ?? false) && SendWhileWorking.current == .queue)
+      self?.send(alternate: false)
     }
     // The text sits under the attachment chips when there are any.
     textTop = textView.topAnchor.constraint(equalTo: surface.contentView.topAnchor, constant: Spacing.md + 2)
@@ -449,6 +462,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   func textViewDidChange(_ textView: UITextView) {
     refresh()
     reportToken()
+    onDraftChange?()
   }
 
   func textViewDidChangeSelection(_ textView: UITextView) {
@@ -502,7 +516,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       placeholder.textColor = readOnlyPlaceholder?.color ?? Palette.textMuted
       placeholder.isHidden = !textView.text.isEmpty
     }
-    let action: Action = !currentText.isEmpty || !attachments.isEmpty ? .send : working ? .stop : .dictate
+    let action: Action = !currentText.isEmpty || !attachments.isEmpty || isEditingMessage ? .send : working ? .stop : .dictate
     sendButton.set(sending ? .loading : action)
     // Held until every attachment is on the host.
     let waitingForUpload = action == .send && (reading > 0 || attachments.contains { $0.uploadedPath == nil })
@@ -559,8 +573,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   private func primaryTapped() {
     switch sendButton.action {
     case .send:
-      // While the agent works, a tap sends the way Settings › Chat UI says.
-      send(queue: working && SendWhileWorking.current == .queue)
+      send(alternate: false)
     case .stop:
       UIImpactFeedbackGenerator(style: .medium).impactOccurred()
       sendButton.set(.loading)
@@ -572,7 +585,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     }
   }
 
-  private func send(queue: Bool) {
+  private func send(alternate: Bool) {
     let text = textView.text ?? ""
     guard sendAvailable, !sending, !currentText.isEmpty || !attachments.isEmpty else { return }
     if !failedGroupUploads.isEmpty { return }
@@ -589,7 +602,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       attachments = []
       refresh()
     }
-    onSend?(text, outgoing, queue)
+    onSend?(text, outgoing, alternate)
     if fullScreenProgress > 0 { settleFullScreen(false) }
   }
 
@@ -623,7 +636,17 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   func setText(_ value: String) {
     textView.text = value
     refresh()
+    onDraftChange?()
     textView.becomeFirstResponder()
+  }
+
+  /// Opens or closes a queued message in the field. `takesAttachments`: whether its images can change too.
+  func setEditingMessage(_ editing: Bool, takesAttachments: Bool = true) {
+    isEditingMessage = editing
+    self.takesAttachments = takesAttachments
+    attach.isEnabled = takesAttachments
+    sendButton.savesEdit = editing
+    refresh()
   }
 
   // MARK: Dictation
@@ -643,6 +666,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
           guard let self else { return }
           self.textView.text = self.dictationBase + text
           self.refresh()
+          self.onDraftChange?()
         },
         onEnd: { [weak self] in self?.setListening(false) })
       if let refusal {
@@ -672,7 +696,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   private var reading = 0 { didSet { drawAttachments() } }
 
   func add(_ new: [OutgoingAttachment]) {
-    guard !new.isEmpty else { return }
+    guard !new.isEmpty, takesAttachments else { return }
     if groupPlaceholder != nil {
       guard !sending else { return }
       if let groupAttachmentNotice {
@@ -989,6 +1013,8 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
 /// The send button: a 30 pt circle in a 44 pt target, morphing between send, stop, loading and dictate.
 final class SendButton: UIControl {
   private(set) var action: ChatComposerView.Action = .dictate
+  /// Sending saves a queued message instead.
+  var savesEdit = false { didSet { if savesEdit != oldValue { apply(action, animated: false) } } }
   private let circle = UIView()
   private let glyph = UIImageView()
   private let arc = CAShapeLayer()
@@ -1037,7 +1063,8 @@ final class SendButton: UIControl {
       switch next {
       case .send:
         self.circle.backgroundColor = Palette.surfaceBright
-        self.glyph.image = Lucide.arrowUp.image(size: 16, strokeWidth: 2.6).withTintColor(Palette.bgBase, renderingMode: .alwaysOriginal)
+        self.glyph.image = (self.savesEdit ? Lucide.check : .arrowUp).image(size: 16, strokeWidth: 2.6)
+          .withTintColor(Palette.bgBase, renderingMode: .alwaysOriginal)
       case .stop:
         self.circle.backgroundColor = Palette.surfaceBright
         self.glyph.image = UIImage(systemName: "stop.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .bold))?
@@ -1053,6 +1080,7 @@ final class SendButton: UIControl {
     }
     accessibilityLabel =
       switch next {
+      case .send where savesEdit: String(localized: "chat.composer.saveEditedMessage", defaultValue: "Save edited message")
       case .send: String(localized: "chat.composer.sendMessage", defaultValue: "Send message")
       case .stop: String(localized: "session.smartKeys.stop", defaultValue: "Stop")
       case .loading: String(localized: "session.terminalMoreKeys.sending", defaultValue: "Sending…")
@@ -1140,20 +1168,23 @@ extension ChatComposerView: UIContextMenuInteractionDelegate {
   func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint)
     -> UIContextMenuConfiguration?
   {
-    guard working, sendButton.action == .send else { return nil }
+    guard working, !isEditingMessage, sendButton.action == .send else { return nil }
     return UIContextMenuConfiguration(actionProvider: { [weak self] _ in
-      let steer = UIAction(
-        title: String(localized: "chat.composer.sendSteer", defaultValue: "Steer"),
-        subtitle: String(localized: "chat.composer.sendSteerHint", defaultValue: "Goes into what the agent is doing now"),
-        image: Lucide.cornerDownRight.image(size: 18)
-      ) { _ in self?.send(queue: false) }
-      let queue = UIAction(
-        title: String(localized: "chat.composer.sendQueue", defaultValue: "Queue"),
-        subtitle: String(localized: "chat.composer.sendQueueHint", defaultValue: "Runs after the current turn"),
-        image: Lucide.listEnd.image(size: 18)
-      ) { _ in self?.send(queue: true) }
-      // The tap's own way last, nearest the finger, so the hold offers the other first.
-      return UIMenu(children: SendWhileWorking.current == .queue ? [steer, queue] : [queue, steer])
+      guard let self else { return nil }
+      // What a tap does comes first, checked.
+      return UIMenu(options: .singleSelection, children: [false, true].map { self.sendChoice(alternate: $0) })
     })
+  }
+
+  private func sendChoice(alternate: Bool) -> UIAction {
+    let queues = queuesSend?(alternate) ?? alternate
+    return UIAction(
+      title: queues
+        ? String(localized: "chat.composer.sendQueue", defaultValue: "Queue") : String(localized: "chat.composer.sendSteer", defaultValue: "Steer"),
+      subtitle: queues
+        ? String(localized: "chat.composer.sendQueueHint", defaultValue: "Runs after the current turn")
+        : String(localized: "chat.composer.sendSteerHint", defaultValue: "Goes into what the agent is doing now"),
+      image: (queues ? Lucide.listEnd : .cornerDownRight).image(size: 18), state: alternate ? .off : .on
+    ) { [weak self] _ in self?.send(alternate: alternate) }
   }
 }

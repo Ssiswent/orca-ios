@@ -1,0 +1,401 @@
+import OrcaCore
+import UIKit
+
+/// The cards over the composer, and what is kept while a queued message is open in it.
+@MainActor
+final class ChatComposerParts {
+  let error = ChatErrorBar()
+  let prompt = ChatPromptCard()
+  let queue = ChatQueueView()
+  let editing = ChatEditingBar()
+  /// The draft put aside for the message being edited.
+  var stash: ComposerStore.Draft?
+  var saving: Task<Void, Never>?
+  /// The request opened from its row, ahead of the oldest.
+  var preferredPrompt: String?
+}
+
+/// Sending, queueing and answering: everything between the composer and the chat.
+extension ChatViewController {
+  func setUpComposer() {
+    guard !model.isTerminalChat else { return }
+    let parts = composerParts
+    for card in [parts.error, parts.prompt, parts.queue, parts.editing] as [ChatTrayCard] { trays.addArrangedSubview(card) }
+    parts.error.onChange = { [weak self] in self?.traysChanged() }
+    parts.prompt.onChange = { [weak self] in self?.traysChanged() }
+    parts.prompt.onOpenURL = { [weak self] url in self.map { $0.links.open(url, from: $0, anchor: $0.composerParts.prompt) } }
+    parts.prompt.onRespond = { [weak self] prompt, response in await self?.respond(prompt, response) }
+    parts.prompt.onAttach = { [weak self] anchor in await self?.pickAnswerFiles(from: anchor) ?? [] }
+    parts.queue.onRow = { [weak self] id, action in self?.act(on: id, action) }
+    parts.queue.onQueue = { [weak self] action in self?.act(onQueue: action) }
+    parts.editing.onCancel = { [weak self] in self?.endEditingMessage() }
+    parts.editing.isHidden = true
+
+    model.isBotChat = isBotChat
+    model.followUpOverride = SendWhileWorking.current.queues
+    // What was written here before, and not sent, comes back.
+    let draft = ChatDraftStore.load(model.sessionId)
+    composer.skills = draft.skills
+    composer.restore(text: draft.text, attachments: draft.attachments)
+    NotificationCenter.default.addObserver(self, selector: #selector(saveDraft), name: UIApplication.willResignActiveNotification, object: nil)
+    composer.onDraftChange = { [weak self] in self?.saveDraftSoon() }
+    composer.queuesSend = { [weak self] alternate in
+      guard let self else { return alternate }
+      self.model.followUpOverride = SendWhileWorking.current.queues
+      return self.model.queues(alternate: alternate)
+    }
+    composer.onSend = { [weak self] typed, attachments, alternate in self?.send(typed, attachments, alternate: alternate) }
+  }
+
+  // MARK: Draft
+
+  @objc func saveDraft() {
+    guard !model.isTerminalChat else { return }
+    composerParts.saving?.cancel()
+    composerParts.saving = nil
+    // A queued message open in the field is the host's; the draft is what it displaced.
+    let draft = composerParts.stash ?? .init(text: composer.draftText, attachments: composer.attachments, skills: composer.skills)
+    ChatDraftStore.save(model.sessionId, text: draft.text, attachments: draft.attachments, skills: draft.skills)
+  }
+
+  /// Shortly after the last change, so being killed loses at most a moment's typing.
+  private func saveDraftSoon() {
+    composerParts.saving?.cancel()
+    composerParts.saving = Task { [weak self] in
+      guard (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
+      self?.saveDraft()
+    }
+  }
+
+  // MARK: Send
+
+  private func send(_ typed: String, _ attachments: [OutgoingAttachment], alternate: Bool) {
+    if model.queueEdit != nil {
+      saveEditedMessage(typed, attachments)
+      return
+    }
+    if let question = ChatCommand.sideQuestion(typed), onSideQuestion != nil {
+      askAside(question, typed: typed, attachments: attachments)
+      return
+    }
+    let skills = composer.skills
+    composer.skills = []
+    // A quote goes first, as a Markdown block quote the agent reads as quoted.
+    let text = ChatQuote.wrap(quoteBar.quoted, around: typed)
+    setQuote(nil)
+    saveDraft()
+    model.followUpOverride = SendWhileWorking.current.queues
+    followsBottom = true
+    expectPin()
+    Task {
+      if let refusal = await model.submit(text: text, attachments: attachments, skills: skills, alternate: alternate) { say(refusal) }
+    }
+  }
+
+  /// Why something didn't happen: beside the composer while it shows, else over the screen.
+  func say(_ message: String) {
+    guard !message.isEmpty else { return }
+    if !readOnly, view.window != nil, presentedViewController == nil, !composer.isHidden {
+      composerParts.error.show(message)
+    } else {
+      Toast.shared.show(message, kind: .error)
+    }
+  }
+
+  func say(_ refusal: ChatWriteRefusal) { say(Self.words(for: refusal)) }
+
+  static func words(for refusal: ChatWriteRefusal) -> String {
+    if refusal.code == ChatWriteRefusal.unknownOutcome {
+      return String(localized: "session.writeNotice.outcomeUnknown", defaultValue: "Orca couldn't confirm what happened. Check the chat.")
+    }
+    if let block = QueueBatchBlock(rawValue: refusal.message) { return words(for: block) }
+    return refusal.message.isEmpty ? refusal.code : refusal.message
+  }
+
+  static func words(for block: QueueBatchBlock) -> String {
+    switch block {
+    case .changed:
+      String(localized: "queueBatch.changed", defaultValue: "The queue changed. Check the latest messages and try again.")
+    case .stopping: String(localized: "queueBatch.stopping", defaultValue: "Wait for the agent to stop before sending the queue.")
+    case .working: String(localized: "queueBatch.working", defaultValue: "Wait for the agent to finish before sending the queue.")
+    case .unavailable:
+      String(localized: "queueBatch.unavailable", defaultValue: "Wait for the conversation to be ready before sending the queue.")
+    case .prompt: String(localized: "queueBatch.prompt", defaultValue: "Answer the pending request before sending the queue.")
+    case .editing: String(localized: "queueBatch.editing", defaultValue: "Finish editing the queued message before sending the queue.")
+    case .held: String(localized: "queueBatch.held", defaultValue: "A queued message is held and must be sent on its own.")
+    case .command: String(localized: "queueBatch.command", defaultValue: "Queued slash commands must be sent on their own.")
+    case .separate: String(localized: "queueBatch.separate", defaultValue: "A queued message must be delivered separately.")
+    case .settings: String(localized: "queueBatch.settings", defaultValue: "Queued messages use different settings.")
+    case .limits: String(localized: "queueBatch.limits", defaultValue: "The queued messages exceed the limits for one message.")
+    case .incomplete: String(localized: "queueBatch.incomplete", defaultValue: "The full queue must be loaded to send all messages.")
+    }
+  }
+
+  // MARK: What the cards show
+
+  func traysChanged() {
+    view.setNeedsLayout()
+    guard view.window != nil else { return }
+    UIView.animate(withDuration: 0.22, delay: 0, options: .curveEaseOut) { self.view.layoutIfNeeded() }
+  }
+
+  /// Follows the model: called from `updateProperties`, which reads everything here.
+  func updateTrays() {
+    guard !model.isTerminalChat, !readOnly else { return }
+    let parts = composerParts
+    // The request keeps to about two fifths of what the keyboard and the bars leave.
+    parts.prompt.maxBodyHeight = max(120, (view.keyboardLayoutGuide.layoutFrame.minY - view.safeAreaInsets.top) * 0.42)
+    let prompt = currentPrompt()
+    parts.prompt.show(prompt)
+    parts.queue.show(queueContent(isFolded: prompt != nil))
+    if let back = model.handedBack {
+      model.clearHandedBack()
+      giveBack(back.text, back.attachments, skills: back.skills)
+      say(String(localized: "chat.sendError.deliveryUnconfirmedRestored", defaultValue: "Not confirmed. Restored to the box."))
+    }
+    if model.queueEdit?.isLost == true { editWasLost(composer.draftText, composer.attachments, alreadySent: false) }
+  }
+
+  /// Puts words back in the field after whatever is there.
+  private func giveBack(_ text: String, _ attachments: [OutgoingAttachment], skills: [PickedSkill] = []) {
+    let typed = composer.draftText.trimmingCharacters(in: .whitespacesAndNewlines)
+    composer.skills += skills
+    composer.restore(
+      text: [typed, text].filter { !$0.isEmpty }.joined(separator: "\n\n"), attachments: composer.attachments + attachments)
+    saveDraft()
+  }
+
+  private func queueContent(isFolded: Bool) -> ChatQueueView.Content {
+    let cards = model.queueCards.filter { $0.id != model.queueEdit?.messageId }
+    var content = ChatQueueView.Content()
+    let reorders = model.canReorderQueue && model.queueEdit == nil
+    content.rows = cards.enumerated().map { index, card in
+      ChatQueueView.Row(
+        id: card.id, text: card.message.text, images: card.message.images.count, caption: caption(card),
+        needsAttention: card.message.needsAttention, send: card.waitsForAgent ? nil : sendTitle(card), sendHint: sendHint(card),
+        edits: card.message.isEditable && model.queueEdit == nil, movesUp: reorders && index > 0, movesDown: reorders && index < cards.count - 1)
+    }
+    let blocked = model.offline.first?.hold != nil
+    content.rows += model.offline.enumerated().map { index, send in
+      ChatQueueView.Row(
+        id: send.id, text: send.text, images: send.attachments.count, caption: caption(send, isBehind: blocked && index > 0),
+        needsAttention: send.hold != nil,
+        send: send.hold != nil && index == 0 ? String(localized: "chat.ask.send", defaultValue: "Send") : nil,
+        edits: model.queueEdit == nil, isSending: send.isSending)
+    }
+    content.isPaused = model.transcript.queuePause != nil && cards.contains(where: \.isQueuePaused)
+    content.resumes = model.transcript.canResumeQueue
+    content.deletesAll = cards.count > 1
+    content.isFolded = isFolded
+    switch model.queueBatch {
+    case .success?: content.sendsAll = .ready
+    case .failure(let refusal)?: content.sendsAll = .blocked(Self.words(for: refusal.block))
+    case nil: break
+    }
+    return content
+  }
+
+  private func sendTitle(_ card: QueuedCard) -> String {
+    if model.isWorking, card.steers { return String(localized: "chat.composer.sendSteer", defaultValue: "Steer") }
+    if model.isWorking, !card.message.needsAttention {
+      return String(localized: "session.queuedMessageCardRow.interrupt", defaultValue: "Interrupt & send")
+    }
+    return String(localized: "session.queuedMessageCardRow.sendNow", defaultValue: "Send now")
+  }
+
+  private func sendHint(_ card: QueuedCard) -> String? {
+    if card.message.needsAttention {
+      return String(localized: "session.queuedMessageCardRow.sendAgainHint", defaultValue: "Send this message again")
+    }
+    guard model.isWorking else { return nil }
+    return card.steers
+      ? String(localized: "session.queuedMessageCardRow.steerHint", defaultValue: "Submit without interrupting the model")
+      : String(
+        localized: "session.queuedMessageCardRow.interruptHint", defaultValue: "Stop the agent's current turn and send this message now")
+  }
+
+  private func caption(_ card: QueuedCard) -> String? {
+    var words: String?
+    switch card.caption {
+    case .queued: words = nil
+    // The header says it for the whole queue.
+    case .paused: words = card.isQueuePaused ? nil : String(localized: "chat.queuedMessages.pausedState", defaultValue: "Paused")
+    case .stopped: words = String(localized: "chat.queuedMessages.stoppedBeforeSent", defaultValue: "Stopped before it was sent")
+    case .failed: words = String(localized: "chat.offlineQueue.failed", defaultValue: "Couldn't send — tap Send to retry")
+    case .failedUntilIdle:
+      words = String(
+        localized: "chat.queuedMessages.sendFailedWaitForAgent", defaultValue: "Couldn't send — tap Send to retry once the agent finishes")
+    case .automationFailed(let later):
+      words = later
+        ? String(localized: "chat.queuedMessages.couldNotSendRetryAfterTurn", defaultValue: "Couldn't send · retry after this turn")
+        : String(localized: "chat.queuedMessages.couldNotSend", defaultValue: "Couldn't send")
+    case .returned(let reason): words = reason
+    case .switches(let agent, let waits):
+      words = String(
+        format: String(localized: "session.queuedMessageCardRow.switchesTo", defaultValue: "Switches to %1$@"), Self.agentName(agent))
+      if waits {
+        words! += " · " + String(localized: "session.writeNotice.backgroundTasksRunning", defaultValue: "Background tasks are still running.")
+      }
+    }
+    let who = card.message.isAutomationRun
+      ? String(localized: "session.queuedMessageCardRow.automation", defaultValue: "Automation") : nil
+    let all = [who, words].compactMap { $0 }
+    return all.isEmpty ? nil : all.joined(separator: " · ")
+  }
+
+  private func caption(_ send: OfflineSend, isBehind: Bool) -> String? {
+    if send.isSending { return nil }
+    switch send.hold {
+    case .failed: return String(localized: "chat.offlineQueue.failed", defaultValue: "Couldn't send — tap Send to retry")
+    case .closed: return String(localized: "chat.offlineQueue.closed", defaultValue: "Not sent before Orca closed")
+    case nil where isBehind:
+      return String(localized: "chat.offlineQueue.behind", defaultValue: "Waiting — a message ahead needs attention")
+    case nil:
+      guard let host = model.host?.name, !host.isEmpty else {
+        return String(localized: "chat.offlineQueue.waiting", defaultValue: "Sends when the desktop is back")
+      }
+      return String(format: String(localized: "chat.offlineQueue.waitingFor", defaultValue: "Sends when %1$@ is back"), host)
+    }
+  }
+
+  // MARK: Acting on the queue
+
+  private func act(on id: String, _ action: ChatQueueView.RowAction) {
+    if let waiting = model.offline.first(where: { $0.id == id }) {
+      switch action {
+      case .send: model.retryOffline(id)
+      case .delete: model.takeOffline(id)
+      case .edit:
+        guard model.takeOffline(id) != nil else { return }
+        giveBack(waiting.text, waiting.attachments, skills: waiting.skills)
+        composer.focus()
+      case .moveUp, .moveDown: break
+      }
+      return
+    }
+    let cards = model.queueCards
+    guard let index = cards.firstIndex(where: { $0.id == id }) else { return }
+    Task {
+      switch action {
+      case .send:
+        followsBottom = true
+        if let refusal = await model.sendQueued(id) { say(refusal) }
+      case .delete:
+        switch await model.deleteQueued(id) {
+        case .removed: break
+        case .alreadySent: say(String(localized: "chat.queuedMessages.alreadySent", defaultValue: "This message was already sent."))
+        case .refused(let refusal): say(refusal)
+        }
+      case .edit: await edit(cards[index].message)
+      case .moveUp: await move(id, before: cards[index - 1].id)
+      case .moveDown: await move(id, before: index + 2 < cards.count ? cards[index + 2].id : nil)
+      }
+    }
+  }
+
+  private func move(_ id: String, before next: String?) async {
+    Haptics.select()
+    switch await model.moveQueued(id, before: next) {
+    case .success(true): break
+    case .success(false):
+      say(String(localized: "chat.queuedMessages.queueChangedMove", defaultValue: "This queue changed. Try moving the message again."))
+    case .failure(let refusal): say(refusal)
+    }
+  }
+
+  private func act(onQueue action: ChatQueueView.QueueAction) {
+    Task {
+      let refusal =
+        switch action {
+        case .resume: await model.resumeQueue()
+        case .sendAll: await model.sendWholeQueue()
+        case .deleteAll: await model.deleteAllQueued()
+        }
+      if let refusal { say(refusal) }
+    }
+  }
+
+  // MARK: Editing a queued message
+
+  private func edit(_ message: QueuedMessage) async {
+    guard model.isReachable else {
+      say(String(localized: "chat.queuedMessages.reconnectToEdit", defaultValue: "Reconnect to edit."))
+      return
+    }
+    // Read before the message leaves the queue, so its images are never lost with it.
+    var images: [OutgoingAttachment] = []
+    for path in message.imagePaths {
+      let data = await model.attachmentData(path)
+      images.append(OutgoingAttachment(kind: .image, name: (path as NSString).lastPathComponent, data: data ?? Data(), uploadedPath: path))
+    }
+    let draft = ComposerStore.Draft(text: composer.draftText, attachments: composer.attachments, skills: composer.skills)
+    switch await model.beginQueueEdit(message) {
+    case .editing(let edit):
+      composerParts.stash = draft
+      composer.skills = []
+      composer.restore(text: message.text, attachments: edit.canChangeImages ? images : [])
+      composer.setEditingMessage(true, takesAttachments: edit.canChangeImages)
+      composerParts.editing.isHidden = false
+      traysChanged()
+      composer.focus()
+    case .takenOut:
+      giveBack(message.text, images)
+      composer.focus()
+    case .alreadySent:
+      say(String(localized: "chat.queuedMessages.alreadySent", defaultValue: "This message was already sent."))
+    case .notEditable: say(String(localized: "chat.queuedMessages.cannotEdit", defaultValue: "This message can't be edited."))
+    case .refused(let refusal):
+      say(
+        refusal.code == "changed"
+          ? String(localized: "chat.queuedMessages.cannotEdit", defaultValue: "This message can't be edited.") : Self.words(for: refusal))
+    }
+  }
+
+  private func saveEditedMessage(_ typed: String, _ attachments: [OutgoingAttachment]) {
+    func reopen() {
+      composer.restore(text: typed, attachments: attachments)
+      composer.focus()
+    }
+    if attachments.isEmpty, ChatCommand.isCommand(typed, in: model.commands) {
+      reopen()
+      say(String(localized: "session.queuedMessageComposer.commandsNotAllowed", defaultValue: "Commands can't be saved in a queued message."))
+      return
+    }
+    Task {
+      let save = await model.saveQueueEdit(
+        text: typed, filePaths: attachments.filter { $0.kind == .file }.compactMap(\.uploadedPath),
+        imagePaths: attachments.filter { $0.kind == .image }.compactMap(\.uploadedPath))
+      switch save {
+      case .saved: endEditingMessage()
+      case .alreadySent: editWasLost(typed, attachments, alreadySent: true)
+      case .lost: editWasLost(typed, attachments, alreadySent: false)
+      case .refused(let refusal):
+        reopen()
+        say(refusal)
+      }
+    }
+  }
+
+  /// Puts the draft back that the edited message displaced.
+  func endEditingMessage() {
+    model.endQueueEdit()
+    composerParts.editing.isHidden = true
+    composer.setEditingMessage(false)
+    let draft = composerParts.stash ?? .init()
+    composerParts.stash = nil
+    composer.skills = draft.skills
+    composer.restore(text: draft.text, attachments: draft.attachments)
+    saveDraft()
+    traysChanged()
+  }
+
+  /// The message went out or changed while it was open: the words typed stay in the composer.
+  private func editWasLost(_ typed: String, _ attachments: [OutgoingAttachment], alreadySent: Bool) {
+    endEditingMessage()
+    giveBack(typed, attachments)
+    say(
+      alreadySent
+        ? String(localized: "chat.queuedMessages.alreadySentInComposer", defaultValue: "Already sent — your text is still in the composer.")
+        : String(localized: "chat.queuedMessages.editInChatBox", defaultValue: "Your edit is in the chat box."))
+  }
+}

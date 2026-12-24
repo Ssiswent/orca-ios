@@ -47,6 +47,11 @@ public struct ChatStatus: Sendable, Equatable {
   public var stagedTarget: ChatTargetSelection?
   /// What the host will do by itself about a usage limit that stopped this chat.
   public var usageLimitContinue: UsageLimitContinue?
+  /// The newest question asked in passing that someone skipped, on any device.
+  public var questionsSkippedThrough: String?
+  /// The permission mode its next turn starts with, and the one its agent runs with now.
+  public var permissionMode: String?
+  public var runningPermissionMode: String?
 
   init?(_ json: JSONValue) {
     guard let sessionId = json["sessionId"]?.stringValue, let agent = json["agent"]?.stringValue else { return nil }
@@ -57,6 +62,9 @@ public struct ChatStatus: Sendable, Equatable {
     model = json["model"]?.stringValue
     stagedTarget = ChatTargetSelection(json["stagedTargetSelection"])
     usageLimitContinue = UsageLimitContinue(json["usageLimitContinue"])
+    questionsSkippedThrough = json["asyncQuestionsSkippedThrough"]?.stringValue
+    permissionMode = json["permissionMode"]?.stringValue
+    runningPermissionMode = json["runningPermissionMode"]?.stringValue ?? json["launchPermissionMode"]?.stringValue
   }
 
   /// One frame of the feed over what is held: `snapshot` replaces it, `status` sets a chat, `removed` drops some.

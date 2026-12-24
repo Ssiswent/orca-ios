@@ -15,11 +15,19 @@ public struct PendingSend: Sendable, Equatable, Identifiable {
   public let id: String
   public var text: String
   public var attachments: [OutgoingAttachment]
+  public var skills: [PickedSkill] = []
   public var state: State
   /// When the send started, in the journal's epoch milliseconds.
   public var createdAt: Double = Date().timeIntervalSince1970 * 1000
   /// Where its images went on the host, once uploaded: what a message of only images is known by.
   public var imagePaths: [String] = []
+}
+
+struct SendWrite {
+  var body: JSONValue
+  var queue: Bool
+  var target: ChatTargetSelection?
+  var continuing: String?
 }
 
 /// One row of the conversation screen.
@@ -50,9 +58,23 @@ public final class ChatSessionModel {
   public let sessionId: String
   public private(set) var transcript = ChatTranscript()
   public private(set) var pending: [PendingSend] = []
+  /// Messages written while the computer can't be reached, in the order they go out.
+  public internal(set) var offline: [OfflineSend] = []
+  /// A message nobody can say was taken, given back for the composer to show again.
+  public internal(set) var handedBack: PendingSend?
+  /// Messages sent while the agent works wait for the turn's end, as the desktop is set (`nativeChatQueueFollowUps`).
+  public internal(set) var queuesFollowUps = true
+  /// This phone's own choice over the desktop's.
+  @ObservationIgnored public var followUpOverride: Bool?
+  /// A bot's chat has a follow-up setting of its own.
+  @ObservationIgnored public var isBotChat = false
+  /// A question asked in passing that was skipped here.
+  var skippedQuestion: String?
+  /// The queued message being changed in the composer.
+  public internal(set) var queueEdit: QueueEdit?
   public private(set) var phase: Phase = .loading
   public private(set) var isLoadingOlder = false
-  public private(set) var options: ChatOptions?
+  public internal(set) var options: ChatOptions?
   public private(set) var commands: [ChatCommand] = []
   public private(set) var workers: [ChatWorker] = []
   /// A Stop is on its way to the host.
@@ -63,8 +85,12 @@ public final class ChatSessionModel {
   public enum OlderFailure: Sendable { case retryable, permanent }
 
   @ObservationIgnored let api: HostAPI
+  @ObservationIgnored var flushingOffline = false
+  @ObservationIgnored lazy var store = ComposerStore(sessionId: sessionId)
+  @ObservationIgnored var preferencesTask: Task<Void, Never>?
+  @ObservationIgnored var editLease: Task<Void, Never>?
   /// What each send wrote, kept while it is unsettled so it can be written again.
-  @ObservationIgnored private var writes: [String: (body: JSONValue, queue: Bool, target: ChatTargetSelection?, continuing: String?)] = [:]
+  @ObservationIgnored private var writes: [String: SendWrite] = [:]
   @ObservationIgnored private var writing: Set<String> = []
   @ObservationIgnored private var resent: Set<String> = []
   /// An image this phone sent, with the host path its message will name: the chat keeps it as the
@@ -140,7 +166,17 @@ public final class ChatSessionModel {
   public var rows: [ChatRow] {
     // A subagent's rows share the session's journal; the chat draws only its own agent's, and a subagent's
     // work is read from its task in the dock (`subagentItems`).
-    transcript.items.filter { $0.agentId == nil && Self.isDrawable($0) }.map { ChatRow.item(wholes[$0.id] ?? $0) } + pending.map(ChatRow.pending)
+    transcript.items.filter { $0.agentId == nil && Self.isDrawable($0) }.map { ChatRow.item(wholes[$0.id] ?? $0) }
+      + (steeringIn + pending).map(ChatRow.pending)
+  }
+
+  /// Messages the host holds only until the running turn takes them in: shown as sent, not as queued.
+  private var steeringIn: [PendingSend] {
+    transcript.queuedMessages.filter { transcript.isSteeringIn($0) }.map { message in
+      var send = PendingSend(id: message.id, text: message.text, attachments: [], state: .sending)
+      send.imagePaths = message.imagePaths
+      return send
+    }
   }
 
   /// What one subagent wrote and ran, in order.
@@ -259,6 +295,8 @@ public final class ChatSessionModel {
       transcript.forgetLiveState()
       if !transcript.items.isEmpty { phase = .ready }
     }
+    if offline.isEmpty { offline = store.sends() }
+    watchPreferences()
     streamTask = Task { [weak self] in
       var delay: Duration = .milliseconds(500)
       while !Task.isCancelled {
@@ -266,7 +304,8 @@ public final class ChatSessionModel {
           return
         }
         // Every open starts from a snapshot, which replaces what is held.
-        let subscription = await self.api.chat(sessionId: self.sessionId, resumingFrom: nil)
+        let subscription = await self.api.chat(
+          sessionId: self.sessionId, resumingFrom: nil, suggestions: self.capabilities.contains(HostCapability.promptSuggestions))
         do {
           for try await frame in subscription.events {
             self.apply(frame)
@@ -290,6 +329,8 @@ public final class ChatSessionModel {
   public func stop() {
     streamTask?.cancel()
     streamTask = nil
+    preferencesTask?.cancel()
+    preferencesTask = nil
     if isTerminalChat { applyTerminal(["type": "end"]) }
     stopWatchingWorkers()
   }
@@ -364,24 +405,6 @@ public final class ChatSessionModel {
     }
   }
 
-  /// Sends a queued message now, or takes it out of the queue.
-  public func queuedMessage(_ id: String, send: Bool) async -> String? {
-    let mutation = AgentSessionMutation(
-      method: send ? "agentSession.queuedMessageSend" : "agentSession.queuedMessageDelete", sessionId: sessionId,
-      fields: ["messageId": .string(id)], expectedRuntimeFence: transcript.fence)
-    do {
-      switch try await perform(mutation) {
-      case .accepted(_, let fence, _):
-        transcript.noteFence(fence)
-        return nil
-      case .refused(let code, let message):
-        return message.isEmpty ? code : message
-      }
-    } catch {
-      return HostSession.describe(error)
-    }
-  }
-
   public enum GoalChange: Sendable {
     case pause, resume, clear
   }
@@ -424,6 +447,7 @@ public final class ChatSessionModel {
     if let instructions, !instructions.isEmpty {
       fields["instructions"] = .string(instructions)
     }
+    if command == "compact", isWorking, capabilities.contains(HostCapability.queuedCommands) { fields["delivery"] = "queue-if-active" }
     let mutation = AgentSessionMutation(
       method: "agentSession.conversationCommand", sessionId: sessionId, fields: fields, expectedRuntimeFence: transcript.fence)
     do {
@@ -440,9 +464,14 @@ public final class ChatSessionModel {
   }
 
   /// Sends a composed message, turning a leading `/clear` or `/compact` into the host's own command.
-  /// `queue`: while the agent works, hold it until the turn ends instead of steering into it
-  /// (`delivery: queue-if-active`, the send button's hold menu).
-  public func submit(text: String, attachments: [OutgoingAttachment], queue: Bool = false) async -> String? {
+  /// `alternate`: the send button's hold menu, which steers where a send would queue and queues where it would steer.
+  public func submit(
+    text: String, attachments: [OutgoingAttachment], skills: [PickedSkill] = [], alternate: Bool = false
+  ) async -> String? {
+    guard isReachable, offline.isEmpty else {
+      sendLater(OfflineSend(text: text, attachments: attachments, skills: skills, alternate: alternate))
+      return nil
+    }
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     if attachments.isEmpty, trimmed.hasPrefix("/") {
       let parts = trimmed.dropFirst().split(separator: " ", maxSplits: 1).map(String.init)
@@ -450,7 +479,7 @@ public final class ChatSessionModel {
         return await runConversationCommand(name, instructions: parts.count > 1 ? parts[1] : nil)
       }
     }
-    await send(text: text, attachments: attachments, queue: queue)
+    await send(text: text, attachments: attachments, skills: skills, queue: queues(alternate: alternate))
     return nil
   }
 
@@ -545,7 +574,10 @@ public final class ChatSessionModel {
     settleRewind()
     reconcilePending()
     // A snapshot follows a reconnect: what it doesn't name, the host never took.
-    if type == "snapshot" { resendUnconfirmed(reconnected: true) }
+    if type == "snapshot" {
+      resendUnconfirmed(reconnected: true)
+      sendOffline()
+    }
   }
 
   /// The journal is the truth about a send once it names it.
@@ -561,6 +593,9 @@ public final class ChatSessionModel {
         // Keep the local bubble until the journal's own row can take its place.
         let arrived = submission.providerItemId.map { id in transcript.items.contains { $0.id == id } } ?? true
         return arrived ? nil : send
+      // The host put it back as a card, where Send tries again.
+      case "rejected" where submission.keptAsQueuedMessageId != nil:
+        return nil
       case "rejected":
         send.state = .failed(reason: submission.reason ?? "The agent did not take this message.")
       case "unknown":
@@ -594,6 +629,27 @@ public final class ChatSessionModel {
 
   func noteFence(_ fence: Int?) { transcript.noteFence(fence) }
 
+  var hasUnsettledSends: Bool {
+    pending.contains { send in
+      if case .failed = send.state { false } else { true }
+    }
+  }
+
+  /// One write and its answer: the value, or why the host declined.
+  func write(_ method: String, _ fields: [String: JSONValue]) async -> Result<JSONValue, ChatWriteRefusal> {
+    let mutation = AgentSessionMutation(method: method, sessionId: sessionId, fields: fields, expectedRuntimeFence: transcript.fence)
+    do {
+      switch try await perform(mutation) {
+      case .accepted(let value, let fence, _):
+        transcript.noteFence(fence)
+        return .success(value)
+      case .refused(let code, let message): return .failure(.init(code: code, message: message.isEmpty ? code : message))
+      }
+    } catch {
+      return .failure(.init(code: ChatWriteRefusal.unknownOutcome, message: HostSession.describe(error)))
+    }
+  }
+
   func perform(_ mutation: AgentSessionMutation) async throws -> AgentSessionMutationResult {
     guard !isTerminalChat else { return .refused(code: "read_only", message: "Read-only chat") }
     return try await api.perform(mutation)
@@ -602,12 +658,14 @@ public final class ChatSessionModel {
   /// Sends a message. The bubble appears at once and follows the upload, the write and the journal.
   /// `continuing` names the turn a usage limit ended, when the message only asks to go on from it.
   public func send(
-    text: String, attachments: [OutgoingAttachment], queue: Bool = false, continuing: String? = nil
+    text: String, attachments: [OutgoingAttachment], skills: [PickedSkill] = [], queue: Bool = false, continuing: String? = nil,
+    id operationId: String = AgentSessionMutation.newOperationId()
   ) async {
     guard !isTerminalChat else { return }
-    let operationId = AgentSessionMutation.newOperationId()
     let uploads = !attachments.isEmpty
-    pending.append(PendingSend(id: operationId, text: text, attachments: attachments, state: uploads ? .uploading(progress: 0) : .sending))
+    pending.append(
+      PendingSend(
+        id: operationId, text: text, attachments: attachments, skills: skills, state: uploads ? .uploading(progress: 0) : .sending))
 
     var imagePaths: [String] = []
     var filePaths: [String] = []
@@ -630,7 +688,8 @@ public final class ChatSessionModel {
       return
     }
 
-    guard let body = ChatMessageBody.send(text: text, filePaths: filePaths, imagePaths: imagePaths) else {
+    guard let body = ChatMessageBody.send(text: text, filePaths: filePaths, imagePaths: imagePaths, skills: capabilities.contains(HostCapability.sendSkills) ? skills : [])
+    else {
       pending.removeAll { $0.id == operationId }
       return
     }
@@ -640,8 +699,8 @@ public final class ChatSessionModel {
     }
     // A message for another agent never joins the running agent's turn.
     let target = pendingSwitch
-    let queue = queue || (target != nil && capabilities.contains(HostCapability.queuedMessages))
-    writes[operationId] = (body, queue, target, continuing)
+    let queue = capabilities.contains(HostCapability.queuedMessages) && (queue || target != nil)
+    writes[operationId] = SendWrite(body: body, queue: queue, target: target, continuing: continuing)
     await write(operationId: operationId, body: body, queue: queue, target: target, continuing: continuing, retryOnStaleFence: true)
   }
 
@@ -685,6 +744,9 @@ public final class ChatSessionModel {
     }
   }
 
+  /// A stored attachment, such as an image a queued message holds.
+  public func attachmentData(_ path: String) async -> Data? { try? await api.readAttachment(path: path) }
+
   /// Why an upload failed, in words for the user.
   public static func uploadFailure(_ error: Error) -> String { describeUpload(error) }
 
@@ -708,7 +770,13 @@ public final class ChatSessionModel {
         // The pick went with this message.
         if target != nil, localPick?.target == target { localPick = nil }
         // Held for after the turn: it shows in the queue, not as a bubble.
-        if let queued = value["queued"], queued != .null { pending.removeAll { $0.id == operationId } }
+        if let queued = value["queued"], queued != .null {
+          if queued["state"]?.stringValue == "withdrawn" {
+            update(operationId) { $0.state = .failed(reason: "") }
+          } else {
+            pending.removeAll { $0.id == operationId }
+          }
+        }
         reconcilePending()
       case .refused(let code, let message):
         if code == "agent_session_checkpoint_stale", retryOnStaleFence {
@@ -728,6 +796,7 @@ public final class ChatSessionModel {
       Task { [weak self] in
         try? await Task.sleep(for: .seconds(2))
         self?.resendUnconfirmed()
+        await self?.settleUnconfirmed(operationId)
       }
     }
   }
@@ -801,7 +870,6 @@ public final class ChatSessionModel {
     }
   }
 
-  /// Answers an approval or question card. Returns the refusal message when the host declines.
   /// One item as the host keeps it, when the transcript carried only its head (agentSession.item).
   /// Nil when it is gone or the host predates the call.
   public func fullItem(_ itemId: String) async -> TranscriptItem? {
@@ -835,57 +903,7 @@ public final class ChatSessionModel {
     if let reply = try? await api.chatOptions(sessionId: sessionId) { options = ChatOptions(reply) }
   }
 
-  /// Answers a structured question, one answer per question.
-  public func answer(_ item: TranscriptItem, with answers: [TranscriptItem.Answer]) async -> String? {
-    let mutation = AgentSessionMutation(
-      method: "agentSession.respondToQuestion", sessionId: sessionId,
-      fields: [
-        "itemId": .string(item.id), "expectedRevision": .number(Double(item.revision)),
-        "answers": .array(answers.map(\.json)),
-      ],
-      expectedRuntimeFence: transcript.fence)
-    do {
-      switch try await perform(mutation) {
-      case .accepted(_, let fence, _):
-        transcript.noteFence(fence)
-        return nil
-      case .refused(let code, let message):
-        return code == "agent_session_already_resolved" ? nil : (message.isEmpty ? code : message)
-      }
-    } catch {
-      return HostSession.describe(error)
-    }
-  }
-
-  public func respond(to item: TranscriptItem, optionId: String) async -> String? {
-    let method: String
-    switch item.body {
-    case .approval:
-      method = "agentSession.respondToApproval"
-    case .question:
-      method = "agentSession.respondToQuestion"
-    default:
-      return nil
-    }
-    let mutation = AgentSessionMutation(
-      method: method, sessionId: sessionId,
-      fields: ["itemId": .string(item.id), "expectedRevision": .number(Double(item.revision)), "optionId": .string(optionId)],
-      expectedRuntimeFence: transcript.fence)
-    do {
-      switch try await perform(mutation) {
-      case .accepted(_, let fence, _):
-        transcript.noteFence(fence)
-        return nil
-      case .refused(let code, let message):
-        // Someone else answered first; the stream already shows their answer.
-        return code == "agent_session_already_resolved" ? nil : (message.isEmpty ? code : message)
-      }
-    } catch {
-      return HostSession.describe(error)
-    }
-  }
-
-  private func update(_ id: String, _ change: (inout PendingSend) -> Void) {
+  func update(_ id: String, _ change: (inout PendingSend) -> Void) {
     guard let index = pending.firstIndex(where: { $0.id == id }) else {
       return
     }

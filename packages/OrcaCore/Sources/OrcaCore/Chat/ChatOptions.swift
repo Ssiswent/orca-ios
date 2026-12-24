@@ -220,6 +220,13 @@ public struct ChatCommand: Sendable, Equatable, Identifiable {
   /// The two commands the host runs itself rather than sending them to the agent as text.
   public static let conversationCommands = ["clear", "compact"]
 
+  /// Whether a message is a slash command this chat knows, rather than words that start with a slash.
+  public static func isCommand(_ text: String, in commands: [ChatCommand]) -> Bool {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard trimmed.hasPrefix("/"), let name = trimmed.dropFirst().split(whereSeparator: \.isWhitespace).first else { return false }
+    return conversationCommands.contains(String(name)) || commands.contains { $0.kind == "command" && $0.name == name }
+  }
+
   /// Matches for what follows the slash, best first.
   public static func matching(_ query: String, in commands: [ChatCommand]) -> [ChatCommand] {
     let needle = query.lowercased()
