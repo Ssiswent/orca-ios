@@ -99,7 +99,7 @@ struct TaskRowContent: UIContentConfiguration, Equatable {
   func updated(for state: UIConfigurationState) -> TaskRowContent { self }
 }
 
-final class TaskRowView: UIView, UIContentView {
+final class TaskRowView: RowContentView, UIContentView {
   private let glyph = UIImageView()
   private let title = TextLabel(size: 15, lines: 2)
   private let agent = FilledIconView(size: 16)

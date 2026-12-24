@@ -97,7 +97,7 @@ enum WorkspaceAgentRole: Hashable {
 
 /// A workspace row (worktree/row-presentation/WorktreeListRow.tsx): status column, the name with its glyphs,
 /// the live terminal count, and one line per agent underneath.
-final class WorkspaceRowView: UIView, UIContentView {
+final class WorkspaceRowView: RowContentView, UIContentView {
   /// accent 2 + lg 16 + indicator 20 + sm 8 (worktree-list-row-layout.ts).
   static let textInset: CGFloat = 2 + Spacing.lg + 20 + Spacing.sm
   static func indent(depth: Int) -> CGFloat { CGFloat(min(depth, 4)) * 16 }

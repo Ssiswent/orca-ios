@@ -364,7 +364,7 @@ struct BotChatLineConfiguration: UIContentConfiguration {
   }
 }
 
-final class BotChatLineView: UIView, UIContentView {
+final class BotChatLineView: RowContentView, UIContentView {
   private let icon = UIImageView()
   private let badge = UIView()
   private let badgeText = TextLabel("?", size: 9, weight: .heavy, color: .white, alignment: .center)

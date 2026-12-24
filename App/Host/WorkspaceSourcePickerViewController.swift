@@ -44,15 +44,15 @@ final class WorkspaceSourcePickerViewController: UIViewController {
       }
     }
 
-    /// shared/new-workspace/smart-workspace-source-results.ts EMPTY_HINT_BY_MODE, English there too.
+    /// shared/new-workspace/smart-workspace-source-results.ts EMPTY_HINT_BY_MODE.
     var emptyHint: String {
       switch self {
-      case .smart: "Start typing to create a name or find a source."
-      case .github: "Start typing to search GitHub PRs and issues."
-      case .gitlab: "Start typing to search GitLab MRs and issues."
-      case .branches: "No matching branches."
-      case .linear: "Start typing to search Linear issues."
-      case .jira: "Start typing to search Jira issues, or paste an issue URL."
+      case .smart: String(localized: "orcaios.newWorkspace.hint.smart", defaultValue: "Start typing to create a name or find a source.")
+      case .github: String(localized: "orcaios.newWorkspace.hint.github", defaultValue: "Start typing to search GitHub PRs and issues.")
+      case .gitlab: String(localized: "orcaios.newWorkspace.hint.gitlab", defaultValue: "Start typing to search GitLab MRs and issues.")
+      case .branches: String(localized: "orcaios.newWorkspace.hint.branches", defaultValue: "No matching branches.")
+      case .linear: String(localized: "orcaios.newWorkspace.hint.linear", defaultValue: "Start typing to search Linear issues.")
+      case .jira: String(localized: "orcaios.newWorkspace.hint.jira", defaultValue: "Start typing to search Jira issues, or paste an issue URL.")
       case .text: ""
       }
     }

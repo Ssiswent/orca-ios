@@ -34,7 +34,7 @@ struct BotItemRowConfiguration: UIContentConfiguration {
   func updated(for state: UIConfigurationState) -> BotItemRowConfiguration { self }
 }
 
-private final class BotItemRowView: UIView, UIContentView {
+private final class BotItemRowView: RowContentView, UIContentView {
   private let glyph = UIImageView()
   private let spinner = UIActivityIndicatorView(style: .medium)
   private let title = TextLabel(size: 15, lines: 2)

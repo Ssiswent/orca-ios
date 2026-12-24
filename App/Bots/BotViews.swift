@@ -222,7 +222,7 @@ struct BotRowConfiguration: UIContentConfiguration {
   }
 }
 
-final class BotRowView: UIView, UIContentView {
+final class BotRowView: RowContentView, UIContentView {
   private let face = BotFaceView(size: .row)
   private let name = TextLabel(size: 15)
   private let suggestions = UIStackView()

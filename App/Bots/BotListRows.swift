@@ -47,7 +47,7 @@ struct BotFolderRowConfiguration: UIContentConfiguration {
   func updated(for state: UIConfigurationState) -> BotFolderRowConfiguration { self }
 }
 
-private final class BotListRowView: UIView, UIContentView {
+private final class BotListRowView: RowContentView, UIContentView {
   private let face = BotFaceView(size: .row)
   private let tile = UIView()
   private let tileImage = UIImageView()
