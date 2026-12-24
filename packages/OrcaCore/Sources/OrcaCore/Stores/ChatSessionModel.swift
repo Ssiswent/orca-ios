@@ -99,6 +99,9 @@ public final class ChatSessionModel {
   public private(set) var phase: Phase = .loading
   public private(set) var isLoadingOlder = false
   public internal(set) var options: ChatOptions?
+  public var contextUsage: ChatOptions.ContextUsage? {
+    transcript.contextUsage(whole: options?.contextFacts, floor: options?.contextFloor)
+  }
   /// Picks the host hasn't answered for: on their way, or held until the computer is reachable again.
   public internal(set) var pickedOptions: [String: String] = [:]
   /// A held pick the chat refused once it was sent.

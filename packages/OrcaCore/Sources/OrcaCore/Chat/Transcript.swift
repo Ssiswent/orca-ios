@@ -576,6 +576,8 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
   public var usageLimit: UsageLimitStop?
   /// The row starts a fresh context (a /clear): whatever goal was before it no longer holds.
   public var clearsContext: Bool
+  /// On a turn's row, what it says of the context window.
+  var contextFacts: ChatContextFacts?
 
   public enum GoalChange: Sendable, Equatable {
     case set(ChatOptions.Goal)
@@ -609,6 +611,7 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     }
     harnessSwitch = HarnessSwitch(rawBody?["harnessSwitch"])
     clearsContext = rawBody?["contextClear"] != nil && rawBody?["contextClear"] != .null
+    contextFacts = ChatContextFacts((rawBody?["kind"]?.stringValue == "turn" ? rawBody : rawBody?["turnLifecycle"])?["contextUsage"])
     switch rawBody?["threadGoal"]?["state"]?.stringValue {
     case "set":
       if let goal = rawBody?["threadGoal"]?["goal"], let objective = goal["objective"]?.stringValue {
@@ -910,6 +913,9 @@ public struct ChatTranscript: Sendable, Equatable {
         cursor = next
       }
       upsert(batch, live: true)
+      if frame["contextUsage"] == nil, batch["items"]?.arrayValue?.contains(where: { TranscriptItem($0)?.clearsContext == true }) == true {
+        liveContextFacts = nil
+      }
       noteFence(frame["fence"])
       noteExtras(frame)
       rebuild()
@@ -924,6 +930,9 @@ public struct ChatTranscript: Sendable, Equatable {
 
   /// The journal's numbering; another one makes sequences incomparable.
   public var epoch: String? { cursor?.epoch ?? oldestCursor?.epoch }
+
+  /// The running turn's reading, ahead of what its row holds.
+  private(set) var liveContextFacts: ChatContextFacts?
 
   /// Where the newest `/clear` sits; 0 without one.
   public private(set) var clearSequence = 0
@@ -974,6 +983,7 @@ public struct ChatTranscript: Sendable, Equatable {
     nextQueuedMessageId = nil
     promptSuggestion = nil
     actionablePromptIds = nil
+    liveContextFacts = nil
   }
 
   private mutating func clearRows() {
@@ -1097,6 +1107,8 @@ public struct ChatTranscript: Sendable, Equatable {
     if let pause = frame["queuePause"] { queuePause = pause["reason"]?.stringValue }
     if let next = frame["nextQueuedMessageId"] { nextQueuedMessageId = next.stringValue }
     if let suggestion = frame["promptSuggestion"] { promptSuggestion = suggestion["text"]?.stringValue ?? suggestion.stringValue }
+    // Absent means unchanged; null clears.
+    if let reading = frame["contextUsage"] { liveContextFacts = ChatContextFacts(reading) }
     if let ids = frame["actionablePromptIds"]?.arrayValue {
       actionablePromptIds = Set(ids.compactMap(\.stringValue))
     }

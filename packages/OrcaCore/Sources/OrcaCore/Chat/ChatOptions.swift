@@ -59,7 +59,7 @@ public struct ChatOptions: Sendable, Equatable {
   /// `supported`, `unsupported`, or `unknown` until the host can say.
   public var forkSupport: String?
   /// How full the context window is, as last learned (agent-session-context-usage.ts).
-  public var contextUsage: ContextUsage?
+  var contextFacts: ChatContextFacts?
   /// False while the host couldn't list the models; what it named before still stands.
   public var modelsKnown = true
   /// The chat's saved permission mode (`ask`, `accept-edits`, `auto`, `full-access`, `own`).
@@ -82,6 +82,7 @@ public struct ChatOptions: Sendable, Equatable {
       public var deferred: Bool
     }
 
+    /// Zero, with the window, when the provider states only a percentage.
     public var usedTokens: Int
     public var windowTokens: Int
     /// Rounded and unclamped: an over-limit session reads above 100.
@@ -95,8 +96,8 @@ public struct ChatOptions: Sendable, Equatable {
     /// The provider's breakdown, largest first; empty for an estimate.
     public var categories: [Category]
 
-    init?(_ json: JSONValue?) {
-      guard let used = json?["used"] else { return nil }
+    init?(_ facts: ChatContextFacts) {
+      guard let used = facts.used else { return nil }
       switch used["kind"]?.stringValue {
       case "report":
         usedTokens = used["usedTokens"]?.intValue ?? 0
@@ -109,13 +110,20 @@ public struct ChatOptions: Sendable, Equatable {
         }.sorted { $0.tokens > $1.tokens }
       case "estimate":
         let usage = used["usage"]
-        guard let window = json?["window"]?["tokens"]?.intValue, window > 0 else { return nil }
+        guard let window = facts.window?["tokens"]?.intValue, window > 0 else { return nil }
         usedTokens = ["inputTokens", "cacheCreationInputTokens", "cacheReadInputTokens"]
           .compactMap { usage?[$0]?.intValue }.reduce(0, +)
         windowTokens = window
         percentage = (Double(usedTokens) / Double(window) * 100).rounded()
         estimated = true
         categories = []
+      case "percentage":
+        usedTokens = 0
+        windowTokens = 0
+        percentage = (used["percentage"]?.doubleValue ?? 0).rounded()
+        estimated = false
+        categories = []
+      // Just compacted, cleared or on another model: unknown until the next response or report.
       default:
         return nil
       }
@@ -180,7 +188,7 @@ public struct ChatOptions: Sendable, Equatable {
     conversationCommands = json["conversationCommands"]?.arrayValue.map { $0.compactMap(\.stringValue) }
     compactInstructions = json["compactInstructions"]?.boolValue ?? false
     showsAccountUsage = json["accountUsage"]?.boolValue ?? false
-    contextUsage = ContextUsage(json["contextUsage"]?["current"])
+    contextFacts = ChatContextFacts(json["contextUsage"]?["current"])
     let rewind = json["rewind"]
     rewindRefusal = rewind?["supported"]?.boolValue == true ? nil : rewind?["reason"]?.stringValue ?? "unsupported"
     // An unsettled earlier attempt doesn't take it away: the host settles that one first.

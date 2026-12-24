@@ -526,7 +526,7 @@ final class ChatViewController: UIViewController {
     view.setNeedsLayout()
     updateTrays()
     updateModelChip()
-    composer.contextRing.show(model.options?.contextUsage)
+    composer.contextRing.show(model.contextUsage)
     // The newest words of the current turn: its latest answer, else what was asked, never the last turn's reply.
     let latest = projection.lines.reversed().lazy.compactMap { line -> String? in
       switch line {

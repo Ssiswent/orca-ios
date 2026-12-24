@@ -153,6 +153,7 @@ final class ContextUsageViewController: UIViewController {
     let total = TextLabel(
       "\(ContextUsageFormat.tokens(usage.usedTokens)) / \(ContextUsageFormat.tokens(usage.windowTokens))", size: 15,
       color: Palette.textMuted, tabular: true)
+    total.isHidden = usage.windowTokens == 0
     let head = UIStackView(arrangedSubviews: [used, UIView(), total])
     head.alignment = .lastBaseline
 
@@ -230,20 +231,19 @@ final class ContextUsageViewController: UIViewController {
     track.heightAnchor.constraint(equalToConstant: 6).isActive = true
     let parts = usage.categories.filter { !$0.deferred && !Self.isRoom($0.name) }
     let segments = parts.isEmpty
-      ? [(Palette.textSecondary as UIColor, Double(usage.usedTokens))]
-      : parts.map { (ContextUsageFormat.color($0.name), Double($0.tokens)) }
+      ? [(Palette.textSecondary as UIColor, usage.percentage / 100)]
+      : parts.map { (ContextUsageFormat.color($0.name), Double($0.tokens) / Double(max(usage.windowTokens, 1))) }
     var previous: NSLayoutXAxisAnchor = track.leadingAnchor
-    for (color, tokens) in segments {
+    for (color, share) in segments {
       let piece = UIView()
       piece.backgroundColor = color
       piece.translatesAutoresizingMaskIntoConstraints = false
       track.addSubview(piece)
-      let share = usage.windowTokens > 0 ? min(1, tokens / Double(usage.windowTokens)) : 0
       NSLayoutConstraint.activate([
         piece.leadingAnchor.constraint(equalTo: previous, constant: 1),
         piece.topAnchor.constraint(equalTo: track.topAnchor),
         piece.bottomAnchor.constraint(equalTo: track.bottomAnchor),
-        piece.widthAnchor.constraint(equalTo: track.widthAnchor, multiplier: max(share, 0.004)),
+        piece.widthAnchor.constraint(equalTo: track.widthAnchor, multiplier: min(max(share, 0.004), 1)),
       ])
       previous = piece.trailingAnchor
     }

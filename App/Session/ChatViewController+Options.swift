@@ -173,7 +173,7 @@ extension ChatViewController {
     let outage = hostSession.flatMap { ChatOutage($0, savedAt: model.savedAt) }
     parts.outage.show(
       outage?.text, action: outage?.canReconnect == true ? String(localized: "common.offline.reconnect", defaultValue: "Reconnect") : nil)
-    let usage = model.options?.contextUsage
+    let usage = model.contextUsage
     let nearLimit = usage?.isNearLimit == true && model.queueEdit == nil
     parts.context.show(
       nearLimit ? usage.map(Self.contextLeft) : nil, color: usage?.isCritical == true ? Palette.statusRed : Palette.statusAmber,
