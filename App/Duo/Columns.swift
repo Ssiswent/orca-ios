@@ -18,6 +18,7 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
   private var foldedStack: [UIViewController]?
   /// The crease's centre in this view while the device is held partly open, else nil.
   private var crease: CGFloat?
+  private var creaseSeen: ContinuousClock.Instant?
   /// The band the crease takes then.
   private(set) var bookCrease: CGRect?
 
@@ -113,7 +114,20 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     if traitCollection.crease != across { traitOverrides.crease = across }
     showOnePage(across != nil || Self.isUpright(view.bounds.size))
     bookCrease = book
-    guard found != crease else { return }
+    guard found != crease else {
+      creaseSeen = nil
+      return
+    }
+    // Opening or closing passes through half open: the columns move only for a crease that is held.
+    if found != nil, crease == nil {
+      let seen = creaseSeen ?? .now
+      creaseSeen = seen
+      guard seen.duration(to: .now) >= .milliseconds(350) else {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { [weak self] in self?.settle() }
+        return
+      }
+    }
+    creaseSeen = nil
     crease = found
     UIView.animate(withDuration: 0.3) { [self] in
       if let found {
