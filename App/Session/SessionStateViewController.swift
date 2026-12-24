@@ -5,7 +5,8 @@ import UIKit
 /// (MobileSessionContentState.tsx), and a tab whose terminal hasn't started.
 final class SessionStateViewController: UIViewController {
   enum State: Equatable {
-    case offline(host: String)
+    /// `asOf`: when the tabs above were last the host's own.
+    case offline(host: String, asOf: Date? = nil)
     case connecting(host: String)
     case loadingTabs
     case tabsStalled
@@ -52,13 +53,15 @@ final class SessionStateViewController: UIViewController {
     case .loadingTerminal(let title):
       loading(
         title.isEmpty ? String(localized: "session.activeContent.loadingTerminal", defaultValue: "Loading terminal") : title)
-    case .offline(let host):
+    case .offline(let host, let asOf):
       say(
         .wifiOff,
         host.isEmpty
           ? String(localized: "common.offline.waiting", defaultValue: "Waiting for host")
           : String(format: String(localized: "common.offline.waitingFor", defaultValue: "Waiting for %1$@"), host),
-        String(localized: "common.offline.message", defaultValue: "Check that the host is awake and Orca is running."),
+        asOf.map {
+          String(format: String(localized: "session.contentState.tabsAsOf", defaultValue: "Tabs as of %1$@"), ChatOutage.time($0))
+        } ?? String(localized: "common.offline.message", defaultValue: "Check that the host is awake and Orca is running."),
         action: String(localized: "common.offline.reconnect", defaultValue: "Reconnect"))
     case .tabsStalled:
       say(

@@ -52,7 +52,14 @@ enum HostActions {
     ) { [weak controller] _ in
       if let controller { confirmRemove(session, from: controller) }
     }
-    return UIMenu(children: [UIMenu(options: .displayInline, children: actions), remove])
+    // The why behind a row's "same Wi-Fi only".
+    let reach =
+      session.host.relay == nil
+      ? String(
+        localized: "home.screen.sameNetworkOnly",
+        defaultValue:
+          "Connects on the same Wi-Fi or Tailscale. To connect from anywhere, sign in to Orca on your computer and pair again.") : ""
+    return UIMenu(title: reach, children: [UIMenu(options: .displayInline, children: actions), remove])
   }
 
   static func confirmRemove(_ session: HostSession, from controller: UIViewController, onRemoved: (() -> Void)? = nil) {

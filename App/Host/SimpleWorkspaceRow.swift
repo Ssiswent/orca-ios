@@ -41,6 +41,8 @@ struct SimpleWorkspaceRowConfiguration: UIContentConfiguration {
   var computer: String?
   /// What keeps that computer from being reached, beside its name.
   var computerProblem: String?
+  /// A rename the host hasn't taken, under its real name.
+  var unsavedName: String?
   var showsChat = true
   var depth = 0
   var childCount = 0
@@ -70,6 +72,7 @@ final class SimpleWorkspaceRowView: RowContentView, UIContentView {
   private let chat = TextLabel(size: 14, color: Palette.textMuted, lineHeight: 19)
   private let place = TextLabel(size: 14, color: Palette.textMuted, lineHeight: 19)
   private let time = TextLabel(size: 13, color: Palette.textMuted, lineHeight: 17, tabular: true)
+  private let unsaved = TextLabel(size: 13, color: Palette.textSecondary, lineHeight: 18)
   private let children = UIButton(configuration: .plain())
   private var laneX: NSLayoutConstraint!
   private var textLeading: NSLayoutConstraint!
@@ -94,7 +97,15 @@ final class SimpleWorkspaceRowView: RowContentView, UIContentView {
     // By baseline, a line with the place alone would hang below the empty spacer.
     placeLine.alignment = .center
     placeLine.setCustomSpacing(Spacing.sm, after: placeSpacer)
-    let text = UIStackView(arrangedSubviews: [titleLine, placeLine, children])
+    let pencil = UIImageView(image: Lucide.pencilLine.image(size: 12, strokeWidth: 2))
+    pencil.tintColor = Palette.textSecondary
+    pencil.setContentHuggingPriority(.required, for: .horizontal)
+    pencil.setContentCompressionResistancePriority(.required, for: .horizontal)
+    let unsavedLine = UIStackView(arrangedSubviews: [pencil, unsaved])
+    unsavedLine.spacing = 5
+    unsavedLine.alignment = .center
+    unsaved.numberOfLines = 1
+    let text = UIStackView(arrangedSubviews: [titleLine, unsavedLine, placeLine, children])
     text.axis = .vertical
     text.spacing = 1
     text.translatesAutoresizingMaskIntoConstraints = false
@@ -180,6 +191,10 @@ final class SimpleWorkspaceRowView: RowContentView, UIContentView {
     if kinds.count > 3 { faces.addArrangedSubview(TextLabel("+\(kinds.count - 3)", size: 13, color: Palette.textMuted)) }
     faces.isHidden = !failed.isHidden || faces.arrangedSubviews.isEmpty
 
+    unsaved.text = row.unsavedName.map {
+      String(format: String(localized: "components.worktreeListRow.unsavedName", defaultValue: "Unsaved name: %1$@"), $0)
+    }
+    unsaved.superview?.isHidden = row.unsavedName == nil
     let conversation = row.showsChat ? worktree.latestConversation.map(MarkdownPreview.plain) : nil
     let location = [row.projectName == nil ? worktree.repo : nil, row.computer].compactMap { $0 }.filter { !$0.isEmpty }
       .joined(separator: " · ")
@@ -200,7 +215,7 @@ final class SimpleWorkspaceRowView: RowContentView, UIContentView {
           format: String(localized: "homeWorkspaces.simple.pullRequest", defaultValue: "Pull request %1$@"),
           PullRequestGlyph.label($0.state))
       },
-      failed.isHidden ? nil : failed.text, conversation, location.isEmpty ? nil : location, row.computerProblem, childLine, time.text,
+      row.unsavedName == nil ? nil : unsaved.text, failed.isHidden ? nil : failed.text, conversation, location.isEmpty ? nil : location, row.computerProblem, childLine, time.text,
     ].compactMap { $0 }.joined(separator: ", ")
   }
 

@@ -139,6 +139,7 @@ final class HostViewController: UIViewController {
   override func updateProperties() {
     super.updateProperties()
     title = session.name
+    _ = NameDrafts.shared.words
     let status = HostConnectionPresentation(session)
     // Rows from last time, while the desktop is being asked for its own.
     refreshLine.set(status.connected && !session.hasLiveWorktrees && !session.worktrees.isEmpty && session.loadError == nil)
@@ -517,6 +518,7 @@ final class HostViewController: UIViewController {
       configuration.childrenNeedingYou = placement?.childrenNeedingYou ?? 0
       configuration.childrenCollapsed = placement?.childrenCollapsed ?? false
       configuration.dimmed = owner.connectionState != .connected
+      configuration.unsavedName = NameDrafts.shared.unsaved(worktree, on: owner)
       if self.namesHosts { configuration.computer = self.hostLabel(self.hostId(worktree, in: placement?.source ?? "")) }
       if let server = owner.server, let problem = HostServers.problem(server) {
         configuration.computer = server.label

@@ -204,16 +204,16 @@ final class SessionViewController: UIViewController, DetailPage {
 
   /// The body while no tab shows, or while the tab's terminal hasn't started.
   private var bodyState: SessionStateViewController.State {
-    if let tab = tabs.tabs.first(where: { $0.id == shownTabId }) {
-      if case .terminal(nil) = tab.kind { return startStalled ? .terminalStalled : .loadingTerminal(title: tab.plainTitle) }
-      return .unsupported
-    }
+    let tab = tabs.tabs.first { $0.id == shownTabId }
+    let starts = if case .terminal(nil) = tab?.kind { true } else { false }
+    if tab != nil, !starts { return .unsupported }
     let host = session.name
     switch session.connectionState {
     case .connected: break
     case .connecting, .handshaking: return .connecting(host: host)
-    default: return .offline(host: host)
+    default: return .offline(host: host, asOf: tabs.tabs.isEmpty ? nil : tabsCache?.savedAt)
     }
+    if let tab { return startStalled ? .terminalStalled : .loadingTerminal(title: tab.plainTitle) }
     guard tabsLoaded else { return tabsStalled ? .tabsStalled : .loadingTabs }
     if creating { return .creating }
     return session.hidesChats ? .chatsHidden(failure: createFailure) : .noTabs(failure: createFailure)

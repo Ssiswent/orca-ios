@@ -34,6 +34,8 @@ final class NewBotViewController: SettingsPageViewController {
   /// The owner's own pick; until then the seed's agent, else the host's first.
   private var picked: String?
   private var choices: BotAgentChoices?
+  /// The Orca account the chosen server is signed in to, when it isn't its computer's.
+  private var otherAccount: String?
   /// The template this bot starts from: its purpose seeds the bot's SOUL.md.
   private var template: BotTemplate?
   /// What other apps keep on this desktop; Import from another app shows once the desktop answered.
@@ -119,10 +121,27 @@ final class NewBotViewController: SettingsPageViewController {
       guard session === self.session else { return read() }
       self.choices = choices
       rebuild()
+      readAccount()
       guard seed == nil else { return }
       let sources = try? await session.api.botImportSources()
       guard session === self.session else { return }
       importRead = sources.map { .ready($0) } ?? .failed
+      rebuild()
+    }
+  }
+
+  /// A server's bots post and connect as the account it is signed in to.
+  private func readAccount() {
+    guard let computer = session.computer, session.server != nil else { return }
+    let server = session
+    Task {
+      async let theirs = server.api.orcaAccount()
+      async let ours = computer.api.orcaAccount()
+      let emails = await (theirs, ours)
+      guard server === session, let their = emails.0, let our = emails.1, their.state == "signed-in", our.state == "signed-in",
+        let email = their.email, !email.isEmpty, let known = our.email, !known.isEmpty, email != known
+      else { return }
+      otherAccount = email
       rebuild()
     }
   }
@@ -224,6 +243,11 @@ final class NewBotViewController: SettingsPageViewController {
     }
     if choices?.agents.isEmpty == true {
       return String(localized: "bots.new.noChatAgents", defaultValue: "No chat agents available on \(session.name).")
+    }
+    if let otherAccount {
+      return String(
+        localized: "bots.new.otherAccount",
+        defaultValue: "\(session.name) uses its own Orca account (\(otherAccount)). Its bots post and connect as that account.")
     }
     guard let choices, let asked = seed?.agent, let bot = seed?.askedBy, picked == nil else { return nil }
     let agent = BotRowText.agentName(asked)
@@ -354,6 +378,7 @@ final class NewBotViewController: SettingsPageViewController {
     guard host !== session else { return }
     session = host
     choices = nil
+    otherAccount = nil
     importRead = .loading
     error = nil
     purposeRefused = false

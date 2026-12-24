@@ -17,7 +17,33 @@ struct TaskGlyph {
       (icon, color) = (glyph.icon, glyph.color)
       label = issue.state ?? String(localized: "common.unknown", defaultValue: "Unknown")
     case .todo(let todo):
-      (icon, color, label) = (.circleDot, Palette.statusAmber, todo.actionName)
+      (icon, color, label) = (.circleDot, Palette.statusAmber, Self.action(todo.actionName))
+    }
+  }
+
+  /// Why GitLab put an item in the todo list; a reason this app doesn't know reads as the host names it.
+  private static func action(_ name: String) -> String {
+    switch name {
+    case "assigned": String(localized: "tasks.itemMapping.gitlabTodoAction.assigned", defaultValue: "assigned")
+    case "mentioned": String(localized: "tasks.itemMapping.gitlabTodoAction.mentioned", defaultValue: "mentioned")
+    case "build_failed": String(localized: "tasks.itemMapping.gitlabTodoAction.buildFailed", defaultValue: "build failed")
+    case "marked": String(localized: "tasks.itemMapping.gitlabTodoAction.marked", defaultValue: "marked")
+    case "approval_required":
+      String(localized: "tasks.itemMapping.gitlabTodoAction.approvalRequired", defaultValue: "approval required")
+    case "unmergeable": String(localized: "tasks.itemMapping.gitlabTodoAction.unmergeable", defaultValue: "unmergeable")
+    case "directly_addressed":
+      String(localized: "tasks.itemMapping.gitlabTodoAction.directlyAddressed", defaultValue: "directly addressed")
+    case "merge_train_removed":
+      String(localized: "tasks.itemMapping.gitlabTodoAction.mergeTrainRemoved", defaultValue: "merge train removed")
+    case "review_requested":
+      String(localized: "tasks.itemMapping.gitlabTodoAction.reviewRequested", defaultValue: "review requested")
+    case "review_submitted":
+      String(localized: "tasks.itemMapping.gitlabTodoAction.reviewSubmitted", defaultValue: "review submitted")
+    case "ok_to_merge": String(localized: "tasks.itemMapping.gitlabTodoAction.okToMerge", defaultValue: "ok to merge")
+    case "member_access_requested":
+      String(localized: "tasks.itemMapping.gitlabTodoAction.memberAccessRequested", defaultValue: "member access requested")
+    case "": String(localized: "worktree.workspaceStatus.todo", defaultValue: "Todo")
+    default: name.replacingOccurrences(of: "_", with: " ")
     }
   }
 }
@@ -43,11 +69,11 @@ struct TrackerIssueGlyph {
 
   static func priorityLabel(_ priority: Int) -> String {
     switch priority {
-    case 0: "None"
+    case 0: String(localized: "tasks.itemFieldEditors.none", defaultValue: "None")
     case 1: String(localized: "tasks.hostedReview.priorityUrgent", defaultValue: "Urgent")
-    case 2: "High"
-    case 3: "Medium"
-    case 4: "Low"
+    case 2: String(localized: "chat.sessionOptionCopy.high", defaultValue: "High")
+    case 3: String(localized: "chat.sessionOptionCopy.medium", defaultValue: "Medium")
+    case 4: String(localized: "chat.sessionOptionCopy.low", defaultValue: "Low")
     default: "P\(priority)"
     }
   }

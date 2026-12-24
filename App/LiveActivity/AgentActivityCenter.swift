@@ -166,7 +166,7 @@ final class AgentActivityCenter {
     case "claude", "claude-agent-teams": "Claude"
     case "codex": "Codex"
     case let other?: other.prefix(1).uppercased() + other.dropFirst()
-    case nil: "Agent"
+    case nil: String(localized: "session.agentChildRow.agent", defaultValue: "Agent")
     }
   }
 

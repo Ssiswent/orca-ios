@@ -326,7 +326,7 @@ struct WorkspaceMenu {
         : String(localized: "hostScreen.workspaceRenameSheet.emptyUsesFolder", defaultValue: "Leave empty to use the folder name.")
     let id = worktree.id
     NamePrompt(
-      session: session, draftKey: "workspace:\(session.host.id):\(id)",
+      session: session, draftKey: NameDrafts.key(workspace: id, on: session),
       title: String(localized: "hostScreen.workspaceRenameSheet.title", defaultValue: "Rename Workspace"), hint: hint,
       current: worktree.displayName,
       field: { field in

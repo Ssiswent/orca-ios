@@ -844,6 +844,18 @@ private final class ResetCreditRow: UIView {
           ? String(localized: "components.codexResetCredit.expiryMinutesSingle", defaultValue: "Expires in %1$@m")
           : String(localized: "components.codexResetCredit.expiryMinutesMultiple", defaultValue: "Next expires in %1$@m"), "\(minutes)")
     }
+    if days == 0, rest == 0 {
+      return String(
+        format: single
+          ? String(localized: "components.codexResetCredit.expiryHoursSingle", defaultValue: "Expires in %1$@h")
+          : String(localized: "components.codexResetCredit.expiryHoursMultiple", defaultValue: "Next expires in %1$@h"), "\(hours)")
+    }
+    if hours == 0, days > 0 {
+      return String(
+        format: single
+          ? String(localized: "components.codexResetCredit.expiryDaysSingle", defaultValue: "Expires in %1$@d")
+          : String(localized: "components.codexResetCredit.expiryDaysMultiple", defaultValue: "Next expires in %1$@d"), "\(days)")
+    }
     if days == 0 {
       return String(
         format: single

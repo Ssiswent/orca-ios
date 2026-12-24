@@ -1,5 +1,22 @@
+import Observation
 import OrcaCore
 import UIKit
+
+/// Names typed that a host hasn't taken yet.
+@MainActor
+@Observable
+final class NameDrafts {
+  static let shared = NameDrafts()
+  fileprivate(set) var words: [String: String] = [:]
+
+  /// The rename waiting on a workspace, when it says something other than the name it has.
+  func unsaved(_ worktree: Worktree, on session: HostSession) -> String? {
+    let draft = words[Self.key(workspace: worktree.id, on: session)]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    return draft.isEmpty || draft == worktree.displayName ? nil : draft
+  }
+
+  static func key(workspace id: String, on session: HostSession) -> String { "workspace:\(session.host.id):\(id)" }
+}
 
 /// Asks for a name and stays until the host has taken it (use-draft-rename-sheet.ts). While the host is away it
 /// can't be saved, and what was typed is there the next time.
@@ -22,7 +39,6 @@ struct NamePrompt {
   /// Throws what the prompt then says; the same name isn't sent.
   var write: (String) async throws -> Void
 
-  private static var drafts: [String: String] = [:]
 
   private enum State: Equatable {
     case fresh
@@ -42,7 +58,7 @@ struct NamePrompt {
       UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel) { _ in
         watch?.cancel()
         let waits = if case .unconfirmed = state { true } else { !isOnline }
-        Self.drafts[draftKey] = waits && typed() != current ? typed() : nil
+        NameDrafts.shared.words[draftKey] = waits && typed() != current ? typed() : nil
       })
     let send = UIAlertAction(
       title: { if case .failed = state { String(localized: "common.retry", defaultValue: "Retry") } else { save } }(), style: .default
@@ -50,14 +66,14 @@ struct NamePrompt {
       watch?.cancel()
       let name = typed()
       guard name != current || state != .fresh else {
-        Self.drafts[draftKey] = nil
+        NameDrafts.shared.words[draftKey] = nil
         return
       }
-      Self.drafts[draftKey] = name
+      NameDrafts.shared.words[draftKey] = name
       Task {
         do {
           try await write(name)
-          if Self.drafts[draftKey] == name { Self.drafts[draftKey] = nil }
+          if NameDrafts.shared.words[draftKey] == name { NameDrafts.shared.words[draftKey] = nil }
           Haptics.select()
         } catch let error as ConnectionError {
           switch error {
@@ -91,7 +107,7 @@ struct NamePrompt {
       if alert?.message != says { alert?.message = says }
     }
     alert.addTextField { field in
-      field.text = Self.drafts[draftKey] ?? current
+      field.text = NameDrafts.shared.words[draftKey] ?? current
       field.returnKeyType = .done
       self.field(field)
       field.addAction(UIAction { _ in refresh() }, for: .editingChanged)
@@ -109,7 +125,7 @@ struct NamePrompt {
             guard (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
           }
           if isTaken(name) {
-            Self.drafts[draftKey] = nil
+            NameDrafts.shared.words[draftKey] = nil
             alert?.dismiss(animated: true)
             return
           }
