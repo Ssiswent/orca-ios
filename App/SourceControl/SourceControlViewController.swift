@@ -46,6 +46,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   private var forcePushBlocked = false
   private var commitMessage = ""
   private var hubTab = Tab.changes
+  private let mayHoldSeveral: Bool
   private var loadTask: Task<Void, Never>?
   private var foregroundObserver: NSObjectProtocol?
   private lazy var prController = PullRequestController(session: session, worktreeId: worktreeId)
@@ -71,8 +72,10 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   private let stateView = UIView()
   private let feedback = SourceControlFeedbackView()
 
-  init(session: HostSession, worktreeId: String, showsPullRequest: Bool = false) {
+  /// `showsCheckout`: this checkout's own page even where the workspace holds several.
+  init(session: HostSession, worktreeId: String, showsPullRequest: Bool = false, showsCheckout: Bool = false) {
     if showsPullRequest { hubTab = .pr }
+    mayHoldSeveral = !showsPullRequest && !showsCheckout
     self.session = session
     self.worktreeId = worktreeId
     super.init(nibName: nil, bundle: nil)
@@ -211,6 +214,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
       bar.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
     ])
     view.keyboardLayoutGuide.usesBottomSafeArea = false
+    showCheckouts()
     bar.messageView.delegate = self
     prController.onOpenAgent = { [weak self] place in
       guard let self else { return }
@@ -253,6 +257,20 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     let connected = session.connectionState == .connected
     if connected, status == nil, loadError != nil { reload() }
     updateFeedback()
+  }
+
+  /// A workspace of several repositories opens on the list of them instead.
+  private func showCheckouts() {
+    guard mayHoldSeveral, session.status?.supports(HostCapability.taskFolders) == true else { return }
+    Task { [weak self, session, worktreeId] in
+      guard let review = try? await session.api.taskFolderReview(worktreeId: worktreeId), let self,
+        let navigation = navigationController, navigation.topViewController === self, presentedViewController == nil
+      else { return }
+      navigation.setViewControllers(
+        navigation.viewControllers.dropLast() + [
+          TaskFolderReviewViewController(session: session, worktreeId: worktreeId, review: review)
+        ], animated: false)
+    }
   }
 
   /// Commits, staging and checkouts made on the desktop show here as they happen, at most one read a second.
