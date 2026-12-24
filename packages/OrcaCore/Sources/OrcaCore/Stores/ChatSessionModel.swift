@@ -149,7 +149,9 @@ public final class ChatSessionModel {
   /// An image this phone sent, with the host path its message will name: the chat keeps it as the
   /// message's preview (imagePreviewsByMessageId), since the host may refuse to send a large one back.
   @ObservationIgnored public var onImageUploaded: ((String, Data) -> Void)?
-  @ObservationIgnored public let capabilities: Set<String>
+  /// The host's now: an Orca updated while the chat is open can do more than the one it was opened on.
+  public var capabilities: Set<String> { host?.status?.capabilities ?? openedCapabilities }
+  @ObservationIgnored private let openedCapabilities: Set<String>
   /// The SSH connection of the workspace's project, which image uploads name.
   @ObservationIgnored private let connectionId: String?
   @ObservationIgnored let terminalSource: TerminalChatSource?
@@ -207,7 +209,7 @@ public final class ChatSessionModel {
     openedWith = agent
     self.api = api
     self.sessionId = sessionId
-    self.capabilities = capabilities
+    openedCapabilities = capabilities
     self.connectionId = connectionId
     self.terminalSource = terminalSource
     terminalSettings = terminalSource.flatMap(TerminalChatSettings.of)
@@ -417,7 +419,7 @@ public final class ChatSessionModel {
           return
         }
         // Every open starts from a snapshot, which replaces what is held.
-        let subscription = await self.reader.open(capabilities: self.host?.status?.capabilities ?? self.capabilities)
+        let subscription = await self.reader.open(capabilities: self.capabilities)
         do {
           for try await frame in subscription.events {
             guard let frame = self.reader.read(frame) else { break }
@@ -498,6 +500,12 @@ public final class ChatSessionModel {
       "orchestration.workerDockResult",
       ["party": .string("orca_session_id:" + sessionId), "dispatch": .string(dispatchId)], timeout: .seconds(8))
     return reply?["body"]?.stringValue
+  }
+
+  /// The host came back as another version, with other choices to offer.
+  public func hostChanged() async {
+    if capabilities.contains(HostCapability.stagedAgent) { host?.watchChatStatuses() }
+    await loadOptions()
   }
 
   /// Reads the model choices and the slash commands. Both are best effort: a chat works without them.

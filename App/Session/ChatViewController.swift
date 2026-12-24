@@ -38,6 +38,7 @@ final class ChatViewController: UIViewController {
   private var targetOptions: [String: ChatOptions] = [:]
   private var loadingTargets: Set<String> = []
   private var lastAgent: String?
+  private var lastCapabilities: Set<String>?
   /// Workspace files matching a query, for @ mentions.
   var searchFiles: ((String) async -> [String])?
   private let toBottom = UIButton(configuration: .glass())
@@ -602,6 +603,12 @@ final class ChatViewController: UIViewController {
   private func updateModelChip() {
     if let settings = model.terminalSettings { return showTerminalOptions(settings) }
     sayRefusedPick()
+    let capabilities = model.capabilities
+    if capabilities != lastCapabilities {
+      // An updated Orca, or the first answer of one just opened: what the chat may do is different.
+      if lastCapabilities != nil { Task { await model.hostChanged() } }
+      lastCapabilities = capabilities
+    }
     if let agent = model.agent, agent != lastAgent {
       // The chat runs another agent now: its models and levels are different.
       if lastAgent != nil { Task { await model.loadOptions() } }
