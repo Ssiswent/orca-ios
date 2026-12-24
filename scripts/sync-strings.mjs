@@ -95,6 +95,8 @@ const GROUPS = ['session.failure.', 'hostCopy.', 'chat.restartNote.', 'chat.host
 for (const key of Object.keys(catalogs.en)) {
   if (GROUPS.some((group) => key.startsWith(group))) used.add(key.replace(PLURAL, ''))
 }
+// A key looked up by hand is used as much as one in `String(localized:)`. Method names look alike, but have no Chinese.
+for (const key of literals) if (catalogs['zh-Hans'][key] !== undefined || catalogs['zh-Hans'][`${key}_other`] !== undefined) used.add(key)
 // One key's translations, their placeholders numbered as the English orders them.
 function localized(key, english, byLocale) {
   const order = []
