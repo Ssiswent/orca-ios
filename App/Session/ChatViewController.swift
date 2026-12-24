@@ -1466,6 +1466,7 @@ final class ChatViewController: UIViewController {
             text: message.text, images: images, drawn: message.imagePaths, at: item.observedAt, sending: false, marks: self.marks(item, message),
             width: self.collection.bounds.width, open: self.openUserMessages.contains(id), whole: self.model.wholeState(id))
           view.onFold = { [weak self] in self?.toggleFold(id) }
+          view.onEarlier = { [weak self] in self?.openEarlier(message.asker, at: item.observedAt) }
           view.onOpenURL = { [weak self] url in self?.open(url) }
           view.onOpenFile = { [weak self] path in self?.onOpenPath?(path) }
           view.moreActions = { [weak self] in self?.userActions(item, message) ?? [] }

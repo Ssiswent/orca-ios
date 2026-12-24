@@ -32,6 +32,8 @@ public struct BotGroupTranscriptRow: Equatable, Identifiable, Sendable {
     public var botId: String?
     public var face: Bot
     public var state: State
+    /// What a turn that went through did.
+    public var summary: TurnSummary?
     public var canStop = false
     public var canExpand = false
     public var isExpanded = false
@@ -192,6 +194,7 @@ public struct BotGroupTranscriptRow: Equatable, Identifiable, Sendable {
     shown.close(saved: drawn.contains { prose($0) != nil } ? nil : turn.reply)
 
     var head = Head(operationId: turn.operationId, botId: turn.botId, face: turn.face, state: state)
+    if settled, case .worked(_, .worked) = state { head.summary = TurnSummary(items) }
     head.canStop = !settled && !turn.revoked && turn.error == nil
     let foldable = settled && drawn.indices.contains { $0 != last && !waits(drawn[$0]) }
     head.canExpand = foldable || ((finished && settledClock == nil && turn.error == nil || turn.revoked) && turn.frozenItems == nil)

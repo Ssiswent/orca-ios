@@ -112,6 +112,8 @@ struct ChatProjection {
     var verdict: TranscriptItem.Turn.Verdict?
     /// Epoch ms; the running turn's clock counts from it.
     var startedAt: Double?
+    /// Steps that failed in a turn that still went through; one that didn't says so itself.
+    var failed: String?
   }
 
   var lines: [ChatLine] = []
@@ -316,7 +318,8 @@ struct ChatProjection {
         lines.append(.work(turnKey: turn.key))
       }
       if folds {
-        work[turn.key] = Work(items: items, seconds: seconds, running: false, verdict: turn.verdict)
+        work[turn.key] = Work(
+          items: items, seconds: seconds, running: false, verdict: turn.verdict, failed: cut ? nil : TurnSummary(items).failedWords)
         lines.append(.work(turnKey: turn.key))
       }
       if folds && !expanded.contains(turn.key) {
@@ -875,6 +878,10 @@ final class UserMessageView: UIView {
     /// "Sam Lee · Sam's MacBook Pro", "Sam Lee via Slack".
     var sender: String?
     var link: URL?
+    /// The sender line in full, for VoiceOver.
+    var spokenSender: String?
+    /// "2 earlier messages in the thread", which opens what people without access wrote.
+    var earlier: String?
     var isGoal = false
     /// Under the bubble: "Not answered", "Message not sent".
     var note: String?
@@ -894,6 +901,7 @@ final class UserMessageView: UIView {
   private let files = UIStackView()
   private var shownFiles: [String] = []
   private let sender = UIButton(configuration: .plain())
+  private let earlier = UIButton(configuration: .plain())
   private let fold = UIButton(configuration: .plain())
   private let goalMark = UIStackView()
   private let notice = TextLabel(size: Typography.metaSize + 1, color: Palette.statusRed, alignment: .right, lines: 0)
@@ -907,6 +915,7 @@ final class UserMessageView: UIView {
     didSet { images.onOpen = onOpenImage }
   }
   var onFold: (() -> Void)?
+  var onEarlier: (() -> Void)?
   var onOpenURL: ((URL) -> Void)?
   /// An attached file's path.
   var onOpenFile: ((String) -> Void)?
@@ -931,7 +940,7 @@ final class UserMessageView: UIView {
     column.spacing = Spacing.sm
     column.translatesAutoresizingMaskIntoConstraints = false
     bubble.addSubview(column)
-    for button in [sender, fold] {
+    for button in [sender, earlier, fold] {
       button.configuration?.contentInsets = .init(top: 4, leading: 0, bottom: 4, trailing: 0)
       button.configuration?.baseForegroundColor = Palette.textMuted
       button.configuration?.titleTextAttributesTransformer = .init { incoming in
@@ -942,6 +951,10 @@ final class UserMessageView: UIView {
     }
     sender.configuration?.titleLineBreakMode = .byTruncatingTail
     sender.addAction(UIAction { [weak self] _ in self?.link.map { self?.onOpenURL?($0) } }, for: .primaryActionTriggered)
+    earlier.configuration?.image = Lucide.chevronRight.image(size: 13, strokeWidth: 2)
+    earlier.configuration?.imagePlacement = .trailing
+    earlier.configuration?.imagePadding = 4
+    earlier.addAction(UIAction { [weak self] _ in self?.onEarlier?() }, for: .primaryActionTriggered)
     fold.addAction(UIAction { [weak self] _ in self?.onFold?() }, for: .primaryActionTriggered)
     goalMark.spacing = Spacing.xs
     goalMark.alignment = .center
@@ -952,7 +965,7 @@ final class UserMessageView: UIView {
         color: Palette.textMuted))
     noticeRow.spacing = Spacing.xs
     noticeRow.alignment = .center
-    let stack = UIStackView(arrangedSubviews: [sender, bubble, fold, goalMark, noticeRow])
+    let stack = UIStackView(arrangedSubviews: [sender, earlier, bubble, fold, goalMark, noticeRow])
     stack.axis = .vertical
     stack.alignment = .trailing
     stack.spacing = Spacing.xs
@@ -1019,6 +1032,9 @@ final class UserMessageView: UIView {
     goalMark.isHidden = !marks.isGoal
     sender.isHidden = marks.sender == nil
     sender.configuration?.title = marks.sender
+    sender.accessibilityLabel = marks.spokenSender ?? marks.sender
+    earlier.isHidden = marks.earlier == nil
+    earlier.configuration?.title = marks.earlier
     sender.isUserInteractionEnabled = marks.link != nil
     link = marks.link
     raw = value
@@ -1213,16 +1229,19 @@ final class NoticeDividerView: UIView {
 
 final class WorkSummaryView: UIView {
   private let label = TextLabel(size: Typography.bodySize, color: Palette.textSecondary)
+  private let failure = TextLabel(size: Typography.bodySize, color: Palette.statusRed)
   private let chevron = LucideView(.chevronRight, size: 14, strokeWidth: 2, color: Palette.textSecondary)
 
   init() {
     super.init(frame: .zero)
     let line = Hairline()
-    for view in [label, chevron, line] as [UIView] { addSubview(view) }
+    for view in [label, failure, chevron, line] as [UIView] { addSubview(view) }
     NSLayoutConstraint.activate([
       label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg),
       label.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.md),
-      chevron.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: Spacing.sm),
+      failure.leadingAnchor.constraint(equalTo: label.trailingAnchor),
+      failure.firstBaselineAnchor.constraint(equalTo: label.firstBaselineAnchor),
+      chevron.leadingAnchor.constraint(equalTo: failure.trailingAnchor, constant: Spacing.sm),
       chevron.centerYAnchor.constraint(equalTo: label.centerYAnchor),
       line.topAnchor.constraint(equalTo: label.bottomAnchor, constant: Spacing.md),
       line.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -1251,6 +1270,7 @@ final class WorkSummaryView: UIView {
       label.text = String(format: format, Self.duration(work.seconds ?? 1))
     }
     chevron.transform = expanded ? CGAffineTransform(rotationAngle: .pi / 2) : .identity
+    failure.text = work.failed.map { " · " + $0 }
     chevron.isHidden = work.running
     // A reused cell can arrive from the other state; lay the chevron out against the new text.
     setNeedsLayout()

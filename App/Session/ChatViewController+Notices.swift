@@ -145,7 +145,7 @@ extension ChatViewController {
       let waits = model.cut?.noticeId == item.id && model.interruptedTurn != nil
       return ChatNoticeLook(
         icon: .circleAlert, tone: .notice, muted: !waits,
-        text: ChatNoticeWords.orcaStop(cause, machine: machine, canContinue: waits),
+        text: ChatNoticeWords.orcaStop(cause, machine: model.host?.name, canContinue: waits),
         note: model.cut?.noticeId == item.id && model.interruptedContinueFailed
           ? String(localized: "chat.interruptedContinue.failed", defaultValue: "Couldn't continue this chat. Try again, or send a message.") : nil,
         actions: waits
@@ -372,14 +372,47 @@ extension ChatViewController {
     if let typist = message.typist {
       let computer = typist.computer ?? String(localized: "components.native-chat.typedBy.anotherComputer", defaultValue: "another computer")
       marks.sender = "\(typist.name) · \(computer)"
+      marks.spokenSender = typist.phone.map {
+        String(
+          format: String(
+            localized: "components.native-chat.typedBy.fromViaPhone", defaultValue: "From %1$@, typed on %2$@ via %3$@"),
+          typist.name, $0, computer)
+      } ?? String(
+        format: String(localized: "components.native-chat.typedBy.fromVia", defaultValue: "From %1$@ via %2$@"), typist.name, computer)
     } else if let asker = message.asker {
       let source = Self.connectorNames[asker.source] ?? asker.source.capitalized
       let place = asker.isItem
         ? String(
           format: String(localized: "components.native-chat.connectorAsker.itemPlace", defaultValue: "%1$@ %2$@"), source, asker.place)
-        : source
-      marks.sender = String(
-        format: String(localized: "components.native-chat.connectorAsker.caption", defaultValue: "%1$@ via %2$@"), asker.name, place)
+        : asker.kind == "direct_message"
+          ? String(format: String(localized: "components.native-chat.connectorAsker.directMessage", defaultValue: "%1$@ DM"), source)
+          : asker.kind == "group_message"
+            ? String(
+              format: String(localized: "components.native-chat.connectorAsker.groupMessage", defaultValue: "%1$@ group DM"), source)
+            : source
+      let person = asker.isOwner
+        ? String(localized: "components.native-chat.connectorAsker.you", defaultValue: "You")
+        : asker.name
+          ?? (asker.isApp
+            ? String(localized: "components.native-chat.connectorAsker.anApp", defaultValue: "An app")
+            : String(localized: "components.native-chat.connectorAsker.someone", defaultValue: "Someone"))
+      // Another bot wrote it for them.
+      let name = asker.viaBot.map {
+        String(format: String(localized: "components.native-chat.connectorAsker.via", defaultValue: "%1$@ via %2$@"), person, $0)
+      } ?? person
+      marks.sender = "\(name) · \(place)"
+      marks.spokenSender = String(
+        format: String(localized: "components.native-chat.connectorAsker.label", defaultValue: "%1$@ in %2$@"), name, place)
+      if !asker.earlier.isEmpty {
+        marks.earlier = asker.earlier.count == 1
+          ? String(
+            format: String(
+              localized: "components.native-chat.connectorAsker.earlierMessages_one", defaultValue: "%1$lld earlier message in the thread"), 1)
+          : String(
+            format: String(
+              localized: "components.native-chat.connectorAsker.earlierMessages_other",
+              defaultValue: "%1$lld earlier messages in the thread"), asker.earlier.count)
+      }
       marks.link = asker.url
     }
     switch model.deliveryMark(item) {
@@ -399,6 +432,19 @@ extension ChatViewController {
     case nil: slackMark(item.id, &marks)
     }
     return marks
+  }
+
+  /// What people the bot doesn't answer wrote in the thread first.
+  func openEarlier(_ asker: TranscriptItem.Message.Asker?, at: Double?) {
+    guard let asker, !asker.earlier.isEmpty else { return }
+    let source = Self.connectorNames[asker.source] ?? asker.source.capitalized
+    let access = String(localized: "components.native-chat.connectorAsker.noAccess", defaultValue: "no access")
+    openSheet(source, at: at) {
+      asker.earlier.map { line in
+        let name = line.name ?? String(localized: "components.native-chat.connectorAsker.someone", defaultValue: "Someone")
+        return .init("\(name) · \(access)", [.text(asker.source == "slack" ? SlackMarkup.plain(line.text) : line.text)])
+      }
+    }
   }
 
   /// Under a message typed here while it goes to Slack, or once it didn't (slack-mirror-post-line.ts).

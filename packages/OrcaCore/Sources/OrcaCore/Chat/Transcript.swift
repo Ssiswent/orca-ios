@@ -229,9 +229,16 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
 
     /// connector-message-asker.ts
     public struct Asker: Sendable, Equatable {
-      public var name: String
+      public var name: String?
       public var source: String
       public var place: String
+      /// `direct_message`, `private_channel`, `issue`…
+      public var kind: String
+      public var isOwner: Bool
+      /// Another Slack app, not a person.
+      public var isApp: Bool
+      /// The bot that wrote it on their behalf.
+      public var viaBot: String?
       /// A pull request or an issue, which its source names on its own.
       public var isItem: Bool
       public var url: URL?
@@ -245,10 +252,13 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
       private static let linkHosts = ["slack": "app.slack.com", "github": "github.com", "linear": "linear.app"]
 
       init?(_ json: JSONValue?) {
-        guard let source = json?["source"]?.stringValue, let name = json?["name"]?.stringValue else { return nil }
+        guard let source = json?["source"]?.stringValue else { return nil }
         self.source = source
-        self.name = name
-        let kind = json?["place"]?["kind"]?.stringValue ?? ""
+        name = json?["name"]?.stringValue?.nonEmpty
+        isApp = json?["app"].map { $0 != .null && $0.boolValue != false } ?? false
+        isOwner = json?["role"]?.stringValue == "owner" && !isApp
+        viaBot = json?["via"]?["name"]?.stringValue?.nonEmpty
+        kind = json?["place"]?["kind"]?.stringValue ?? ""
         isItem = kind == "issue" || kind == "pull_request"
         place = json?["place"]?["name"]?.stringValue ?? json?["place"]?["id"]?.stringValue ?? ""
         // Only the source's own site is ever opened from it.

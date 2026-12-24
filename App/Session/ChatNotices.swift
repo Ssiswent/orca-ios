@@ -165,20 +165,23 @@ enum ChatNoticeWords {
     }
   }
 
-  static func orcaStop(_ cause: String, machine: String, canContinue: Bool) -> String {
+  static func orcaStop(_ cause: String, machine: String?, canContinue: Bool) -> String {
     let format: String =
       switch cause {
       case "update":
         String(
           localized: "chat.orcaStop.update",
           defaultValue: "Orca on %1$@ restarted for an update while this response was in progress.")
+      case "reboot" where machine == nil:
+        String(localized: "chat.orcaStop.rebootUnnamed", defaultValue: "The remote server restarted while this response was in progress.")
+      case "quit": String(localized: "chat.orcaStop.quit", defaultValue: "Orca on %1$@ was closed while this response was in progress.")
       case "crash":
         String(localized: "chat.orcaStop.crash", defaultValue: "Orca on %1$@ stopped unexpectedly while this response was in progress.")
       case "reboot":
         String(localized: "chat.orcaStop.reboot", defaultValue: "%1$@ restarted while this response was in progress.")
       default: String(localized: "chat.orcaStop.remote", defaultValue: "Orca on %1$@ stopped while this response was in progress.")
       }
-    let said = String(format: format, machine)
+    let said = String(format: format, machine ?? String(localized: "chat.orcaStop.unnamedServer", defaultValue: "the remote server"))
     // Without a Continue button the sentence says a message does the same.
     return canContinue ? said : said + " " + String(localized: "chat.orcaStop.canContinue", defaultValue: "You can continue in this conversation.")
   }

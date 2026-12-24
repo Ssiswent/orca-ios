@@ -9,6 +9,8 @@ final class BotGroupTurnHeadView: UIView {
   private let avatar = BotAvatarView(size: 24)
   private let name = TextLabel(size: Typography.metaSize, weight: .semibold, color: Palette.textSecondary, lines: 1)
   private let state = TextLabel(size: Typography.metaSize, color: Palette.textMuted, lines: 1, tabular: true)
+  private let failure = TextLabel(size: Typography.metaSize, color: Palette.statusRed, lines: 1)
+  private let time = TextLabel(size: Typography.metaSize, color: Palette.textMuted, lines: 1, tabular: true)
   private let chevron = LucideView(.chevronRight, size: 13, strokeWidth: 2, color: Palette.textMuted)
   private let stop = UIButton(configuration: .plain())
   private let reply = UIButton(configuration: .plain())
@@ -18,10 +20,13 @@ final class BotGroupTurnHeadView: UIView {
   init() {
     super.init(frame: .zero)
     name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    let row = UIStackView(arrangedSubviews: [avatar, name, state, chevron, UIView(), reply, stop])
+    let row = UIStackView(arrangedSubviews: [avatar, name, state, failure, time, chevron, UIView(), reply, stop])
     row.alignment = .center
     row.spacing = Spacing.sm
-    row.setCustomSpacing(4, after: state)
+    row.setCustomSpacing(0, after: state)
+    // The words shrink before the name, the failures or the time do.
+    state.setContentCompressionResistancePriority(.fittingSizeLevel, for: .horizontal)
+    for label in [failure, time] { label.setContentCompressionResistancePriority(.required, for: .horizontal) }
     row.isLayoutMarginsRelativeArrangement = true
     row.directionalLayoutMargins = .init(top: Spacing.sm, leading: Spacing.lg, bottom: 0, trailing: Spacing.lg - 8)
     addSubview(row)
@@ -48,7 +53,14 @@ final class BotGroupTurnHeadView: UIView {
     state.font = .monospacedDigitSystemFont(ofSize: ChatProse.metaSize * scale, weight: .regular)
     name.text = bot?.name ?? head.face.name
     since = if case .working(let since?) = head.state { since } else { nil }
-    state.text = Self.words(head.state)
+    let did = head.summary.flatMap { $0.isEmpty ? nil : $0 }
+    state.text = did?.words ?? Self.words(head.state)
+    failure.text = did?.failedWords.map { (did?.words.isEmpty == true ? "" : " · ") + $0 }
+    time.text = if did != nil, case .worked(let seconds, _) = head.state { WorkSummaryView.duration(Int(seconds)) } else { nil }
+    for label in [failure, time] {
+      label.font = state.font
+      label.isHidden = label.text == nil
+    }
     state.textColor =
       switch head.state {
       case .worked(_, .failed), .remote(.notSent, _), .remote(.unknown, _): Palette.statusRed
