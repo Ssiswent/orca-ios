@@ -18,7 +18,7 @@ import Testing
     return AgentListHost(id: host, name: "Mac", connected: true, live: true, seenAt: nil, worktrees: [worktree])
   }
 
-  private func item(_ uid: String, others: String = "5", last: String = "6", snoozed: Double? = nil) -> BotItem {
+  private func item(_ uid: String, others: String = "e5", last: String = "e6", snoozed: Double? = nil) -> BotItem {
     var json: [String: JSONValue] = [
       "uid": .string(uid), "number": 1, "title": .string(uid), "status": "needs_you", "othersLastEventId": .string(others),
       "lastEventId": .string(last), "lastActivityAt": 50,
@@ -74,13 +74,13 @@ import Testing
     var marks = ActivityItemMarks()
     #expect(!marks.clears(item("a"), local: nil))
     #expect(marks.clears(item("a"), local: 5))
-    #expect(!marks.clears(item("a", others: "7"), local: 5))
+    #expect(!marks.clears(item("a", others: "e7"), local: 5))
     marks.byItem["a"] = 7
-    #expect(marks.clears(item("a", others: "7"), local: nil))
+    #expect(marks.clears(item("a", others: "e7"), local: nil))
     marks = ActivityItemMarks()
     marks.all = 6
     #expect(marks.clears(item("a"), local: nil))
-    #expect(!marks.clears(item("a", last: "8"), local: nil))
+    #expect(!marks.clears(item("a", last: "e8"), local: nil))
   }
 
   @Test func aRowKeepsItsPlaceForTheVisit() {

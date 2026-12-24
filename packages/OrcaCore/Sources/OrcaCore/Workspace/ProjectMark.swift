@@ -16,6 +16,14 @@ public struct ProjectMark: Sendable, Equatable {
   /// `#rrggbb`.
   public var color: String
 
+  init(icon: Icon, color: String) {
+    self.icon = icon
+    self.color = color
+  }
+
+  /// The mark of a project the host doesn't list.
+  public init(name: String) { self.init(icon: .letters(Self.letters(for: name)), color: Self.neutral) }
+
   static let neutral = "#737373"
   static let autoColors = ["#8b5cf6", "#ec4899", "#ef4444", "#f97316", "#eab308", "#22c55e", "#14b8a6"]
 

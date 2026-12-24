@@ -50,7 +50,8 @@ public struct ActivityItemMarks: Sendable, Equatable {
     return Self.event(item.othersLastEventId) <= through || (all > 0 && Self.event(item.lastEventId) <= all)
   }
 
-  public static func event(_ id: String) -> Int { Int(id) ?? 0 }
+  /// `e123` or a bare number.
+  public static func event(_ id: String) -> Int { Int(id.hasPrefix("e") ? id.dropFirst() : id[...]) ?? 0 }
 }
 
 /// A bot with what waits on its owner.

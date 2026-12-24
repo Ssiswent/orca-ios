@@ -79,7 +79,9 @@
       "home": {
         "worktreeCount_one": "{{count}} worktree",
         "worktreeCount_other": "{{count}} worktrees",
-        "activeCount": "{{count}} active"
+        "activeCount": "{{count}} active",
+        "activitySubtitle": "What needs you and what finished",
+        "artifactsSubtitle": "HTML and Markdown files you published"
       },
       "usage": {
         "resetsInHours": "Resets in {{hours}}h {{minutes}}m",
@@ -314,7 +316,9 @@
       "home": {
         "worktreeCount_one": "{{count}} 个工作树",
         "worktreeCount_other": "{{count}} 个工作树",
-        "activeCount": "{{count}} 个活跃"
+        "activeCount": "{{count}} 个活跃",
+        "activitySubtitle": "需要你处理的和刚完成的",
+        "artifactsSubtitle": "你发布的 HTML 和 Markdown 文件"
       },
       "usage": {
         "resetsInHours": "{{hours}} 小时 {{minutes}} 分钟后重置",
@@ -570,7 +574,9 @@
       "home": {
         "worktreeCount_one": "{{count}} 個工作樹",
         "worktreeCount_other": "{{count}} 個工作樹",
-        "activeCount": "{{count}} 個活躍"
+        "activeCount": "{{count}} 個活躍",
+        "activitySubtitle": "需要你處理的和剛完成的",
+        "artifactsSubtitle": "你發布的 HTML 和 Markdown 檔案"
       },
       "usage": {
         "resetsInHours": "{{hours}} 小時 {{minutes}} 分鐘後重置",
