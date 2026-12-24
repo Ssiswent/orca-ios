@@ -18,6 +18,8 @@ final class HostViewController: UIViewController, OpenRowList {
     case notice(String)
     /// The phone holds another Orca app's link, so the desktop keeps its chats from it.
     case chatsHidden
+    /// A newer Orca the phone can bring to this desktop.
+    case orcaUpdate(String)
     case bots(BotHostRow)
     /// By `WorkspacePlan.key`: a server behind the desktop may use an id the desktop has too.
     case worktree(String)
@@ -320,6 +322,7 @@ final class HostViewController: UIViewController, OpenRowList {
     var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
     var notices: [Item] = session.hidesChats ? [.chatsHidden] : []
     if session.server == nil, let missing = HostServers.missing(on: session) { notices.append(.notice(missing)) }
+    if let version = HostUpdateNotice.dueVersion(session) { notices.append(.orcaUpdate(version)) }
     if !notices.isEmpty {
       snapshot.appendSections([.notice])
       snapshot.appendItems(notices, toSection: .notice)
@@ -632,8 +635,14 @@ final class HostViewController: UIViewController, OpenRowList {
       cell.contentConfiguration = content
       cell.accessibilityTraits = .button
     }
+    let updateCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [session] cell, _, version in
+      cell.contentConfiguration = HostUpdateNotice.content(version, on: session)
+      cell.accessories = [.disclosureIndicator()]
+      cell.accessibilityTraits = .button
+    }
     dataSource = UICollectionViewDiffableDataSource(collectionView: collection) { collection, indexPath, item in
       switch item {
+      case .orcaUpdate(let version): collection.dequeueConfiguredReusableCell(using: updateCell, for: indexPath, item: version)
       case .chatsHidden: collection.dequeueConfiguredReusableCell(using: chatsHiddenCell, for: indexPath, item: true)
       case .notice(let text): collection.dequeueConfiguredReusableCell(using: noticeCell, for: indexPath, item: text)
       case .bots(let row): collection.dequeueConfiguredReusableCell(using: botCell, for: indexPath, item: row)
@@ -727,7 +736,7 @@ final class HostViewController: UIViewController, OpenRowList {
         })
     }
     // Unlike the pages above, these work on the saved host, so they stay offered while disconnected.
-    let host = [
+    var host = [
       item(String(localized: "hostScreen.hostListActionSheetActions.editComputer", defaultValue: "Edit computer"), .edit3, needsConnection: false) {
         $0.push(EditHostViewController(session: $0.session))
       },
@@ -743,6 +752,16 @@ final class HostViewController: UIViewController, OpenRowList {
         groups.append(UIMenu(options: .displayInline, children: [keep]))
       }
       return UIMenu(children: groups)
+    }
+    if session.status?.takesOrcaUpdateFromPhone == true {
+      let due = HostUpdateNotice.dueVersion(session)
+      let update = item(
+        due == nil
+          ? String(localized: "orcaios.hostUpdate.check", defaultValue: "Check for Orca updates")
+          : String(localized: "host.updates.updateOrca", defaultValue: "Update Orca"), .circleArrowUp
+      ) { HostUpdateNotice.openSheet($0.session, from: $0, checks: due == nil) }
+      update.subtitle = due ?? HostUpdateNotice.installed(session)
+      host.append(update)
     }
     groups.append(UIMenu(options: .displayInline, children: host))
     // The official header offers Reconnect beside the status line during an outage; the bar's subtitle can't hold a button.
@@ -836,6 +855,7 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
       if let server = session.session(forServer: id) { push(HostViewController(session: server)) }
     case .chatsHidden:
       present(UINavigationController(rootViewController: PairingViewController()), animated: true)
+    case .orcaUpdate: HostUpdateNotice.openSheet(session, from: self)
     default:
       break
     }
@@ -843,7 +863,7 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
 
   func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
     switch dataSource.itemIdentifier(for: indexPath) {
-    case .worktree, .more, .server, .chatsHidden: return true
+    case .worktree, .more, .server, .chatsHidden, .orcaUpdate: return true
     case .bots(let row): return bots.takesTap(row)
     default: return false
     }
@@ -856,7 +876,7 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
     let id: String
     switch item {
     case .worktree(let worktree): id = worktree
-    case .more, .server, .notice, .chatsHidden: return nil
+    case .more, .server, .notice, .chatsHidden, .orcaUpdate: return nil
     case .bots(let row):
       if let menu = bots.menu(row) {
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in menu }

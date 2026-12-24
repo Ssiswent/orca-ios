@@ -774,6 +774,8 @@ public final class HostSession {
           if !relays, !servers.isEmpty { servers = [] }
           for session in serverSessions.values { session.settle() }
           scheduleServers()
+          // Only reads what the desktop already found: a check there would show on its screen.
+          if !isSharedAgent, status.takesOrcaUpdateFromPhone { Task { await self.orcaUpdate.read() } }
         }
       }
       groupStatusPending = false

@@ -332,6 +332,10 @@
           "linear": "Start typing to search Linear issues.",
           "jira": "Start typing to search Jira issues, or paste an issue URL."
         }
+      },
+      "hostUpdate": {
+        "available": "Orca {{version}} is available on {{name}}",
+        "check": "Check for Orca updates"
       }
     },
     "chat": {
@@ -754,6 +758,10 @@
           "linear": "输入内容以搜索 Linear issue。",
           "jira": "输入内容以搜索 Jira issue，或粘贴 issue 链接。"
         }
+      },
+      "hostUpdate": {
+        "available": "{{name}} 的 Orca 可更新到 {{version}}",
+        "check": "检查 Orca 更新"
       }
     },
     "overrides": {
@@ -1386,6 +1394,10 @@
           "linear": "輸入內容以搜尋 Linear issue。",
           "jira": "輸入內容以搜尋 Jira issue，或貼上 issue 連結。"
         }
+      },
+      "hostUpdate": {
+        "available": "{{name}} 的 Orca 可更新至 {{version}}",
+        "check": "檢查 Orca 更新"
       }
     },
     "chat": {

@@ -4,10 +4,16 @@ import UIKit
 /// Feed (home/tabs/MobileHomeFeedTab.tsx): what waits on the user and what is working, under the bots; then desktops.
 /// The pairing guide replaces the list until a desktop is paired.
 final class FeedViewController: UIViewController {
+  private struct HostUpdate {
+    var id: PairedHost.ID
+    var version: String
+  }
+
   private enum Section: Hashable { case update, botStrip, needsYou, working, waiting, calm, desktops }
   private enum Item: Hashable {
     /// A newer build of this app, until it is dismissed.
     case appUpdate(version: String)
+    case hostUpdate(PairedHost.ID, version: String)
     /// Something waiting on the user, on any desktop: an agent chat's ask, or all of one bot's.
     case ask(String)
     case moreAsks(Int)
@@ -133,9 +139,16 @@ final class FeedViewController: UIViewController {
       contentUnavailableConfiguration = nil
     }
     var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
-    if let release = AppUpdateChecker.shared.undismissed {
+    var updates: [Item] = AppUpdateChecker.shared.undismissed.map { [.appUpdate(version: $0.version)] } ?? []
+    for host in hosts {
+      guard let session = model.session(for: host.id), let version = HostUpdateNotice.dueVersion(session),
+        !HostUpdateNotice.isDismissed(version, for: host.id)
+      else { continue }
+      updates.append(.hostUpdate(host.id, version: version))
+    }
+    if !updates.isEmpty {
       snapshot.appendSections([.update])
-      snapshot.appendItems([.appUpdate(version: release.version)], toSection: .update)
+      snapshot.appendItems(updates, toSection: .update)
     }
     if botStrip.isShown(hosts) {
       snapshot.appendSections([.botStrip])
@@ -356,6 +369,24 @@ final class FeedViewController: UIViewController {
         version)
       cell.backgroundConfiguration = Self.rowBackground()
     }
+    let hostUpdateCell = UICollectionView.CellRegistration<UICollectionViewListCell, HostUpdate> { [weak self] cell, _, update in
+      guard let session = self?.model.session(for: update.id) else { return }
+      cell.contentConfiguration = HostUpdateNotice.content(update.version, on: session)
+      let dismiss = UIButton(
+        primaryAction: UIAction(image: Lucide.x.image(size: 16, strokeWidth: 2)) { [weak self] _ in
+          HostUpdateNotice.dismiss(update.version, for: update.id)
+          self?.setNeedsUpdateProperties()
+        })
+      dismiss.tintColor = Palette.textMuted
+      dismiss.frame = CGRect(x: 0, y: 0, width: 44, height: 44)
+      dismiss.accessibilityLabel = String(
+        format: String(localized: "home.appUpdateCard.dismissAccessibilityLabel", defaultValue: "Dismiss Orca %1$@ update"), update.version)
+      cell.accessories = [
+        .customView(configuration: .init(customView: dismiss, placement: .trailing(), reservedLayoutWidth: .custom(28)))
+      ]
+      cell.accessibilityTraits = .button
+      cell.backgroundConfiguration = Self.rowBackground()
+    }
     let header = UICollectionView.SupplementaryRegistration<HomeSectionHeader>(
       elementKind: UICollectionView.elementKindSectionHeader
     ) { [weak self] header, _, indexPath in
@@ -418,6 +449,8 @@ final class FeedViewController: UIViewController {
     }
     dataSource = UICollectionViewDiffableDataSource(collectionView: collection) { collection, indexPath, item in
       switch item {
+      case .hostUpdate(let id, let version):
+        collection.dequeueConfiguredReusableCell(using: hostUpdateCell, for: indexPath, item: HostUpdate(id: id, version: version))
       case .appUpdate(let version): collection.dequeueConfiguredReusableCell(using: updateCell, for: indexPath, item: version)
       case .ask, .working, .waitingAgent: collection.dequeueConfiguredReusableCell(using: agentCell, for: indexPath, item: item)
       case .moreAsks, .moreWorking, .nothingNeedsYou:
@@ -458,6 +491,8 @@ extension FeedViewController: UICollectionViewDelegate {
     switch dataSource.itemIdentifier(for: indexPath) {
     case .appUpdate:
       if let release = AppUpdateChecker.shared.available { UIApplication.shared.open(release.url) }
+    case .hostUpdate(let id, _):
+      if let session = model.session(for: id) { HostUpdateNotice.openSheet(session, from: self) }
     case .ask(let id):
       guard let line = asks[id] else { return }
       let actions = AskActions(screen: self, asks: reader)

@@ -51,6 +51,54 @@ enum HostUpdateNotice {
       action: (actionTitle(session), { [weak controller] in open(session, from: controller) }))
   }
 
+  /// The release this phone can bring to the desktop, once its updater has found one.
+  static func dueVersion(_ session: HostSession) -> String? {
+    guard session.server == nil, session.status?.takesOrcaUpdateFromPhone == true else { return nil }
+    return session.orcaUpdate.dueVersion(installed: installed(session))
+  }
+
+  static func available(_ version: String, on session: HostSession) -> String {
+    String(format: String(localized: "orcaios.hostUpdate.available", defaultValue: "Orca %1$@ is available on %2$@"), version, session.name)
+  }
+
+  static func content(_ version: String, on session: HostSession) -> UIListContentConfiguration {
+    var content = UIListContentConfiguration.cell()
+    content.text = available(version, on: session)
+    content.textProperties.color = Palette.textPrimary
+    content.textProperties.font = .systemFont(ofSize: 16)
+    content.image = Lucide.circleArrowUp.image(size: 20, strokeWidth: 2)
+    content.imageProperties.tintColor = Palette.accentBlue
+    content.imageToTextPadding = 10
+    return content
+  }
+
+  /// Turned down on the home page: the version stays offered on the desktop's own page.
+  static func isDismissed(_ version: String, for id: PairedHost.ID) -> Bool { UserDefaults.standard.string(forKey: dismissedKey(id)) == version }
+  static func dismiss(_ version: String, for id: PairedHost.ID) { UserDefaults.standard.set(version, forKey: dismissedKey(id)) }
+  private static func dismissedKey(_ id: PairedHost.ID) -> String { "orca.hostUpdateDismissed.\(id)" }
+
+  static func installed(_ session: HostSession) -> String? {
+    session.orcaUpdate.snapshot?.appVersion ?? session.status?.appVersion
+  }
+
+  /// The update's own sheet. `checks` asks the desktop to look for a release first.
+  @discardableResult
+  static func openSheet(_ session: HostSession, from controller: UIViewController, checks: Bool = false) -> OrcaUpdateViewController {
+    let page = OrcaUpdateViewController(session: session)
+    let navigation = UINavigationController(rootViewController: page)
+    navigation.sheetPresentationController?.detents = [.medium(), .large()]
+    navigation.sheetPresentationController?.prefersGrabberVisible = true
+    controller.present(navigation, animated: true)
+    let update = session.orcaUpdate
+    Task {
+      if checks, update.phase == nil { return await update.recheck() }
+      await update.prepare(installed: installed(session))
+      // Asked for already: it comes down at once, and only the restart waits for a word.
+      if update.phase == nil, dueVersion(session) != nil { await update.download() }
+    }
+    return page
+  }
+
   static func open(_ session: HostSession, from controller: UIViewController?) {
     guard let controller else { return }
     // The updater this phone reaches is the desktop's; a server is updated where it runs.
@@ -128,7 +176,7 @@ final class HostUpdatesSection {
     announceEnd()
     if opensUpdate, !opened, due != nil, support.takesOrcaUpdateFromPhone {
       opened = true
-      DispatchQueue.main.async { [weak self] in self?.openSheet(installed) }
+      DispatchQueue.main.async { [weak self] in self?.openSheet() }
     }
     let serverRows = serverRows(offered: due)
     guard installed != nil || !rows.isEmpty || !serverRows.isEmpty else { return nil }
@@ -155,9 +203,9 @@ final class HostUpdatesSection {
             subtitle: due.map { Self.versions(installed, $0) } ?? installed,
             accessory: offered
               ? .button(String(localized: "host.updates.update", defaultValue: "Update"), enabled: true) { [weak self] in
-                self?.openSheet(installed)
+                self?.openSheet()
               } : .none,
-            action: offered ? { [weak self] in self?.openSheet(installed) } : nil)))
+            action: offered ? { [weak self] in self?.openSheet() } : nil)))
     }
     listed += serverRows
     listed += rows.map(row)
@@ -204,15 +252,9 @@ final class HostUpdatesSection {
 
   // MARK: Orca
 
-  private func openSheet(_ installed: String?) {
+  private func openSheet() {
     guard sheet == nil, let controller, controller.viewIfLoaded?.window != nil else { return }
-    let page = OrcaUpdateViewController(session: session)
-    sheet = page
-    let navigation = UINavigationController(rootViewController: page)
-    navigation.sheetPresentationController?.detents = [.medium(), .large()]
-    navigation.sheetPresentationController?.prefersGrabberVisible = true
-    controller.present(navigation, animated: true)
-    Task { await orca.prepare(installed: installed) }
+    sheet = HostUpdateNotice.openSheet(session, from: controller)
   }
 
   /// An update that ended after its sheet was closed is said here instead.
