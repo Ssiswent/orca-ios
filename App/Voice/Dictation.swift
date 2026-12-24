@@ -145,6 +145,7 @@ final class Dictation {
     lastSpeech = Date()
     phase = .recording
     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    announce(listeningWords)
     if onPhone { recognise() } else { startRemote() }
     Task {
       guard let setup = await setup.value, run == self.run else { return }
@@ -264,6 +265,10 @@ final class Dictation {
     justMoved = true
     startRemote(recorded: recording)
     listener?.onChange()
+    announce(
+      String(
+        format: String(localized: "dictation.announce.movedTo", defaultValue: "This phone stopped transcribing. Continuing on %1$@."),
+        host?.name ?? ""))
     let run = run
     Task {
       try? await Task.sleep(for: .seconds(3))
@@ -327,6 +332,7 @@ final class Dictation {
     let run = run
     let heard = listening
     closeMicrophone()
+    announceSlowFinish(run)
     Task {
       await heard?.value
       guard run == self.run else { return }
@@ -360,6 +366,7 @@ final class Dictation {
     words = ""
     let run = run
     startRemote(recorded: recording)
+    announceSlowFinish(run)
     Task { await finishRemote(run) }
   }
 
@@ -368,6 +375,7 @@ final class Dictation {
     guard phase != .idle else { return }
     UIImpactFeedbackGenerator(style: .light).impactOccurred()
     discard(keepingWords: false)
+    announce(String(localized: "dictation.announce.cancelled", defaultValue: "Dictation cancelled."))
   }
 
   private func settle(_ text: String) {
@@ -379,6 +387,7 @@ final class Dictation {
     let listener = listener
     reset()
     listener?.onText(text)
+    announce(String(localized: "dictation.announce.inserted", defaultValue: "Inserted."))
   }
 
   /// Keeps the recording when the computer could still write it out; otherwise what was heard so far goes in.
@@ -389,6 +398,11 @@ final class Dictation {
     remote = nil
     if retries, setup == nil, mayUseComputer, recordsAll, !recording.isEmpty, host != nil {
       phase = .kept(reason)
+      announce(
+        reason == String(localized: "dictation.failure.stopped", defaultValue: "Dictation stopped")
+          ? String(localized: "dictation.announce.stoppedKeptGeneric", defaultValue: "Dictation stopped. Your recording is kept.")
+          : String(
+            format: String(localized: "dictation.announce.stoppedKept", defaultValue: "Dictation stopped. %1$@. Your recording is kept."), reason))
       UINotificationFeedbackGenerator().notificationOccurred(.error)
       return
     }
@@ -410,6 +424,23 @@ final class Dictation {
     let listener = listener
     reset()
     if keepingWords, !heard.isEmpty { listener?.onText(heard) }
+  }
+
+  private func announce(_ text: String) { Announcer.say(text) }
+
+  private var listeningWords: String {
+    if place == .phone { return String(localized: "dictation.announce.listeningOnPhone", defaultValue: "Listening. Transcribing on this phone.") }
+    return String(
+      format: String(localized: "dictation.announce.listeningOn", defaultValue: "Listening. Transcribing on %1$@."), host?.name ?? "")
+  }
+
+  /// Finishing is said only when it is slow.
+  private func announceSlowFinish(_ run: Int) {
+    Task {
+      try? await Task.sleep(for: .seconds(1))
+      guard run == self.run, phase == .finishing else { return }
+      announce(String(localized: "dictation.announce.finishing", defaultValue: "Finishing."))
+    }
   }
 
   private func reset() {

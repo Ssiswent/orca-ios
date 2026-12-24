@@ -14,6 +14,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     UNUserNotificationCenter.current().delegate = PushCenter.shared
     CrashReports.shared.start()
     AppStallLog.shared.start()
+    Announcer.followCopies()
     return true
   }
 

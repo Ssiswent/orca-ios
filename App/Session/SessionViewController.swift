@@ -711,6 +711,8 @@ final class SessionViewController: UIViewController, DetailPage {
       current.removeFromParent()
     }
     addChild(next)
+    // A chat has a text size of its own (Settings › Chat), and its answers are drawn in it.
+    if next is ChatViewController { next.traitOverrides.preferredContentSizeCategory = .large }
     content.addSubview(next.view)
     next.view.translatesAutoresizingMaskIntoConstraints = false
     let chat = (next as? ChatViewController)?.edgeScrollView
