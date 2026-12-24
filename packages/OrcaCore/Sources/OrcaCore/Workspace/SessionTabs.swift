@@ -29,6 +29,8 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
   public private(set) var status: Worktree.Agent?
   /// For terminal tabs running an agent CLI.
   public var launchAgent: String?
+  /// The agent at work in a terminal tab; nil once it has finished and left a shell behind.
+  public private(set) var runningAgent: String?
   public private(set) var terminalChat: TerminalChatSource?
   /// The agent running in a terminal tab now, with what it is doing; nil for a shell.
   public private(set) var terminalAgent: TerminalAgent?
@@ -45,6 +47,8 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
   public private(set) var isFork = false
   /// The desktop's terminal palette (xterm theme keys: background, foreground, cursor, black … brightWhite).
   public var terminalColors: [String: String]?
+  /// For a tab showing a working-tree or staged change: the change to read. A diff of a branch or commit has none.
+  public private(set) var diffEntry: GitStatusEntry?
   /// How far the desktop pushes dim text apart from its background.
   public private(set) var terminalMinimumContrast: Double?
   /// For browser tabs: the page's address and navigation state, which change without changing the tab.
@@ -71,6 +75,8 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
     case "terminal":
       kind = .terminal(handle: json["terminal"]?.stringValue)
       terminalChat = TerminalChatSource(tab: json)
+      let left = json["agentStatus"]?["state"]?.stringValue == "done" && Self.shells.contains(fallbackTitle.lowercased())
+      runningAgent = left ? nil : json["agentStatus"]?["agentType"]?.stringValue ?? launchAgent
       terminalAgent = TerminalAgent(tab: json)
       parentTabId = json["parentTabId"]?.stringValue
       leafId = json["leafId"]?.stringValue
@@ -95,6 +101,12 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
       browser = state
     case "file":
       kind = .file(relativePath: json["relativePath"]?.stringValue ?? "", isDiff: json["mode"]?.stringValue == "diff")
+      if json["mode"]?.stringValue == "diff", let area = json["diffSource"] {
+        diffEntry = GitStatusEntry([
+          "path": json["relativePath"] ?? .null, "area": area, "oldPath": json["oldPath"] ?? .null,
+        ])
+      }
+      title = fallbackTitle
     case "markdown":
       kind = .markdown(relativePath: json["relativePath"]?.stringValue ?? "")
     default:
@@ -102,6 +114,7 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
     }
   }
 
+  private static let shells: Set = ["bash", "zsh", "sh", "fish", "dash", "ksh", "csh", "tcsh", "nu", "pwsh", "powershell", "cmd"]
   private mutating func readStatus(_ json: JSONValue?) {
     guard case .object(var fields)? = json else { return }
     if fields["paneKey"]?.stringValue == nil { fields["paneKey"] = .string(paneKey ?? id) }
@@ -224,6 +237,8 @@ public struct HostStatus: Sendable, Equatable {
   public var pairedDeviceId: String?
   /// The desktop has its Floating Workspace turned on (host-status-gates.ts): only an explicit true counts.
   public var floatingWorkspaceEnabled: Bool
+  /// How long the host recognises a repeated create, in seconds, 60 at most.
+  public var createReplayWindow: Double
   public var protocolVersion: Int?
   public var minCompatibleMobileVersion: Int?
   public var runtimeId: String?
@@ -247,6 +262,11 @@ public struct HostStatus: Sendable, Equatable {
     hostModel = json["hostMachine"]?["model"]?.stringValue
     pairedDeviceId = json["pairedDeviceId"]?.stringValue
     floatingWorkspaceEnabled = json["floatingWorkspaceEnabled"]?.boolValue == true
+    if let policy = json["worktreeCreateIdempotency"] {
+      createReplayWindow = min(max(Double(policy["dedupeTtlMs"]?.intValue ?? 0), 0), 60_000) / 1000
+    } else {
+      createReplayWindow = 60
+    }
     // One bad entry drops the whole list, as the official client does: a partial list would
     // silently disable features the host does have.
     let entries = json["capabilities"]?.arrayValue ?? []

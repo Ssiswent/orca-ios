@@ -69,6 +69,7 @@ final class ChatViewController: UIViewController {
   private var liveClock: Timer?
   var followsBottom = true
   let links = ChatLinkHandler()
+  private let touchSpot = TouchSpot()
   /// Called when the agent starts or stops, or its latest words change: (working, latest text).
   var onActivity: ((Bool, String?) -> Void)?
   /// Types a command in a new terminal on the computer, such as an agent's login.
@@ -127,6 +128,7 @@ final class ChatViewController: UIViewController {
     collection.delegate = self
     collection.alwaysBounceVertical = true
     view.addSubview(collection)
+    collection.addGestureRecognizer(touchSpot)
     view.addSubview(composer)
     dim.backgroundColor = .black
     dim.alpha = 0
@@ -713,9 +715,9 @@ final class ChatViewController: UIViewController {
     }
   }
 
-  /// A link from the transcript, where Settings › Browser says (ask, the in-app browser, or Safari).
+  /// A link from the transcript, where Settings › Browser says.
   func open(_ url: URL) {
-    links.open(url, from: self, onItem: onOpenItem)
+    links.open(url, from: self, anchor: collection, spot: touchSpot.rect, onItem: onOpenItem)
   }
 
   func currentSubagent(_ entry: ChatSubagent) -> ChatSubagent {

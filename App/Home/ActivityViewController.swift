@@ -14,10 +14,8 @@ final class ActivityViewController: UIViewController {
   private var byId: [String: ActivityEntry] = [:]
   private var namesDesktop = false
   private var marks: [UUID: [String: ProjectMark]] = [:]
-  /// What each desktop said waits, when its items were last read.
-  private var readSignature = ""
-  private var readTask: Task<Void, Never>?
-  private var visit: [Task<Void, Never>] = []
+  private let asks = BotAskReader()
+  private var clock: Task<Void, Never>?
   private let toggle = UIButton(type: .system)
   private let status = UIButton(type: .system)
   private lazy var moreButton = UIBarButtonItem(
@@ -40,7 +38,7 @@ final class ActivityViewController: UIViewController {
       primaryAction: UIAction { [weak self] _ in
         Task {
           await AgentHome.refresh()
-          await self?.readBots()
+          await self?.asks.read()
           self?.collection.refreshControl?.endRefreshing()
         }
       })
@@ -66,38 +64,29 @@ final class ActivityViewController: UIViewController {
     failed.buttonSize = .small
     status.configuration = failed
     status.isHidden = true
-    status.addAction(UIAction { [weak self] _ in self?.scheduleRead() }, for: .primaryActionTriggered)
+    status.addAction(UIAction { [weak self] _ in self?.asks.schedule() }, for: .primaryActionTriggered)
     configureDataSource()
   }
 
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
-    guard visit.isEmpty else { return }
+    guard clock == nil else { return }
     order.startVisit()
-    readSignature = ""
+    asks.start()
     setNeedsUpdateProperties()
-    visit = [
-      Task { [weak self] in
-        while (try? await Task.sleep(for: .seconds(60))) != nil { self?.setNeedsUpdateProperties() }
-      }
-    ]
-    for session in model.sessions.values {
-      let events = session.hostEvents()
-      visit.append(
-        Task { [weak self] in
-          for await event in events where event["type"]?.stringValue == "botsChanged" { self?.scheduleRead() }
-        })
+    clock = Task { [weak self] in
+      while (try? await Task.sleep(for: .seconds(60))) != nil { self?.setNeedsUpdateProperties() }
     }
   }
 
   // A page opened from here comes back to the same visit.
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
-    guard isMovingFromParent else { return }
-    visit.forEach { $0.cancel() }
-    visit = []
-    readTask?.cancel()
-    readTask = nil
+    // As a tab it is never popped: leaving with nothing over it ends the visit too.
+    guard isMovingFromParent || navigationController?.topViewController === self else { return }
+    clock?.cancel()
+    clock = nil
+    asks.stop()
   }
 
   override func updateProperties() {
@@ -122,7 +111,7 @@ final class ActivityViewController: UIViewController {
     snapshot.reconfigureItems(snapshot.itemIdentifiers)
     dataSource.apply(snapshot, animatingDifferences: view.window != nil)
 
-    readWhenMoved(sessions)
+    asks.readWhenMoved()
     status.isHidden = !home.activity.itemsFailed || home.activity.isLoading
     toggle.isHidden = list.entries.isEmpty && !unreadOnly
     showToggle()
@@ -130,31 +119,6 @@ final class ActivityViewController: UIViewController {
     navigationItem.leftItemsSupplementBackButton = true
     navigationItem.leftBarButtonItem = model.hosts.count > 1 ? computerButton() : nil
   }
-
-  // MARK: Bots' items
-
-  /// Reads again when a desktop connects or its count of waiting items moves.
-  private func readWhenMoved(_ sessions: [HostSession]) {
-    let signature = sessions.filter { $0.connectionState == .connected }.map { session in
-      let counts = session.bots.needsYou.filter { $0.value > 0 }.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
-      return "\(session.host.id):\(session.bots.bots.count):\(counts.joined(separator: ","))"
-    }.joined(separator: ";")
-    guard signature != readSignature, !visit.isEmpty else { return }
-    readSignature = signature
-    scheduleRead()
-  }
-
-  private func scheduleRead() {
-    guard readTask == nil else { return }
-    readTask = Task { [weak self] in
-      await self?.readBots()
-      // Changes come in bursts; one read covers those of the next three seconds.
-      guard (try? await Task.sleep(for: .seconds(3))) != nil else { return }
-      self?.readTask = nil
-    }
-  }
-
-  private func readBots() async { await home.activity.refresh(Array(model.sessions.values)) }
 
   // MARK: Bars
 
@@ -247,7 +211,9 @@ final class ActivityViewController: UIViewController {
     list.trailingSwipeActionsConfigurationProvider = { [weak self] path in
       switch self?.entry(at: path)?.content {
       case .agent(let row): AgentRowActions.clearSwipe(for: row)
-      case .item(let item, let bot): AgentRowActions.clearSwipe { self?.clear(item, of: bot, at: path) }
+      case .item(let item, let bot): AgentRowActions.clearSwipe {
+          if let hostId = self?.entry(at: path)?.hostId { AskActions.clear(item, of: bot, hostId: hostId) }
+        }
       case .access, nil: nil
       }
     }
@@ -289,7 +255,7 @@ final class ActivityViewController: UIViewController {
       avatar = bot.map { .bot($0) }
         ?? .project(marks[row.hostId]?[row.repoId] ?? ProjectMark(name: source.isEmpty ? row.workspaceName : source))
     case .item(let item, let bot):
-      words = (item.title, Self.question(of: item), bot.name)
+      words = (item.title, item.asked, bot.name)
       avatar = .bot(bot)
     case .access(let request, let bot):
       words = (
@@ -303,65 +269,6 @@ final class ActivityViewController: UIViewController {
       place: [words.source, namesDesktop ? entry.hostName : ""].filter { !$0.isEmpty }.joined(separator: " · "), at: entry.at,
       unread: entry.unread, needsYou: entry.needsYou, failed: failed)
   }
-
-  /// The question an item waits on, and how many when it asks several.
-  private static func question(of item: BotItem) -> String {
-    guard let (text, count) = item.question?.line else { return "" }
-    guard count > 1 else { return text }
-    return text.isEmpty
-      ? String(localized: "bots.needs.questions", defaultValue: "\(count) questions")
-      : String(localized: "bots.needs.questionWithCount", defaultValue: "\(text) · \(count) questions")
-  }
-
-  // MARK: Actions
-
-  private func clear(_ item: BotItem, of bot: Bot, at path: IndexPath) {
-    guard let hostId = entry(at: path)?.hostId else { return }
-    Task {
-      let shared = await home.activity.clear(item, of: bot, in: model.session(for: hostId), hostId: hostId)
-      guard !shared else { return }
-      Toast.shared.show(
-        String(localized: "activity.options.localClear", defaultValue: "Cleared here. Sync with other devices wasn’t confirmed."))
-    }
-  }
-
-  private func open(_ item: BotItem, of bot: Bot, in session: HostSession) {
-    let page = BotItemViewController(session: session, item: item)
-    page.onOpenChat = { [weak self] chatId in
-      self?.navigationController?.pushViewController(
-        SessionViewController(session: session, worktreeId: bot.homeWorktreeId, sessionId: chatId), animated: true)
-    }
-    navigationController?.pushViewController(page, animated: true)
-  }
-
-  private func decide(_ request: ActivityAccessRequest, of bot: Bot, in session: HostSession) {
-    var lines = [String(localized: "bots.access.confirmWarning", defaultValue: "They’ll act as you on \(session.name).")]
-    if !request.identity.isEmpty {
-      lines.insert(
-        String(localized: "bots.access.account", defaultValue: "Their \(request.service) account: \(request.identity)"), at: 0)
-    }
-    lines.append(String(localized: "bots.access.removeAnyTime", defaultValue: "You can remove them from Who can ask at any time."))
-    let alert = UIAlertController(
-      title: String(localized: "bots.access.titleOne", defaultValue: "Give \(request.person) access to \(bot.name)?"),
-      message: lines.joined(separator: "\n"), preferredStyle: .alert)
-    func answer(_ granted: Bool) {
-      Task {
-        if await session.api.decideActivityAccess(request.id, granted: granted) {
-          home.activity.removeAccess(request.id, hostId: session.host.id)
-        } else {
-          Toast.shared.show(
-            String(localized: "bots.access.decideFailed", defaultValue: "Couldn’t save your answer. Try again."), kind: .error)
-        }
-        scheduleRead()
-      }
-    }
-    alert.addAction(
-      UIAlertAction(title: String(localized: "bots.access.confirm", defaultValue: "Give access"), style: .default) { _ in answer(true) })
-    alert.addAction(
-      UIAlertAction(title: String(localized: "bots.access.decline", defaultValue: "Decline"), style: .destructive) { _ in answer(false) })
-    alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
-    present(alert, animated: true)
-  }
 }
 
 extension ActivityViewController: UICollectionViewDelegate {
@@ -369,13 +276,7 @@ extension ActivityViewController: UICollectionViewDelegate {
     collectionView.deselectItem(at: indexPath, animated: true)
     guard let entry = entry(at: indexPath) else { return }
     Haptics.select()
-    if case .agent(let row) = entry.content { return AgentRowActions(screen: self).open(row) }
-    guard let session = model.session(for: entry.hostId) else { return }
-    switch entry.content {
-    case .agent: break
-    case .item(let item, let bot): open(item, of: bot, in: session)
-    case .access(let request, let bot): decide(request, of: bot, in: session)
-    }
+    AskActions(screen: self, asks: asks).open(entry)
   }
 
   func collectionView(

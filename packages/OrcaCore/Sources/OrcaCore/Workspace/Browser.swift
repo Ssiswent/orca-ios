@@ -108,6 +108,12 @@ public enum BrowserScreencastEvent: Sendable, Equatable {
   case ready(subscriptionId: String?, frameAck: Bool, url: String?)
   case dialog(type: String, message: String, defaultPromptText: String, origin: String?)
   case dialogClosed
+  /// The page asks for something only a person can answer; replayed to a stream that comes back.
+  case pagePrompt(BrowserPagePrompt)
+  case pagePromptClosed(String)
+  /// The page copied something.
+  case clipboardWrite(String)
+  case download(BrowserDownload)
   case error(String)
   case end
   case other
@@ -126,7 +132,81 @@ public enum BrowserScreencastEvent: Sendable, Equatable {
     case "error":
       self = .error(json["message"]?.stringValue ?? json["error"]?["message"]?.stringValue ?? "Browser stream failed.")
     case "end": self = .end
+    case "pagePrompt": self = json["request"].flatMap(BrowserPagePrompt.init).map(Self.pagePrompt) ?? .other
+    case "pagePromptClosed": self = json["requestId"]?.stringValue.map(Self.pagePromptClosed) ?? .other
+    case "clipboardWrite": self = json["text"]?.stringValue.map(Self.clipboardWrite) ?? .other
+    case "downloadRequested", "downloadFinished":
+      self = BrowserDownload(json, finished: json["type"] == "downloadFinished").map(Self.download) ?? .other
     default: self = .other
+    }
+  }
+}
+
+/// Where a page's download lands, on the host.
+public enum BrowserDownload: Sendable, Equatable {
+  case started(path: String)
+  case saved(path: String)
+  case canceled, failed
+
+  init?(_ json: JSONValue, finished: Bool) {
+    // A feature of Orca that took the file is named, not its private path.
+    let path = json["download"]?["claimLabel"]?.stringValue ?? json["download"]?["savePath"]?.stringValue ?? ""
+    switch (finished, json["download"]?["status"]?.stringValue) {
+    case (false, _):
+      guard !path.isEmpty else { return nil }
+      self = .started(path: path)
+    case (true, "completed") where !path.isEmpty: self = .saved(path: path)
+    case (true, "canceled"): self = .canceled
+    case (true, _): self = .failed
+    }
+  }
+}
+
+/// Something a streamed page asks (`browser.page-prompts.v1`), and the answers the host takes.
+public struct BrowserPagePrompt: Sendable, Equatable {
+  public enum Kind: Sendable, Equatable {
+    case sitePermission(origin: String, permissions: [String])
+    case signIn(origin: String, retry: Bool)
+    case externalApp(scheme: String, origin: String?, url: String?)
+    case cookieImport(refresh: Bool, sites: [String], more: Int, source: String)
+  }
+
+  public var requestId: String
+  public var kind: Kind
+
+  init?(_ json: JSONValue) {
+    guard let id = json["requestId"]?.stringValue, let details = json["details"] else { return nil }
+    requestId = id
+    let origin = details["origin"]?.stringValue
+    switch json["kind"]?.stringValue {
+    case "site-permission":
+      kind = .sitePermission(origin: origin ?? "", permissions: (details["permissions"]?.arrayValue ?? []).compactMap(\.stringValue))
+    case "http-auth": kind = .signIn(origin: origin ?? "", retry: details["retry"]?.boolValue == true)
+    case "external-app":
+      kind = .externalApp(scheme: details["scheme"]?.stringValue ?? "", origin: origin, url: details["url"]?.stringValue)
+    case "cookie-import":
+      kind = .cookieImport(
+        refresh: details["action"]?.stringValue == "refresh", sites: (details["sites"]?.arrayValue ?? []).compactMap(\.stringValue),
+        more: details["moreSiteCount"]?.intValue ?? 0, source: details["sourceLabel"]?.stringValue ?? "")
+    default: return nil
+    }
+  }
+
+  public enum Answer: Sendable, Equatable {
+    case yes, no
+    case credentials(username: String, password: String)
+  }
+
+  /// The host's word for an answer; each kind has its own.
+  func wire(_ answer: Answer) -> JSONValue {
+    switch (kind, answer) {
+    case (.sitePermission, .yes): "allow"
+    case (.sitePermission, _): "block"
+    case (.cookieImport, .yes): "allow"
+    case (.cookieImport, _): "deny"
+    case (.externalApp, .yes): true
+    case (.signIn, .credentials(let username, let password)): ["username": .string(username), "password": .string(password)]
+    default: .null
     }
   }
 }
@@ -145,7 +225,14 @@ public enum BrowserViewMode: String, Sendable {
 
 /// The frame size and pacing a phone asks for (browser-screencast-request-parameters.ts).
 public enum BrowserScreencastRequest {
-  public static func params(width: Double, height: Double, pixelRatio: Double, mode: BrowserViewMode) -> [String: JSONValue]? {
+  /// A pane wide enough for a desktop layout: the site is laid out for it, not for the desktop's own window.
+  public static func fitsDesktop(width: Double, height: Double, isTablet: Bool) -> Bool {
+    width >= 600 && height > 0 && (isTablet || height >= 450)
+  }
+
+  public static func params(
+    width: Double, height: Double, pixelRatio: Double, mode: BrowserViewMode, sizeDesktopToPane: Bool = false
+  ) -> [String: JSONValue]? {
     guard width > 0, height > 0 else { return nil }
     // Density without desktop viewport params, which would switch Chromium into phone emulation.
     let scale = min(max(pixelRatio.isFinite ? pixelRatio : 1, 1), 2.5)
@@ -155,13 +242,18 @@ public enum BrowserScreencastRequest {
       "maxWidth": .number(clamp((width * scale).rounded(), 320, 2400)),
       "maxHeight": .number(clamp((height * scale).rounded(), 240, 2160)),
       "everyNthFrame": 1,
-      "minFrameIntervalMs": 100,
+      "minFrameIntervalMs": 33,
     ]
     if mode == .mobile {
       params["viewportWidth"] = .number(width.rounded())
       params["viewportHeight"] = .number(height.rounded())
       params["deviceScaleFactor"] = 2
       params["mobile"] = true
+    } else if sizeDesktopToPane {
+      params["viewportWidth"] = .number(width.rounded())
+      params["viewportHeight"] = .number(height.rounded())
+      params["deviceScaleFactor"] = .number(min(max((pixelRatio.isFinite ? pixelRatio : 1) * 100, 100), 200).rounded() / 100)
+      params["mobile"] = false
     }
     return params
   }
@@ -214,13 +306,22 @@ public struct BrowserFrameGeometry: Sendable, Equatable {
     }
   }
 
-  /// A point in the pane as the page's viewport CSS point; nil off the frame.
-  public func pagePoint(x: Double, y: Double, zoom: Zoom) -> (x: Double, y: Double)? {
+  /// A point in the pane as the page's viewport CSS point; nil off the frame, unless `clamping` pulls it to the edge.
+  public func pagePoint(x: Double, y: Double, zoom: Zoom, clamping: Bool = false) -> (x: Double, y: Double)? {
     guard zoom.scale > 0 else { return nil }
     let centerX = offsetX + renderedWidth / 2 + zoom.offsetX
     let centerY = offsetY + renderedHeight / 2 + zoom.offsetY
     let localX = (x - centerX) / zoom.scale + renderedWidth / 2
     let localY = (y - centerY) / zoom.scale + renderedHeight / 2
+    if clamping {
+      // Strictly inside: the page takes nothing at its far edge.
+      let maxX = max(0, (sourceWidth / pageScale).rounded(.down) - 1)
+      let maxY = max(0, (sourceHeight / pageScale).rounded(.down) - 1)
+      return (
+        clamp((localX / renderedWidth * sourceWidth / pageScale).rounded(), 0, maxX),
+        clamp((localY / renderedHeight * sourceHeight / pageScale).rounded(), 0, maxY)
+      )
+    }
     guard localX >= 0, localY >= 0, localX <= renderedWidth, localY <= renderedHeight else { return nil }
     return (
       clamp((localX / renderedWidth * sourceWidth / pageScale).rounded(), 0, sourceWidth / pageScale),
@@ -232,8 +333,7 @@ public struct BrowserFrameGeometry: Sendable, Equatable {
   public func wheelDelta(screenDx: Double, screenDy: Double, zoomScale: Double) -> (dx: Double, dy: Double) {
     let factor = scale * zoomScale * pageScale
     let css = factor.isFinite && factor > 0 ? factor : 1
-    func round(_ value: Double) -> Double { let r = value.rounded(); return r == 0 ? 0 : r }
-    return (round(-screenDx / css), round(-screenDy / css))
+    return (-screenDx / css, -screenDy / css)
   }
 
   /// A finger-sized radius in the page's CSS pixels, so a tap can still land on a tiny link.
@@ -290,6 +390,35 @@ public enum BrowserURL {
     return !(input.contains(".") || input.contains(":"))
   }
 
+  public static func isBlank(_ url: String) -> Bool { display(url) == "about:blank" }
+
+  /// What the bar shows while reading: the site alone, or a local file's name. Nil for a blank page.
+  public static func label(_ url: String) -> (text: String, isSecure: Bool)? {
+    guard !isBlank(url) else { return nil }
+    guard let parsed = URLComponents(string: url) else { return (url, false) }
+    if parsed.scheme == "file" {
+      let name = parsed.path.split(separator: "/").last.map(String.init)
+      return (name.map { "file: …/\($0)" } ?? "file:", false)
+    }
+    guard let host = parsed.host, !host.isEmpty else { return (url, false) }
+    let site = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    return (site + (parsed.port.map { ":\($0)" } ?? ""), parsed.scheme?.lowercased() == "https")
+  }
+
+  /// Names the computer that printed it, not the phone: localhost, 127.0.0.1, the wildcard addresses.
+  public static func isLoopback(_ url: String) -> Bool {
+    guard let parsed = URLComponents(string: url), ["http", "https"].contains(parsed.scheme?.lowercased() ?? ""),
+      let host = parsed.host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+    else { return false }
+    return ["localhost", "0.0.0.0", "::1", "::"].contains(host) || host.hasSuffix(".localhost") || host.hasPrefix("127.")
+  }
+
+  /// A public web address, which the phone's own browser can open too.
+  public static func opensOnPhone(_ url: String) -> Bool {
+    guard let scheme = URLComponents(string: url)?.scheme?.lowercased(), ["http", "https"].contains(scheme) else { return false }
+    return !BrowserLoadFailure.readHost(url).isDevHost
+  }
+
   /// The address bar's text: a blank page reads as about:blank.
   public static func display(_ url: String?) -> String {
     let trimmed = url?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -304,16 +433,24 @@ private func clamp(_ value: Double, _ low: Double, _ high: Double) -> Double { m
 public enum BrowserCapability {
   /// The host streams browser tabs to a phone.
   public static let screencast = "browser.screencast.v1"
+  public static let stop = "browser.mobile-stop.v1"
+  public static let pagePrompts = "browser.page-prompts.v1"
+  public static let floatingWorkspace = "browser.floating-workspace.v1"
 }
 
 extension HostAPI {
   /// Streams a browser page's frames (`browser.screencast`). Binary frames of kind 0x62 belong to it; the
   /// `ready` event names the subscription, which acks and the release use.
-  public func browserScreencast(worktreeId: String, pageId: String, request: [String: JSONValue]) async -> RPCBinarySubscription {
+  public func browserScreencast(
+    worktreeId: String, pageId: String, request: [String: JSONValue], pagePrompts: Bool
+  ) async -> RPCBinarySubscription {
     var params = request
     params["worktree"] = .string("id:\(worktreeId)")
     params["page"] = .string(pageId)
     params["frameAck"] = 1
+    params["clipboardWrites"] = 1
+    params["downloads"] = 1
+    if pagePrompts { params["pagePrompts"] = 1 }
     return await connection.subscribeWithBinary(
       "browser.screencast", .object(params), release: .readyId(method: "browser.screencast.unsubscribe"))
   }
@@ -334,6 +471,13 @@ extension HostAPI {
     params["worktree"] = .string("id:\(worktreeId)")
     params["page"] = .string(pageId)
     return try await connection.request(method, .object(params), timeout: timeout)
+  }
+
+  /// Answers what a page asked; false when the host no longer takes it.
+  public func answerBrowserPrompt(_ prompt: BrowserPagePrompt, _ answer: BrowserPagePrompt.Answer) async -> Bool {
+    let reply = try? await connection.request(
+      "browser.pagePromptAnswer", ["requestId": .string(prompt.requestId), "answer": prompt.wire(answer)], timeout: .seconds(15))
+    return reply?["result"]?.stringValue == "answered"
   }
 
   /// Loads a URL in the page and answers the URL it settled on.

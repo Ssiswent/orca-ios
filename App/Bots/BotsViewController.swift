@@ -319,7 +319,6 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
     let names = entries.map { $0.name.lowercased() }
     var seen = Set<String>()
     sharedNames = Set(names.filter { !seen.insert($0).inserted })
-    (tabBarController as? HomeTabController)?.setBadge(needsYouCount, on: .bots)
 
     var snapshot = NSDiffableDataSourceSnapshot<Section, RowKey>()
     let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

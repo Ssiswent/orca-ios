@@ -2,7 +2,7 @@ import OrcaCore
 import UIKit
 
 enum HomeTab: String, CaseIterable {
-  case feed, bots, agents, usage, automations
+  case feed, bots, agents, activity, usage, automations, tasks, artifacts
 
   var title: String {
     switch self {
@@ -11,6 +11,9 @@ enum HomeTab: String, CaseIterable {
     case .agents: String(localized: "home.tabs.sessions", defaultValue: "Sessions")
     case .usage: String(localized: "home.tabs.usage", defaultValue: "Usage")
     case .automations: String(localized: "home.tabs.automations", defaultValue: "Automations")
+    case .activity: String(localized: "home.tabs.activity", defaultValue: "Activity")
+    case .tasks: String(localized: "home.sections.tasks", defaultValue: "Tasks")
+    case .artifacts: String(localized: "home.more.artifacts", defaultValue: "Artifacts")
     }
   }
 
@@ -39,16 +42,66 @@ enum HomeTab: String, CaseIterable {
     case .agents: .squareTerminal
     case .usage: .gauge
     case .automations: .calendarClock
+    case .activity: .bell
+    case .tasks: .listTodo
+    case .artifacts: .files
     }
+  }
+
+  /// Opens a computer's page over the tab on screen instead of holding one.
+  var opensPage: Bool { self == .tasks || self == .artifacts }
+}
+
+/// What sits in the bar after Feed, and what waits under More (home/tabs/home-tab-order.ts).
+extension HomeTab {
+  static let barSlots = 3
+  static let defaultOrder: [HomeTab] = [.bots, .agents, .activity, .usage, .automations, .tasks, .artifacts]
+  static let orderChanged = Notification.Name("orca.tabs.orderChanged")
+
+  /// Unknown and repeated names drop out; ones the saved order predates join the end.
+  static var order: [HomeTab] {
+    get {
+      let saved = (UserDefaults.standard.stringArray(forKey: "orca.tabs.order") ?? []).compactMap(HomeTab.init)
+      var seen: Set<HomeTab> = [.feed]
+      return (saved + defaultOrder).filter { seen.insert($0).inserted }
+    }
+    set {
+      UserDefaults.standard.set(newValue.map(\.rawValue), forKey: "orca.tabs.order")
+      NotificationCenter.default.post(name: orderChanged, object: nil)
+    }
+  }
+
+  static var bar: [HomeTab] {
+    let hidden = hidden
+    return Array(order.filter { !hidden.contains($0) }.prefix(barSlots))
+  }
+
+  /// Artifacts is listed while a connected computer has them, or it holds a slot.
+  @MainActor static var listed: [HomeTab] {
+    let bar = bar
+    let has = !ArtifactHosts.shared.sessions.isEmpty
+    return order.filter { $0 != .artifacts || has || bar.contains($0) }
+  }
+
+  /// A reorder of the listed ones; any not listed keep their place.
+  static func applying(_ listed: [HomeTab], to order: [HomeTab]) -> [HomeTab] {
+    var next = listed.makeIterator()
+    return order.map { listed.contains($0) ? next.next()! : $0 }
   }
 }
 
-/// Home (home/MobileHomeScreen.tsx) on the system tab bar: five tabs, each with its own navigation stack,
-/// loaded on first visit. Agents and Bots carry needs-you badges.
+/// Home (home/MobileHomeScreen.tsx) on the system tab bar: Feed, the first three of the person's order, and More. Each
+/// tab has its own navigation stack, loaded on first visit.
 final class HomeTabController: UITabBarController {
+  private static let moreId = "more"
   private var tabsByID: [HomeTab: UITab] = [:]
   /// Every tab, hidden or not; the bar shows the ones Settings leaves on.
   private var allTabs: [UITab] = []
+  private let more = UITab(
+    title: String(localized: "home.tabs.more", defaultValue: "More"), image: Lucide.ellipsis.image(size: 24, strokeWidth: 2),
+    identifier: HomeTabController.moreId
+  ) { _ in UIViewController() }
+  private var badges: [HomeTab: Int] = [:]
 
   init() {
     super.init(nibName: nil, bundle: nil)
@@ -66,9 +119,12 @@ final class HomeTabController: UITabBarController {
       tabsByID[homeTab] = tab
       return tab
     }
-    applyHidden()
-    NotificationCenter.default.addObserver(forName: HomeTab.hiddenChanged, object: nil, queue: .main) { [weak self] _ in
-      MainActor.assumeIsolated { self?.applyHidden() }
+    delegate = self
+    applyOrder()
+    for change in [HomeTab.hiddenChanged, HomeTab.orderChanged] {
+      NotificationCenter.default.addObserver(forName: change, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated { self?.applyOrder() }
+      }
     }
     tabBarMinimizeBehavior = .onScrollDown
     // The official bar marks the selected tab in the primary text colour, not the accent.
@@ -80,23 +136,47 @@ final class HomeTabController: UITabBarController {
   // Counted here, so the badge shows before the tab is first opened.
   override func updateProperties() {
     super.updateProperties()
-    setBadge(AgentHome.shared.needingYou, on: .agents)
+    let home = AgentHome.shared
+    badges = [.agents: home.needingYou, .bots: home.botAsks, .activity: home.activityNeedingYou]
+    showBadges()
   }
 
-  /// Hides the tabs Settings hides; one on screen as it goes hands over to Feed first.
-  private func applyHidden() {
-    let hidden = HomeTab.hidden
-    if let selected = selectedTab, let current = HomeTab(rawValue: selected.identifier), hidden.contains(current) {
+  private func showBadges() {
+    func words(_ count: Int) -> String? { count > 0 ? (count > 99 ? "99+" : "\(count)") : nil }
+    let bar = HomeTab.bar
+    for (tab, item) in tabsByID { item.badgeValue = words(badges[tab] ?? 0) }
+    more.badgeValue = words(badges.reduce(0) { $0 + (bar.contains($1.key) ? 0 : $1.value) })
+  }
+
+  /// Shows what the order and Settings leave in the bar; a tab on screen as it goes hands over to Feed first.
+  private func applyOrder() {
+    let bar = [HomeTab.feed] + HomeTab.bar
+    if let selected = selectedTab, let current = HomeTab(rawValue: selected.identifier), !bar.contains(current) {
       selectedTab = tabsByID[.feed]
     }
-    let shown = allTabs.filter { HomeTab(rawValue: $0.identifier).map { !hidden.contains($0) } ?? true }
+    let shown = bar.compactMap { tabsByID[$0] } + [more]
     if shown.map(\.identifier) != tabs.map(\.identifier) { setTabs(shown, animated: view.window != nil) }
+    showBadges()
   }
 
-  /// Switches to a tab, back at its root, and lets it show one desktop. A hidden tab's page opens over the
-  /// tab on screen instead.
+  private func showMore() {
+    let sheet = HomeMoreViewController.sheet { [weak self] tab in self?.badges[tab] ?? 0 } onOpen: { [weak self] tab in
+      if let tab { self?.open(tab) } else { self?.selectedList?.pushViewController(SettingsViewController(), animated: true) }
+    }
+    present(sheet, animated: true)
+  }
+
+  private func openPage(_ tab: HomeTab) {
+    guard let screen = selectedList?.topViewController else { return }
+    let destinations = HomeDestinations(screen: screen)
+    if tab == .tasks { destinations.openTasks(from: tabBar) } else { destinations.openArtifacts(from: tabBar) }
+  }
+
+  /// Switches to a tab, back at its root, and lets it show one desktop. One that isn't in the bar opens over the tab
+  /// on screen instead.
   func open(_ homeTab: HomeTab, hostId: PairedHost.ID? = nil) {
-    if HomeTab.hidden.contains(homeTab) {
+    if homeTab.opensPage { return openPage(homeTab) }
+    if homeTab != .feed, !HomeTab.bar.contains(homeTab) {
       let page = root(for: homeTab)
       if let hostId, let scoped = page as? HostScoped { scoped.show(hostId: hostId) }
       selectedList?.pushViewController(page, animated: true)
@@ -106,43 +186,37 @@ final class HomeTabController: UITabBarController {
     selectedTab = tab
     let navigation = (tab.viewController as? ColumnsController)?.list
     navigation?.popToRootViewController(animated: false)
+    (navigation?.viewControllers.first as? AgentsViewController)?.showSessions()
     if let hostId, let root = navigation?.viewControllers.first as? HostScoped { root.show(hostId: hostId) }
   }
 
   /// The list stack of the tab on screen.
   var selectedList: ListNavigationController? { (selectedTab?.viewController as? ColumnsController)?.list }
 
-  func setBadge(_ count: Int, on homeTab: HomeTab) {
-    tabsByID[homeTab]?.badgeValue = count > 0 ? (count > 99 ? "99+" : "\(count)") : nil
-  }
-
   private func root(for tab: HomeTab) -> UIViewController {
     switch tab {
     case .feed: return FeedViewController()
+    case .activity: return ActivityViewController()
     case .bots: return BotsViewController()
     case .usage: return UsageViewController()
     case .automations: return AutomationsViewController()
     case .agents: return AgentsViewController()
-    default: return PlaceholderTabViewController(tab: tab)
+    case .tasks, .artifacts: return UIViewController()
     }
   }
 }
 
-final class PlaceholderTabViewController: UIViewController {
-  private let homeTab: HomeTab
-
-  init(tab: HomeTab) {
-    homeTab = tab
-    super.init(nibName: nil, bundle: nil)
-  }
-
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  override func viewDidLoad() {
-    super.viewDidLoad()
-    title = homeTab.title
-    view.backgroundColor = Palette.bgBase
-    navigationItem.largeTitleDisplayMode = .inline
+extension HomeTabController: UITabBarControllerDelegate {
+  // More, Tasks and Artifacts open something over the tab on screen, which stays selected.
+  func tabBarController(_ tabBarController: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
+    if tab === more {
+      Haptics.select()
+      showMore()
+      return false
+    }
+    guard let destination = HomeTab(rawValue: tab.identifier), destination.opensPage else { return true }
+    openPage(destination)
+    return false
   }
 }
 

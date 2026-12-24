@@ -23,6 +23,7 @@ public struct TrackerIssue: Sendable, Equatable, Identifiable {
   public var teamName: String?
   /// ISO 8601.
   public var updatedAt: String?
+  public var createdAt: String?
   /// Linear's 0 (none) to 4 (low).
   public var priority: Int
   /// Jira's priority name.
@@ -31,6 +32,8 @@ public struct TrackerIssue: Sendable, Equatable, Identifiable {
   public var assigneeId: String?
   public var labels: [String]
   public var description: String?
+  /// The branch Linear suggests for the issue.
+  public var branchName: String?
   /// The Linear workspace or the Jira site the issue came from.
   public var workspaceId: String?
   public var workspaceName: String?
@@ -38,7 +41,7 @@ public struct TrackerIssue: Sendable, Equatable, Identifiable {
   public var projectName: String?
   public var typeName: String?
   /// Linear's sub-issues, as `identifier title` pairs with links.
-  public var children: [(identifier: String, title: String, url: String)]
+  public var children: [TrackerIssue]
 
   public static func == (lhs: TrackerIssue, rhs: TrackerIssue) -> Bool {
     lhs.provider == rhs.provider && lhs.id == rhs.id && lhs.title == rhs.title && lhs.state == rhs.state
@@ -63,6 +66,8 @@ public struct TrackerIssue: Sendable, Equatable, Identifiable {
     teamId = json["team"]?["id"]?.stringValue
     teamName = json["team"]?["name"]?.stringValue
     updatedAt = json["updatedAt"]?.stringValue
+    createdAt = json["createdAt"]?.stringValue
+    branchName = json["branchName"]?.stringValue
     priority = json["priority"]?.intValue ?? 0
     priorityName = nil
     assignee = json["assignee"]?["displayName"]?.stringValue
@@ -74,10 +79,9 @@ public struct TrackerIssue: Sendable, Equatable, Identifiable {
     projectName = json["project"]?["name"]?.stringValue
     typeName = nil
     children = (json["subIssues"]?.arrayValue ?? []).compactMap { child in
-      guard let identifier = child["identifier"]?.stringValue, let title = child["title"]?.stringValue else {
-        return nil
-      }
-      return (identifier, title, child["url"]?.stringValue ?? "")
+      guard var issue = TrackerIssue(linear: child) else { return nil }
+      issue.workspaceId = issue.workspaceId ?? json["workspaceId"]?.stringValue
+      return issue
     }
   }
 
@@ -95,6 +99,7 @@ public struct TrackerIssue: Sendable, Equatable, Identifiable {
     teamId = json["project"]?["id"]?.stringValue
     teamName = json["project"]?["name"]?.stringValue
     updatedAt = json["updatedAt"]?.stringValue
+    createdAt = json["createdAt"]?.stringValue
     priority = 0
     priorityName = json["priority"]?["name"]?.stringValue
     assignee = json["assignee"]?["displayName"]?.stringValue
@@ -181,6 +186,12 @@ extension TrackerIssue {
       if sections[key] == nil { order.append(key) }
       sections[key, default: []].append(issue)
     }
+    // States follow the workflow, not whichever issue sorts first.
+    if grouping == .status {
+      let workflow = ["triage", "backlog", "unstarted", "started", "completed", "canceled"]
+      func rank(_ key: String) -> Int { sections[key]?.first?.stateType.flatMap(workflow.firstIndex) ?? workflow.count }
+      order = order.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+    }
     return order.map { ($0, sections[$0] ?? []) }
   }
 
@@ -230,18 +241,23 @@ extension HostAPI {
     return TrackerIssue.rows(reply).compactMap(TrackerIssue.init(linear:))
   }
 
-  /// Files a GitHub issue in a project (`github.createIssue`) and returns its number; throws the host's reason when
+  /// Files a GitHub or GitLab issue in a project and answers it as its list would; throws the host's reason when
   /// refused.
-  @discardableResult
-  public func createGitHubIssue(repoId: String, title: String, body: String) async throws -> Int? {
+  public func createIssue(in repo: TaskRepo, gitLab: Bool, title: String, body: String) async throws -> TaskItem? {
     let reply = try await connection.request(
-      "github.createIssue", ["repo": .string("id:\(repoId)"), "title": .string(title), "body": .string(body)])
-    if reply["ok"]?.boolValue == false {
-      throw RPCError(
-        code: "github_create_issue_failed", message: reply["error"]?.stringValue ?? "Failed to create GitHub issue",
-        data: nil)
+      gitLab ? "gitlab.createIssue" : "github.createIssue",
+      ["repo": .string("id:\(repo.id)"), "title": .string(title), "body": .string(body)], timeout: .seconds(30))
+    guard reply["ok"]?.boolValue != false else {
+      throw RPCError(code: "create_issue_failed", message: reply["error"]?.stringValue ?? "", data: nil)
     }
-    return reply["number"]?.intValue
+    guard let number = reply["number"], number.intValue != nil else { return nil }
+    let now = JSONValue.string(Date().ISO8601Format())
+    let item = GitHubWorkItem(
+      [
+        "type": "issue", "number": number, "title": .string(title), "state": "open", "url": reply["url"] ?? "",
+        "createdAt": now, "updatedAt": now,
+      ], repo: repo)
+    return item.map(gitLab ? TaskItem.gitlab : TaskItem.github)
   }
 
   /// Whether this desktop has Jira connected (`jira.status`).

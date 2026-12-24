@@ -276,8 +276,7 @@ class BotConnectorSetupController: BotConnectorPageController {
     guard presentedViewController == nil, let worktreeId = route.bot?.homeWorktreeId else { return }
     let page = BrowserTabViewController(
       api: session.api, worktreeId: worktreeId, tab: BrowserTabState(["browserPageId": .string(id), "url": .string(url)]),
-      streamingSupported: session.status?.supports(BrowserCapability.screencast),
-      certificateTrustSupported: session.status?.supports(BrowserCertificateTrustCapability.certificateTrust) == true)
+      capabilities: session.status?.capabilities, hostPlatform: session.status?.hostPlatform)
     page.navigationItem.title = String(
       localized: "bots.connect.signInTo", defaultValue: "Sign in to \(ConnectorAccountText.name(source))")
     page.navigationItem.subtitle = URL(string: url)?.host()

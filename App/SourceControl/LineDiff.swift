@@ -9,12 +9,14 @@ enum LineDiff {
     let oldNumber: Int?
     let newNumber: Int?
     let text: String
+    /// The file ends here without a newline.
+    var lacksNewline = false
   }
 
   enum Row: Equatable {
     case line(Line)
-    /// Unchanged lines kept out of view; `lines` are what tapping it shows.
-    case fold([Line])
+    /// Unchanged lines kept out of view; `lines` are what tapping it shows, `scope` the block they end in.
+    case fold([Line], scope: String?)
   }
 
   static let context = 3
@@ -26,14 +28,25 @@ enum LineDiff {
     return lines.map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 }
   }
 
-  /// Every line of both sides, in order.
-  static func diff(original: String, modified: String) -> [Line] {
+  /// Every line of both sides, in order. `ignoringWhitespace` skips indentation-only edits, as the desktop does
+  /// unless told to show them.
+  static func diff(original: String, modified: String, ignoringWhitespace: Bool = false) -> [Line] {
     let a = lines(of: original)
     let b = lines(of: modified)
+    let openA = !original.isEmpty && !original.hasSuffix("\n")
+    let openB = !modified.isEmpty && !modified.hasSuffix("\n")
+    // A last line without its newline differs from the same text with one.
+    func keys(_ lines: [String], open: Bool) -> [String] {
+      var keys = ignoringWhitespace ? lines.map { $0.trimmingCharacters(in: .whitespaces) } : lines
+      if open, !ignoringWhitespace, let last = keys.indices.last { keys[last] += "\0" }
+      return keys
+    }
+    let keyA = keys(a, open: openA)
+    let keyB = keys(b, open: openB)
     var prefix = 0
-    while prefix < a.count, prefix < b.count, a[prefix] == b[prefix] { prefix += 1 }
+    while prefix < a.count, prefix < b.count, keyA[prefix] == keyB[prefix] { prefix += 1 }
     var suffix = 0
-    while suffix < a.count - prefix, suffix < b.count - prefix, a[a.count - 1 - suffix] == b[b.count - 1 - suffix] {
+    while suffix < a.count - prefix, suffix < b.count - prefix, keyA[a.count - 1 - suffix] == keyB[b.count - 1 - suffix] {
       suffix += 1
     }
     var ids: [String: Int] = [:]
@@ -42,32 +55,32 @@ enum LineDiff {
       ids[line] = ids.count
       return ids.count - 1
     }
-    let middleA = a[prefix..<(a.count - suffix)].map(id)
-    let middleB = b[prefix..<(b.count - suffix)].map(id)
+    let middleA = keyA[prefix..<(a.count - suffix)].map(id)
+    let middleB = keyB[prefix..<(b.count - suffix)].map(id)
 
     var out: [Line] = []
-    for i in 0..<prefix { out.append(Line(kind: .context, oldNumber: i + 1, newNumber: i + 1, text: a[i])) }
+    for i in 0..<prefix { out.append(Line(kind: .context, oldNumber: i + 1, newNumber: i + 1, text: b[i])) }
     let ops = myers(middleA, middleB, maxEdits: 2000) ?? fallback(middleA.count, middleB.count)
     for op in ops {
       switch op {
       case .equal(let i, let j):
-        out.append(Line(kind: .context, oldNumber: prefix + i + 1, newNumber: prefix + j + 1, text: a[prefix + i]))
+        out.append(Line(kind: .context, oldNumber: prefix + i + 1, newNumber: prefix + j + 1, text: b[prefix + j]))
       case .delete(let i):
-        out.append(Line(kind: .removed, oldNumber: prefix + i + 1, newNumber: nil, text: a[prefix + i]))
+        out.append(Line(kind: .removed, oldNumber: prefix + i + 1, newNumber: nil, text: a[prefix + i], lacksNewline: openA && prefix + i + 1 == a.count))
       case .insert(let j):
-        out.append(Line(kind: .added, oldNumber: nil, newNumber: prefix + j + 1, text: b[prefix + j]))
+        out.append(Line(kind: .added, oldNumber: nil, newNumber: prefix + j + 1, text: b[prefix + j], lacksNewline: openB && prefix + j + 1 == b.count))
       }
     }
     for s in stride(from: suffix, to: 0, by: -1) {
       let i = a.count - s
       let j = b.count - s
-      out.append(Line(kind: .context, oldNumber: i + 1, newNumber: j + 1, text: a[i]))
+      out.append(Line(kind: .context, oldNumber: i + 1, newNumber: j + 1, text: b[j]))
     }
     return out
   }
 
-  /// Rows with unchanged runs longer than the context folded.
-  static func rows(_ lines: [Line]) -> [Row] {
+  /// Rows with unchanged runs longer than the context folded. A run holding a line in `showing` stays open.
+  static func rows(_ lines: [Line], showing: Set<Int> = []) -> [Row] {
     var rows: [Row] = []
     var index = 0
     while index < lines.count {
@@ -81,9 +94,10 @@ enum LineDiff {
       let run = Array(lines[index..<end])
       let keepBefore = index == 0 ? 0 : context
       let keepAfter = end == lines.count ? 0 : context
-      if run.count > keepBefore + keepAfter + 1 {
+      let hidden = Array(run.dropFirst(keepBefore).dropLast(keepAfter))
+      if hidden.count >= 3, !hidden.contains(where: { $0.newNumber.map(showing.contains) == true }) {
         rows += run.prefix(keepBefore).map(Row.line)
-        rows.append(.fold(Array(run.dropFirst(keepBefore).dropLast(keepAfter))))
+        rows.append(.fold(hidden, scope: end == lines.count ? nil : scope(of: lines, at: end - keepAfter)))
         rows += run.suffix(keepAfter).map(Row.line)
       } else {
         rows += run.map(Row.line)
@@ -91,6 +105,18 @@ enum LineDiff {
       index = end
     }
     return rows
+  }
+
+  /// The nearest less-indented line above, as a hunk header names the function it is in.
+  private static func scope(of lines: [Line], at index: Int) -> String? {
+    func indent(_ text: String) -> Int { text.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) } }
+    guard let first = lines[index...].first(where: { !$0.text.allSatisfy(\.isWhitespace) }) else { return nil }
+    let depth = indent(first.text)
+    guard depth > 0 else { return nil }
+    let above = lines[..<index].last {
+      $0.kind != .removed && !$0.text.allSatisfy(\.isWhitespace) && indent($0.text) < depth
+    }
+    return above.map { String($0.text.trimmingCharacters(in: .whitespaces).prefix(240)) }
   }
 
   private enum Op {

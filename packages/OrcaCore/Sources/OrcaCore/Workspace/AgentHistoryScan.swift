@@ -130,7 +130,7 @@ public enum AgentHistoryScope {
 
   private static func isAbsolute(_ path: String) -> Bool { path.hasPrefix("/") || isWindows(path) }
 
-  private static func comparable(_ path: String) -> String {
+  static func comparable(_ path: String) -> String {
     let normalized = AgentHistorySession.normalizedPath(path)
     return isWindows(path) ? normalized.lowercased() : normalized
   }

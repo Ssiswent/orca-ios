@@ -42,4 +42,27 @@ import Testing
     #expect(compare.canOpenFiles)
     #expect(compare.files.map(\.path) == ["z/a.txt", "a/z.txt"])
   }
+
+  @Test func commitFailuresSayWhatStoppedThem() {
+    let lint = CommitFailure(
+      error: "npm warn Unknown env config\r\n\u{1B}[31m✖ eslint --fix\u{1B}[0m\n  3:1 error", message: "x", staged: [])
+    #expect(lint.summary == "Lint failed during commit.")
+    #expect(lint.hasDetails)
+    #expect(lint.details.contains("✖ eslint --fix\n"))
+    let hook = CommitFailure(error: "husky - pre-commit script failed (code 1)", message: "x", staged: [])
+    #expect(hook.summary == "Pre-commit hook failed.")
+    let plain = CommitFailure(error: "  Author identity unknown\n", message: "x", staged: [])
+    #expect(plain.summary == "Author identity unknown")
+    #expect(!plain.hasDetails)
+    #expect(CommitFailure(error: "", message: "x", staged: []).summary == "Commit failed.")
+    #expect(SourceControlPrompts.fixCommit(failure: lint).contains("Staged files at failure time (0):"))
+  }
+
+  @Test func aRebasedBranchReplacesItsRemote() {
+    let rebased = GitUpstreamStatus([
+      "hasUpstream": true, "ahead": 2, "behind": 2, "behindCommitsArePatchEquivalent": true,
+    ])
+    #expect(rebased?.needsForcePush == true)
+    #expect(GitUpstreamStatus(["hasUpstream": true, "ahead": 2, "behind": 2])?.needsForcePush == false)
+  }
 }

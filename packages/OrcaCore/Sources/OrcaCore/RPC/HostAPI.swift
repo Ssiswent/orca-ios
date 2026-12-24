@@ -2,6 +2,7 @@ import Foundation
 
 /// Capability strings a host advertises in `status.get`, for the features this client gates on them.
 public enum HostCapability {
+  public static let tasks = "mobile.tasks.v1"
   public static let botGroups = "bots.groups.v1"
   public static let botsOnPhone = "bots.mobile.v1"
   public static let botChatMentions = "bots.chat-mentions.v1"
@@ -41,6 +42,10 @@ public enum HostCapability {
   public static let providerSwitch = "accounts.phone-provider-switch.v1"
   public static let antigravityAccounts = "accounts.antigravity-native.v1"
   public static let ticketExchange = "pairing.ticket-exchange.v1"
+  public static let markPullRequestReady = "mobile.github.markPRReadyForReview.v1"
+  public static let markPullRequestDraft = "mobile.github.markPRDraft.v1"
+  public static let markMergeRequestReady = "gitlab.updateMR.readyForReview.v1"
+  public static let agentStatusNoRetry = "terminal.agent-status-no-retry.v1"
   /// Phones may call `updater.*`; installing also needs the remote-control capability.
   public static let updaterFromPhone = "updater.mobile.v1"
   public static let updaterRemoteControl = "updater.remote-control.v1"
@@ -162,46 +167,17 @@ public struct HostAPI: Sendable {
     try await reposReply().repos
   }
 
-  /// The repos and the reply they came from, for caching.
+  /// The repos, and what they and their groups came from, for caching. An older host has no groups.
   public func reposReply() async throws -> (repos: [Repo], raw: JSONValue) {
+    async let groups = connection.request("projectGroup.list", [:])
     let reply = try await connection.request("repo.list", [:])
-    return ((reply["repos"]?.arrayValue ?? []).compactMap(Repo.init), reply)
-  }
-
-  /// Makes a workspace in a project (`worktree.create`) and returns its id. A name the user typed is kept as
-  /// its display name; an agent, when given, starts in it.
-  public func createWorktree(repoId: String, name: String, agent: String?) async throws -> String? {
-    var params: [String: JSONValue] = [
-      "repo": .string("id:\(repoId)"), "name": .string(name), "displayName": .string(name),
-      "displayNameKind": "user", "activate": .bool(true),
-    ]
-    if let agent {
-      params["startupAgent"] = .string(agent)
-      params["createdWithAgent"] = .string(agent)
-    }
-    let result = try await connection.request("worktree.create", .object(params))
-    return result["worktree"]?["id"]?.stringValue
+    var raw = reply.objectValue ?? [:]
+    raw["groups"] = try? await groups["groups"]
+    return ((reply["repos"]?.arrayValue ?? []).compactMap(Repo.init), .object(raw))
   }
 
   public func setPinned(_ pinned: Bool, worktree selector: String) async throws {
     _ = try await connection.request("worktree.set", ["worktree": .string(selector), "isPinned": .bool(pinned)])
-  }
-
-  /// Deletes a workspace, as the official phone does (worktree-remove-request.ts): a git worktree with
-  /// `worktree.rm`, uncommitted work and all; a folder workspace leaves Orca and its folder stays on disk.
-  /// The repository's archive hook doesn't run from the phone. Throws the desktop's refusal.
-  public func removeWorkspace(id: String) async throws {
-    if id.hasPrefix("folder:") {
-      _ = try await connection.request(
-        "folderWorkspace.delete",
-        [
-          "folderWorkspaceId": .string(String(id.dropFirst("folder:".count))), "requireUniqueId": true,
-          "runHooks": false,
-        ], timeout: .seconds(60))
-    } else {
-      _ = try await connection.request(
-        "worktree.rm", ["worktree": .string("id:\(id)"), "force": true, "runHooks": false], timeout: .seconds(60))
-    }
   }
 
   // MARK: Tabs

@@ -20,16 +20,18 @@ public struct AgentLaunchResult: Sendable, Equatable {
     paneKey = outcome["paneKey"]?.stringValue
     let delivery = json["prompt"]?["outcome"]?.stringValue
     promptDelivered = delivery != nil && delivery != "not-delivered"
-    var notes = [json["warning"]?.stringValue]
-    let receipt = json["receipt"]
-    if receipt?["mode"]?.stringValue == "terminal", receipt?["preferred"]?.stringValue == "structured",
-      receipt?["reason"]?.stringValue != "agent_without_structured_session"
-    {
-      notes.append(receipt?["detail"]?.stringValue)
-    }
-    let text = notes.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    let text = [json["warning"]?.stringValue, Self.chatFallbackReason(json)].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
       .joined(separator: " ")
     notice = text.isEmpty ? nil : text
+  }
+
+  /// Why a terminal opened where a chat was asked for.
+  static func chatFallbackReason(_ json: JSONValue) -> String? {
+    let receipt = json["receipt"]
+    guard receipt?["mode"]?.stringValue == "terminal", receipt?["preferred"]?.stringValue == "structured",
+      receipt?["reason"]?.stringValue != "agent_without_structured_session"
+    else { return nil }
+    return receipt?["detail"]?.stringValue
   }
 }
 
@@ -81,7 +83,8 @@ extension HostAPI {
   /// starts the agent the way its host would. `chatOnly`: refuse rather than start a CLI that isn't installed.
   public func launchAgent(
     _ agent: String, worktree selector: String, prompt: String? = nil, cwd: String? = nil, asChat: Bool? = nil,
-    chatOnly: Bool = false, reservation: AgentLaunchReservation? = nil, after tabId: String? = nil, source: String = "mobile"
+    chatOnly: Bool = false, choices: AgentLaunchChoices? = nil, reservation: AgentLaunchReservation? = nil,
+    after tabId: String? = nil, source: String = "mobile"
   ) async throws -> AgentLaunchResult {
     var params: [String: JSONValue] = [
       "agent": .string(agent),
@@ -89,13 +92,15 @@ extension HostAPI {
       "target": ["kind": "existing", "worktree": .string(selector)],
       "launchSource": .string(source),
     ]
-    if let asChat {
+    if let asChat = asChat ?? (choices?.prefersChat == true ? true : nil) {
       params["nativeChatDefault"] = .bool(asChat)
     } else if case .unset = await chatDefaults() {
       // A host with no window has no choice of its own and leaves it to its clients, which open chats.
       params["nativeChatDefault"] = true
     }
-    if chatOnly { params["surface"] = "chat" }
+    if chatOnly { params["surface"] = "chat" } else if choices?.terminalOnly == true { params["surface"] = "terminal" }
+    if let arguments = choices?.arguments { params["agentArgs"] = .string(arguments) }
+    if let options = choices?.options, !options.isEmpty { params["chatOptions"] = .object(options.mapValues(JSONValue.string)) }
     if let reservation {
       params["paneKey"] = .string(reservation.paneKey)
       params["sessionId"] = .string(reservation.sessionId)

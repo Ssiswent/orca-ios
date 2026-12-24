@@ -36,6 +36,29 @@ final class AgentHome {
     AppModel.shared.sessions.values.reduce(needingYou) { $0 + activity.waiting(on: $1, now: Self.now) }
   }
 
+  /// Everything that waits on the user, a line per bot, and whether any computer answered.
+  func asks() -> (asks: FeedAsks, anyLive: Bool) {
+    let hosts = hosts()
+    let sessions = hosts.compactMap { AppModel.shared.session(for: $0.id) }
+    let list = ActivityList(
+      hosts: hosts, bots: sessions.flatMap(activity.bots(of:)), now: Self.now, pending: writes.pending, typeLabel: Self.typeLabel,
+      isBotHome: { _, _ in false })
+    return (FeedAsks(list.entries, bot: bot(of:)), list.anyLive)
+  }
+
+  /// What waits behind the bots' lines.
+  var botAsks: Int {
+    let chats = asks().asks.lines.reduce(0) { sum, line in
+      sum + (line.bot == nil ? 0 : 1 + line.more)
+    }
+    // Items not read yet still count, as the host counts them.
+    let read = AppModel.shared.sessions.values.reduce(0) { sum, session in
+      sum + activity.bots(of: session).reduce(0) { $0 + $1.items.count + $1.access.count }
+    }
+    let waiting = AppModel.shared.sessions.values.reduce(0) { $0 + activity.waiting(on: $1, now: Self.now) }
+    return chats + max(0, waiting - read)
+  }
+
   func bot(of row: AgentListRow) -> Bot? {
     AppModel.shared.session(for: row.hostId)?.bots.bots.first { $0.homeWorktreeId == row.worktreeId }
   }
@@ -125,7 +148,7 @@ struct AgentRowActions {
       title: String(localized: "agents.list.offlineTitle", defaultValue: "\(row.hostName) is offline"),
       message: String(localized: "agents.list.offlineMessage", defaultValue: "Reconnect it to open this agent."), preferredStyle: .alert)
     alert.addAction(UIAlertAction(title: String(localized: "common.ok", defaultValue: "OK"), style: .default))
-    screen.present(alert, animated: true)
+    screen.topPresenter.present(alert, animated: true)
     return nil
   }
 

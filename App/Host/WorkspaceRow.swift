@@ -307,19 +307,18 @@ enum RelativeTime {
   }
 }
 
-/// Section headings on the workspace list: "Bots 0 +" and a collapsible project heading.
+/// Section headings on the workspace list: "Bots 0 +", and a heading that folds its workspaces (SimpleSectionHeading).
 final class WorkspaceSectionHeader: UICollectionReusableView {
-  private let chevron = LucideView(.chevronDown, size: 14, strokeWidth: 2, color: Palette.textSecondary)
-  private let folder = LucideView(.folder, size: 15, strokeWidth: 1.8, color: Palette.textSecondary)
-  private let pin = LucideView(.pin, size: 15, strokeWidth: 1.8, color: Palette.textSecondary)
-  private let title = TextLabel(size: 14, weight: .medium, color: Palette.textSecondary)
+  private let title = TextLabel(size: 17, weight: .semibold)
   private let count = TextLabel(size: 14, color: Palette.textSecondary, tabular: true)
+  private let chevron = LucideView(.chevronDown, size: 16, strokeWidth: 2, color: Palette.textMuted)
   private let add = UIButton(configuration: .plain())
   private let needsYou = TextLabel(size: 11, weight: .semibold, color: Palette.agentQuestionText, tabular: true)
   private let spinner = UIActivityIndicatorView(style: .medium)
   private var onTap: (() -> Void)?
   private var onAdd: (() -> Void)?
   private var leading: NSLayoutConstraint!
+  private var chevronTrailing: NSLayoutConstraint!
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -329,23 +328,27 @@ final class WorkspaceSectionHeader: UICollectionReusableView {
     add.translatesAutoresizingMaskIntoConstraints = false
     add.accessibilityLabel = String(localized: "bots.new.title", defaultValue: "New bot")
     add.addAction(UIAction { [weak self] _ in self?.onAdd?() }, for: .primaryActionTriggered)
-    let row = UIStackView(arrangedSubviews: [chevron, folder, pin, title, count, needsYou, spinner])
-    row.axis = .horizontal
-    row.spacing = Spacing.sm
+    let row = UIStackView(arrangedSubviews: [title, count, needsYou, spinner])
+    row.spacing = 6
     row.alignment = .center
-    row.setCustomSpacing(Spacing.md, after: chevron)
-    row.setCustomSpacing(6, after: title)
     needsYou.isHidden = true
     spinner.hidesWhenStopped = true
     spinner.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
     row.translatesAutoresizingMaskIntoConstraints = false
+    chevron.translatesAutoresizingMaskIntoConstraints = false
     addSubview(row)
+    addSubview(chevron)
     addSubview(add)
-    leading = row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2 + Spacing.lg + 3)
+    title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    leading = row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg)
+    chevronTrailing = chevron.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg)
     NSLayoutConstraint.activate([
       leading,
-      row.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.md),
-      row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Spacing.sm),
+      row.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.lg),
+      row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Spacing.xs),
+      row.trailingAnchor.constraint(lessThanOrEqualTo: chevron.leadingAnchor, constant: -Spacing.sm),
+      chevronTrailing,
+      chevron.centerYAnchor.constraint(equalTo: row.centerYAnchor),
       add.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.sm),
       add.centerYAnchor.constraint(equalTo: row.centerYAnchor),
     ])
@@ -358,12 +361,13 @@ final class WorkspaceSectionHeader: UICollectionReusableView {
 
   /// The Bots heading folds its rows; folded, it says whether one needs the owner or works.
   func configureBots(_ bots: BotHostSection.Summary, add action: (tap: UIAction?, menu: UIMenu?)?, onTap: @escaping () -> Void) {
-    folder.isHidden = true
-    pin.isHidden = true
     chevron.isHidden = !bots.foldable
     chevron.transform = bots.folded ? CGAffineTransform(rotationAngle: -.pi / 2) : .identity
+    // The + stands where the chevron does under the other headings.
+    chevronTrailing.constant = action == nil ? -Spacing.lg : -Spacing.lg - 34
     title.text = bots.title
     count.text = bots.loading ? nil : "\(bots.count)"
+    count.isHidden = bots.loading
     needsYou.text = "\(bots.needsYou)"
     needsYou.isHidden = !bots.folded || bots.needsYou == 0
     let turning = bots.loading || bots.folded && bots.needsYou == 0 && bots.working
@@ -373,7 +377,7 @@ final class WorkspaceSectionHeader: UICollectionReusableView {
     add.menu = action?.menu
     add.showsMenuAsPrimaryAction = action?.menu != nil
     if let tap = action?.tap { onAdd = { [weak add] in add?.sendAction(tap) } }
-    leading.constant = bots.foldable ? 2 + Spacing.lg + 3 : WorkspaceRowView.textInset
+    leading.constant = Spacing.lg
     self.onTap = bots.foldable ? onTap : nil
     accessibilityTraits = .header
     let label = bots.loading
@@ -382,27 +386,36 @@ final class WorkspaceSectionHeader: UICollectionReusableView {
     title.accessibilityExpandedStatus = bots.foldable ? (bots.folded ? .collapsed : .expanded) : .unsupported
   }
 
-  /// A lane that isn't a project (workspace-list-sections.ts): Pinned, All, a status or a PR state.
-  func configureLane(
-    title text: String, count rowCount: Int, pinned: Bool, collapsed: Bool, onTap: @escaping () -> Void
-  ) {
-    configureProject(name: text, count: rowCount, collapsed: collapsed, onTap: onTap)
-    folder.isHidden = true
-    pin.isHidden = !pinned
-  }
-
-  func configureProject(name: String, count rowCount: Int, collapsed: Bool, onTap: @escaping () -> Void) {
+  /// `depth`: how many project groups it sits in.
+  func configure(title text: String, count total: Int? = nil, collapsed: Bool, depth: Int = 0, onTap: @escaping () -> Void) {
+    title.text = text
+    leading.constant = Spacing.lg + CGFloat(min(depth, 4)) * 14
+    count.text = total.map(String.init)
+    count.isHidden = total == nil
     chevron.isHidden = false
-    folder.isHidden = false
-    pin.isHidden = true
     chevron.transform = collapsed ? CGAffineTransform(rotationAngle: -.pi / 2) : .identity
-    title.text = name
-    count.text = "\(rowCount)"
     add.isHidden = true
     needsYou.isHidden = true
     spinner.stopAnimating()
-    leading.constant = 2 + Spacing.lg + 3
+    chevronTrailing.constant = -Spacing.lg
     self.onTap = onTap
     accessibilityTraits = [.header, .button]
+  }
+}
+
+extension WorkspaceSectionHeader {
+  /// A `WorkspacePlan` lane's heading.
+  static func laneTitle(_ key: String, statuses: [(id: String, label: String)]) -> String {
+    switch key {
+    case "pinned": return String(localized: "worktree.workspaceListSections.pinned", defaultValue: "Pinned")
+    case "all": return String(localized: "worktree.workspaceListSections.all", defaultValue: "All")
+    case "pr:done": return String(localized: "worktree.workspaceListSections.done", defaultValue: "Done")
+    case "pr:in-review": return String(localized: "worktree.workspaceListSections.inReview", defaultValue: "In review")
+    case "pr:in-progress": return String(localized: "worktree.workspaceListSections.inProgress", defaultValue: "In progress")
+    case "pr:closed": return String(localized: "worktree.workspaceListSections.closed", defaultValue: "Closed")
+    default:
+      let id = String(key.dropFirst("status:".count))
+      return statuses.first { $0.id == id }.map(WorkspaceMenu.statusLabel) ?? id
+    }
   }
 }

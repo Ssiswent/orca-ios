@@ -512,7 +512,19 @@ final class CommitDetailViewController: UIViewController {
       menu: UIMenu(children: [
         UIAction(
           title: String(localized: "sourceControl.commitDetail.copySha", defaultValue: "Copy SHA"), image: Lucide.copy.image(size: 18)
-        ) { _ in UIPasteboard.general.string = sha }
+        ) { _ in UIPasteboard.general.string = sha },
+        UIDeferredMenuElement { [api = session.api, worktreeId] completion in
+          Task {
+            guard let url = await api.gitRemoteCommitURL(worktreeId: worktreeId, sha: sha) else { return completion([]) }
+            let title =
+              url.host == "github.com"
+              ? String(localized: "sourceControl.commitDetail.openOnGitHub", defaultValue: "Open on GitHub")
+              : String(localized: "sourceControl.commitDetail.openOnWeb", defaultValue: "Open on the web")
+            completion([
+              UIAction(title: title, image: Lucide.externalLink.image(size: 18)) { _ in UIApplication.shared.open(url) }
+            ])
+          }
+        },
       ]))
     navigationItem.rightBarButtonItem?.accessibilityLabel = String(
       localized: "sourceControl.commitDetail.more", defaultValue: "More commit actions")

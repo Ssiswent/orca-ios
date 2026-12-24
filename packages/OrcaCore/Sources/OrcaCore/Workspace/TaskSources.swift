@@ -290,6 +290,24 @@ public struct GitHubIssueSources: Sendable, Equatable {
   }
 }
 
+/// One page of a repository's issues or pull requests.
+public struct GitHubTaskPage: Sendable {
+  public var items: [GitHubWorkItem]
+  /// Where the issues are read from.
+  public var sources: GitHubIssueSources?
+  /// The upstream the user picked couldn't be used, so these are the fork's own.
+  public var fellBack: Bool
+  /// Why the issues are missing from a page whose pull requests came.
+  public var issuesError: String?
+
+  init(_ page: JSONValue, reply: JSONValue, repo: TaskRepo) {
+    items = (page["items"]?.arrayValue ?? []).compactMap { GitHubWorkItem($0, repo: repo) }
+    sources = GitHubIssueSources(reply["sources"])
+    fellBack = reply["issueSourceFellBack"]?.boolValue == true
+    issuesError = page["errors"]?["issues"]?["message"]?.stringValue
+  }
+}
+
 /// GitHub's page sizes for a read across repositories (shared/work-items/work-item-pagination.ts).
 public enum GitHubTaskPaging {
   public static let perRepoFetchLimit = 36
@@ -338,19 +356,42 @@ extension HostAPI {
   // MARK: GitHub
 
   /// One page of a repository's issues or pull requests, with where its issues are read from.
-  public func githubWorkItemPage(in repo: TaskRepo, query: String, limit: Int, page: Int) async throws
-    -> (items: [GitHubWorkItem], sources: GitHubIssueSources?)
+  public func githubWorkItemPage(in repo: TaskRepo, query: String, limit: Int, page: Int, refresh: Bool = false) async throws
+    -> GitHubTaskPage
   {
-    let reply = try await connection.request(
-      "github.listWorkItems",
-      [
-        "repo": .string("id:\(repo.id)"), "limit": .number(Double(limit)), "query": .string(query),
-        "page": .number(Double(page)),
-      ])
-    return (
-      (reply["items"]?.arrayValue ?? []).compactMap { GitHubWorkItem($0, repo: repo) },
-      GitHubIssueSources(reply["sources"])
-    )
+    var params = Self.pageParams(repo, limit: limit, page: page, refresh: refresh)
+    params["query"] = .string(query)
+    let reply = try await connection.request("github.listWorkItems", .object(params))
+    return GitHubTaskPage(reply, reply: reply, repo: repo)
+  }
+
+  /// The first page of several searches in one call; nil on a host without it.
+  public func githubWorkItemPages(in repo: TaskRepo, queries: [String], limit: Int, refresh: Bool = false) async throws
+    -> [Result<GitHubTaskPage, any Error>]?
+  {
+    var params = Self.pageParams(repo, limit: limit, page: 1, refresh: refresh)
+    params["queries"] = .array(queries.map(JSONValue.string))
+    let reply: JSONValue
+    do {
+      reply = try await connection.request("github.listWorkItemsBatch", .object(params))
+    } catch let error as RPCError where error.code == "method_not_found" {
+      return nil
+    }
+    // Answers are by position, so a different count can't be told apart.
+    guard let results = reply["results"]?.arrayValue, results.count == queries.count else { return nil }
+    return results.map { result in
+      if let message = result["error"]?.stringValue { return .failure(RPCError(code: "github_list", message: message, data: nil)) }
+      return .success(GitHubTaskPage(result, reply: reply, repo: repo))
+    }
+  }
+
+  private static func pageParams(_ repo: TaskRepo, limit: Int, page: Int, refresh: Bool) -> [String: JSONValue] {
+    var params: [String: JSONValue] = [
+      "repo": .string("id:\(repo.id)"), "limit": .number(Double(limit)), "page": .number(Double(page)),
+    ]
+    // Only a refresh asked for by hand skips the host's cache and may start a stopped WSL distro.
+    if refresh { params.merge(["noCache": true, "wakeWslDistro": true]) { $1 } }
+    return params
   }
 
   /// How many items match in one repository (`github.countWorkItems`), for the page count.
@@ -377,7 +418,9 @@ extension HostAPI {
 
   /// One repository's GitLab issues and merge requests (`gitlab.listWorkItems`); merge requests read as `.pr`.
   /// Returns the host's in-band error, except for a project GitLab doesn't know.
-  public func gitlabWorkItems(in repo: TaskRepo, state: String, query: String, page: Int = 1, perPage: Int = 50)
+  public func gitlabWorkItems(
+    in repo: TaskRepo, state: String, query: String, page: Int = 1, perPage: Int = 50, wake: Bool = false
+  )
     async throws -> (items: [GitHubWorkItem], error: String?)
   {
     var params: [String: JSONValue] = [
@@ -386,6 +429,7 @@ extension HostAPI {
     ]
     let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
     if !trimmed.isEmpty { params["query"] = .string(trimmed) }
+    if wake { params["wakeWslDistro"] = true }
     let reply = try await connection.request("gitlab.listWorkItems", .object(params))
     if let error = reply["error"], let type = error["type"]?.stringValue, type != "not_found" {
       return ([], error["message"]?.stringValue ?? type)
@@ -393,14 +437,17 @@ extension HostAPI {
     let items = (reply["items"]?.arrayValue ?? []).compactMap { row -> GitHubWorkItem? in
       guard case .object(var fields) = row else { return nil }
       if fields["type"]?.stringValue == "mr" { fields["type"] = "pr" }
+      if fields["state"]?.stringValue == "opened" { fields["state"] = "open" }
       return GitHubWorkItem(.object(fields), repo: repo)
     }
     return (items, nil)
   }
 
   /// The signed-in GitLab user's pending todos, read through one repository's host (`gitlab.todos`).
-  public func gitlabTodos(via repo: TaskRepo) async throws -> [GitLabTodo] {
-    let reply = try await connection.request("gitlab.todos", ["repo": .string("id:\(repo.id)")])
+  public func gitlabTodos(via repo: TaskRepo, wake: Bool = false) async throws -> [GitLabTodo] {
+    var params: [String: JSONValue] = ["repo": .string("id:\(repo.id)")]
+    if wake { params["wakeWslDistro"] = true }
+    let reply = try await connection.request("gitlab.todos", .object(params))
     return (reply.arrayValue ?? []).compactMap(GitLabTodo.init)
   }
 
@@ -436,22 +483,25 @@ extension HostAPI {
   }
 
   /// Files a Linear issue in a team (`linear.createIssue`) and returns its id, identifier and link.
-  public func createLinearIssue(team: LinearTeam, title: String, description: String) async throws
-    -> (id: String, identifier: String, url: String)
-  {
+  public func createLinearIssue(team: LinearTeam, title: String, description: String) async throws -> TaskItem {
     var params: [String: JSONValue] = ["teamId": .string(team.id), "title": .string(title)]
     let body = description.trimmingCharacters(in: .whitespacesAndNewlines)
     if !body.isEmpty { params["description"] = .string(body) }
     if let workspaceId = team.workspaceId { params["workspaceId"] = .string(workspaceId) }
     let reply = try await connection.request("linear.createIssue", .object(params))
     guard reply["ok"]?.boolValue != false, let id = reply["id"]?.stringValue,
-      let identifier = reply["identifier"]?.stringValue
+      let identifier = reply["identifier"]?.stringValue,
+      let issue = TrackerIssue(
+        linear: [
+          "id": .string(id), "identifier": .string(identifier), "title": .string(reply["title"]?.stringValue ?? title),
+          "url": reply["url"] ?? "", "description": .string(body),
+          "team": ["id": .string(team.id), "name": .string(team.name), "key": .string(team.key)],
+          "workspaceId": team.workspaceId.map(JSONValue.string) ?? .null, "createdAt": .string(Date().ISO8601Format()),
+        ])
     else {
-      throw RPCError(
-        code: "linear_create_issue_failed", message: reply["error"]?.stringValue ?? "Failed to create Linear issue",
-        data: nil)
+      throw RPCError(code: "linear_create_issue_failed", message: reply["error"]?.stringValue ?? "", data: nil)
     }
-    return (id, identifier, reply["url"]?.stringValue ?? "")
+    return .linear(issue)
   }
 
   // MARK: Jira
@@ -494,6 +544,31 @@ extension HostAPI {
       } catch let textError {
         throw JiraSearchInput.badRequestReason(textError) == nil ? textError : error
       }
+    }
+  }
+
+  /// Everyone's finished issues, newest first. Jira Server versions without status categories are asked by resolution.
+  public func finishedJiraIssues(limit: Int = 50, siteId: String?) async throws -> [TrackerIssue] {
+    do {
+      return try await jiraIssues(filter: "done", query: "statusCategory = Done ORDER BY created DESC", limit: limit, siteId: siteId)
+    } catch let error as RPCError where error.message.localizedCaseInsensitiveContains("statusCategory") {
+      let issues = try await jiraIssues(
+        filter: "done", query: "resolution IS NOT EMPTY ORDER BY created DESC", limit: limit, siteId: siteId)
+      return issues.map { issue in
+        var issue = issue
+        if issue.stateType == nil || issue.stateType == "undefined" { issue.stateType = "done" }
+        return issue
+      }
+    }
+  }
+
+  /// Connects a Jira site on the host (`jira.connect`); throws its reason when refused.
+  public func connectJira(siteUrl: String, email: String, apiToken: String) async throws {
+    let reply = try await connection.request(
+      "jira.connect", ["siteUrl": .string(siteUrl), "email": .string(email), "apiToken": .string(apiToken)],
+      timeout: .seconds(30))
+    if reply["ok"]?.boolValue == false {
+      throw RPCError(code: "jira_connect_failed", message: reply["error"]?.stringValue ?? "", data: nil)
     }
   }
 

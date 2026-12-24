@@ -44,7 +44,10 @@ final class Toast {
   static let shared = Toast()
 
   /// `action` puts a button beside the words; it or more `seconds` leaves time to use or read them.
-  func show(_ text: String, kind: Kind = .info, seconds: Double = 2.2, action: (title: String, run: () -> Void)? = nil) {
+  func show(
+    _ text: String, kind: Kind = .info, lines: Int = 2, seconds: Double? = nil, action: (title: String, run: () -> Void)? = nil
+  ) {
+    let seconds = seconds ?? (lines > 2 ? 4.5 : 2.2)
     guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first
     else { return }
     if kind == .error { UINotificationFeedbackGenerator().notificationOccurred(.error) }
@@ -52,7 +55,7 @@ final class Toast {
     pill.layer.cornerRadius = 20
     pill.clipsToBounds = true
     pill.translatesAutoresizingMaskIntoConstraints = false
-    let label = TextLabel(text, size: 15, color: kind == .error ? Palette.statusRed : Palette.textPrimary, lines: seconds > 4 ? 0 : 2)
+    let label = TextLabel(text, size: 15, color: kind == .error ? Palette.statusRed : Palette.textPrimary, lines: seconds > 4 ? 0 : lines)
     let row = UIStackView(arrangedSubviews: [label])
     row.spacing = Spacing.md
     row.alignment = .center

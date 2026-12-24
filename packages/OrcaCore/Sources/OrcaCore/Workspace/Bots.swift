@@ -199,6 +199,17 @@ public struct BotShareReview: Sendable, Equatable {
 }
 
 extension HostAPI {
+  /// A new side chat with a bot; its id.
+  public func startBotSideChat(botId: String) async throws -> String {
+    let reply = try await connection.request("bots.session.start", ["botId": .string(botId)])
+    guard let id = reply["sessionId"]?.stringValue, !id.isEmpty else {
+      throw RPCError(code: "invalid_response", message: "bots.session.start returned no chat", data: nil)
+    }
+    return id
+  }
+}
+
+extension HostAPI {
   /// The version a share link serves now; nil once its sharer stopped it.
   public func botShareReview(shareId: String) async throws -> BotShareReview? {
     let result = try await connection.request("bots.share.review", ["shareId": .string(shareId)])
@@ -213,6 +224,9 @@ public struct HostDirectory: Sendable, Equatable {
   /// Everything in it that isn't hidden.
   public var itemCount: Int
   public var windows: Bool
+  /// The folders that are Git repositories, and whether this one is; only when asked for.
+  public var gitFolders: Set<String> = []
+  public var isGitRepo = false
 
   public func child(_ name: String) -> String {
     let separator = windows ? "\\" : "/"
@@ -221,8 +235,10 @@ public struct HostDirectory: Sendable, Equatable {
 }
 
 extension HostAPI {
-  public func browseDirectory(_ path: String) async throws -> HostDirectory {
-    let result = try await connection.request("files.browseServerDir", ["path": .string(path)])
+  public func browseDirectory(_ path: String, markGitRepos: Bool = false) async throws -> HostDirectory {
+    var params: [String: JSONValue] = ["path": .string(path)]
+    if markGitRepos { params["markGitRepos"] = true }
+    let result = try await connection.request("files.browseServerDir", .object(params))
     let entries = (result["entries"]?.arrayValue ?? []).compactMap { entry -> (String, Bool)? in
       guard let name = entry["name"]?.stringValue, !name.hasPrefix(".") else { return nil }
       return (name, entry["isDirectory"]?.boolValue ?? false)
@@ -230,6 +246,9 @@ extension HostAPI {
     return HostDirectory(
       path: result["resolvedPath"]?.stringValue ?? path,
       folders: entries.filter(\.1).map(\.0).sorted { $0.localizedStandardCompare($1) == .orderedAscending },
-      itemCount: entries.count, windows: result["pathFlavor"]?.stringValue == "win32")
+      itemCount: entries.count, windows: result["pathFlavor"]?.stringValue == "win32",
+      gitFolders: Set(
+        (result["entries"]?.arrayValue ?? []).filter { $0["isGitRepo"]?.boolValue == true }.compactMap { $0["name"]?.stringValue }),
+      isGitRepo: result["isGitRepo"]?.boolValue == true)
   }
 }

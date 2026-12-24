@@ -90,6 +90,9 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
   private var contrast: Double?
   private(set) var hostSettings = TerminalHostSettings()
 
+  /// Where a web link tapped in the output opens; the view is where it was.
+  var onOpenLink: ((URL, UIView) -> Void)?
+
   init(api: HostAPI, worktreeId: String, handle: String, features: TerminalHostFeatures, colors: [String: String]?, contrast: Double?) {
     self.colors = colors
     self.contrast = contrast

@@ -24,7 +24,10 @@ final class PullRequestMergeSheet: UITableViewController {
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    title = String(format: String(localized: "pullRequest.mergeSheet.title", defaultValue: "Merge #%1$@"), "\(pr.number)")
+    title = String(
+      format: pr.isGitLab
+        ? String(localized: "pullRequest.mergeSheet.titleMr", defaultValue: "Merge !%1$@")
+        : String(localized: "pullRequest.mergeSheet.title", defaultValue: "Merge #%1$@"), "\(pr.number)")
     navigationItem.subtitle = String(format: String(localized: "pullRequest.mergeSheet.subtitle", defaultValue: "Into %1$@"), base)
     SettingsList.style(tableView)
     tableView.backgroundColor = Palette.sheetSurface
@@ -58,9 +61,12 @@ final class PullRequestMergeSheet: UITableViewController {
   override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { pr.mergeMethods.methods.count }
 
   override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-    controller.error ?? String(
-      format: String(
-        localized: "pullRequest.prActionsState.mergeConfirmMessage", defaultValue: "This will merge #%1$@ into its base branch."),
+    controller.error ?? HostedReviewText.stackScope(pr) ?? String(
+      format: pr.isGitLab
+        ? String(
+          localized: "pullRequest.gitlabMergeState.mergeConfirmMessage", defaultValue: "This will merge !%1$@ into its base branch.")
+        : String(
+          localized: "pullRequest.prActionsState.mergeConfirmMessage", defaultValue: "This will merge #%1$@ into its base branch."),
       "\(pr.number)")
   }
 
