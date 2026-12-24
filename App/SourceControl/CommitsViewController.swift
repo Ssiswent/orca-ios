@@ -475,7 +475,7 @@ private final class CommitRowCell: UITableViewCell {
 
 /// One commit (MobileCommitDetailPage.tsx): its message, author, date and whether origin has it, then the
 /// files it changed. The ⋯ menu copies the SHA.
-final class CommitDetailViewController: UIViewController {
+final class CommitDetailViewController: UIViewController, CreaseLister {
   private let session: HostSession
   private let worktreeId: String
   private let commit: GitHistoryItem
@@ -490,6 +490,8 @@ final class CommitDetailViewController: UIViewController {
     title = String(localized: "sourceControl.commitDetail.title", defaultValue: "Commit")
     navigationItem.subtitle = commit.shortId
   }
+
+  func another() -> UIViewController { CommitDetailViewController(session: session, worktreeId: worktreeId, commit: commit) }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 

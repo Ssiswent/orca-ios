@@ -7,7 +7,7 @@ import UIKit
 /// and Staged. Pull request holds the branch's PR, its gates toward merge and its description. At the foot sits
 /// the one next step: the commit box, push or pull, Create PR, Fix or Resolve with an agent, or Merge. The ⋯
 /// menu holds the rarer git actions, then Refresh, then Force Push; on the PR segment, the PR's own actions.
-final class SourceControlViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, UITextViewDelegate {
+final class SourceControlViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, UITextViewDelegate, CreaseLister {
   private enum Tab: Int { case changes, pr }
 
   private struct FileSection {
@@ -94,6 +94,10 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     if let foregroundObserver { NotificationCenter.default.removeObserver(foregroundObserver) }
   }
 
+  func another() -> UIViewController {
+    SourceControlViewController(session: session, worktreeId: worktreeId, showsPullRequest: hubTab == .pr, showsCheckout: true)
+  }
+
   private var api: HostAPI { session.api }
   private var busy: Bool { busyAction != nil }
   private var worktree: Worktree? { session.worktree(id: worktreeId) }
@@ -128,14 +132,24 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     let accessory = UIView()
     accessory.backgroundColor = Palette.bgBase
     segments.translatesAutoresizingMaskIntoConstraints = false
-    accessory.addSubview(segments)
     let border = Hairline()
     accessory.addSubview(border)
+    if navigationController is ShelfNavigationController {
+      // Below a diff there is half the height: the tabs take the title's place.
+      navigationItem.titleView = segments
+      navigationItem.subtitle = nil
+      segments.widthAnchor.constraint(greaterThanOrEqualToConstant: 280).isActive = true
+      border.topAnchor.constraint(equalTo: accessory.topAnchor).isActive = true
+    } else {
+      accessory.addSubview(segments)
+      NSLayoutConstraint.activate([
+        segments.topAnchor.constraint(equalTo: accessory.topAnchor, constant: Spacing.sm),
+        segments.leadingAnchor.constraint(equalTo: accessory.leadingAnchor, constant: Spacing.md),
+        segments.trailingAnchor.constraint(equalTo: accessory.trailingAnchor, constant: -Spacing.md),
+        segments.bottomAnchor.constraint(equalTo: border.topAnchor, constant: -Spacing.sm),
+      ])
+    }
     NSLayoutConstraint.activate([
-      segments.topAnchor.constraint(equalTo: accessory.topAnchor, constant: Spacing.sm),
-      segments.leadingAnchor.constraint(equalTo: accessory.leadingAnchor, constant: Spacing.md),
-      segments.trailingAnchor.constraint(equalTo: accessory.trailingAnchor, constant: -Spacing.md),
-      segments.bottomAnchor.constraint(equalTo: border.topAnchor, constant: -Spacing.sm),
       border.leadingAnchor.constraint(equalTo: accessory.leadingAnchor),
       border.trailingAnchor.constraint(equalTo: accessory.trailingAnchor),
       border.bottomAnchor.constraint(equalTo: accessory.bottomAnchor),

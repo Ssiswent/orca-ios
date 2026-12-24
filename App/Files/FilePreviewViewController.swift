@@ -6,7 +6,7 @@ import UIKit
 /// highlighted, images zoomable, PDFs, Office files and audio/video copied to the phone and shown by Quick Look.
 /// Whole text can be edited and saved while disk still holds what was read. Also a session's Markdown tab,
 /// which reads and saves the desktop editor's own text.
-final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, QLPreviewControllerDataSource, UITextViewDelegate {
+final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, QLPreviewControllerDataSource, UITextViewDelegate, CreaseReader {
   enum Kind {
     case text, image, media
 
@@ -81,6 +81,12 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
 
   private static let maxEditedBytes = 512 * 1024
 
+  var shelf = CreaseShelf()
+  /// Loading, offline or what went wrong, in the middle of what the page has of the screen.
+  private var notice: UIContentUnavailableConfiguration? {
+    didSet { placeNotice() }
+  }
+
   init(
     session: HostSession, worktreeId: String, path: String, artifact: ResolvedPath.Grant? = nil, tabId: String? = nil,
     line: Int? = nil, column: Int? = nil, startsEditing: Bool = false
@@ -134,6 +140,7 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
     navigationItem.subtitle = folder.isEmpty ? nil : folder
     navigationItem.largeTitleDisplayMode = .never
     view.backgroundColor = Palette.bgBase
+    shelf.install(in: self)
     floating.spacing = Spacing.sm
     floating.addArrangedSubview(UIView())
     dock.axis = .vertical
@@ -145,8 +152,11 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
     NSLayoutConstraint.activate([
       dock.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: Spacing.md),
       dock.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -Spacing.md),
-      dock.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -Spacing.sm),
+      dock.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor, constant: -Spacing.sm),
     ])
+    let dockEnd = dock.bottomAnchor.constraint(equalTo: shelf.end.topAnchor, constant: -Spacing.sm)
+    dockEnd.priority = .defaultHigh
+    dockEnd.isActive = true
     bar.show(nil)
     NotificationCenter.default.addObserver(
       self, selector: #selector(keepDraft), name: UIApplication.didEnterBackgroundNotification, object: nil)
@@ -679,7 +689,7 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
 
   private func replaceContent(with view: UIView?) {
     content?.removeFromSuperview()
-    children.forEach {
+    children.filter { !($0 is ShelfNavigationController) }.forEach {
       $0.willMove(toParent: nil)
       $0.view.removeFromSuperview()
       $0.removeFromParent()
@@ -692,10 +702,25 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
       view.topAnchor.constraint(equalTo: self.view.topAnchor),
       view.leadingAnchor.constraint(equalTo: self.view.leadingAnchor),
       view.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
-      // The editor ends at the keyboard; everything else runs under the bars.
-      view.bottomAnchor.constraint(
-        equalTo: mode == .editing && loaded != nil ? self.view.keyboardLayoutGuide.topAnchor : self.view.bottomAnchor),
     ])
+    // The editor ends at the keyboard; everything else runs under the bars.
+    if mode == .editing, loaded != nil {
+      view.bottomAnchor.constraint(lessThanOrEqualTo: self.view.keyboardLayoutGuide.topAnchor).isActive = true
+    }
+    let end = view.bottomAnchor.constraint(equalTo: shelf.end.topAnchor)
+    end.priority = .defaultHigh
+    end.isActive = true
+  }
+
+  private func placeNotice() {
+    var placed = notice
+    if shelf.isUp, let band = view.crease { placed?.directionalLayoutMargins.bottom += view.bounds.height - band.minY }
+    contentUnavailableConfiguration = placed
+  }
+
+  override func viewWillLayoutSubviews() {
+    super.viewWillLayoutSubviews()
+    if shelf.follow(self) { placeNotice() }
   }
 
   override func viewDidLayoutSubviews() {
@@ -712,17 +737,17 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
     replaceContent(with: nil)
     var config = UIContentUnavailableConfiguration.loading()
     config.text = text
-    contentUnavailableConfiguration = config
+    notice = config
   }
 
   private func showOffline() {
     replaceContent(with: nil)
-    contentUnavailableConfiguration = FileState.offline(session)
+    notice = FileState.offline(session)
   }
 
   private func showText() {
     guard let loaded else { return }
-    contentUnavailableConfiguration = nil
+    notice = nil
     let text = shownText
     guard mode != .editing else {
       showEditor(text)
@@ -733,7 +758,7 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
       var config = UIContentUnavailableConfiguration.empty()
       config.image = Lucide.fileText.image(size: 32)
       config.text = String(localized: "files.filePreviewBody.emptyFile", defaultValue: "Empty file")
-      contentUnavailableConfiguration = config
+      notice = config
       return
     }
     if mode == .rendered, !loaded.truncated || rendering == .markdown {
@@ -914,7 +939,7 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
   }
 
   private func showImage(_ image: UIImage) {
-    contentUnavailableConfiguration = nil
+    notice = nil
     let scroll = UIScrollView()
     scroll.delegate = self
     scroll.minimumZoomScale = 1
@@ -950,7 +975,7 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
   }
 
   private func showQuickLook() {
-    contentUnavailableConfiguration = nil
+    notice = nil
     replaceContent(with: nil)
     let preview = QLPreviewController()
     preview.dataSource = self
@@ -961,7 +986,7 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
       preview.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       preview.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       preview.view.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-      preview.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      preview.view.bottomAnchor.constraint(equalTo: shelf.end.topAnchor),
     ])
     preview.didMove(toParent: self)
   }
@@ -991,7 +1016,7 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
       config.button.imagePadding = Spacing.sm
       config.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.share() }
     }
-    contentUnavailableConfiguration = config
+    notice = config
   }
 
   /// previewError in mobile-file-preview-response.ts: binary and oversized files can still be shared.
@@ -1041,7 +1066,7 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
       if reconnects { self?.session.nudge(retryRelay: true) }
       self?.load()
     }
-    contentUnavailableConfiguration = config
+    notice = config
   }
 }
 

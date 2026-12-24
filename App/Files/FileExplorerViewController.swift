@@ -112,7 +112,7 @@ enum WorkspaceUploads {
 /// page at a time with Show more for the rest. Folders drill in, files open their preview; a long press renames,
 /// copies, shares or deletes. The search field looks through the whole workspace, by name and inside files.
 /// Hosts older than `files.readDir` list the whole tree once with `files.list`.
-final class FileExplorerViewController: UITableViewController, UISearchResultsUpdating, UIDocumentPickerDelegate {
+final class FileExplorerViewController: UITableViewController, UISearchResultsUpdating, UIDocumentPickerDelegate, CreaseLister {
   private enum Row {
     case upload(FileUploads.Row)
     case entry(FileDirEntry)
@@ -166,6 +166,8 @@ final class FileExplorerViewController: UITableViewController, UISearchResultsUp
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func another() -> UIViewController { FileExplorerViewController(state: state, path: first) }
 
   private static let pageSize = 500
   private static let hiddenNames = FilePaths.hiddenNames

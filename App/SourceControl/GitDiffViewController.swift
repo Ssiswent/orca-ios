@@ -66,7 +66,7 @@ enum GitDiffItem: Hashable {
 /// The files of one section, one diff at a time (source-control/review): lines with additions and removals
 /// coloured, three lines of context around each change and the rest folded until tapped. Tapping lines selects them
 /// for a note; the toolbar steps through the files, staging or marking them viewed on the way.
-final class GitDiffViewController: UITableViewController {
+final class GitDiffViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, CreaseReader {
   /// How a file that isn't a working-tree change is read.
   enum Comparison {
     case workingTree
@@ -91,6 +91,9 @@ final class GitDiffViewController: UITableViewController {
   }
 
   private static let lineLimit = 20_000
+
+  var shelf = CreaseShelf()
+  let tableView = UITableView(frame: .zero, style: .plain)
 
   let session: HostSession
   let worktreeId: String
@@ -148,7 +151,7 @@ final class GitDiffViewController: UITableViewController {
     index = self.items.firstIndex(of: item) ?? 0
     targetLine = line
     areas = items.count > 1 ? Set(items.compactMap(\.entry?.area)) : []
-    super.init(style: .plain)
+    super.init(nibName: nil, bundle: nil)
   }
 
   deinit {
@@ -163,6 +166,17 @@ final class GitDiffViewController: UITableViewController {
     super.viewDidLoad()
     navigationItem.largeTitleDisplayMode = .never
     view.backgroundColor = Palette.editorSurface
+    shelf.install(in: self)
+    tableView.dataSource = self
+    tableView.delegate = self
+    tableView.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(tableView)
+    NSLayoutConstraint.activate([
+      tableView.topAnchor.constraint(equalTo: view.topAnchor),
+      tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      tableView.bottomAnchor.constraint(equalTo: shelf.end.topAnchor),
+    ])
     tableView.backgroundColor = Palette.editorSurface
     tableView.separatorStyle = .none
     tableView.register(DiffLineCell.self, forCellReuseIdentifier: DiffLineCell.reuseIdentifier)
@@ -171,7 +185,7 @@ final class GitDiffViewController: UITableViewController {
     tableView.register(DiffImageCell.self, forCellReuseIdentifier: DiffImageCell.reuseIdentifier)
     tableView.register(UITableViewCell.self, forCellReuseIdentifier: "notice")
     tableView.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(dragLines)))
-    refreshControl = UIRefreshControl(
+    tableView.refreshControl = UIRefreshControl(
       frame: .zero,
       primaryAction: UIAction { [weak self] _ in
         guard let self else { return }
@@ -196,6 +210,11 @@ final class GitDiffViewController: UITableViewController {
     readNotes()
     showItem()
     if case .workingTree = comparison { watchTree() }
+  }
+
+  override func viewWillLayoutSubviews() {
+    super.viewWillLayoutSubviews()
+    shelf.follow(self)
   }
 
   override func viewWillAppear(_ animated: Bool) {
@@ -395,7 +414,7 @@ final class GitDiffViewController: UITableViewController {
         }
       }
       guard !Task.isCancelled else { return }
-      self?.refreshControl?.endRefreshing()
+      self?.tableView.refreshControl?.endRefreshing()
       self?.prefetchNext()
     }
   }
@@ -913,9 +932,9 @@ final class GitDiffViewController: UITableViewController {
 
   // MARK: Table
 
-  override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { rows.count }
+  func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { rows.count }
 
-  override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+  func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
     let file = reviewFile(item)
     func stale(_ note: ReviewNote) -> Bool { file.map { note.isStale(for: $0, contentId: contentId) } ?? false }
     func remark() -> DiffRemarkCell {
@@ -1003,7 +1022,7 @@ final class GitDiffViewController: UITableViewController {
     }
   }
 
-  override func tableView(_ tableView: UITableView, shouldHighlightRowAt indexPath: IndexPath) -> Bool {
+  func tableView(_ tableView: UITableView, shouldHighlightRowAt indexPath: IndexPath) -> Bool {
     switch rows[indexPath.row] {
     case .fold, .note, .thread, .image: true
     case .line(let line): line.newNumber != nil && reviewFile(item) != nil
@@ -1011,7 +1030,7 @@ final class GitDiffViewController: UITableViewController {
     }
   }
 
-  override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+  func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
     tableView.deselectRow(at: indexPath, animated: true)
     Haptics.select()
     switch rows[indexPath.row] {
