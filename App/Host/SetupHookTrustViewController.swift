@@ -13,6 +13,10 @@ final class SetupHookTrustViewController: UITableViewController {
     var versionOnly: Bool
     /// The workspace exists; its branch's setup differs from the one approved and didn't run.
     var createdBranch: Bool
+    /// The script runs before a delete rather than before a start.
+    var archive = false
+    /// Set when the project's workspaces share one folder; empty when the host didn't name it.
+    var sharedFolder: String?
   }
 
   private enum Action { case alwaysTrust, runOnce, dontRun }
@@ -44,6 +48,16 @@ final class SetupHookTrustViewController: UITableViewController {
   /// A question too long for the bar heads the page instead.
   private var heading: String {
     let changed = prompt.versionOnly && prompt.previouslyApproved
+    if prompt.archive {
+      return String(
+        format: changed
+          ? String(
+            localized: "components.setupHookTrustDrawer.archiveScriptChangedTitle",
+            defaultValue: "%1$@'s archive script changed")
+          : String(
+            localized: "components.setupHookTrustDrawer.runArchiveTitle", defaultValue: "Run archive script from %1$@?"),
+        prompt.repoName)
+    }
     if prompt.createdBranch {
       return String(
         localized: "components.setupHookTrustDrawer.branchDiffersTitle",
@@ -73,6 +87,29 @@ final class SetupHookTrustViewController: UITableViewController {
     }
   }
 
+  private var archiveText: String {
+    switch prompt.sharedFolder {
+    case nil:
+      String(
+        localized: "components.setupHookTrustDrawer.archiveDescription",
+        defaultValue:
+          "This repository's orca.yaml runs before the workspace is deleted. Only run it if you trust this repository.")
+    case "":
+      String(
+        localized: "components.setupHookTrustDrawer.archiveSharedFolderUnnamedDescription",
+        defaultValue:
+          "Every workspace in this project shares one folder. This project's orca.yaml archive script runs there before the workspace is deleted. Only run it if you trust this project."
+      )
+    case .some(let folder):
+      String(
+        format: String(
+          localized: "components.setupHookTrustDrawer.archiveSharedFolderDescription",
+          defaultValue:
+            "Every workspace in this project shares the folder %1$@. This project's orca.yaml archive script runs there before the workspace is deleted. Only run it if you trust this project."
+        ), folder)
+    }
+  }
+
   /// The description, the script in a box, and what Always trust covers.
   private func header() -> UIView {
     let headingLabel = UILabel()
@@ -86,7 +123,7 @@ final class SetupHookTrustViewController: UITableViewController {
     description.textColor = Palette.textSecondary
     description.numberOfLines = 0
     description.text =
-      prompt.createdBranch
+      prompt.archive ? archiveText : prompt.createdBranch
       ? String(
         localized: "components.setupHookTrustDrawer.branchDiffersDescription",
         defaultValue:
@@ -100,10 +137,15 @@ final class SetupHookTrustViewController: UITableViewController {
     let scriptLabel = UILabel()
     scriptLabel.font = .systemFont(ofSize: 12, weight: .semibold)
     scriptLabel.textColor = Palette.textSecondary
+    let changed = prompt.versionOnly && prompt.previouslyApproved
     scriptLabel.text =
-      prompt.createdBranch
+      prompt.archive
+      ? changed
+        ? String(localized: "components.setupHookTrustDrawer.newArchiveScriptLabel", defaultValue: "New archive script")
+        : String(localized: "components.setupHookTrustDrawer.archiveScriptLabel", defaultValue: "Archive script")
+      : prompt.createdBranch
       ? String(localized: "components.setupHookTrustDrawer.branchSetupLabel", defaultValue: "Branch's setup script")
-      : prompt.versionOnly && prompt.previouslyApproved
+      : changed
         ? String(localized: "components.setupHookTrustDrawer.newScriptLabel", defaultValue: "New setup script")
         : String(localized: "components.setupHookTrustDrawer.scriptLabel", defaultValue: "Setup script")
     let script = UILabel()

@@ -16,6 +16,8 @@ public struct WorkspaceView: Sendable, Equatable {
   public var hideCliCreated = false
   public var hideDetachedHead = false
   public var filterRepoIds: [String] = []
+  /// Folded sections and parents, shared with the desktop's sidebar: `pinned`, `repo:<id>`, a status, `lineage:<id>`…
+  public var collapsedGroups: Set<String> = []
   /// The host's workspace statuses in board order, as named there (workspace-status-defaults.ts).
   public var statuses: [(id: String, label: String)] = WorkspaceView.defaultStatuses
 
@@ -30,7 +32,7 @@ public struct WorkspaceView: Sendable, Equatable {
       && a.hideSleeping == b.hideSleeping && a.alwaysShowDefaultBranch == b.alwaysShowDefaultBranch
       && a.hideDefaultBranch == b.hideDefaultBranch && a.hideAutomationCreated == b.hideAutomationCreated
       && a.hideCliCreated == b.hideCliCreated && a.hideDetachedHead == b.hideDetachedHead
-      && a.filterRepoIds == b.filterRepoIds && a.statuses.map(\.id) == b.statuses.map(\.id)
+      && a.filterRepoIds == b.filterRepoIds && a.collapsedGroups == b.collapsedGroups && a.statuses.map(\.id) == b.statuses.map(\.id)
       && a.statuses.map(\.label) == b.statuses.map(\.label)
   }
 
@@ -51,6 +53,13 @@ public struct WorkspaceView: Sendable, Equatable {
     }
   }
 
+  /// The `ui.get` fields read here, for caching without the rest of the desktop's state.
+  static let cachedFields = [
+    "groupBy", "sortBy", "projectOrderBy", "hideSleepingWorkspaces", "alwaysShowDefaultBranchWorkspace",
+    "hideDefaultBranchWorkspace", "hideAutomationGeneratedWorkspaces", "hideCliCreatedWorkspaces",
+    "hideDetachedHeadWorkspaces", "filterRepoIds", "collapsedGroups", "workspaceStatuses",
+  ]
+
   init(_ ui: JSONValue) {
     groupBy = ui["groupBy"]?.stringValue ?? groupBy
     sortBy = ui["sortBy"]?.stringValue ?? sortBy
@@ -62,6 +71,7 @@ public struct WorkspaceView: Sendable, Equatable {
     hideCliCreated = ui["hideCliCreatedWorkspaces"]?.boolValue ?? false
     hideDetachedHead = ui["hideDetachedHeadWorkspaces"]?.boolValue ?? false
     filterRepoIds = (ui["filterRepoIds"]?.arrayValue ?? []).compactMap(\.stringValue)
+    collapsedGroups = Set((ui["collapsedGroups"]?.arrayValue ?? []).compactMap(\.stringValue))
     let listed = (ui["workspaceStatuses"]?.arrayValue ?? []).compactMap { status -> (id: String, label: String)? in
       guard let id = status["id"]?.stringValue, let label = status["label"]?.stringValue else { return nil }
       return (id, label)
@@ -187,10 +197,33 @@ extension WorkspaceView {
   }
 }
 
+extension Worktree {
+  /// Where the desktop keeps this parent's fold (getWorktreeLineageGroupKey).
+  public var lineageGroupKey: String { "lineage:" + (hostId.map { "\($0)|\(id)" } ?? id) }
+}
+
 extension HostAPI {
-  public func workspaceView() async throws -> WorkspaceView {
-    WorkspaceView(try await connection.request("ui.get", [:])["ui"] ?? [:])
+  /// The desktop's `ui` state as sent; `WorkspaceView` reads its part of it.
+  func workspaceViewReply() async throws -> JSONValue {
+    try await connection.request("ui.get", [:])["ui"] ?? [:]
   }
+
+  /// Folds or unfolds one section, leaving another device's edit to a sibling alone (`ui.setCollapsed`). `sequence`
+  /// grows with every change this launch makes, so the host can settle a repeat.
+  func setCollapsed(_ collapsed: Bool, group key: String, sequence: Int, all: Set<String>) async throws {
+    do {
+      _ = try await connection.request(
+        "ui.setCollapsed",
+        [
+          "key": .string(key), "collapsed": .bool(collapsed),
+          "opId": ["writer": .string(Self.viewWriter), "seq": .number(Double(sequence))],
+        ])
+    } catch let error as RPCError where error.isUnsupportedMethod {
+      _ = try await connection.request("ui.set", ["collapsedGroups": .array(all.sorted().map(JSONValue.string))])
+    }
+  }
+
+  private static let viewWriter = "phone-\(UUID().uuidString.lowercased())"
 
   /// Sends only the fields that changed from `old`.
   public func setWorkspaceView(from old: WorkspaceView, to new: WorkspaceView) async throws {

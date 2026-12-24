@@ -264,6 +264,11 @@ public struct OrcaHookTrust: Sendable, Equatable {
     return Array(hashes.prefix(20))
   }
 
+  /// Always trust, which only counts while the id is on one host.
+  public func isAlwaysTrusted(repoId: String, hostsWithRepo: Int) -> Bool {
+    hostsWithRepo <= 1 && entries[repoId]?["all"]?.objectValue != nil
+  }
+
   /// Repo-wide trust; with the id on one host only, an approval of any kind also trusts the repo.
   public func isRepoTrusted(repoId: String, hostsWithRepo: Int) -> Bool {
     guard hostsWithRepo <= 1 else { return false }

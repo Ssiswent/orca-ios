@@ -8,6 +8,58 @@ public struct Worktree: Sendable, Equatable, Identifiable {
     public var state: String
     public var title: String?
     public var url: String?
+    /// `success`, `failure`, `pending` or a value a newer host added; nil when the host has no checks to report.
+    public var checksStatus: String?
+  }
+
+  /// An issue or review the workspace is linked to (shared/workspace-attachments).
+  public struct Link: Sendable, Equatable {
+    /// `github`, `gitlab`, `linear`, `jira`.
+    public var provider: String
+    /// `issue`, `pr`, `mr`.
+    public var type: String
+    public var number: Int
+    /// A tracker's own key, such as `ENG-12`.
+    public var identifier: String?
+    public var title: String?
+    public var url: String?
+
+    /// `PR #12`, `MR !3`, `Issue #4`, or the tracker's key.
+    public var label: String {
+      if let identifier { return identifier }
+      return switch type {
+      case "pr": "PR #\(number)"
+      case "mr": "MR !\(number)"
+      default: "Issue #\(number)"
+      }
+    }
+
+    init(provider: String, type: String, number: Int, identifier: String? = nil) {
+      self.provider = provider
+      self.type = type
+      self.number = number
+      self.identifier = identifier
+    }
+
+    init?(_ json: JSONValue) {
+      guard let provider = json["provider"]?.stringValue, let type = json["type"]?.stringValue else { return nil }
+      self.init(
+        provider: provider, type: type, number: json["number"]?.intValue ?? 0,
+        identifier: provider == "linear" || provider == "jira"
+          ? (json["identifier"] ?? json["linearIdentifier"] ?? json["jiraIdentifier"])?.stringValue : nil)
+      title = json["title"]?.stringValue
+      if let url = json["url"]?.stringValue, url.hasPrefix("http://") || url.hasPrefix("https://") { self.url = url }
+    }
+
+    fileprivate func names(_ other: Link) -> Bool {
+      provider == other.provider && type == other.type && number == other.number && identifier == other.identifier
+    }
+  }
+
+  /// The environment a recipe made for the workspace. `destroys` is false when its recipe can't remove it.
+  public struct RecipeEnvironment: Sendable, Equatable {
+    public var name: String
+    public var destroys: Bool
   }
 
   /// An agent running in the workspace, as the list shows it.
@@ -128,6 +180,8 @@ public struct Worktree: Sendable, Equatable, Identifiable {
   public var lastActivityAt: Double?
   public var sortOrder: Double
   public var linkedPR: LinkedPR?
+  /// Linked reviews, then issues. The branch's own pull request leads when nothing else names it.
+  public var links: [Link] = []
   public var agents: [Agent]
   /// A plain folder rather than a git worktree.
   public var isFolderWorkspace: Bool
@@ -149,6 +203,12 @@ public struct Worktree: Sendable, Equatable, Identifiable {
   public var workspaceStatus: String?
   /// The computer that runs it (`local`, `ssh:…`, `runtime:…`); nil when the host doesn't say.
   public var hostId: String?
+  /// The workspace open on the desktop right now.
+  public var isActive: Bool
+  /// A bot's own home, on hosts that mark it.
+  public var isBotHome: Bool
+  public var automationName: String?
+  public var recipeEnvironment: RecipeEnvironment?
   private let lineageHostId: String
   private let worktreeInstanceId: String?
   let parentWorktreeId: String?
@@ -172,6 +232,9 @@ public struct Worktree: Sendable, Equatable, Identifiable {
     let name = branch.hasPrefix("refs/heads/") ? String(branch.dropFirst(11)) : branch
     return name == "main" || name == "master"
   }
+
+  /// When it last changed, from the freshest stamp the host sent.
+  public var activityAt: Double? { [lastActivityAt, createdAt].compactMap { $0 }.first { $0 > 0 } }
 
   /// `id:<worktreeId>`, the selector every worktree-scoped call takes.
   public var selector: String { "id:\(id)" }
@@ -238,6 +301,12 @@ public struct Worktree: Sendable, Equatable, Identifiable {
     createdAt = json["createdAt"]?.doubleValue
     workspaceStatus = json["workspaceStatus"]?.stringValue
     hostId = json["hostId"]?.stringValue
+    isActive = json["isActive"]?.boolValue ?? false
+    isBotHome = json["botHome"]?.boolValue ?? false
+    automationName = json["automationName"]?.stringValue
+    if let environment = json["recipeEnvironment"], let name = environment["name"]?.stringValue {
+      recipeEnvironment = RecipeEnvironment(name: name, destroys: environment["destroys"]?.boolValue != false)
+    }
     lineageHostId = hostId ?? "local"
     worktreeInstanceId = json["worktreeInstanceId"]?.stringValue
     parentWorktreeId = json["parentWorktreeId"]?.stringValue
@@ -247,9 +316,53 @@ public struct Worktree: Sendable, Equatable, Identifiable {
     parentWorktreeInstanceId = json["parentWorktreeInstanceId"]?.stringValue
     if let pr = json["linkedPR"], let number = pr["number"]?.intValue {
       linkedPR = LinkedPR(
-        number: number, state: pr["state"]?.stringValue ?? "", title: pr["title"]?.stringValue, url: pr["url"]?.stringValue)
+        number: number, state: pr["state"]?.stringValue ?? "", title: pr["title"]?.stringValue, url: pr["url"]?.stringValue,
+        checksStatus: pr["checksStatus"]?.stringValue)
     }
+    links = Self.links(json, pr: linkedPR)
     agents = (json["agents"]?.arrayValue ?? []).compactMap(Agent.init)
+  }
+
+  /// `linkedItems`, plus the single fields hosts sent before it and still send beside it.
+  private static func links(_ json: JSONValue, pr: LinkedPR?) -> [Link] {
+    var links = (json["linkedItems"]?.arrayValue ?? []).compactMap(Link.init)
+    func add(_ link: Link) {
+      if !links.contains(where: { $0.names(link) }) { links.append(link) }
+    }
+    if let pr {
+      var link = Link(provider: "github", type: "pr", number: pr.number)
+      (link.title, link.url) = (pr.title, pr.url)
+      if let index = links.firstIndex(where: { $0.names(link) }) {
+        links[index].title = pr.title ?? links[index].title
+        links[index].url = pr.url ?? links[index].url
+      } else {
+        links.append(link)
+      }
+    }
+    for (field, provider, type) in [
+      ("linkedGitLabMR", "gitlab", "mr"), ("linkedIssue", "github", "issue"), ("linkedGitLabIssue", "gitlab", "issue"),
+    ] {
+      if let number = json[field]?.intValue, number > 0 { add(Link(provider: provider, type: type, number: number)) }
+    }
+    if let key = json["linkedLinearIssue"]?.stringValue, !key.isEmpty,
+      !links.contains(where: { $0.provider == "linear" && $0.identifier == key })
+    {
+      links.append(Link(provider: "linear", type: "issue", number: 0, identifier: key))
+    }
+    return links.filter { $0.type != "issue" } + links.filter { $0.type == "issue" }
+  }
+
+  /// What the list calls it with no name of its own (automaticWorktreeDisplayName).
+  public var automaticName: String {
+    let branch = branch.replacingOccurrences(of: "refs/heads/", with: "")
+    return branch.isEmpty ? (path as NSString).lastPathComponent : branch
+  }
+
+  /// The workspace's latest conversation, or nil when it only repeats the workspace or the agent.
+  public var latestConversation: String? {
+    guard let agent = agents.max(by: { ($0.updatedAt ?? 0) < ($1.updatedAt ?? 0) }) else { return nil }
+    let title = agent.title
+    return title == displayName || title == agent.agentType || title == "Agent" ? nil : title
   }
 
   public var title: String {

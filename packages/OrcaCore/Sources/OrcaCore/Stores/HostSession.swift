@@ -11,10 +11,15 @@ public final class HostSession {
 
   public private(set) var connectionState: ConnectionState = .disconnected
   public private(set) var status: HostStatus?
+  /// The rows as last read, with this phone's unconfirmed changes on top.
   public private(set) var worktrees: [Worktree] = []
   /// A catalog read succeeded on the current connection. Disk and previous connection data don't qualify.
   public private(set) var hasLiveWorktrees = false
   public private(set) var repos: [Repo] = []
+  /// The desktop's Workspace options, as last read or as changed here.
+  public private(set) var workspaceView = WorkspaceView()
+  /// When a connection that had come up was lost; nil while connected or never connected.
+  public private(set) var offlineSince: Date?
   /// Chats by session id, once `watchChatStatuses` has been called.
   public private(set) var chatStatuses: [String: ChatStatus] = [:]
   @ObservationIgnored private var statusFeedTask: Task<Void, Never>?
@@ -34,6 +39,9 @@ public final class HostSession {
   public private(set) var lastConnectedAt: Date?
 
   @ObservationIgnored private var catalog = WorktreeCatalog()
+  /// Changes shown before the desktop confirms them; each stays on top of every read until its write ends.
+  @ObservationIgnored private var pendingEdits: [(id: UUID, worktreeId: String, change: (inout Worktree) -> Void)] = []
+  @ObservationIgnored private var hiddenWorktrees: Set<String> = []
   @ObservationIgnored private var tasks: [Task<Void, Never>] = []
   @ObservationIgnored private var statusTask: Task<Void, Never>?
   @ObservationIgnored private var eventsTask: Task<Void, Never>?
@@ -84,6 +92,10 @@ public final class HostSession {
       savedRepos = repos
       self.repos = (repos["repos"]?.arrayValue ?? []).compactMap(Repo.init)
     }
+    if let view = saved["view"] {
+      savedView = view
+      workspaceView = WorkspaceView(view)
+    }
     if let bots = saved["bots"] {
       savedBots = bots
       self.bots = BotsListing(bots)
@@ -92,11 +104,17 @@ public final class HostSession {
 
   @ObservationIgnored private var savedRepos: JSONValue?
   @ObservationIgnored private var savedBots: JSONValue?
+  @ObservationIgnored private var savedView: JSONValue?
+  @ObservationIgnored private var viewTask: Task<Void, Never>?
+  /// Changes still being written. A read that started before one ended would undo it.
+  @ObservationIgnored private var viewWrites = 0
+  @ObservationIgnored private var collapseSequence = 0
 
   private func saveToCache() {
     var saved: [String: JSONValue] = ["worktrees": .array(catalog.rawRows.filter { $0 != .null })]
     if let savedRepos { saved["repos"] = savedRepos }
     if let savedBots { saved["bots"] = savedBots }
+    if let savedView { saved["view"] = savedView }
     cache.record(.object(saved), isSnapshot: true)
   }
 
@@ -124,6 +142,7 @@ public final class HostSession {
         let wasConnected = self.connectionState == .connected
         self.connectionState = state
         if state != .connected {
+          if wasConnected { self.offlineSince = Date() }
           self.hasLiveWorktrees = false
           self.statusTask?.cancel()
         }
@@ -131,6 +150,7 @@ public final class HostSession {
         self.path = await connection.path
         if state == .connected, !wasConnected {
           self.lastConnectedAt = Date()
+          self.offlineSince = nil
           self.connected()
         }
       }
@@ -175,6 +195,52 @@ public final class HostSession {
     botGroupsForeground = foreground
   }
 
+  // MARK: Workspace options
+
+  /// Reads the desktop's Workspace options again, on reconnect and when it says they changed.
+  public func readWorkspaceView() {
+    viewTask?.cancel()
+    viewTask = Task { [weak self, api] in
+      guard let ui = try? await api.workspaceViewReply(), let self, !Task.isCancelled, viewWrites == 0 else { return }
+      let view = WorkspaceView(ui)
+      if view != workspaceView { workspaceView = view }
+      let kept = (ui.objectValue ?? [:]).filter { WorkspaceView.cachedFields.contains($0.key) }
+      if savedView != .object(kept) {
+        savedView = .object(kept)
+        saveToCache()
+      }
+    }
+  }
+
+  /// Shows `view` at once and sends what changed. A refusal reads back what the desktop keeps, then throws.
+  public func setWorkspaceView(_ view: WorkspaceView) async throws {
+    let old = workspaceView
+    guard view != old else { return }
+    workspaceView = view
+    try await writeView { [api] in try await api.setWorkspaceView(from: old, to: view) }
+  }
+
+  public func setCollapsed(_ collapsed: Bool, group key: String) async throws {
+    var groups = workspaceView.collapsedGroups
+    if collapsed { groups.insert(key) } else { groups.remove(key) }
+    guard groups != workspaceView.collapsedGroups else { return }
+    workspaceView.collapsedGroups = groups
+    collapseSequence += 1
+    let sequence = collapseSequence
+    try await writeView { [api, groups] in
+      try await api.setCollapsed(collapsed, group: key, sequence: sequence, all: groups)
+    }
+  }
+
+  private func writeView(_ write: () async throws -> Void) async throws {
+    viewWrites += 1
+    defer {
+      viewWrites -= 1
+      readWorkspaceView()
+    }
+    try await write()
+  }
+
   /// Reads the workspace list now. Calls made while one read is running fold into a single follow-up.
   public func refresh() async {
     scheduleRefresh()
@@ -187,6 +253,47 @@ public final class HostSession {
 
   public func repo(id: String) -> Repo? {
     repos.first { $0.id == id }
+  }
+
+  private func publishWorktrees() {
+    var rows = catalog.worktrees
+    if !hiddenWorktrees.isEmpty { rows.removeAll { hiddenWorktrees.contains($0.id) } }
+    for edit in pendingEdits {
+      if let index = rows.firstIndex(where: { $0.id == edit.worktreeId }) { edit.change(&rows[index]) }
+    }
+    if worktrees != rows { worktrees = rows }
+  }
+
+  /// Shows `change` on the row at once, sends `write`, then reads the list again. A refusal puts the row back.
+  public func edit(
+    worktree id: String, _ change: @escaping (inout Worktree) -> Void, write: () async throws -> Void
+  ) async throws {
+    let edit = UUID()
+    pendingEdits.append((edit, id, change))
+    publishWorktrees()
+    defer {
+      pendingEdits.removeAll { $0.id == edit }
+      publishWorktrees()
+    }
+    try await write()
+    await refresh()
+  }
+
+  /// Takes a row being deleted off the list; showing it again undoes that.
+  public func setHidden(_ hidden: Bool, worktree id: String) {
+    if hidden { hiddenWorktrees.insert(id) } else { hiddenWorktrees.remove(id) }
+    publishWorktrees()
+  }
+
+  /// Opening an unread workspace reads it. Nobody waits for the answer, and its agents' alerts stay.
+  public func markArrived(_ worktree: Worktree) {
+    guard worktree.unread, !worktree.isFolderWorkspace, connectionState != .authFailed else { return }
+    let api = api
+    Task {
+      try? await edit(worktree: worktree.id) { $0.unread = false } write: {
+        try await api.setUnread(false, worktree: worktree.selector)
+      }
+    }
   }
 
   /// The name this phone gave the desktop, else the one it reports.
@@ -227,6 +334,7 @@ public final class HostSession {
       }
     }
     scheduleRefresh()
+    readWorkspaceView()
 
     // OrcaConnection replays open streams. Start a new one only if the host ended the old one.
     guard eventsTask == nil else {
@@ -241,8 +349,10 @@ public final class HostSession {
           for observer in self.eventObservers.values { observer.yield(event) }
           switch event["type"]?.stringValue {
           case "ready", "worktreesChanged", "reposChanged", "worktreeRowsChanged", "agentListChanged", "workspaceMetadataSet",
-            "botsChanged":
+            "botsChanged", "pullRequestChanged", "sshStateChanged":
             self.scheduleRefresh()
+          case "workspaceViewChanged", "settingsChanged":
+            self.readWorkspaceView()
           default:
             break
           }
@@ -404,9 +514,7 @@ public final class HostSession {
       guard connectionState == .connected, lastConnectedAt == connectedAt, !Task.isCancelled else { return }
       self.catalog = catalog
       if !hasLiveWorktrees { hasLiveWorktrees = true }
-      if worktrees != catalog.worktrees {
-        worktrees = catalog.worktrees
-      }
+      publishWorktrees()
       // An old host without `repo.list` still has a usable workspace list.
       let repoReply = try? await repos
       let botReply = try? await bots
