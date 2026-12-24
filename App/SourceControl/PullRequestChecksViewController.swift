@@ -45,7 +45,7 @@ final class PullRequestChecksViewController: UIViewController {
     refresh.addAction(UIAction { [weak self] _ in self?.controller.reread() }, for: .valueChanged)
     scroll.refreshControl = refresh
     observation = controller.observe { [weak self] in self?.rebuild() }
-    controller.loadAgentLabel()
+    controller.loadAgentLabel(.fixChecks)
     rebuild()
   }
 
@@ -117,7 +117,7 @@ final class PullRequestChecksViewController: UIViewController {
               defaultValue: "Update Orca on this host to start an agent from your phone."),
             size: 13, color: Palette.textMuted, lines: 0))
       }
-      if let notice = controller.agentNotice {
+      if let notice = controller.agentNotice(.fixChecks) {
         stack.addArrangedSubview(
           TextLabel(notice.text, size: 13, color: notice.failed ? Palette.statusRed : Palette.textSecondary, lines: 0))
       }
@@ -374,7 +374,7 @@ final class PullRequestChecksViewController: UIViewController {
       configuration.baseForegroundColor = Palette.textPrimary
       configuration.showsActivityIndicator = controller.isBusy(.agent)
       configuration.attributedTitle = AttributedString(
-        controller.agentLabel.map {
+        controller.agentLabel(.fixChecks).map {
           String(format: String(localized: "pullRequest.screens.fixWith", defaultValue: "Fix with %1$@"), $0)
         } ?? String(localized: "pullRequest.screens.fixWithAi", defaultValue: "Fix with AI"),
         attributes: AttributeContainer([.font: Typography.font(13, .semibold)]))
@@ -382,7 +382,7 @@ final class PullRequestChecksViewController: UIViewController {
         configuration: configuration,
         primaryAction: UIAction { [weak self] _ in
           guard let self else { return }
-          controller.launchAgent(prompt: controller.fixChecksPrompt([check]))
+          controller.launchAgent(.fixChecks, prompt: controller.fixChecksPrompt([check]))
         })
       fix.isEnabled = !controller.isBusy(.agent)
       column.addArrangedSubview(fix)

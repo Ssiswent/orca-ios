@@ -252,12 +252,10 @@ extension GitDiffViewController {
           defaultValue: "Update Orca on this host to start an agent from your phone."), kind: .error, lines: 3)
     }
     Toast.shared.show(String(localized: "session.useDiffReviewSendActions.startingAgent", defaultValue: "Starting an agent..."))
-    guard let agent = await pullRequest.launchAgentName() else {
-      return Toast.shared.show(
-        String(localized: "session.prAiTriageLaunch.loadFailed", defaultValue: "Could not load the available agents."), kind: .error)
-    }
     do {
-      let result = try await session.api.launchAgent(agent, worktree: "id:\(worktreeId)", prompt: ReviewNote.prompt(notes))
+      let agent = try await pullRequest.pickAgent(for: nil).agent
+      let result = try await session.api.launchAgent(
+        agent, worktree: "id:\(worktreeId)", prompt: ReviewNote.prompt(notes), source: "notes_send")
       guard result.promptDelivered else {
         return Toast.shared.show(
           String(

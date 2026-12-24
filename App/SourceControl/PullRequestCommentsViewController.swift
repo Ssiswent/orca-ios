@@ -52,7 +52,7 @@ final class PullRequestCommentsViewController: UIViewController {
       ]))
     navigationItem.rightBarButtonItem?.accessibilityLabel = String(
       localized: "pullRequest.screens.filterComments", defaultValue: "Filter comments")
-    controller.loadAgentLabel()
+    controller.loadAgentLabel(.resolveComments)
 
     segments.addAction(
       UIAction { [weak self] _ in
@@ -164,7 +164,7 @@ final class PullRequestCommentsViewController: UIViewController {
       stack.addArrangedSubview(ListGroupView(rows: [header]))
       if showResolved { addRows(resolved, limit: resolvedLimit, pr: pr) { [weak self] in self?.resolvedLimit += Self.page } }
     }
-    if let notice = controller.agentNotice {
+    if let notice = controller.agentNotice(.resolveComments) {
       stack.addArrangedSubview(
         TextLabel(notice.text, size: 13, color: notice.failed ? Palette.statusRed : Palette.textSecondary, lines: 0))
     }
@@ -231,13 +231,13 @@ final class PullRequestCommentsViewController: UIViewController {
     {
       links.append(
         .init(
-          title: controller.agentLabel.map {
+          title: controller.agentLabel(.resolveComments).map {
             String(format: String(localized: "pullRequest.screens.askToFix", defaultValue: "Ask %1$@ to fix"), $0)
           } ?? String(localized: "pullRequest.screens.askAiToFix", defaultValue: "Ask AI to fix"),
           busy: controller.isBusy(.agent)
         ) { [weak self] in
           guard let self else { return }
-          controller.launchAgent(prompt: controller.resolveCommentsPrompt(group))
+          controller.launchAgent(.resolveComments, prompt: controller.resolveCommentsPrompt(group))
         })
     }
     let row = PullRequestCommentRow(

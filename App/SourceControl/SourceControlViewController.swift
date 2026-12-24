@@ -212,9 +212,15 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     ])
     view.keyboardLayoutGuide.usesBottomSafeArea = false
     bar.messageView.delegate = self
+    prController.onOpenAgent = { [weak self] place in
+      guard let self else { return }
+      navigationController?.pushViewController(
+        SessionViewController(session: session, worktreeId: place.worktreeId, sessionId: place.sessionId, paneKey: place.paneKey),
+        animated: true)
+    }
     feedback.onFix = { [weak self] in
       guard let self, let failure = commitFailure else { return }
-      prController.launchAgent { SourceControlPrompts.fixCommit(failure: failure) }
+      prController.launchAgent(.fixCommitFailure) { SourceControlPrompts.fixCommit(failure: failure) }
     }
     feedback.onToggleDetails = { [weak self] in
       guard let self else { return }
@@ -616,8 +622,8 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
       hasChangesToCommit: stagedCount > 0 || !stageablePaths.isEmpty, creation: reviewCreation, review: reviewInput)
   }
 
-  private var agentLabel: String {
-    prController.agentLabel ?? String(localized: "sourceControl.nextStep.genericAgent", defaultValue: "AI")
+  private func agentLabel(_ action: SourceControlAgentAction) -> String {
+    prController.agentLabel(action) ?? String(localized: "sourceControl.nextStep.genericAgent", defaultValue: "AI")
   }
 
   /// The one next action at the foot (MobileSourceControlNextStepBar.tsx, mobile-source-control-next-step.ts).
@@ -627,12 +633,18 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
       bar.isHidden = true
       return
     }
-    let agentNotice = prController.agentNotice
-    // Changes shows failures over its list; the PR tab has its own place for the PR's.
-    bar.notice = hubTab == .pr ? notice.map { ($0, true) } ?? agentNotice : agentNotice
     let step = nextStep
-    if case .resolveConflicts = step { prController.loadAgentLabel() }
-    if case .fixChecks = step { prController.loadAgentLabel() }
+    let action: SourceControlAgentAction? =
+      switch step {
+      case .resolveConflicts: .resolveConflicts
+      case .fixChecks: .fixChecks
+      default: nil
+      }
+    if let action { prController.loadAgentLabel(action) }
+    // Changes shows failures over its list; the PR tab has its own place for the PR's.
+    let agentNotice =
+      action.flatMap(prController.agentNotice) ?? (hubTab == .changes ? prController.agentNotice(.fixCommitFailure) : nil)
+    bar.notice = hubTab == .pr ? notice.map { ($0, true) } ?? agentNotice : agentNotice
     switch step {
     case .commit:
       showComposer()
@@ -647,14 +659,14 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
       ) { [weak self] in self?.completeMerge() }
     case .resolveConflicts(let review):
       bar.showButton(
-        label: String(format: String(localized: "sourceControl.nextStep.resolveWithAgent", defaultValue: "Resolve with %1$@"), agentLabel),
+        label: String(format: String(localized: "sourceControl.nextStep.resolveWithAgent", defaultValue: "Resolve with %1$@"), agentLabel(.resolveConflicts)),
         icon: .sparkles, enabled: true, loading: prController.isBusy(.agent), reason: nil
       ) { [weak self] in self?.resolveConflicts(review: review) }
     case .createReview(let pushFirst):
       showCreateReview(pushFirst: pushFirst, enabled: true)
     case .fixChecks(let failed):
       bar.showButton(
-        label: String(format: String(localized: "sourceControl.nextStep.fixWithAgent", defaultValue: "Fix with %1$@"), agentLabel),
+        label: String(format: String(localized: "sourceControl.nextStep.fixWithAgent", defaultValue: "Fix with %1$@"), agentLabel(.fixChecks)),
         icon: .sparkles, enabled: true, loading: prController.isBusy(.agent),
         reason: (
           String(localized: "sourceControl.nextStep.cantMergeYet", defaultValue: "Can’t merge yet:"),
@@ -663,7 +675,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
         )
       ) { [weak self] in
         guard let self else { return }
-        prController.launchAgent(prompt: prController.fixChecksPrompt())
+        prController.launchAgent(.fixChecks, prompt: prController.fixChecksPrompt())
       }
     case .mergeWhenReady(let mergeState, let pending):
       bar.showButton(
@@ -1531,7 +1543,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
       selectTab(.changes)
       commitFailure = failure
       updateFeedback()
-      prController.launchAgent { SourceControlPrompts.fixCommit(failure: failure) }
+      prController.launchAgent(.fixCommitFailure) { SourceControlPrompts.fixCommit(failure: failure) }
     }
     create.onCreated = { [weak self] created in
       guard let self else { return }
@@ -1552,12 +1564,12 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     if review, let pr = prController.pr {
       let prompt = SourceControlPrompts.resolvePullRequestConflicts(
         baseRef: pr.conflictBaseRef ?? pr.baseRefName, files: pr.conflictFiles, worktreePath: path)
-      prController.launchAgent { prompt }
+      prController.launchAgent(.resolveConflicts) { prompt }
     } else {
       let prompt = SourceControlPrompts.resolveConflicts(
         operation: status?.conflictOperation ?? "unknown",
         entries: entries.filter { $0.conflictStatus == "unresolved" }.map { ($0.path, $0.conflictKind) }, worktreePath: path)
-      prController.launchAgent { prompt }
+      prController.launchAgent(.resolveConflicts) { prompt }
     }
   }
 

@@ -5,6 +5,7 @@ extension HostCapability {
   public static let launchPlacement = "agent.launch.placement.v1"
   public static let launchPlainSessionId = "agent.launch.plain-session-id.v1"
   public static let launchSurface = "agent.launch.surface.v1"
+  public static let launchChatOptions = "agent.launch.chat-options.v1"
   public static let phoneAvailability = "agent-session.availability.phone.v1"
   public static let terminalShells = "session-tabs.terminal-shell-choices.v1"
   public static let closeReplay = "session-tabs.close-replay-reason.v1"

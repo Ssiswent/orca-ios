@@ -83,7 +83,8 @@ extension HostAPI {
   /// starts the agent the way its host would. `chatOnly`: refuse rather than start a CLI that isn't installed.
   public func launchAgent(
     _ agent: String, worktree selector: String, prompt: String? = nil, cwd: String? = nil, asChat: Bool? = nil,
-    chatOnly: Bool = false, reservation: AgentLaunchReservation? = nil, after tabId: String? = nil, source: String = "mobile"
+    chatOnly: Bool = false, choices: AgentLaunchChoices? = nil, reservation: AgentLaunchReservation? = nil,
+    after tabId: String? = nil, source: String = "mobile"
   ) async throws -> AgentLaunchResult {
     var params: [String: JSONValue] = [
       "agent": .string(agent),
@@ -91,13 +92,15 @@ extension HostAPI {
       "target": ["kind": "existing", "worktree": .string(selector)],
       "launchSource": .string(source),
     ]
-    if let asChat {
+    if let asChat = asChat ?? (choices?.prefersChat == true ? true : nil) {
       params["nativeChatDefault"] = .bool(asChat)
     } else if case .unset = await chatDefaults() {
       // A host with no window has no choice of its own and leaves it to its clients, which open chats.
       params["nativeChatDefault"] = true
     }
-    if chatOnly { params["surface"] = "chat" }
+    if chatOnly { params["surface"] = "chat" } else if choices?.terminalOnly == true { params["surface"] = "terminal" }
+    if let arguments = choices?.arguments { params["agentArgs"] = .string(arguments) }
+    if let options = choices?.options, !options.isEmpty { params["chatOptions"] = .object(options.mapValues(JSONValue.string)) }
     if let reservation {
       params["paneKey"] = .string(reservation.paneKey)
       params["sessionId"] = .string(reservation.sessionId)

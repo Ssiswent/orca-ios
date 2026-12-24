@@ -43,8 +43,10 @@ final class PullRequestController {
   private(set) var eligibility: HostedReviewEligibility?
   /// The last write's failure, shown until the next one.
   private(set) var error: String?
-  /// What the last agent launch said: started, or why it didn't.
-  private(set) var agentNotice: (text: String, failed: Bool)?
+  /// What each action's last launch said: started, or why it didn't.
+  private var agentNotices: [SourceControlAgentAction: (text: String, failed: Bool)] = [:]
+  /// Opens the agent a launch started; set by the page whose navigation it belongs in.
+  var onOpenAgent: ((AgentPlace) -> Void)?
   private(set) var busy = Set<Busy>()
   /// The PR or MR number the workspace itself links.
   private(set) var linkedPR: Int?
@@ -410,39 +412,51 @@ final class PullRequestController {
 
   // MARK: Agents
 
-  /// The agent Source Control's AI buttons start: the host's default when it has it, else the first found.
-  func launchAgentName() async -> String? {
-    guard let repoId = session.worktree(id: worktreeId)?.repoId else { return nil }
-    async let detected = try? api.automationAgents(repoId: repoId)
-    async let policy = api.agentLaunchPolicy()
-    let (found, launch) = await (detected, policy)
-    let disabled = launch?.disabled ?? []
-    let available = NewWorkspaceViewController.agentOrder.filter { id in
-      !disabled.contains(id) && (found.map { $0.contains(id) } ?? true)
+  /// The agent an action starts and its saved recipe; without an action, the host's default or the first found.
+  func pickAgent(for action: SourceControlAgentAction?) async throws -> (agent: String, recipe: SourceControlRecipe?) {
+    do {
+      return try await api.sourceControlAgent(
+        for: action, worktreeId: worktreeId, repoId: session.worktree(id: worktreeId)?.repoId ?? "")
+    } catch let failure as SourceControlAgentFailure {
+      let reason =
+        switch failure {
+        case .unreadable:
+          String(localized: "session.prAiTriageLaunch.loadFailed", defaultValue: "Could not load the available agents.")
+        case .savedAgentMissing:
+          String(
+            localized: "session.sourceControlLaunchAgent.savedAgentUnavailable",
+            defaultValue: "The saved agent for this action is not available on this workspace host.")
+        case .noAgent:
+          String(
+            localized: "session.sourceControlLaunchAgent.noEnabledAgent",
+            defaultValue: "No enabled AI agent was detected on this workspace host.")
+        }
+      throw PullRequestReplyError.refused(reason)
     }
-    if let preferred = launch?.defaultAgent, available.contains(preferred) { return preferred }
-    return available.first
   }
 
-  /// The agent's name for "Fix with …" and "Resolve with …"; nil until read, and then the generic AI.
-  private(set) var agentLabel: String?
-  private var agentLabelRead = false
+  /// Each action's agent, for "Fix with …" and "Resolve with …"; nil until read, and then the generic AI.
+  private var agentLabels: [SourceControlAgentAction: String] = [:]
+  private var agentLabelsRead: Set<SourceControlAgentAction> = []
 
-  func loadAgentLabel() {
-    guard !agentLabelRead else { return }
-    agentLabelRead = true
+  func agentLabel(_ action: SourceControlAgentAction) -> String? { agentLabels[action] }
+  func agentNotice(_ action: SourceControlAgentAction) -> (text: String, failed: Bool)? { agentNotices[action] }
+
+  func loadAgentLabel(_ action: SourceControlAgentAction) {
+    guard agentLabelsRead.insert(action).inserted else { return }
     Task { [weak self] in
-      guard let self, let agent = await launchAgentName() else { return }
-      agentLabel = NewWorkspaceViewController.agentNames[agent] ?? agent
+      guard let self, let agent = try? await pickAgent(for: action).agent else { return }
+      agentLabels[action] = NewWorkspaceViewController.agentNames[agent] ?? agent
       changed()
     }
   }
 
-  /// Hands `prompt` to an agent in this workspace; the host starts it and submits the prompt.
-  func launchAgent(prompt: @escaping () async -> String) {
+  /// Hands `prompt` to the action's agent in this workspace; the host starts it and submits the prompt.
+  func launchAgent(_ action: SourceControlAgentAction, prompt: @escaping () async -> String) {
     guard !busy.contains(.agent) else { return }
-    guard session.status?.capabilities.contains(HostCapability.agentLaunch) == true else {
-      agentNotice = (
+    let capabilities = session.status?.capabilities ?? []
+    guard capabilities.contains(HostCapability.agentLaunch) else {
+      agentNotices[action] = (
         String(
           localized: "session.prAiTriageLaunch.updateRequired",
           defaultValue: "Update Orca on this host to start an agent from your phone."), true
@@ -451,35 +465,54 @@ final class PullRequestController {
       return
     }
     busy.insert(.agent)
-    agentNotice = nil
+    agentNotices[action] = nil
     changed()
     let api = api
     let worktreeId = worktreeId
     Task { [weak self] in
       guard let self else { return }
-      let agent = await launchAgentName()
-      let text = await prompt()
       do {
-        guard let agent else {
+        let (agent, recipe) = try await pickAgent(for: action)
+        let base = await prompt()
+        let text = recipe?.prompt(base) ?? base
+        guard !text.isEmpty else {
           throw PullRequestReplyError.refused(
-            String(localized: "session.prAiTriageLaunch.loadFailed", defaultValue: "Could not load the available agents."))
+            String(
+              localized: "session.prAiTriageLaunch.emptyPrompt",
+              defaultValue: "This action's saved prompt is empty. Update Source Control AI settings on your computer."))
         }
-        let result = try await api.launchAgent(agent, worktree: "id:\(worktreeId)", prompt: text)
+        let result = try await api.launchAgent(
+          agent, worktree: "id:\(worktreeId)", prompt: text,
+          choices: recipe?.launch(of: agent, capabilities: Set(capabilities)), source: action.launchSource)
         guard result.promptDelivered else {
+          Toast.shared.show(
+            String(localized: "session.prAiTriageLaunch.promptNotSent", defaultValue: "The agent started, but the prompt wasn't sent."),
+            seconds: 10,
+            action: (
+              String(localized: "components.agentLaunchNotice.copyPrompt", defaultValue: "Copy prompt"),
+              { UIPasteboard.general.string = text }
+            ))
           throw PullRequestReplyError.refused(
             String(localized: "session.prAiTriageLaunch.promptNotSent", defaultValue: "The agent started, but the prompt wasn't sent."))
         }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         let label = session.worktree(id: worktreeId)?.displayName
-        agentNotice = (
+        let started =
           label.map {
             String(format: String(localized: "session.prAiTriageLaunch.agentStartedIn", defaultValue: "Agent started in %1$@"), $0)
-          } ?? String(localized: "session.prAiTriageLaunch.agentStarted", defaultValue: "Agent started"),
-          false
-        )
+          } ?? String(localized: "session.prAiTriageLaunch.agentStarted", defaultValue: "Agent started")
+        agentNotices[action] = ([started, result.notice].compactMap(\.self).joined(separator: "\n"), false)
+        if let onOpenAgent {
+          let place = AgentPlace(worktreeId: result.worktreeId, sessionId: result.sessionId, paneKey: result.paneKey)
+          Toast.shared.show(
+            started,
+            action: (
+              String(localized: "automations.mobile.openAgent", defaultValue: "Open agent"), { onOpenAgent(place) }
+            ))
+        }
       } catch {
         UINotificationFeedbackGenerator().notificationOccurred(.error)
-        agentNotice = ((error as? AgentLaunchFailure).map(AgentHistoryActions.message) ?? Self.message(error), true)
+        agentNotices[action] = ((error as? AgentLaunchFailure).map(AgentHistoryActions.message) ?? Self.message(error), true)
       }
       busy.remove(.agent)
       changed()
