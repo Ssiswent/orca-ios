@@ -130,6 +130,22 @@ import Testing
     #expect(!GitHubProjectSettings(nil).canPin(ref))
   }
 
+  @Test func anItemElsewhereKnowsItsCloneAndCanBePlaced() throws {
+    let row = try #require(
+      GitHubProjectRow(
+        [
+          "id": "a", "itemType": "ISSUE",
+          "content": ["title": "A", "number": 4, "repository": "acme/app", "url": "https://ghe.acme.dev/acme/app/issues/4"],
+        ], index: 0))
+    let work = try #require(row.workItem(in: nil))
+    #expect(!work.isInOrca)
+    #expect(work.repoName == "acme/app")
+    #expect(work.cloneURL == "https://ghe.acme.dev/acme/app.git")
+    let placed = work.placed(inRepo: "r1", named: "app")
+    #expect(placed.isInOrca)
+    #expect(placed.id == "r1:issue:4")
+  }
+
   @Test func projectRowsReadItemBackedFields() throws {
     func field(_ type: String) throws -> GitHubProjectField {
       try #require(GitHubProjectField(["id": "f", "name": .string(type), "dataType": .string(type)]))

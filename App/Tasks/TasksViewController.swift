@@ -1622,6 +1622,7 @@ final class TasksViewController: UIViewController {
 
   private func refresh() {
     let api = session.api
+    repoSlugs = nil
     reload(force: true)
     Task {
       async let linear = try? api.linearAccount()
@@ -2231,6 +2232,11 @@ final class TasksViewController: UIViewController {
     let detail = TaskDetailViewController(session: session, item: item)
     detail.onOpenWorkspace = onOpenWorkspace
     detail.onChanged = { [weak self] item, left in self?.taskChanged(item, left: left) }
+    detail.onAddedRepository = { [weak self] in
+      guard let self else { return }
+      repoSlugs = nil
+      Task { _ = try? await self.loadRepos(force: true) }
+    }
     navigationController?.pushViewController(detail, animated: true)
   }
 

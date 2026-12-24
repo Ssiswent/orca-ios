@@ -11,6 +11,8 @@ final class TaskDetailViewController: UIViewController {
 
   private let session: HostSession
   private var item: TaskItem
+  /// A project was added to take this item.
+  var onAddedRepository: (() -> Void)?
   private var details: TaskDetails?
   private var loading = false
   private var loadError: String?
@@ -629,15 +631,37 @@ final class TaskDetailViewController: UIViewController {
 
   // MARK: Workspace
 
-  /// A project item's repository has to be added on the computer before a workspace can start from it.
+  /// A project item's repository has to be a project on the computer before a workspace can start from it: cloned
+  /// there or picked from its folders, or added at the desktop when the host takes no project from a phone.
   private func explainMissing(_ work: GitHubWorkItem) {
+    let offersAdd = AddProjectViewController.isOffered(by: session)
     let sheet = UIAlertController(
-      title: String(localized: "tasks.projectDetailDrawer.notInOrca", defaultValue: "Not in Orca"),
-      message: String(
-        format: String(
-          localized: "tasks.projectDetailDrawer.addRepositoryFromDesktop",
-          defaultValue: "%1$@ is not added to Orca. Add this repository from the desktop app, then refresh mobile Tasks."), work.repoName),
+      title: offersAdd
+        ? String(localized: "tasks.projectDetailDrawer.notInOrca", defaultValue: "Not in Orca")
+        : String(localized: "tasks.projectDetailDrawer.repositoryNotInOrca", defaultValue: "Repository not in Orca"),
+      message: offersAdd
+        ? work.repoName
+        : String(
+          format: String(
+            localized: "tasks.projectDetailDrawer.addRepositoryFromDesktop",
+            defaultValue: "%1$@ is not added to Orca. Add this repository from the desktop app, then refresh mobile Tasks."),
+          work.repoName),
       preferredStyle: .actionSheet)
+    if offersAdd {
+      if let url = work.cloneURL {
+        sheet.addAction(
+          UIAlertAction(
+            title: String(
+              format: String(localized: "tasks.projectDetailDrawer.cloneTo", defaultValue: "Clone to %1$@"), session.name),
+            style: .default
+          ) { [weak self] _ in self?.addRepository(.clone, cloneURL: url, for: work) })
+      }
+      sheet.addAction(
+        UIAlertAction(
+          title: String(localized: "tasks.projectDetailDrawer.chooseItsFolder", defaultValue: "Choose its folder…"),
+          style: .default
+        ) { [weak self] _ in self?.addRepository(.folder, for: work) })
+    }
     if let url = URL(string: work.url), !work.url.isEmpty {
       sheet.addAction(UIAlertAction(title: TaskActions.openTitle(.github), style: .default) { _ in UIApplication.shared.open(url) })
     }
@@ -651,6 +675,33 @@ final class TaskDetailViewController: UIViewController {
     sheet.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
     sheet.popoverPresentationController?.sourceItem = startButton
     present(sheet, animated: true)
+  }
+
+  private func addRepository(_ choice: AddProjectViewController.Choice, cloneURL: String = "", for work: GitHubWorkItem) {
+    let page = choice.page(session: session, cloneURL: cloneURL) { [weak self] repo in
+      self?.dismiss(animated: true) { self?.added(repo, for: work) }
+    }
+    page.navigationItem.leftBarButtonItem = UIBarButtonItem(
+      systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
+    let navigation = UINavigationController(rootViewController: page)
+    navigation.sheetPresentationController?.prefersGrabberVisible = true
+    present(navigation, animated: true)
+  }
+
+  /// Goes on to the workspace only if the added project is the item's repository; otherwise it asks again.
+  private func added(_ repo: Repo, for work: GitHubWorkItem) {
+    onAddedRepository?()
+    let api = session.api
+    Task {
+      let slug = try? await api.githubRepoSlug(repoId: repo.id)
+      guard let slug, slug.slug.caseInsensitiveCompare(work.repoName) == .orderedSame else {
+        explainMissing(work)
+        return
+      }
+      item = .github(work.placed(inRepo: repo.id, named: repo.displayName))
+      load()
+      startOrOpen()
+    }
   }
 
   private func startOrOpen() {

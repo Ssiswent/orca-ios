@@ -61,6 +61,20 @@ public struct GitHubWorkItem: Sendable, Equatable, Identifiable {
   /// False for a GitHub Project's item whose repository isn't a project on the host.
   public var isInOrca: Bool { !repoId.isEmpty }
 
+  /// Where its repository can be cloned from.
+  public var cloneURL: String? {
+    guard let slug = repositorySlug else { return nil }
+    return "https://\(slug.host ?? "github.com")/\(slug.owner)/\(slug.repo).git"
+  }
+
+  /// The item once its repository is a project on the host.
+  public func placed(inRepo id: String, named name: String) -> GitHubWorkItem {
+    var next = self
+    (next.repoId, next.repoName) = (id, name)
+    next.id = "\(id):\(kind.rawValue):\(number)"
+    return next
+  }
+
   /// The repository it lives in, which for a fork's upstream issue is not the project's own.
   public var repositorySlug: GitHubRepoSlug? {
     if let repo = review?.prRepo { return repo }

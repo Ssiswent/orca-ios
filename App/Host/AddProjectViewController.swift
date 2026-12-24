@@ -23,12 +23,13 @@ final class AddProjectViewController: UITableViewController {
       }
     }
 
-    /// The page for this choice; `onAdded` gets the project if the page is still showing when it lands.
+    /// The page for this choice, a clone's URL filled in when known; `onAdded` gets the project if the page is still
+    /// showing when it lands.
     @MainActor
-    func page(session: HostSession, onAdded: @escaping (Repo) -> Void) -> UIViewController {
+    func page(session: HostSession, cloneURL: String = "", onAdded: @escaping (Repo) -> Void) -> UIViewController {
       switch self {
       case .folder: AddFolderViewController(session: session, onAdded: onAdded)
-      case .clone: CloneProjectViewController(session: session, onAdded: onAdded)
+      case .clone: CloneProjectViewController(session: session, url: cloneURL, onAdded: onAdded)
       case .create: CreateProjectViewController(session: session, onAdded: onAdded)
       }
     }
@@ -624,14 +625,14 @@ private final class CloneProjectViewController: ProjectFormViewController {
     title: String(localized: "projectAdmission.clone", defaultValue: "Clone"),
     primaryAction: UIAction { [weak self] _ in self?.submit() })
 
-  init(session: HostSession, onAdded: @escaping (Repo) -> Void) {
+  init(session: HostSession, url: String, onAdded: @escaping (Repo) -> Void) {
     let id = session.host.id
     clone = Self.clones[id] ?? ProjectClone()
     Self.clones[id] = clone
     super.init(
       session: session,
       fields: [
-        .init(placeholder: "https://github.com/owner/repo", isURL: true, limit: 4096),
+        .init(placeholder: "https://github.com/owner/repo", text: url, isURL: true, limit: 4096),
         .init(placeholder: String(localized: "projectAdmission.name", defaultValue: "Name"), limit: 255),
       ],
       parentTitle: String(localized: "projectAdmission.into", defaultValue: "Into"), onAdded: onAdded)

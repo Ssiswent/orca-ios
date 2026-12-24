@@ -176677,6 +176677,29 @@
         }
       }
     },
+    "tasks.projectDetailDrawer.chooseItsFolder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose its folder…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择其文件夹…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇其資料夾…"
+          }
+        }
+      }
+    },
     "tasks.projectDetailDrawer.clearType": {
       "extractionState": "manual",
       "localizations": {
@@ -176696,6 +176719,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "清除類型"
+          }
+        }
+      }
+    },
+    "tasks.projectDetailDrawer.cloneTo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clone to %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "克隆到 %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製到 %1$@"
           }
         }
       }
