@@ -592,6 +592,16 @@ final class SessionViewController: UIViewController, DetailPage {
         chat.rootPath = worktree?.path
         chat.imageLoader = ChatImageLoader(api: session.api, worktreeId: worktreeId)
         chat.isBotChat = bot != nil
+        chat.botId = bot?.id
+        chat.onOpenAutomation = { [weak self] id in self?.openAutomation(id) }
+        chat.onOpenBotAutomations = { [weak self] in
+          guard let self else { return }
+          self.navigationController?.pushViewController(HostAutomationsViewController(session: self.session), animated: true)
+        }
+        chat.onOpenBot = { [weak self] id in
+          guard let self, let bot = self.session.bots.bots.first(where: { $0.id == id }) else { return }
+          self.navigationController?.pushViewController(SessionViewController(session: self.session, worktreeId: bot.homeWorktreeId), animated: true)
+        }
         let api = session.api
         let searchIn = worktreeId
         chat.searchFiles = { query in (try? await api.searchPaths(worktreeId: searchIn, query: query)) ?? [] }
@@ -917,6 +927,18 @@ final class SessionViewController: UIViewController, DetailPage {
 
   func openFiles() {
     navigationController?.pushViewController(FileExplorerViewController(session: session, worktreeId: worktreeId), animated: true)
+  }
+
+  private func openAutomation(_ id: String) {
+    Task {
+      do {
+        guard let automation = try await session.api.automations().first(where: { $0.id == id }) else {
+          return Toast.shared.show(String(localized: "orcaios.card.automationDeleted", defaultValue: "This automation was deleted"))
+        }
+        navigationController?.pushViewController(
+          AutomationEditorViewController(session: session, automation: automation, onSaved: { _ in }), animated: true)
+      } catch { Toast.shared.show(ChatCardFailure.words(error, session)) }
+    }
   }
 
   /// Another chat, its tab brought back first when it has none; one in another workspace opens there.

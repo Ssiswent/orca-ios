@@ -48,6 +48,8 @@ enum ChatLine: Hashable {
   case subagentOf(itemId: String, agentId: String)
   case agentStarted(id: String)
   case agentMail(id: String)
+  /// A row or card of Orca's own: a bot, an automation or a connector.
+  case card(key: String)
   /// The running turn's last line.
   case working
 }
@@ -115,12 +117,14 @@ struct ChatProjection {
   var mergedMail: [String: [String]] = [:]
   /// Questions and approvals still waiting, oldest first.
   var waiting: [String] = []
+  /// What each `.card` line draws.
+  var cards: [String: ChatCardRow] = [:]
 
   /// `openRuns` holds what the reader chose; a run with a failed step is open until they say otherwise.
   init(
     rows: [ChatRow], expanded: Set<String>, openThoughts: Set<String> = [], openRuns: [String: Bool] = [:],
     transcript: ChatTranscript, showsQuestionCalls: Bool = false, speaksUp: Bool = false, older: Bool = false,
-    showsChanges: Bool = true, root: String? = nil, workers: [ChatWorker] = []
+    showsChanges: Bool = true, root: String? = nil, workers: [ChatWorker] = [], cards scope: ChatCardScope = ChatCardScope()
   ) {
     if older { lines.append(.older) }
     // Split the stream into turns: each starts at the person's message (or a pending send), and a row the host
@@ -181,9 +185,12 @@ struct ChatProjection {
             continue
           }
           let botCreated = message.origin == "bot-created"
-          let head: ChatLine = message.agentSenders != nil ? .agentMail(id: item.id)
-            : botCreated ? .notice(id: item.id) : .user(id: item.id)
+          let head: ChatLine? = item.card.map { $0 == .hidden ? nil : .card(key: item.id) }
+            ?? (message.agentSenders != nil ? .agentMail(id: item.id) : botCreated ? .notice(id: item.id) : .user(id: item.id))
           turns.append(Turn(key: item.id, head: head, quiet: botCreated))
+        case _ where item.card != nil:
+          if turns.isEmpty { turns.append(Turn(key: item.id)) }
+          turns[home(item) ?? turns.count - 1].items.append(item)
         case .status where item.notice != nil && Self.boundary(item, inTurn: home(item) != nil):
           if case .contextCleared? = item.notice?.look { settleChecks() }
           turns.append(Turn(key: item.id, head: .notice(id: item.id)))
@@ -241,6 +248,7 @@ struct ChatProjection {
         return true
       }
       func agentLines(_ item: TranscriptItem) -> [ChatLine] {
+        if item.card != nil { return [.card(key: item.id)] }
         switch item.body {
         case .message(let message) where message.agentSenders != nil:
           return [.agentMail(id: item.id)]
@@ -327,7 +335,7 @@ struct ChatProjection {
           runKey = nil
           thoughtKey = nil
           lines.append(contentsOf: agentRows)
-          if case .message(let message) = item.body, !message.isSubagentNotice, message.backgroundRuns.isEmpty, message.role != "user",
+          if item.card == nil, case .message(let message) = item.body, !message.isSubagentNotice, message.backgroundRuns.isEmpty, message.role != "user",
             message.agentSenders == nil, !message.text.isEmpty {
             if Self.prose(item) != nil {
               lines.append(.answer(id: item.id))
@@ -448,6 +456,7 @@ struct ChatProjection {
     }
     foldSubagents(openRuns)
     mergeMail(workers)
+    arrangeCards(scope)
     // Thought seconds: from a group's first item to whatever follows it.
     for (key, group) in thoughts {
       guard let first = group.items.first, let last = group.items.last else { continue }
@@ -521,7 +530,7 @@ struct ChatProjection {
         answers.insert(answer)
         latest = nil
       }
-      if item.notice?.look == .replyBoundary { continue }
+      if item.notice?.look == .replyBoundary || item.card != nil { continue }
       var asks = false
       switch item.body {
       case .message(let message) where message.role == "reasoning":
@@ -618,14 +627,15 @@ struct ChatProjection {
 
   /// What a folded turn still shows under its answer: why it stopped, or what waits on the person.
   static func standsOut(_ item: TranscriptItem) -> Bool {
-    guard let notice = item.notice, !isDivider(item) else { return false }
+    guard item.card == nil, let notice = item.notice, !isDivider(item) else { return false }
     if notice.orcaStop != nil || notice.look == .usageLimit { return true }
     return notice.failure != nil && notice.failure?.kind != "providerRetrying" && (notice.tone == .error || notice.failure?.isSetup == true)
   }
 
   /// Rows that draw nothing are dropped before grouping, so they never split a run.
   private static func draws(_ item: TranscriptItem) -> Bool {
-    switch item.body {
+    if let card = item.card { return card != .hidden }
+    return switch item.body {
     case .message(let message):
       !message.subagents.isEmpty || !message.backgroundRuns.isEmpty || message.agentSenders != nil || !message.text.isEmpty || !message.imagePaths.isEmpty
     case .other: false

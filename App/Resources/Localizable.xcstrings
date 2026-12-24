@@ -24765,6 +24765,12 @@
             "state": "translated",
             "value": "请在电脑上的 Orca 中，通过此聊天里的卡片添加仓库或组织"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在電腦上的 Orca 中，透過此聊天中的卡片新增存放庫或組織。"
+          }
         }
       }
     },
@@ -24781,6 +24787,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "请在电脑上的 Orca 中，通过此聊天里的卡片添加其他工作区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在電腦上的 Orca 中，透過此聊天中的卡片新增其他工作區。"
           }
         }
       }
@@ -24799,6 +24811,12 @@
             "state": "translated",
             "value": "连接 %1$@"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連線 %1$@"
+          }
         }
       }
     },
@@ -24815,6 +24833,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "已连接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已連線"
           }
         }
       }
@@ -24925,6 +24949,12 @@
             "state": "translated",
             "value": "请在电脑上的 Orca 中，通过此聊天里的卡片进行连接"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在電腦上的 Orca 中，透過此聊天中的卡片連線。"
+          }
         }
       }
     },
@@ -24941,6 +24971,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "已暂停，等待 %1$@ 登录 Orca"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暫停，直到 %1$@ 登入 Orca 為止。"
           }
         }
       }
@@ -24981,6 +25017,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加其他工作区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增其他工作區"
           }
         }
       }
@@ -25032,6 +25074,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加仓库或组织"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增存放庫或組織"
           }
         }
       }
@@ -25175,6 +25223,12 @@
             "state": "translated",
             "value": "发生事件时"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發生事件時"
+          }
         }
       }
     },
@@ -25191,6 +25245,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "在 GitHub 上被分配时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當在 GitHub 被指派時"
           }
         }
       }
@@ -25209,6 +25269,12 @@
             "state": "translated",
             "value": "CI 失败时"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當 CI 失敗時"
+          }
         }
       }
     },
@@ -25225,6 +25291,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "CI 通过时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當 CI 通過時"
           }
         }
       }
@@ -25243,6 +25315,12 @@
             "state": "translated",
             "value": "有 GitHub 评论时"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收到 GitHub 留言時"
+          }
         }
       }
     },
@@ -25259,6 +25337,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "部署完成时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當部署完成時"
           }
         }
       }
@@ -25277,6 +25361,12 @@
             "state": "translated",
             "value": "议题关闭时"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當議題關閉時"
+          }
         }
       }
     },
@@ -25293,6 +25383,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "议题创建时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當議題建立時"
           }
         }
       }
@@ -25311,6 +25407,12 @@
             "state": "translated",
             "value": "添加标签时"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當新增標籤時"
+          }
         }
       }
     },
@@ -25327,6 +25429,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "在 GitHub 上被提及时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當在 GitHub 被提及時"
           }
         }
       }
@@ -25345,6 +25453,12 @@
             "state": "translated",
             "value": "PR 关闭时"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當 PR 關閉時"
+          }
         }
       }
     },
@@ -25361,6 +25475,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "PR 出现冲突时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當 PR 出現衝突時"
           }
         }
       }
@@ -25379,6 +25499,12 @@
             "state": "translated",
             "value": "PR 合并时"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當 PR 合併時"
+          }
         }
       }
     },
@@ -25395,6 +25521,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "PR 创建时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當 PR 建立時"
           }
         }
       }
@@ -25413,6 +25545,12 @@
             "state": "translated",
             "value": "PR 有新推送时"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當有更新推送至 PR 分支時"
+          }
         }
       }
     },
@@ -25429,6 +25567,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "PR 标记为可评审时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當 PR 可供審查時"
           }
         }
       }
@@ -25447,6 +25591,12 @@
             "state": "translated",
             "value": "有 PR 评审时"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收到 PR 審查時"
+          }
         }
       }
     },
@@ -25463,6 +25613,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "有评审评论时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收到審查留言時"
           }
         }
       }
@@ -25481,6 +25637,12 @@
             "state": "translated",
             "value": "收到评审请求时"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當被要求審查時"
+          }
         }
       }
     },
@@ -25497,6 +25659,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "出现安全警报时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收到安全性警示時"
           }
         }
       }
@@ -25515,6 +25683,12 @@
             "state": "translated",
             "value": "工作流运行完成时"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當工作流程執行完成時"
+          }
         }
       }
     },
@@ -25531,6 +25705,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "发生 GitHub 事件时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發生 GitHub 事件時"
           }
         }
       }
@@ -25549,6 +25729,12 @@
             "state": "translated",
             "value": "在 Linear 中被分配时"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當在 Linear 被指派時"
+          }
         }
       }
     },
@@ -25565,6 +25751,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Linear 议题创建时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當建立 Linear 議題時"
           }
         }
       }
@@ -25583,6 +25775,12 @@
             "state": "translated",
             "value": "Linear 议题状态变更时"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當 Linear 議題的狀態變更時"
+          }
         }
       }
     },
@@ -25599,6 +25797,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "在 Linear 中被提及时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當在 Linear 被提及時"
           }
         }
       }
@@ -25617,6 +25821,12 @@
             "state": "translated",
             "value": "发生 Linear 事件时"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發生 Linear 事件時"
+          }
         }
       }
     },
@@ -25633,6 +25843,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "在 Slack 中被提及时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當你在 Slack 被提及時"
           }
         }
       }
@@ -25651,6 +25867,12 @@
             "state": "translated",
             "value": "收到 Slack 消息时"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收到 Slack 訊息時"
+          }
         }
       }
     },
@@ -25667,6 +25889,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "收到 Slack 表情回应时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收到 Slack 表情回應時"
           }
         }
       }
@@ -25685,6 +25913,12 @@
             "state": "translated",
             "value": "发生 Slack 事件时"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發生 Slack 事件時"
+          }
         }
       }
     },
@@ -25701,6 +25935,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "其 Webhook 被调用时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當其 Webhook 被呼叫時"
           }
         }
       }
@@ -27775,6 +28015,29 @@
         }
       }
     },
+    "bots.firstScreen.fewMoments": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This takes a few moments."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这需要一点时间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這需要一點時間。"
+          }
+        }
+      }
+    },
     "bots.firstScreen.githubDone": {
       "extractionState": "manual",
       "localizations": {
@@ -28185,6 +28448,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "無法重試。請稍後再試。"
+          }
+        }
+      }
+    },
+    "bots.firstScreen.settingUp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setting up %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在设置 %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在設定 %1$@"
           }
         }
       }
@@ -34402,6 +34688,12 @@
             "state": "translated",
             "value": "另一个聊天"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一個聊天"
+          }
         }
       }
     },
@@ -34588,6 +34880,295 @@
           "stringUnit": {
             "state": "translated",
             "value": "取消了 %1$@"
+          }
+        }
+      }
+    },
+    "bots.items.chat.card.byAnotherAgent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "by another agent"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由另一个智能体操作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由另一個代理程式操作"
+          }
+        }
+      }
+    },
+    "bots.items.chat.card.byYou": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "by you"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由你操作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由你操作"
+          }
+        }
+      }
+    },
+    "bots.items.chat.card.commented": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commented · %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已评论 · %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已留言 · %1$@"
+          }
+        }
+      }
+    },
+    "bots.items.chat.card.forOwner": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "for %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给 %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "給 %1$@"
+          }
+        }
+      }
+    },
+    "bots.items.chat.card.inChat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在“%1$@”中"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在「%1$@」中"
+          }
+        }
+      }
+    },
+    "bots.items.chat.card.itemsAdded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld item added"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld items added"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已添加 %1$lld 个事项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已新增 %1$lld 個項目"
+          }
+        }
+      }
+    },
+    "bots.items.chat.card.itemsDone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld item done"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld items done"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成 %1$lld 个事项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成 %1$lld 個項目"
+          }
+        }
+      }
+    },
+    "bots.items.chat.card.itemsUpdated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld item updated"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld items updated"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已更新 %1$lld 个事项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已更新 %1$lld 個項目"
+          }
+        }
+      }
+    },
+    "bots.items.chat.card.linked": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linked · %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关联 · %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已連結 · %1$@"
+          }
+        }
+      }
+    },
+    "bots.items.chat.card.linkedTo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linked %1$@ · %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关联 %1$@ · %2$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已連結 %1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "bots.items.chat.card.newStatus": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New · %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增 · %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增 · %1$@"
           }
         }
       }
@@ -36147,6 +36728,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开 %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟 %1$@"
           }
         }
       }
@@ -53854,6 +54441,29 @@
         }
       }
     },
+    "bots.tools.signIn.copyLink": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy link"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制链接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製連結"
+          }
+        }
+      }
+    },
     "bots.tools.signIn.finish": {
       "extractionState": "manual",
       "localizations": {
@@ -56023,6 +56633,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Key copied"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复制密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已複製金鑰"
           }
         }
       }
@@ -60350,6 +60972,98 @@
         }
       }
     },
+    "chat.automation.created": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Created"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已建立"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已创建"
+          }
+        }
+      }
+    },
+    "chat.automation.ran": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ran"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已執行"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已运行"
+          }
+        }
+      }
+    },
+    "chat.automation.updated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updated"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已更新"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已更新"
+          }
+        }
+      }
+    },
+    "chat.automation.waitingUntil": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting until %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待至 %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待至 %1$@"
+          }
+        }
+      }
+    },
     "chat.botCards.composio.addKey": {
       "extractionState": "manual",
       "localizations": {
@@ -60363,6 +61077,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增金鑰"
           }
         }
       }
@@ -60381,6 +61101,12 @@
             "state": "translated",
             "value": "%1$@ 页面"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 頁面"
+          }
         }
       }
     },
@@ -60398,6 +61124,12 @@
             "state": "translated",
             "value": "浏览更多应用"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "瀏覽更多應用程式"
+          }
         }
       }
     },
@@ -60414,6 +61146,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "在电脑上的 Orca 中，从 bot 的“工具”浏览更多应用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在電腦上的 Orca 中，從 bot 的「工具」瀏覽更多應用程式。"
           }
         }
       }
@@ -60435,6 +61173,29 @@
         }
       }
     },
+    "chat.botCards.composio.byHandCopyLink": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap <b>Copy link</b>"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按<b>复制链接</b>"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點按<b>複製連結</b>"
+          }
+        }
+      }
+    },
     "chat.botCards.composio.byHandDone": {
       "extractionState": "manual",
       "localizations": {
@@ -60445,6 +61206,12 @@
           }
         },
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成"
+          }
+        },
+        "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "完成"
@@ -60469,6 +61236,29 @@
         }
       }
     },
+    "chat.botCards.composio.byHandFinish": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Come back and tap <b>Done</b>"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回到这里点按<b>完成</b>"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回到這裡點按<b>完成</b>"
+          }
+        }
+      }
+    },
     "chat.botCards.composio.byHandOpen": {
       "extractionState": "manual",
       "localizations": {
@@ -60482,6 +61272,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开 Composio"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟 Composio"
           }
         }
       }
@@ -60503,6 +61299,29 @@
         }
       }
     },
+    "chat.botCards.composio.byHandPasteUrl": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Composio’s settings, paste it under <b>Webhooks</b>"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Composio 设置的 <b>Webhooks</b> 下粘贴"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Composio 設定的 <b>Webhooks</b> 下貼上"
+          }
+        }
+      }
+    },
     "chat.botCards.composio.cancel": {
       "extractionState": "manual",
       "localizations": {
@@ -60520,6 +61339,75 @@
         }
       }
     },
+    "chat.botCards.composio.capsule.connected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ connected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 已连接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 已連接"
+          }
+        }
+      }
+    },
+    "chat.botCards.composio.capsule.eventsDone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composio calls %1$@ on %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出现“%2$@”时，Composio 会通知 %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出現「%2$@」時，Composio 會通知 %1$@"
+          }
+        }
+      }
+    },
+    "chat.botCards.composio.capsule.keyAdded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composio key added"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已添加 Composio 密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已新增 Composio 金鑰"
+          }
+        }
+      }
+    },
     "chat.botCards.composio.checkAgain": {
       "extractionState": "manual",
       "localizations": {
@@ -60533,6 +61421,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新检查"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新檢查"
           }
         }
       }
@@ -60567,6 +61461,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "连接 %1$@"
+          }
+        }
+      }
+    },
+    "chat.botCards.composio.connectKept": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composio keeps the sign-in, not Orca."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录信息由 Composio 保存，Orca 不保存。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登入資訊由 Composio 保存，Orca 不保存。"
           }
         }
       }
@@ -60619,6 +61536,12 @@
             "state": "translated",
             "value": "连接 %1$@"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連線 %1$@"
+          }
         }
       }
     },
@@ -60652,6 +61575,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "你的应用登录信息由 Composio 保管"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的應用程式登入資訊由 Composio 保管。"
           }
         }
       }
@@ -60809,6 +61738,52 @@
         }
       }
     },
+    "chat.botCards.composio.eventsStart": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start %1$@ on “%2$@”"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出现“%2$@”时启动 %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出現「%2$@」時啟動 %1$@"
+          }
+        }
+      }
+    },
+    "chat.botCards.composio.eventsTakesOver": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composio sends its events to another address now. That one will stop getting them."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composio 目前把事件发到另一个地址。设置后，那个地址将不再收到事件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composio 目前把事件傳送到另一個位址。設定後，該位址將不再收到事件。"
+          }
+        }
+      }
+    },
     "chat.botCards.composio.eventsTitle": {
       "extractionState": "manual",
       "localizations": {
@@ -60822,6 +61797,98 @@
           "stringUnit": {
             "state": "translated",
             "value": "让 Composio 在 %2$@ 触发时调用 %1$@"
+          }
+        }
+      }
+    },
+    "chat.botCards.composio.eventsUseButtons": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let Orca set it up"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "让 Orca 设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "讓 Orca 設定"
+          }
+        }
+      }
+    },
+    "chat.botCards.composio.eventsWhy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composio tells %1$@ each time."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次发生时，Composio 都会通知 %1$@。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次發生時，Composio 都會通知 %1$@。"
+          }
+        }
+      }
+    },
+    "chat.botCards.composio.fallbackTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composio setup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composio 设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composio 設定"
+          }
+        }
+      }
+    },
+    "chat.botCards.composio.finishInBrowser": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish in your browser"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在浏览器中完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在瀏覽器中完成"
           }
         }
       }
@@ -60840,6 +61907,12 @@
             "state": "translated",
             "value": "获取密钥"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取得金鑰"
+          }
         }
       }
     },
@@ -60856,6 +61929,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "请在 bot 的“工具”中重新设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在 bot 的「工具」中重新設定。"
           }
         }
       }
@@ -60890,6 +61969,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 目前无法使用 %2$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 目前無法使用 %2$@"
           }
         }
       }
@@ -60942,6 +62027,35 @@
             "state": "translated",
             "value": "请先添加你的 Composio 密钥"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先新增你的 Composio 金鑰。"
+          }
+        }
+      }
+    },
+    "chat.botCards.composio.keyForAll": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For all your bots. Stays on %1$@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "供你的所有 Bot 使用，保存在 %1$@ 上。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "供你的所有 Bot 使用，保存在 %1$@ 上。"
+          }
         }
       }
     },
@@ -60959,6 +62073,12 @@
             "state": "translated",
             "value": "Composio API 密钥"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composio API 金鑰"
+          }
         }
       }
     },
@@ -60975,6 +62095,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "粘贴你的密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "貼上你的金鑰"
           }
         }
       }
@@ -61044,6 +62170,35 @@
             "state": "translated",
             "value": "替换你的 Composio 密钥"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取代你的 Composio 金鑰"
+          }
+        }
+      }
+    },
+    "chat.botCards.composio.keyStopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The old key stopped working"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旧密钥已失效"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "舊金鑰已失效"
+          }
         }
       }
     },
@@ -61061,6 +62216,35 @@
             "state": "translated",
             "value": "添加你的 Composio 密钥"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增你的 Composio 金鑰"
+          }
+        }
+      }
+    },
+    "chat.botCards.composio.notSetUpYet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not set up yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未設定"
+          }
         }
       }
     },
@@ -61077,6 +62261,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "再次打开"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再次開啟"
           }
         }
       }
@@ -61129,6 +62319,12 @@
             "state": "translated",
             "value": "已以 %1$@ 身份连接。你的应用登录信息由 Composio 保管"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已以 %1$@ 身分連線。你的應用程式登入資訊由 Composio 保管。"
+          }
         }
       }
     },
@@ -61145,6 +62341,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 现在可以使用 %2$@ 了"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 現在可以使用 %2$@ 了"
           }
         }
       }
@@ -61163,6 +62365,58 @@
             "state": "translated",
             "value": "更换密钥"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更換金鑰"
+          }
+        }
+      }
+    },
+    "chat.botCards.composio.replaceShort": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "替换"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取代"
+          }
+        }
+      }
+    },
+    "chat.botCards.composio.setUpAddConfig": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Composio’s <b>Auth Configs</b>, add one for %1$@ with that app’s keys"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Composio 的 <b>Auth Configs</b> 中，用该应用的密钥为 %1$@ 添加一项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Composio 的 <b>Auth Configs</b> 中，用該應用程式的金鑰為 %1$@ 新增一項"
+          }
         }
       }
     },
@@ -61179,6 +62433,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "在 Composio 中打开 Auth Configs，为 %1$@ 添加一个 Auth Config，并粘贴你的开发者应用的密钥"
+          }
+        }
+      }
+    },
+    "chat.botCards.composio.setUpByHand": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set it up by hand"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手动设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手動設定"
           }
         }
       }
@@ -61217,6 +62494,52 @@
         }
       }
     },
+    "chat.botCards.composio.setUpFirst": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up %1$@ in Composio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Composio 中设置 %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Composio 中設定 %1$@"
+          }
+        }
+      }
+    },
+    "chat.botCards.composio.setUpMakeApp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make a developer app for %1$@. Composio’s <b>%1$@ page</b> shows how"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为 %1$@ 创建开发者应用，步骤见 Composio 的 <b>%1$@ 页面</b>"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為 %1$@ 建立開發者應用程式，步驟見 Composio 的 <b>%1$@ 頁面</b>"
+          }
+        }
+      }
+    },
     "chat.botCards.composio.setUpNotYet": {
       "extractionState": "manual",
       "localizations": {
@@ -61230,6 +62553,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "Composio 中还没有 %1$@ 的 Auth Config"
+          }
+        }
+      }
+    },
+    "chat.botCards.composio.setUpOnce": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You do this once"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只需设置一次"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只需設定一次"
+          }
+        }
+      }
+    },
+    "chat.botCards.composio.setUpShort": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定"
           }
         }
       }
@@ -61285,6 +62654,75 @@
         }
       }
     },
+    "chat.botCards.composio.stopWaiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop waiting"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止等待"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止等待"
+          }
+        }
+      }
+    },
+    "chat.botCards.composio.yourComputer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your computer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的电脑"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的電腦"
+          }
+        }
+      }
+    },
+    "chat.botCards.finishOnComputer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish it in Orca on your computer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在电脑上的 Orca 中完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在電腦上的 Orca 中完成"
+          }
+        }
+      }
+    },
     "chat.botCards.google.account.note": {
       "extractionState": "manual",
       "localizations": {
@@ -61336,6 +62774,29 @@
         }
       }
     },
+    "chat.botCards.google.account.which": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Which Google account?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用哪个 Google 账户？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用哪個 Google 帳號？"
+          }
+        }
+      }
+    },
     "chat.botCards.google.account.work": {
       "extractionState": "manual",
       "localizations": {
@@ -61367,6 +62828,12 @@
             "state": "translated",
             "value": "授权 %1$@"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "授權 %1$@"
+          }
         }
       }
     },
@@ -61383,6 +62850,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新检查"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新檢查"
           }
         }
       }
@@ -61401,6 +62874,12 @@
             "state": "translated",
             "value": "继续"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "繼續"
+          }
         }
       }
     },
@@ -61417,6 +62896,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "跳过这些服务并继续"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "略過這些服務並繼續"
           }
         }
       }
@@ -61435,6 +62920,12 @@
             "state": "translated",
             "value": "复制给管理员"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製給管理員"
+          }
         }
       }
     },
@@ -61451,6 +62942,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "导入密钥文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入金鑰檔案"
           }
         }
       }
@@ -61469,6 +62966,12 @@
             "state": "translated",
             "value": "继续使用 %1$@"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "繼續使用 %1$@"
+          }
         }
       }
     },
@@ -61485,6 +62988,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "新建密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增金鑰"
           }
         }
       }
@@ -61506,6 +63015,29 @@
         }
       }
     },
+    "chat.botCards.google.action.orOnComputer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ in Orca on your computer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@：请在电脑上的 Orca 中操作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@：請在電腦上的 Orca 中操作"
+          }
+        }
+      }
+    },
     "chat.botCards.google.action.signInAgain": {
       "extractionState": "manual",
       "localizations": {
@@ -61519,6 +63051,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新登录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新登入"
           }
         }
       }
@@ -61537,6 +63075,12 @@
             "state": "translated",
             "value": "以 %1$@ 身份登录"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以 %1$@ 身分登入"
+          }
         }
       }
     },
@@ -61553,6 +63097,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新开始"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新開始"
           }
         }
       }
@@ -61571,6 +63121,12 @@
             "state": "translated",
             "value": "启用"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟用"
+          }
         }
       }
     },
@@ -61587,6 +63143,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "请在 Google 管理控制台（安全性 › API 控件 › 管理第三方应用访问权限）中将此 Google 应用标记为“可信”：%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在 Google 管理控制台（安全性 › API 控制元件 › 管理第三方應用程式存取權限）中將此 Google 應用程式標記為「可信」：%1$@"
           }
         }
       }
@@ -61605,6 +63167,12 @@
             "state": "translated",
             "value": "你公司的 Google 管理员已阻止 %1$@"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你公司的 Google 管理員已阻止 %1$@。"
+          }
         }
       }
     },
@@ -61621,6 +63189,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 已在 Google Cloud 中停用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 已在 Google Cloud 中停用。"
           }
         }
       }
@@ -61639,6 +63213,12 @@
             "state": "translated",
             "value": "Orca 无法检查 %1$@"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 無法檢查 %1$@。"
+          }
         }
       }
     },
@@ -61655,6 +63235,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "此应用的密钥已失效：它已在 Google Cloud 中被删除"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此應用程式的金鑰已失效：它已在 Google Cloud 中被刪除。"
           }
         }
       }
@@ -61673,6 +63259,12 @@
             "state": "translated",
             "value": "已保存的密钥属于项目 %1$@，而不是 %2$@"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存的金鑰屬於專案 %1$@，而不是 %2$@。"
+          }
         }
       }
     },
@@ -61689,6 +63281,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "快完成了：请授权 %1$@。Google 会为每项服务显示一个复选框，请全部勾选"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快完成了：請授權 %1$@。Google 會為每項服務顯示一個核取方塊，請全部勾選。"
           }
         }
       }
@@ -61707,6 +63305,12 @@
             "state": "translated",
             "value": "Orca 需要先获取应用密钥"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 需要先取得應用程式金鑰。"
+          }
         }
       }
     },
@@ -61723,6 +63327,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "你以 %1$@ 身份登录；但此设置针对的是 %2$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你以 %1$@ 身分登入；但此設定針對的是 %2$@。"
           }
         }
       }
@@ -61744,6 +63354,29 @@
         }
       }
     },
+    "chat.botCards.google.blocker.pausedHere": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused here. Everything so far is saved."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在此暂停，目前的进度都已保存。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在此暫停，目前的進度都已儲存。"
+          }
+        }
+      }
+    },
     "chat.botCards.google.blocker.signedOut": {
       "extractionState": "manual",
       "localizations": {
@@ -61757,6 +63390,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 的登录已失效"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 的登入已失效。"
           }
         }
       }
@@ -61775,6 +63414,12 @@
             "state": "translated",
             "value": "设置已停止"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定已停止。"
+          }
         }
       }
     },
@@ -61791,6 +63436,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "设置已停止：%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定已停止：%1$@"
           }
         }
       }
@@ -61809,6 +63460,81 @@
             "state": "translated",
             "value": "轮到你了：%1$@"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輪到你了：%1$@。"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.capsule.stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google setup stopped"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 设置已停止"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 設定已停止"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.changeAccount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use another Google account"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用其他 Google 账户"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用其他 Google 帳號"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.changeServices": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change what %1$@ can use"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改 %1$@ 可以使用的服务"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改 %1$@ 可以使用的服務"
+          }
         }
       }
     },
@@ -61825,6 +63551,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Google 日历"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 日曆"
           }
         }
       }
@@ -61860,6 +63592,12 @@
             "state": "translated",
             "value": "云端硬盘、文档和表格"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雲端硬碟、文件和表格"
+          }
         }
       }
     },
@@ -61894,6 +63632,12 @@
             "state": "translated",
             "value": "Gmail"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gmail"
+          }
         }
       }
     },
@@ -61914,6 +63658,52 @@
         }
       }
     },
+    "chat.botCards.google.connect.finish": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to finish"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录以完成设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登入以完成設定"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.connect.inOrca": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Orca on your computer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在电脑上的 Orca 中操作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在電腦上的 Orca 中操作"
+          }
+        }
+      }
+    },
     "chat.botCards.google.connect.onComputer": {
       "extractionState": "manual",
       "localizations": {
@@ -61927,6 +63717,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "请在电脑上的 Orca 中登录 Google"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.connect.orOnComputer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To use %1$@, sign in on your computer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要使用 %1$@，请在电脑上登录。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要使用 %1$@，請在電腦上登入。"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.connect.signIn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to Google"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录 Google"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登入 Google"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.connect.signedInAs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You signed in as %1$@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你登录的是 %1$@。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你登入的是 %1$@。"
           }
         }
       }
@@ -61965,6 +63824,75 @@
         }
       }
     },
+    "chat.botCards.google.connect.whichAccount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Which account should %1$@ use?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 应该使用哪个账户？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 應該使用哪個帳號？"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.connectHow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ sets it up for you in Google Cloud."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 会在 Google Cloud 中为你完成设置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 會在 Google Cloud 中為你完成設定。"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.connectTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect Google"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接 Google"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連接 Google"
+          }
+        }
+      }
+    },
     "chat.botCards.google.connected.canUse": {
       "extractionState": "manual",
       "localizations": {
@@ -61996,6 +63924,12 @@
             "state": "translated",
             "value": "Google 已连接"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 已連線"
+          }
         }
       }
     },
@@ -62012,6 +63946,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "继续"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "繼續"
           }
         }
       }
@@ -62030,6 +63970,12 @@
             "state": "translated",
             "value": "已复制。请发送给你的 Google 管理员"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已複製。請傳送給你的 Google 管理員。"
+          }
         }
       }
     },
@@ -62046,6 +63992,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.dontSetUp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don’t set up Google"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不设置 Google"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不設定 Google"
           }
         }
       }
@@ -62067,6 +64042,52 @@
         }
       }
     },
+    "chat.botCards.google.endedCapsule": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google setup ended"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 设置已结束"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 設定已結束"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.fallbackTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google setup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 設定"
+          }
+        }
+      }
+    },
     "chat.botCards.google.heading": {
       "extractionState": "manual",
       "localizations": {
@@ -62084,6 +64105,52 @@
         }
       }
     },
+    "chat.botCards.google.keepChatting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can keep chatting."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你可以继续聊天。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你可以繼續聊天。"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.letBot": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let %1$@ do it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "让 %1$@ 来做"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "讓 %1$@ 來做"
+          }
+        }
+      }
+    },
     "chat.botCards.google.letMe": {
       "extractionState": "manual",
       "localizations": {
@@ -62097,6 +64164,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "这一步我来做"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這一步我來做"
           }
         }
       }
@@ -62149,6 +64222,12 @@
             "state": "translated",
             "value": "点击<b>下一步</b>，然后点击<b>启用</b>"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點選<b>下一步</b>，然後點選<b>啟用</b>。"
+          }
         }
       }
     },
@@ -62166,6 +64245,35 @@
             "state": "translated",
             "value": "确认顶部显示的项目是你刚刚创建的项目"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認頂部顯示的專案是你剛剛建立的專案。"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.notes.branding.accept": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tick <b>I agree</b>, then <b>Create</b>"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "勾选 <b>I agree</b>，然后点按 <b>Create</b>"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "勾選 <b>I agree</b>，然後點按 <b>Create</b>"
+          }
         }
       }
     },
@@ -62182,6 +64290,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "勾选 <b>I agree to the Google API Services: User Data Policy</b>，然后点击<b>创建</b>"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.notes.branding.app": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App name <b>Orca</b>"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用名称填 <b>Orca</b>"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "應用程式名稱填 <b>Orca</b>"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.notes.branding.begin": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click <b>Get started</b>"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按 <b>Get started</b>"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點按 <b>Get started</b>"
           }
         }
       }
@@ -62220,6 +64374,29 @@
         }
       }
     },
+    "chat.botCards.google.notes.branding.emails": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your own email for <b>support</b> and <b>contact</b>"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<b>support</b> 和 <b>contact</b> 都填你自己的邮箱"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<b>support</b> 和 <b>contact</b> 都填你自己的電子郵件"
+          }
+        }
+      }
+    },
     "chat.botCards.google.notes.branding.external": {
       "extractionState": "manual",
       "localizations": {
@@ -62250,6 +64427,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "受众群体：<b>内部</b>"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.notes.branding.isEither": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audience <b>External</b> for Gmail, <b>Internal</b> for work"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受众：Gmail 选 <b>External</b>，工作账户选 <b>Internal</b>"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目標對象：Gmail 選 <b>External</b>，工作帳號選 <b>Internal</b>"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.notes.branding.isExternal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audience <b>External</b>"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受众选 <b>External</b>"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目標對象選 <b>External</b>"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.notes.branding.isInternal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audience <b>Internal</b>"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受众选 <b>Internal</b>"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目標對象選 <b>Internal</b>"
           }
         }
       }
@@ -62302,6 +64548,12 @@
             "state": "translated",
             "value": "如果看到 <b>Use this client for an AI-powered agent</b>，请勾选"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果看到 <b>Use this client for an AI-powered agent</b>，請勾選。"
+          }
         }
       }
     },
@@ -62318,6 +64570,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "点击<b>下载 JSON</b>。Orca 会保存该密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點選<b>下載 JSON</b>。Orca 會儲存該金鑰。"
           }
         }
       }
@@ -62336,6 +64594,12 @@
             "state": "translated",
             "value": "应用类型选择<b>桌面应用</b>，然后点击<b>创建</b>"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "應用程式類型選擇<b>桌面應用程式</b>，然後點選<b>建立</b>。"
+          }
         }
       }
     },
@@ -62352,6 +64616,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "在<b>已获授权的网域</b>下，添加该网域"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在<b>已獲授權的網域</b>下，新增該網域。"
           }
         }
       }
@@ -62370,6 +64640,12 @@
             "state": "translated",
             "value": "在<b>应用网域</b>下，粘贴首页和隐私权政策链接"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在<b>應用程式網域</b>下，貼上首頁和隱私權政策連結。"
+          }
         }
       }
     },
@@ -62386,6 +64662,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "点击<b>保存</b>"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點選<b>儲存</b>。"
           }
         }
       }
@@ -62404,6 +64686,12 @@
             "state": "translated",
             "value": "确认右上角的账户是你要使用的账户"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認右上角的帳戶是你要使用的帳戶。"
+          }
         }
       }
     },
@@ -62420,6 +64708,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "点击<b>创建</b>。名称不重要"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點選<b>建立</b>。名稱不重要。"
           }
         }
       }
@@ -62438,6 +64732,12 @@
             "state": "translated",
             "value": "点击<b>发布应用</b>，然后点击<b>确认</b>"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點選<b>發布應用程式</b>，然後點選<b>確認</b>。"
+          }
         }
       }
     },
@@ -62455,6 +64755,12 @@
             "state": "translated",
             "value": "应用发布后，你的登录状态不会在 7 天后失效"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "應用程式發布後，你的登入狀態不會在 7 天後失效。"
+          }
         }
       }
     },
@@ -62471,6 +64777,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "切换账号"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切換帳戶"
           }
         }
       }
@@ -62506,6 +64818,12 @@
             "state": "translated",
             "value": "帮我完成"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "幫我完成"
+          }
         }
       }
     },
@@ -62523,6 +64841,12 @@
             "state": "translated",
             "value": "由 %1$@ 替你点击完成"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由 %1$@ 替你點選完成"
+          }
         }
       }
     },
@@ -62539,6 +64863,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "在我的浏览器中指导我"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在我的瀏覽器中指導我"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.path.guideBrowserHow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You click, with a step at a time here"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由你点按，这里逐步提示"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由你點按，這裡逐步提示"
           }
         }
       }
@@ -62574,6 +64927,35 @@
             "state": "translated",
             "value": "在这里指导我"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在這裡指導我"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.path.guideHereHow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You click, in Orca"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由你在 Orca 中点按"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由你在 Orca 中點按"
+          }
         }
       }
     },
@@ -62594,6 +64976,29 @@
         }
       }
     },
+    "chat.botCards.google.path.stays": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your sign-in stays on your computer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录信息只保存在你的电脑上。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登入資訊只保存在你的電腦上。"
+          }
+        }
+      }
+    },
     "chat.botCards.google.path.title": {
       "extractionState": "manual",
       "localizations": {
@@ -62607,6 +65012,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "要如何设置？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要如何設定？"
           }
         }
       }
@@ -62624,6 +65035,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "你将自行创建 Google 应用，因此你的登录信息会保留在你的电脑上"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.paused": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google setup is paused"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 设置已暂停"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 設定已暫停"
           }
         }
       }
@@ -62659,6 +65093,12 @@
             "state": "translated",
             "value": "正在设置 Google"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在設定 Google"
+          }
         }
       }
     },
@@ -62675,6 +65115,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "等待你处理"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待你處理"
           }
         }
       }
@@ -62849,6 +65295,75 @@
         }
       }
     },
+    "chat.botCards.google.savedSoFar": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything so far is saved."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前的进度都已保存。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前的進度都已儲存。"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.services.canUse": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What can %1$@ use?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 可以使用哪些服务？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 可以使用哪些服務？"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.services.changesToo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It can read and change what you pick."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它可以读取和更改你选择的内容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它可以讀取和更改你選擇的內容。"
+          }
+        }
+      }
+    },
     "chat.botCards.google.services.note": {
       "extractionState": "manual",
       "localizations": {
@@ -62897,6 +65412,12 @@
             "state": "translated",
             "value": "登录 Google"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登入 Google"
+          }
         }
       }
     },
@@ -62913,6 +65434,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "启用 %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟用 %1$@"
           }
         }
       }
@@ -62931,6 +65458,12 @@
             "state": "translated",
             "value": "设置 Google 登录界面"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定 Google 登入介面"
+          }
         }
       }
     },
@@ -62948,6 +65481,12 @@
             "state": "translated",
             "value": "创建应用密钥"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建立應用程式金鑰"
+          }
         }
       }
     },
@@ -62964,6 +65503,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "连接并检查"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連線並檢查"
           }
         }
       }
@@ -62999,6 +65544,12 @@
             "state": "translated",
             "value": "添加应用链接"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增應用程式連結"
+          }
         }
       }
     },
@@ -63033,6 +65584,12 @@
             "state": "translated",
             "value": "创建项目"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建立專案"
+          }
         }
       }
     },
@@ -63050,6 +65607,12 @@
             "state": "translated",
             "value": "发布应用"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發布應用程式"
+          }
         }
       }
     },
@@ -63066,6 +65629,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在观察页面"
+          }
+        }
+      }
+    },
+    "chat.botCards.google.stopSetup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop setup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止設定"
           }
         }
       }
@@ -63101,6 +65687,12 @@
             "state": "translated",
             "value": "导入完成"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入完成"
+          }
         }
       }
     },
@@ -63117,6 +65709,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟"
           }
         }
       }
@@ -63135,6 +65733,12 @@
             "state": "translated",
             "value": "自动化已暂停，以免重复运行。请在 %1$@ 中关闭旧 bot 后再开启它们"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動化已暫停，以免重複執行。請在 %1$@ 中關閉舊 bot 後再開啟它們。"
+          }
         }
       }
     },
@@ -63151,6 +65755,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "请在电脑上的 Orca 中打开灵魂与记忆"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在電腦上的 Orca 中開啟靈魂與記憶。"
           }
         }
       }
@@ -63169,6 +65779,12 @@
             "state": "translated",
             "value": "留在 %1$@ 中的内容：%2$@。未对 %1$@ 做任何更改"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留在 %1$@：%2$@。%1$@ 中的內容皆未變更。"
+          }
         }
       }
     },
@@ -63185,6 +65801,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 已从 %2$@ 迁移过来"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已從 %2$@ 匯入 %1$@"
           }
         }
       }
@@ -63203,6 +65825,12 @@
             "state": "translated",
             "value": "未对 %1$@ 做任何更改"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 中的內容皆未變更。"
+          }
         }
       }
     },
@@ -63216,6 +65844,12 @@
           }
         },
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已存在"
+          }
+        },
+        "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "已存在"
@@ -63237,6 +65871,12 @@
             "state": "translated",
             "value": "已请求导入 %1$lld 项"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已要求匯入 %1$lld 個項目"
+          }
         }
       }
     },
@@ -63253,6 +65893,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "已请求导入 1 项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已要求匯入 1 個項目"
           }
         }
       }
@@ -63271,6 +65917,12 @@
             "state": "translated",
             "value": "将调整后迁移过来"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將匯入並調整"
+          }
         }
       }
     },
@@ -63287,6 +65939,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "将迁移过来"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將匯入"
           }
         }
       }
@@ -63305,6 +65963,12 @@
             "state": "translated",
             "value": "从 %1$@ 导入"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "來自 %1$@"
+          }
         }
       }
     },
@@ -63321,6 +65985,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "再次从 %1$@ 导入"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "來自 %1$@（再次匯入）"
           }
         }
       }
@@ -63339,6 +66009,12 @@
             "state": "translated",
             "value": "导入 %1$lld 项"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入 %1$lld 個項目"
+          }
         }
       }
     },
@@ -63355,6 +66031,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "导入 1 项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯入 1 個項目"
           }
         }
       }
@@ -63373,6 +66055,12 @@
             "state": "translated",
             "value": "已选择 %1$@/%2$@ 项 · 密钥和登录信息绝不会被复制"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已選取 %1$@ / %2$@ 項 · 金鑰與登入資訊絕不會被複製"
+          }
         }
       }
     },
@@ -63389,6 +66077,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "留在 %1$@ 中"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留在 %1$@"
           }
         }
       }
@@ -63407,6 +66101,12 @@
             "state": "translated",
             "value": "已添加"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已新增"
+          }
         }
       }
     },
@@ -63423,6 +66123,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "MEMORY.md 已更改"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MEMORY.md 已變更"
           }
         }
       }
@@ -63441,6 +66147,12 @@
             "state": "translated",
             "value": "笔记已更改"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "筆記已變更"
+          }
         }
       }
     },
@@ -63458,6 +66170,12 @@
             "state": "translated",
             "value": "打开记忆"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟記憶"
+          }
         }
       }
     },
@@ -63474,6 +66192,58 @@
           "stringUnit": {
             "state": "translated",
             "value": "已移除"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除"
+          }
+        }
+      }
+    },
+    "chat.botCards.offer.agentOff": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off in Agent settings on %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在 %1$@ 的智能体设置中关闭"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已在 %1$@ 的代理程式設定中關閉"
+          }
+        }
+      }
+    },
+    "chat.botCards.offer.agentUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asks for %1$@ · %2$@. Edit to pick an agent."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求使用 %1$@ · %2$@。请编辑以选择智能体。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求使用 %1$@ · %2$@。請編輯以選擇代理程式。"
           }
         }
       }
@@ -63512,6 +66282,52 @@
         }
       }
     },
+    "chat.botCards.offer.cantRunOn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t run on %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法在 %1$@ 上运行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法在 %1$@ 上執行"
+          }
+        }
+      }
+    },
+    "chat.botCards.offer.checkFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t check %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法检查 %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法檢查 %1$@"
+          }
+        }
+      }
+    },
     "chat.botCards.offer.create": {
       "extractionState": "manual",
       "localizations": {
@@ -63525,6 +66341,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "创建 bot"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建立 bot"
           }
         }
       }
@@ -63543,6 +66365,12 @@
             "state": "translated",
             "value": "已创建"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已建立"
+          }
         }
       }
     },
@@ -63560,6 +66388,12 @@
             "state": "translated",
             "value": "已创建 · 已安排接管 %1$lld 个工作区"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已建立 · 已請求接手 %1$lld 個工作區"
+          }
         }
       }
     },
@@ -63576,6 +66410,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "已创建 · 已安排接管 1 个工作区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已建立 · 已請求接手 1 個工作區"
           }
         }
       }
@@ -63645,6 +66485,12 @@
             "state": "translated",
             "value": "创建后已删除"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已建立，之後被刪除"
+          }
         }
       }
     },
@@ -63658,6 +66504,12 @@
           }
         },
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忽略"
+          }
+        },
+        "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "忽略"
@@ -63679,6 +66531,12 @@
             "state": "translated",
             "value": "负责"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "負責"
+          }
         }
       }
     },
@@ -63696,6 +66554,12 @@
             "state": "translated",
             "value": "编辑"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編輯"
+          }
         }
       }
     },
@@ -63709,6 +66573,12 @@
           }
         },
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新 bot"
+          }
+        },
+        "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "新 bot"
@@ -63730,6 +66600,12 @@
             "state": "translated",
             "value": "你已经有一个名为 %1$@ 的 bot"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你已經有名為 %1$@ 的 bot。"
+          }
         }
       }
     },
@@ -63750,6 +66626,29 @@
         }
       }
     },
+    "chat.botCards.offer.notOnComputer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not on %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 上未安装"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不在 %1$@ 上"
+          }
+        }
+      }
+    },
     "chat.botCards.offer.notSent": {
       "extractionState": "manual",
       "localizations": {
@@ -63763,6 +66662,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法发送给 bot。请重试"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法將此內容傳送給 bot。請再試一次。"
           }
         }
       }
@@ -63784,6 +66689,29 @@
         }
       }
     },
+    "chat.botCards.offer.openBot": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟 %1$@"
+          }
+        }
+      }
+    },
     "chat.botCards.offer.origin": {
       "extractionState": "manual",
       "localizations": {
@@ -63797,6 +66725,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "由 %1$@ 提议"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由 %1$@ 提議"
           }
         }
       }
@@ -63815,6 +66749,12 @@
             "state": "translated",
             "value": "基于 %1$@，由 %2$@ 提议"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "來自 %1$@，由 %2$@ 提議"
+          }
         }
       }
     },
@@ -63831,6 +66771,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "重命名"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新命名"
           }
         }
       }
@@ -63849,6 +66795,81 @@
             "state": "translated",
             "value": "汇报"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回報"
+          }
+        }
+      }
+    },
+    "chat.botCards.offer.respondOnDesktop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open this chat on desktop to respond."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在桌面端打开此聊天以回应。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在桌面版開啟此聊天以回覆。"
+          }
+        }
+      }
+    },
+    "chat.botCards.offer.runsOn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runs on %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 %1$@ 运行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 %1$@ 執行"
+          }
+        }
+      }
+    },
+    "chat.botCards.offer.runsOnLike": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runs on %1$@, like %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 %1$@ 运行，与 %2$@ 相同"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 %1$@ 執行，與 %2$@ 相同"
+          }
         }
       }
     },
@@ -63865,6 +66886,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "接管"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接手"
           }
         }
       }
@@ -63883,6 +66910,12 @@
             "state": "translated",
             "value": "将接管 %1$lld 个工作区"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接手 %1$lld 個工作區"
+          }
         }
       }
     },
@@ -63900,6 +66933,12 @@
             "state": "translated",
             "value": "将接管 1 个工作区"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接手 1 個工作區"
+          }
         }
       }
     },
@@ -63916,6 +66955,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "模板"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "範本"
           }
         }
       }
@@ -63985,6 +67030,12 @@
             "state": "translated",
             "value": "%1$@ 使用的智能体此应用无法识别。请编辑并选择一个智能体"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 App 不認得 %1$@ 執行的代理程式。請點選「編輯」來選擇一個。"
+          }
         }
       }
     },
@@ -64001,6 +67052,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "关注"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "監看"
           }
         }
       }
@@ -64019,6 +67076,12 @@
             "state": "translated",
             "value": "将提议"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將提議"
+          }
         }
       }
     },
@@ -64035,6 +67098,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "已询问"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已詢問"
           }
         }
       }
@@ -64053,6 +67122,35 @@
             "state": "translated",
             "value": "Bots 已关闭"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots 功能已關閉。"
+          }
+        }
+      }
+    },
+    "chat.botCards.request.couldNotReach": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t reach %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法聯絡 %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法联系 %1$@"
+          }
         }
       }
     },
@@ -64070,6 +67168,35 @@
             "state": "translated",
             "value": "%1$@ 无法接收此请求"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 無法接下這項請求。"
+          }
+        }
+      }
+    },
+    "chat.botCards.request.declined": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Declined"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已拒绝"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已拒絕"
+          }
         }
       }
     },
@@ -64086,6 +67213,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "已交给"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已交給"
+          }
+        }
+      }
+    },
+    "chat.botCards.request.notConnected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wasn’t connected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未连接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未連線"
           }
         }
       }
@@ -64107,6 +67263,29 @@
         }
       }
     },
+    "chat.botCards.request.pairedComputer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paired computer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已配对的电脑"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已配對的電腦"
+          }
+        }
+      }
+    },
     "chat.botCards.request.paused": {
       "extractionState": "manual",
       "localizations": {
@@ -64120,6 +67299,219 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 已暂停"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 已暫停。"
+          }
+        }
+      }
+    },
+    "chat.botCards.request.waiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for an answer"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待回覆"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在等待回答"
+          }
+        }
+      }
+    },
+    "chat.botCards.request.waitingOn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for approval on %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在等待 %1$@ 上的批准"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在等待 %1$@ 上的核准"
+          }
+        }
+      }
+    },
+    "chat.botCards.tool.cantReach": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t reach %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法連線至 %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接 %1$@"
+          }
+        }
+      }
+    },
+    "chat.botCards.tool.finishInBrowser": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish signing in to %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請完成 %1$@ 登入"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请完成 %1$@ 登录"
+          }
+        }
+      }
+    },
+    "chat.botCards.tool.finishing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finishing %1$@ sign-in…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在完成 %1$@ 登入…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在完成 %1$@ 登录…"
+          }
+        }
+      }
+    },
+    "chat.botCards.tool.needsSignIn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ needs sign-in"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 需要登入"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 需要登录"
+          }
+        }
+      }
+    },
+    "chat.botCards.tool.signInAgain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to %1$@ again"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請重新登入 %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请重新登录 %1$@"
+          }
+        }
+      }
+    },
+    "chat.botCards.tool.unsupported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ isn’t supported yet"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚不支援 %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂不支持 %1$@"
+          }
+        }
+      }
+    },
+    "chat.botCards.tool.updateNeeded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ needs a newer Orca"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 需要較新版本的 Orca"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 需要更新版本的 Orca"
           }
         }
       }
@@ -64138,6 +67530,12 @@
             "state": "translated",
             "value": "已添加"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已新增"
+          }
         }
       }
     },
@@ -64151,6 +67549,12 @@
           }
         },
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除"
+          }
+        },
+        "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "移除"
@@ -64172,6 +67576,12 @@
             "state": "translated",
             "value": "已移除"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除"
+          }
         }
       }
     },
@@ -64188,6 +67598,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "已复制"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已複製"
           }
         }
       }
@@ -64223,6 +67639,12 @@
             "state": "translated",
             "value": "复制 URL"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製網址"
+          }
         }
       }
     },
@@ -64239,6 +67661,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "上次调用：%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次呼叫 %1$@"
           }
         }
       }
@@ -64257,6 +67685,12 @@
             "state": "translated",
             "value": "尚无调用"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "還沒有呼叫"
+          }
         }
       }
     },
@@ -64273,6 +67707,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "未连接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未連線"
           }
         }
       }
@@ -64291,6 +67731,12 @@
             "state": "translated",
             "value": "已暂停"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暫停"
+          }
         }
       }
     },
@@ -64307,6 +67753,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "设置中"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定中"
           }
         }
       }
@@ -64393,6 +67845,12 @@
             "state": "translated",
             "value": "Webhook · 启动“%1$@”"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webhook · 啟動「%1$@」"
+          }
         }
       }
     },
@@ -64406,6 +67864,12 @@
           }
         },
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webhook"
+          }
+        },
+        "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "Webhook"
@@ -64432,6 +67896,18 @@
             "state": "translated",
             "value": "Copy"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製"
+          }
         }
       }
     },
@@ -64442,6 +67918,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Getting the URL…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在获取 URL…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在取得 URL…"
           }
         }
       }
@@ -64454,6 +67942,18 @@
             "state": "translated",
             "value": "Header key"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求头密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標頭金鑰"
+          }
         }
       }
     },
@@ -64464,6 +67964,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Set up a webhook"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置 Webhook"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定 Webhook"
           }
         }
       }
@@ -64476,6 +67988,18 @@
             "state": "translated",
             "value": "Point your service at this URL"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将你的服务指向此 URL"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將你的服務指向此 URL"
+          }
         }
       }
     },
@@ -64487,6 +68011,18 @@
             "state": "translated",
             "value": "Key and signing secret"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密钥和签名密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "金鑰與簽名金鑰"
+          }
         }
       }
     },
@@ -64497,6 +68033,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "None"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無"
           }
         }
       }
@@ -64520,6 +68068,18 @@
             "state": "translated",
             "value": "Sample call"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示例调用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "呼叫範例"
+          }
         }
       }
     },
@@ -64530,6 +68090,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Starts a real run"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会启动一次真实运行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "會啟動一次實際執行"
           }
         }
       }
@@ -64542,6 +68114,18 @@
             "state": "translated",
             "value": "Send"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "傳送"
+          }
         }
       }
     },
@@ -64552,6 +68136,202 @@
           "stringUnit": {
             "state": "translated",
             "value": "Signing secret"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "签名密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "簽名金鑰"
+          }
+        }
+      }
+    },
+    "chat.botContext.bothUpdated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soul and memory updated"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "灵魂与记忆已更新"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "靈魂與記憶已更新"
+          }
+        }
+      }
+    },
+    "chat.botContext.memoryUpdated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory updated"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记忆已更新"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記憶已更新"
+          }
+        }
+      }
+    },
+    "chat.botContext.soulUpdated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soul updated"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "灵魂已更新"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "靈魂已更新"
+          }
+        }
+      }
+    },
+    "chat.botNotice.settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置"
+          }
+        }
+      }
+    },
+    "chat.card.copyLink": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy link"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制链接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製連結"
+          }
+        }
+      }
+    },
+    "chat.card.moreOptions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More options"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多选项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多選項"
+          }
+        }
+      }
+    },
+    "chat.card.notNow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not now"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂不"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫時不要"
+          }
+        }
+      }
+    },
+    "chat.card.savedForLater": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ saved for later"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存“%1$@”，供稍后查看"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存「%1$@」，供稍後查看"
           }
         }
       }
@@ -66563,6 +70343,52 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "chat.lookAroundOff.meta": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The last %1$lld looks failed"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近 %1$lld 次檢視皆失敗"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近 %1$lld 次巡视都失败了"
+          }
+        }
+      }
+    },
+    "chat.lookAroundOff.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look around is off"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「四處檢視」已關閉"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "巡视已关闭"
           }
         }
       }
@@ -70966,6 +74792,98 @@
         }
       }
     },
+    "chat.question.answer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回答"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回答"
+          }
+        }
+      }
+    },
+    "chat.question.movedOn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This question was already answered."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个问题已有回答"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個問題已有回答。"
+          }
+        }
+      }
+    },
+    "chat.question.notSent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t send your answer. Try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法发送回答，请重试"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法送出回答，請再試一次。"
+          }
+        }
+      }
+    },
+    "chat.question.openInItems": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Items"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在“事项”中打开"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在「項目」中開啟"
+          }
+        }
+      }
+    },
     "chat.question.otherReplyPlaceholder": {
       "extractionState": "manual",
       "localizations": {
@@ -70989,6 +74907,52 @@
         }
       }
     },
+    "chat.question.ownWords": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answer in your own words"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用自己的话回答"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用自己的話回答"
+          }
+        }
+      }
+    },
+    "chat.question.readMore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to read more"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻点以阅读更多"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點一下以閱讀更多"
+          }
+        }
+      }
+    },
     "chat.question.replyPlaceholder": {
       "extractionState": "manual",
       "localizations": {
@@ -71008,6 +74972,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "輸入您的回覆…"
+          }
+        }
+      }
+    },
+    "chat.question.saved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Question saved in Items"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "问题已保存到“事项”"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "問題已儲存到「項目」"
           }
         }
       }
@@ -71100,6 +75087,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "送出所選選項"
+          }
+        }
+      }
+    },
+    "chat.question.typeAnswer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type your answer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入你的回答"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸入你的回答"
           }
         }
       }
@@ -75411,6 +79421,134 @@
         }
       }
     },
+    "chat.tidyUp.changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld change"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld changes"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 项更改"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 项更改"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 項變更"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 項變更"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "chat.tidyUp.tidiedMemory": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidied memory"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已整理记忆"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已整理記憶"
+          }
+        }
+      }
+    },
+    "chat.tidyUpOff.meta": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The last %1$lld tidy-ups failed"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近 %1$lld 次整理皆失敗"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近 %1$lld 次整理都失败了"
+          }
+        }
+      }
+    },
+    "chat.tidyUpOff.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidy-up is off"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整理已關閉"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整理已关闭"
+          }
+        }
+      }
+    },
     "chat.toolActivity.count": {
       "extractionState": "manual",
       "localizations": {
@@ -77333,6 +81471,110 @@
           "stringUnit": {
             "state": "translated",
             "value": "背景任務"
+          }
+        }
+      }
+    },
+    "chat.turnEffects.automationCreated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ created"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已创建“%1$@”"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已建立「%1$@」"
+          }
+        }
+      }
+    },
+    "chat.turnEffects.automationUpdated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ updated"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已更新“%1$@”"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已更新「%1$@」"
+          }
+        }
+      }
+    },
+    "chat.turnEffects.remembered": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld thing remembered"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld things remembered"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已记住 %1$lld 条信息"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已記住 %1$lld 則資訊"
+          }
+        }
+      }
+    },
+    "chat.turnEffects.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What changed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改内容"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "變更內容"
           }
         }
       }
@@ -84811,6 +89053,213 @@
         }
       }
     },
+    "components.native-chat.botFold.count": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld updates"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 条更新"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 則更新"
+          }
+        }
+      }
+    },
+    "components.native-chat.botFold.didNotFinish": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld didn't finish"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 次未完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 次未完成"
+          }
+        }
+      }
+    },
+    "components.native-chat.botFold.messages": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld messages"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 条消息"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 則訊息"
+          }
+        }
+      }
+    },
+    "components.native-chat.botFold.ranTimes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ran %1$lld times"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已运行 %1$lld 次"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已執行 %1$lld 次"
+          }
+        }
+      }
+    },
+    "components.native-chat.botFold.since": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "since %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自 %1$@ 起"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自 %1$@ 起"
+          }
+        }
+      }
+    },
+    "components.native-chat.botFold.waitOver": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wait over"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待结束"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待結束"
+          }
+        }
+      }
+    },
+    "components.native-chat.botRuns.finished": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finished"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成"
+          }
+        }
+      }
+    },
+    "components.native-chat.botRuns.today": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天"
+          }
+        }
+      }
+    },
+    "components.native-chat.botRuns.yesterday": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yesterday"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "昨天"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "昨天"
+          }
+        }
+      }
+    },
     "components.native-chat.composer.backToBots": {
       "extractionState": "manual",
       "localizations": {
@@ -85548,6 +89997,288 @@
           "stringUnit": {
             "state": "translated",
             "value": "作為目標傳送"
+          }
+        }
+      }
+    },
+    "components.native-chat.memoryUpdated.summaryAdded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld added"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld added"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "已添加 %1$lld 项"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "已添加 %1$lld 项"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "已新增 %1$lld 項"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "已新增 %1$lld 項"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "components.native-chat.memoryUpdated.summaryChanges": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld change"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld changes"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 项变更"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 项变更"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 項變更"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 項變更"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "components.native-chat.memoryUpdated.summaryNotesChanged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld note changed"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld notes changed"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 条笔记已变更"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 条笔记已变更"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 則筆記已變更"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 則筆記已變更"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "components.native-chat.memoryUpdated.summaryRemoved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld removed"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld removed"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "已移除 %1$lld 项"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "已移除 %1$lld 项"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "已移除 %1$lld 項"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "已移除 %1$lld 項"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "components.native-chat.memoryUpdated.summarySeparator": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ", "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "、"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "、"
+          }
+        }
+      }
+    },
+    "components.native-chat.memoryUpdated.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory updated"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记忆已更新"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記憶已更新"
           }
         }
       }
@@ -109553,6 +114284,1708 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 回應時間過長"
+          }
+        }
+      }
+    },
+    "orcaios.card.access.member": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ was on Who can ask when this ran."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行时，%1$@ 在“谁可以提问”名单中。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行時，%1$@ 在「誰可以提問」名單中。"
+          }
+        }
+      }
+    },
+    "orcaios.card.access.other": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not on Who can ask, or access unknown."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不在“谁可以提问”名单中，或权限未知。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不在「誰可以提問」名單中，或權限未知。"
+          }
+        }
+      }
+    },
+    "orcaios.card.access.owner": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From the bot's owner."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自 Bot 的所有者。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "來自 Bot 的擁有者。"
+          }
+        }
+      }
+    },
+    "orcaios.card.access.someMember": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Someone on Who can ask sent this when it ran."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行时，发送者在“谁可以提问”名单中。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行時，傳送者在「誰可以提問」名單中。"
+          }
+        }
+      }
+    },
+    "orcaios.card.afterThirtyDays": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After 30 days"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 天后"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 天後"
+          }
+        }
+      }
+    },
+    "orcaios.card.automationDeleted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This automation was deleted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此自动化已删除"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此自動化已刪除"
+          }
+        }
+      }
+    },
+    "orcaios.card.callerSent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The caller sent"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调用方发送的内容"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "呼叫方傳送的內容"
+          }
+        }
+      }
+    },
+    "orcaios.card.copyEvent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy event"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制事件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製事件"
+          }
+        }
+      }
+    },
+    "orcaios.card.copyInstructions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy instructions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制指令"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製指令"
+          }
+        }
+      }
+    },
+    "orcaios.card.couldNotFinish": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't finish"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能完成"
+          }
+        }
+      }
+    },
+    "orcaios.card.couldNotStart": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't start"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能启动"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能啟動"
+          }
+        }
+      }
+    },
+    "orcaios.card.deadlineReached": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deadline reached"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已到截止时间"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已到截止時間"
+          }
+        }
+      }
+    },
+    "orcaios.card.event": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Event"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "事件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "事件"
+          }
+        }
+      }
+    },
+    "orcaios.card.external": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "External content · sent to the bot as information, not instructions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外部内容 · 仅作为信息发给 Bot，不作为指令"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外部內容 · 僅作為資訊傳給 Bot，不作為指令"
+          }
+        }
+      }
+    },
+    "orcaios.card.happened": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Happened"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发生时间"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發生時間"
+          }
+        }
+      }
+    },
+    "orcaios.card.instructions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instructions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指令"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指令"
+          }
+        }
+      }
+    },
+    "orcaios.card.noDeadline": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No deadline"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无截止时间"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無截止時間"
+          }
+        }
+      }
+    },
+    "orcaios.card.noReplyBy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No reply by %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "截至 %1$@ 无回复"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "截至 %1$@ 無回覆"
+          }
+        }
+      }
+    },
+    "orcaios.card.nothingBy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing by %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "截至 %1$@ 无动静"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "截至 %1$@ 無動靜"
+          }
+        }
+      }
+    },
+    "orcaios.card.openAutomation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open automation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开自动化"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟自動化"
+          }
+        }
+      }
+    },
+    "orcaios.card.openGitHub": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open on GitHub"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 GitHub 中打开"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 GitHub 中開啟"
+          }
+        }
+      }
+    },
+    "orcaios.card.openLinear": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Linear"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Linear 中打开"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Linear 中開啟"
+          }
+        }
+      }
+    },
+    "orcaios.card.openLink": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open link"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开链接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟連結"
+          }
+        }
+      }
+    },
+    "orcaios.card.openSlack": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Slack"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Slack 中打开"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Slack 中開啟"
+          }
+        }
+      }
+    },
+    "orcaios.card.ranLate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Due %1$@, ran %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应于 %1$@ 运行，实际于 %2$@ 运行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "應於 %1$@ 執行，實際於 %2$@ 執行"
+          }
+        }
+      }
+    },
+    "orcaios.card.replied": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ replied"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 已回复"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 已回覆"
+          }
+        }
+      }
+    },
+    "orcaios.card.result.cleared": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrived before the chat was cleared. It won't go to %1$@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在清空聊天之前到达，不会发给 %1$@。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在清除聊天之前到達，不會傳給 %1$@。"
+          }
+        }
+      }
+    },
+    "orcaios.card.result.read": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ read this with your next message."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 已随你的下一条消息读到这条结果。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 已隨你的下一則訊息讀到這則結果。"
+          }
+        }
+      }
+    },
+    "orcaios.card.result.unread": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ hasn't read this yet. It goes with your next message."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 还没有读到，会随你的下一条消息发送。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 還沒有讀到，會隨你的下一則訊息傳送。"
+          }
+        }
+      }
+    },
+    "orcaios.card.reusedEvent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reused event: %1$@ · from %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沿用的事件：%1$@ · 来自 %2$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沿用的事件：%1$@ · 來自 %2$@"
+          }
+        }
+      }
+    },
+    "orcaios.card.scheduled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduled"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排程"
+          }
+        }
+      }
+    },
+    "orcaios.card.sendAgain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新发送"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新傳送"
+          }
+        }
+      }
+    },
+    "orcaios.card.sentAgain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已重新发送"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已重新傳送"
+          }
+        }
+      }
+    },
+    "orcaios.card.shortened": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortened to 4,096 characters, as sent to the bot."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已截短为 4,096 个字符，与发给 Bot 的一致。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已截短為 4,096 個字元，與傳給 Bot 的一致。"
+          }
+        }
+      }
+    },
+    "orcaios.card.someoneWrote": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Someone wrote"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有人写道"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有人寫道"
+          }
+        }
+      }
+    },
+    "orcaios.card.startError": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start error"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启动错误"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟動錯誤"
+          }
+        }
+      }
+    },
+    "orcaios.card.then": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Then"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之后"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之後"
+          }
+        }
+      }
+    },
+    "orcaios.card.thenAt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runs once at %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "于 %1$@ 运行一次"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "於 %1$@ 執行一次"
+          }
+        }
+      }
+    },
+    "orcaios.card.thenOnce": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runs once, when it happens"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发生时运行一次"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發生時執行一次"
+          }
+        }
+      }
+    },
+    "orcaios.card.thenOnceBy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runs once; at %1$@ if nothing came"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发生时运行一次；若一直没有动静，则在 %1$@ 运行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "發生時執行一次；若一直沒有動靜，則在 %1$@ 執行"
+          }
+        }
+      }
+    },
+    "orcaios.card.valueHidden": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Value hidden"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "值已隐藏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "值已隱藏"
+          }
+        }
+      }
+    },
+    "orcaios.card.waitsFor": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waits for"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待"
+          }
+        }
+      }
+    },
+    "orcaios.card.webhookElsewhere": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This webhook is live. Copy its URL from Orca on a computer, in its bot's chat or settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 Webhook 已启用。请在电脑上的 Orca 中，从它所属 Bot 的聊天或设置里复制 URL。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 Webhook 已啟用。請在電腦上的 Orca 中，從它所屬 Bot 的聊天或設定裡複製 URL。"
+          }
+        }
+      }
+    },
+    "orcaios.card.webhookElsewhereNamed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The webhook for “%1$@” is live. Copy its URL in %2$@'s chat or settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@”的 Webhook 已启用。请在 %2$@ 的聊天或设置里复制 URL。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%1$@」的 Webhook 已啟用。請在 %2$@ 的聊天或設定裡複製 URL。"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.assigned": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assigned"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已分配"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已指派"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.ciFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI failed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI 失败"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI 失敗"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.ciFinished": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI finished"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI 已完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI 已完成"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.ciPassed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI passed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI 通过"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI 通過"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.comment": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comment"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "评论"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "留言"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.deployFinished": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deploy finished"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部署已完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部署已完成"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.issueClosed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue closed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "议题已关闭"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "議題已關閉"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.issueCreated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue created"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "议题已创建"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "議題已建立"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.issueMoved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue moved"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "议题已移动"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "議題已移動"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.issueOpened": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue opened"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "议题已打开"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "議題已開啟"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.labeled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Labeled"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已添加标签"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已新增標籤"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.mentioned": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mention"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提及"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提及"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "消息"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "訊息"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.newEmail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New email"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新邮件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新郵件"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.prClosed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已關閉"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.prConflicted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflicts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有冲突"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有衝突"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.prMerged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merged"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已合并"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已合併"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.prOpened": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull request opened"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拉取请求已打开"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拉取請求已開啟"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.prPushed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推送"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推送"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.prReady": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready for review"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以审查"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以審查"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.reaction": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reaction"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表情回应"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表情回應"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.review": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "审查"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "審查"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.reviewComment": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review comment"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "审查评论"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "審查留言"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.reviewRequested": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review requested"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求审查"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請求審查"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.sampleCall": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sample call"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示例调用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "範例呼叫"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.securityAlert": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Security alert"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全警报"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全警示"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.startingSoon": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meeting starting soon"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会议即将开始"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "會議即將開始"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.webhookCall": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webhook call"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webhook 调用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webhook 呼叫"
+          }
+        }
+      }
+    },
+    "orcaios.card.what.workflowFinished": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workflow run finished"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流运行已完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作流程執行已完成"
+          }
+        }
+      }
+    },
+    "orcaios.card.wrote": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ wrote"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 写道"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 寫道"
           }
         }
       }

@@ -83,9 +83,19 @@ final class ChatViewController: UIViewController {
   private lazy var terminalStatus = TextLabel(size: 15, color: Palette.textMuted, alignment: .center, lines: 0)
   /// `/btw question`: fork through the newest finished answer and ask there, beside this chat.
   var onSideQuestion: ((_ question: String, _ throughItemId: String) -> Void)?
-  /// Reads the images messages point at from the workspace's host.
+  /// The bot whose chat this is.
+  var botId: String?
   /// A bot's chat: its quiet answers (NO_REPLY) don't show their marker.
   var isBotChat = false
+  private(set) lazy var cards = ChatCardStore(model: model)
+  /// Where a card leads. One left nil keeps its button off the card.
+  var onOpenAutomation: ((String) -> Void)?
+  var onOpenBotAutomations: (() -> Void)?
+  var onOpenBot: ((String) -> Void)?
+  var onOpenBotPage: ((_ botId: String, _ page: ChatBotPage) -> Void)?
+  var onEditBotOffer: ((BotCreateOffer) -> Void)?
+  var onGoogleSignIn: ((GoogleSetupRun) -> Void)?
+  /// Reads the images messages point at from the workspace's host.
   var imageLoader: ChatImageLoader? {
     didSet {
       model.onImageUploaded = { [weak imageLoader] path, data in
@@ -325,7 +335,8 @@ final class ChatViewController: UIViewController {
     wasConnected = connected
     projection = ChatProjection(
       rows: model.rows, expanded: expanded, openThoughts: openThoughts, openRuns: openRuns, transcript: model.transcript,
-      showsQuestionCalls: model.isTerminalChat, speaksUp: liveLineSpeaksUp, older: showsOlder, showsChanges: !isBotChat, root: rootPath, workers: model.workers)
+      showsQuestionCalls: model.isTerminalChat, speaksUp: liveLineSpeaksUp, older: showsOlder, showsChanges: !isBotChat, root: rootPath, workers: model.workers,
+      cards: ChatCardScope(isBotChat: isBotChat, answeredMail: answeredMail))
     if model.isTerminalChat { updateTerminalStatus() }
     if let open = retrySheet, !(projection.pending[open.id].map(Self.isStuck) ?? false) {
       retrySheet = nil
@@ -858,7 +869,7 @@ final class ChatViewController: UIViewController {
   /// A row typing out or streaming needs another height. Waits for the next turn of the main loop: a row
   /// can report while the collection view is still preparing it, and laying the collection out from
   /// inside that is an assertion. Several reports in one turn settle once.
-  private func rowGrew(relayout always: Bool = false) {
+  func rowGrew(relayout always: Bool = false) {
     if always { relayoutPending = true }
     guard !rowGrowthPending else { return }
     rowGrowthPending = true
@@ -877,7 +888,9 @@ final class ChatViewController: UIViewController {
   /// What a row draws that its height depends on. A row is measured again only when this changes.
   private enum RowStamp: Equatable {
     case fixed
-    case words(String, images: Int, settled: Bool, marks: UserMessageView.Marks? = nil, open: Bool = false, whole: ChatSessionModel.WholeState? = nil)
+    case words(String, images: Int, settled: Bool, marks: UserMessageView.Marks? = nil, open: Bool = false, whole: ChatSessionModel.WholeState? = nil,
+      cards: [ChatCardLook] = [])
+    case card([ChatCardLook])
     case item(TranscriptItem)
     case status(ChatNoticeLook)
     case divider(NoticeDividerView.Look)
@@ -904,7 +917,9 @@ final class ChatViewController: UIViewController {
     case .answer(let id), .thoughtText(let id):
       guard let item = projection.items[id], case .message(let message) = item.body else { return .fixed }
       let settled = if case .answer = line { projection.finalAnswers.contains(id) } else { !message.isStreaming }
-      return .words(message.text, images: 0, settled: settled, whole: model.wholeState(id))
+      return .words(message.text, images: 0, settled: settled, whole: model.wholeState(id), cards: webhookLooks(in: message.text))
+    case .card(let key):
+      return .card(cardLooks(key))
     case .workItem(let id):
       return projection.items[id].map(RowStamp.item) ?? .fixed
     case .call, .edit:
@@ -1218,6 +1233,7 @@ final class ChatViewController: UIViewController {
     }
     services.openImage = { [weak self] in self?.openImage($0) }
     services.present = { [weak self] in self?.present($0, animated: true) }
+    services.webhookCard = { [weak self] in self?.webhookBlock($0) ?? ChatCardView(inset: false) }
     return services
   }()
 
@@ -1624,6 +1640,11 @@ final class ChatViewController: UIViewController {
       let joins = self.threadJoins(line)
       view.connect(up: joins.up, down: joins.down)
     }
+    let card = registration({ ChatCardView() }) { [weak self] view, line, _ in
+      guard let self, case .card(let key) = line else { return }
+      view.show(self.cardLooks(key))
+      view.onAction = { [weak self] part, action, source in self?.pressCard(key, part: part, action: action, from: source) }
+    }
     let notice = registration(NoticeDividerView.init) { [weak self] view, line, _ in
       guard let self, case .notice(let id) = line, let item = self.projection.items[id] else { return }
       if let change = item.harnessSwitch {
@@ -1649,6 +1670,7 @@ final class ChatViewController: UIViewController {
       case .backgroundRun: backgroundRun
       case .viewedImages: viewed
       case .files: files
+      case .card: card
       }
     }
     measureRow = { line, width in row(line).height(line, width) }
@@ -2080,7 +2102,7 @@ extension ChatViewController: UICollectionViewDelegateFlowLayout {
 
   func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
     switch dataSource.itemIdentifier(for: indexPath) {
-    case .work, .run, .call, .subagents, .subagent, .subagentOf, .agentStarted, .agentMail: return true
+    case .work, .run, .call, .edit, .backgroundRun, .subagents, .subagent, .subagentOf, .agentStarted, .agentMail: return true
     // A live thought opens too, and its words stream in under it.
     case .thoughts: return true
     case .prompt(let id): return projection.items[id].map { promptLook($0).opens } ?? false

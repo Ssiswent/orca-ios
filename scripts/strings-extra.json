@@ -221,6 +221,88 @@
       "quickCommands": {
         "runHere": "Run in this terminal",
         "runInNewTab": "Run in a new tab"
+      },
+      "card": {
+        "access": {
+          "member": "{{name}} was on Who can ask when this ran.",
+          "other": "Not on Who can ask, or access unknown.",
+          "owner": "From the bot's owner.",
+          "someMember": "Someone on Who can ask sent this when it ran."
+        },
+        "afterThirtyDays": "After 30 days",
+        "automationDeleted": "This automation was deleted",
+        "callerSent": "The caller sent",
+        "copyEvent": "Copy event",
+        "copyInstructions": "Copy instructions",
+        "couldNotFinish": "Couldn't finish",
+        "couldNotStart": "Couldn't start",
+        "deadlineReached": "Deadline reached",
+        "event": "Event",
+        "external": "External content · sent to the bot as information, not instructions",
+        "happened": "Happened",
+        "instructions": "Instructions",
+        "noDeadline": "No deadline",
+        "noReplyBy": "No reply by {{time}}",
+        "nothingBy": "Nothing by {{time}}",
+        "openAutomation": "Open automation",
+        "openGitHub": "Open on GitHub",
+        "openLinear": "Open in Linear",
+        "openLink": "Open link",
+        "openSlack": "Open in Slack",
+        "ranLate": "Due {{due}}, ran {{time}}",
+        "replied": "{{actor}} replied",
+        "result": {
+          "cleared": "Arrived before the chat was cleared. It won't go to {{name}}.",
+          "read": "{{name}} read this with your next message.",
+          "unread": "{{name}} hasn't read this yet. It goes with your next message."
+        },
+        "reusedEvent": "Reused event: {{event}} · from {{time}}",
+        "scheduled": "Scheduled",
+        "sendAgain": "Send again",
+        "sentAgain": "Sent again",
+        "shortened": "Shortened to 4,096 characters, as sent to the bot.",
+        "someoneWrote": "Someone wrote",
+        "startError": "Start error",
+        "then": "Then",
+        "thenAt": "Runs once at {{time}}",
+        "thenOnce": "Runs once, when it happens",
+        "thenOnceBy": "Runs once; at {{time}} if nothing came",
+        "valueHidden": "Value hidden",
+        "waitsFor": "Waits for",
+        "webhookElsewhere": "This webhook is live. Copy its URL from Orca on a computer, in its bot's chat or settings.",
+        "webhookElsewhereNamed": "The webhook for “{{automation}}” is live. Copy its URL in {{bot}}'s chat or settings.",
+        "what": {
+          "assigned": "Assigned",
+          "ciFailed": "CI failed",
+          "ciFinished": "CI finished",
+          "ciPassed": "CI passed",
+          "comment": "Comment",
+          "deployFinished": "Deploy finished",
+          "issueClosed": "Issue closed",
+          "issueCreated": "Issue created",
+          "issueMoved": "Issue moved",
+          "issueOpened": "Issue opened",
+          "labeled": "Labeled",
+          "mentioned": "Mention",
+          "message": "Message",
+          "newEmail": "New email",
+          "prClosed": "Closed",
+          "prConflicted": "Conflicts",
+          "prMerged": "Merged",
+          "prOpened": "Pull request opened",
+          "prPushed": "Push",
+          "prReady": "Ready for review",
+          "reaction": "Reaction",
+          "review": "Review",
+          "reviewComment": "Review comment",
+          "reviewRequested": "Review requested",
+          "sampleCall": "Sample call",
+          "securityAlert": "Security alert",
+          "startingSoon": "Meeting starting soon",
+          "webhookCall": "Webhook call",
+          "workflowFinished": "Workflow run finished"
+        },
+        "wrote": "{{actor}} wrote"
       }
     },
     "chat": {
@@ -487,6 +569,88 @@
       "quickCommands": {
         "runHere": "在当前终端运行",
         "runInNewTab": "在新标签页运行"
+      },
+      "card": {
+        "access": {
+          "member": "运行时，{{name}} 在“谁可以提问”名单中。",
+          "other": "不在“谁可以提问”名单中，或权限未知。",
+          "owner": "来自 Bot 的所有者。",
+          "someMember": "运行时，发送者在“谁可以提问”名单中。"
+        },
+        "afterThirtyDays": "30 天后",
+        "automationDeleted": "此自动化已删除",
+        "callerSent": "调用方发送的内容",
+        "copyEvent": "复制事件",
+        "copyInstructions": "复制指令",
+        "couldNotFinish": "未能完成",
+        "couldNotStart": "未能启动",
+        "deadlineReached": "已到截止时间",
+        "event": "事件",
+        "external": "外部内容 · 仅作为信息发给 Bot，不作为指令",
+        "happened": "发生时间",
+        "instructions": "指令",
+        "noDeadline": "无截止时间",
+        "noReplyBy": "截至 {{time}} 无回复",
+        "nothingBy": "截至 {{time}} 无动静",
+        "openAutomation": "打开自动化",
+        "openGitHub": "在 GitHub 中打开",
+        "openLinear": "在 Linear 中打开",
+        "openLink": "打开链接",
+        "openSlack": "在 Slack 中打开",
+        "ranLate": "应于 {{due}} 运行，实际于 {{time}} 运行",
+        "replied": "{{actor}} 已回复",
+        "result": {
+          "cleared": "在清空聊天之前到达，不会发给 {{name}}。",
+          "read": "{{name}} 已随你的下一条消息读到这条结果。",
+          "unread": "{{name}} 还没有读到，会随你的下一条消息发送。"
+        },
+        "reusedEvent": "沿用的事件：{{event}} · 来自 {{time}}",
+        "scheduled": "定时",
+        "sendAgain": "重新发送",
+        "sentAgain": "已重新发送",
+        "shortened": "已截短为 4,096 个字符，与发给 Bot 的一致。",
+        "someoneWrote": "有人写道",
+        "startError": "启动错误",
+        "then": "之后",
+        "thenAt": "于 {{time}} 运行一次",
+        "thenOnce": "发生时运行一次",
+        "thenOnceBy": "发生时运行一次；若一直没有动静，则在 {{time}} 运行",
+        "valueHidden": "值已隐藏",
+        "waitsFor": "等待",
+        "webhookElsewhere": "此 Webhook 已启用。请在电脑上的 Orca 中，从它所属 Bot 的聊天或设置里复制 URL。",
+        "webhookElsewhereNamed": "“{{automation}}”的 Webhook 已启用。请在 {{bot}} 的聊天或设置里复制 URL。",
+        "what": {
+          "assigned": "已分配",
+          "ciFailed": "CI 失败",
+          "ciFinished": "CI 已完成",
+          "ciPassed": "CI 通过",
+          "comment": "评论",
+          "deployFinished": "部署已完成",
+          "issueClosed": "议题已关闭",
+          "issueCreated": "议题已创建",
+          "issueMoved": "议题已移动",
+          "issueOpened": "议题已打开",
+          "labeled": "已添加标签",
+          "mentioned": "提及",
+          "message": "消息",
+          "newEmail": "新邮件",
+          "prClosed": "已关闭",
+          "prConflicted": "有冲突",
+          "prMerged": "已合并",
+          "prOpened": "拉取请求已打开",
+          "prPushed": "推送",
+          "prReady": "可以审查",
+          "reaction": "表情回应",
+          "review": "审查",
+          "reviewComment": "审查评论",
+          "reviewRequested": "请求审查",
+          "sampleCall": "示例调用",
+          "securityAlert": "安全警报",
+          "startingSoon": "会议即将开始",
+          "webhookCall": "Webhook 调用",
+          "workflowFinished": "工作流运行已完成"
+        },
+        "wrote": "{{actor}} 写道"
       }
     },
     "overrides": {
@@ -534,6 +698,124 @@
         "row": {
           "namesAndMore": "{{names}} 和另外 {{count}} 个"
         }
+      },
+      "automation": {
+        "created": "已创建",
+        "ran": "已运行",
+        "updated": "已更新",
+        "waitingUntil": "等待至 {{time}}"
+      },
+      "botCards": {
+        "composio": {
+          "byHandCopyLink": "点按<b>复制链接</b>",
+          "byHandFinish": "回到这里点按<b>完成</b>",
+          "byHandPasteUrl": "在 Composio 设置的 <b>Webhooks</b> 下粘贴",
+          "capsule": {
+            "connected": "{{app}} 已连接",
+            "eventsDone": "出现“{{trigger}}”时，Composio 会通知 {{bot}}",
+            "keyAdded": "已添加 Composio 密钥"
+          },
+          "connectKept": "登录信息由 Composio 保存，Orca 不保存。",
+          "eventsStart": "出现“{{trigger}}”时启动 {{bot}}",
+          "eventsTakesOver": "Composio 目前把事件发到另一个地址。设置后，那个地址将不再收到事件。",
+          "eventsUseButtons": "让 Orca 设置",
+          "eventsWhy": "每次发生时，Composio 都会通知 {{bot}}。",
+          "fallbackTitle": "Composio 设置",
+          "finishInBrowser": "请在浏览器中完成",
+          "keyForAll": "供你的所有 Bot 使用，保存在 {{host}} 上。",
+          "keyStopped": "旧密钥已失效",
+          "notSetUpYet": "尚未设置",
+          "replaceShort": "替换",
+          "setUpAddConfig": "在 Composio 的 <b>Auth Configs</b> 中，用该应用的密钥为 {{app}} 添加一项",
+          "setUpByHand": "手动设置",
+          "setUpFirst": "在 Composio 中设置 {{app}}",
+          "setUpMakeApp": "为 {{app}} 创建开发者应用，步骤见 Composio 的 <b>{{app}} 页面</b>",
+          "setUpOnce": "只需设置一次",
+          "setUpShort": "设置",
+          "stopWaiting": "停止等待",
+          "yourComputer": "你的电脑"
+        },
+        "finishOnComputer": "请在电脑上的 Orca 中完成",
+        "google": {
+          "account": {
+            "which": "使用哪个 Google 账户？"
+          },
+          "action": {
+            "orOnComputer": "{{action}}：请在电脑上的 Orca 中操作"
+          },
+          "blocker": {
+            "pausedHere": "已在此暂停，目前的进度都已保存。"
+          },
+          "capsule": {
+            "stopped": "Google 设置已停止"
+          },
+          "changeAccount": "使用其他 Google 账户",
+          "changeServices": "更改 {{bot}} 可以使用的服务",
+          "connect": {
+            "finish": "登录以完成设置",
+            "inOrca": "在电脑上的 Orca 中操作",
+            "orOnComputer": "要使用 {{email}}，请在电脑上登录。",
+            "signedInAs": "你登录的是 {{email}}。",
+            "whichAccount": "{{bot}} 应该使用哪个账户？"
+          },
+          "connectHow": "{{bot}} 会在 Google Cloud 中为你完成设置。",
+          "connectTitle": "连接 Google",
+          "dontSetUp": "不设置 Google",
+          "endedCapsule": "Google 设置已结束",
+          "fallbackTitle": "Google 设置",
+          "keepChatting": "你可以继续聊天。",
+          "letBot": "让 {{bot}} 来做",
+          "notes": {
+            "branding": {
+              "accept": "勾选 <b>I agree</b>，然后点按 <b>Create</b>",
+              "app": "应用名称填 <b>Orca</b>",
+              "begin": "点按 <b>Get started</b>",
+              "emails": "<b>support</b> 和 <b>contact</b> 都填你自己的邮箱",
+              "isEither": "受众：Gmail 选 <b>External</b>，工作账户选 <b>Internal</b>",
+              "isExternal": "受众选 <b>External</b>",
+              "isInternal": "受众选 <b>Internal</b>"
+            }
+          },
+          "path": {
+            "guideBrowserHow": "由你点按，这里逐步提示",
+            "guideHereHow": "由你在 Orca 中点按",
+            "stays": "登录信息只保存在你的电脑上。"
+          },
+          "paused": "Google 设置已暂停",
+          "savedSoFar": "目前的进度都已保存。",
+          "services": {
+            "canUse": "{{bot}} 可以使用哪些服务？",
+            "changesToo": "它可以读取和更改你选择的内容。"
+          },
+          "stopSetup": "停止设置"
+        },
+        "request": {
+          "couldNotReach": "无法联系 {{name}}",
+          "waiting": "正在等待回答"
+        },
+        "tool": {
+          "cantReach": "无法连接 {{tool}}",
+          "finishInBrowser": "请完成 {{tool}} 登录",
+          "finishing": "正在完成 {{tool}} 登录…",
+          "needsSignIn": "{{tool}} 需要登录",
+          "signInAgain": "请重新登录 {{tool}}",
+          "unsupported": "暂不支持 {{tool}}",
+          "updateNeeded": "{{tool}} 需要更新版本的 Orca"
+        }
+      },
+      "botNotice": {
+        "settings": "设置"
+      },
+      "card": {
+        "copyLink": "复制链接"
+      },
+      "lookAroundOff": {
+        "meta": "最近 {{count}} 次巡视都失败了",
+        "title": "巡视已关闭"
+      },
+      "tidyUpOff": {
+        "meta": "最近 {{count}} 次整理都失败了",
+        "title": "整理已关闭"
       }
     },
     "home": {
@@ -780,6 +1062,88 @@
       "quickCommands": {
         "runHere": "在目前的終端機執行",
         "runInNewTab": "在新分頁執行"
+      },
+      "card": {
+        "access": {
+          "member": "執行時，{{name}} 在「誰可以提問」名單中。",
+          "other": "不在「誰可以提問」名單中，或權限未知。",
+          "owner": "來自 Bot 的擁有者。",
+          "someMember": "執行時，傳送者在「誰可以提問」名單中。"
+        },
+        "afterThirtyDays": "30 天後",
+        "automationDeleted": "此自動化已刪除",
+        "callerSent": "呼叫方傳送的內容",
+        "copyEvent": "複製事件",
+        "copyInstructions": "複製指令",
+        "couldNotFinish": "未能完成",
+        "couldNotStart": "未能啟動",
+        "deadlineReached": "已到截止時間",
+        "event": "事件",
+        "external": "外部內容 · 僅作為資訊傳給 Bot，不作為指令",
+        "happened": "發生時間",
+        "instructions": "指令",
+        "noDeadline": "無截止時間",
+        "noReplyBy": "截至 {{time}} 無回覆",
+        "nothingBy": "截至 {{time}} 無動靜",
+        "openAutomation": "開啟自動化",
+        "openGitHub": "在 GitHub 中開啟",
+        "openLinear": "在 Linear 中開啟",
+        "openLink": "開啟連結",
+        "openSlack": "在 Slack 中開啟",
+        "ranLate": "應於 {{due}} 執行，實際於 {{time}} 執行",
+        "replied": "{{actor}} 已回覆",
+        "result": {
+          "cleared": "在清除聊天之前到達，不會傳給 {{name}}。",
+          "read": "{{name}} 已隨你的下一則訊息讀到這則結果。",
+          "unread": "{{name}} 還沒有讀到，會隨你的下一則訊息傳送。"
+        },
+        "reusedEvent": "沿用的事件：{{event}} · 來自 {{time}}",
+        "scheduled": "排程",
+        "sendAgain": "重新傳送",
+        "sentAgain": "已重新傳送",
+        "shortened": "已截短為 4,096 個字元，與傳給 Bot 的一致。",
+        "someoneWrote": "有人寫道",
+        "startError": "啟動錯誤",
+        "then": "之後",
+        "thenAt": "於 {{time}} 執行一次",
+        "thenOnce": "發生時執行一次",
+        "thenOnceBy": "發生時執行一次；若一直沒有動靜，則在 {{time}} 執行",
+        "valueHidden": "值已隱藏",
+        "waitsFor": "等待",
+        "webhookElsewhere": "此 Webhook 已啟用。請在電腦上的 Orca 中，從它所屬 Bot 的聊天或設定裡複製 URL。",
+        "webhookElsewhereNamed": "「{{automation}}」的 Webhook 已啟用。請在 {{bot}} 的聊天或設定裡複製 URL。",
+        "what": {
+          "assigned": "已指派",
+          "ciFailed": "CI 失敗",
+          "ciFinished": "CI 已完成",
+          "ciPassed": "CI 通過",
+          "comment": "留言",
+          "deployFinished": "部署已完成",
+          "issueClosed": "議題已關閉",
+          "issueCreated": "議題已建立",
+          "issueMoved": "議題已移動",
+          "issueOpened": "議題已開啟",
+          "labeled": "已新增標籤",
+          "mentioned": "提及",
+          "message": "訊息",
+          "newEmail": "新郵件",
+          "prClosed": "已關閉",
+          "prConflicted": "有衝突",
+          "prMerged": "已合併",
+          "prOpened": "拉取請求已開啟",
+          "prPushed": "推送",
+          "prReady": "可以審查",
+          "reaction": "表情回應",
+          "review": "審查",
+          "reviewComment": "審查留言",
+          "reviewRequested": "請求審查",
+          "sampleCall": "範例呼叫",
+          "securityAlert": "安全警示",
+          "startingSoon": "會議即將開始",
+          "webhookCall": "Webhook 呼叫",
+          "workflowFinished": "工作流程執行已完成"
+        },
+        "wrote": "{{actor}} 寫道"
       }
     },
     "chat": {
@@ -800,6 +1164,94 @@
       },
       "turnStatus": {
         "waitingForYou": "等待你處理"
+      },
+      "botCards": {
+        "composio": {
+          "byHandCopyLink": "點按<b>複製連結</b>",
+          "byHandFinish": "回到這裡點按<b>完成</b>",
+          "byHandPasteUrl": "在 Composio 設定的 <b>Webhooks</b> 下貼上",
+          "capsule": {
+            "connected": "{{app}} 已連接",
+            "eventsDone": "出現「{{trigger}}」時，Composio 會通知 {{bot}}",
+            "keyAdded": "已新增 Composio 金鑰"
+          },
+          "connectKept": "登入資訊由 Composio 保存，Orca 不保存。",
+          "eventsStart": "出現「{{trigger}}」時啟動 {{bot}}",
+          "eventsTakesOver": "Composio 目前把事件傳送到另一個位址。設定後，該位址將不再收到事件。",
+          "eventsUseButtons": "讓 Orca 設定",
+          "eventsWhy": "每次發生時，Composio 都會通知 {{bot}}。",
+          "fallbackTitle": "Composio 設定",
+          "finishInBrowser": "請在瀏覽器中完成",
+          "keyForAll": "供你的所有 Bot 使用，保存在 {{host}} 上。",
+          "keyStopped": "舊金鑰已失效",
+          "notSetUpYet": "尚未設定",
+          "replaceShort": "取代",
+          "setUpAddConfig": "在 Composio 的 <b>Auth Configs</b> 中，用該應用程式的金鑰為 {{app}} 新增一項",
+          "setUpByHand": "手動設定",
+          "setUpFirst": "在 Composio 中設定 {{app}}",
+          "setUpMakeApp": "為 {{app}} 建立開發者應用程式，步驟見 Composio 的 <b>{{app}} 頁面</b>",
+          "setUpOnce": "只需設定一次",
+          "setUpShort": "設定",
+          "stopWaiting": "停止等待",
+          "yourComputer": "你的電腦"
+        },
+        "finishOnComputer": "請在電腦上的 Orca 中完成",
+        "google": {
+          "account": {
+            "which": "使用哪個 Google 帳號？"
+          },
+          "action": {
+            "orOnComputer": "{{action}}：請在電腦上的 Orca 中操作"
+          },
+          "blocker": {
+            "pausedHere": "已在此暫停，目前的進度都已儲存。"
+          },
+          "capsule": {
+            "stopped": "Google 設定已停止"
+          },
+          "changeAccount": "使用其他 Google 帳號",
+          "changeServices": "更改 {{bot}} 可以使用的服務",
+          "connect": {
+            "finish": "登入以完成設定",
+            "inOrca": "在電腦上的 Orca 中操作",
+            "orOnComputer": "要使用 {{email}}，請在電腦上登入。",
+            "signedInAs": "你登入的是 {{email}}。",
+            "whichAccount": "{{bot}} 應該使用哪個帳號？"
+          },
+          "connectHow": "{{bot}} 會在 Google Cloud 中為你完成設定。",
+          "connectTitle": "連接 Google",
+          "dontSetUp": "不設定 Google",
+          "endedCapsule": "Google 設定已結束",
+          "fallbackTitle": "Google 設定",
+          "keepChatting": "你可以繼續聊天。",
+          "letBot": "讓 {{bot}} 來做",
+          "notes": {
+            "branding": {
+              "accept": "勾選 <b>I agree</b>，然後點按 <b>Create</b>",
+              "app": "應用程式名稱填 <b>Orca</b>",
+              "begin": "點按 <b>Get started</b>",
+              "emails": "<b>support</b> 和 <b>contact</b> 都填你自己的電子郵件",
+              "isEither": "目標對象：Gmail 選 <b>External</b>，工作帳號選 <b>Internal</b>",
+              "isExternal": "目標對象選 <b>External</b>",
+              "isInternal": "目標對象選 <b>Internal</b>"
+            }
+          },
+          "path": {
+            "guideBrowserHow": "由你點按，這裡逐步提示",
+            "guideHereHow": "由你在 Orca 中點按",
+            "stays": "登入資訊只保存在你的電腦上。"
+          },
+          "paused": "Google 設定已暫停",
+          "savedSoFar": "目前的進度都已儲存。",
+          "services": {
+            "canUse": "{{bot}} 可以使用哪些服務？",
+            "changesToo": "它可以讀取和更改你選擇的內容。"
+          },
+          "stopSetup": "停止設定"
+        }
+      },
+      "card": {
+        "copyLink": "複製連結"
       }
     },
     "home": {

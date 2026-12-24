@@ -464,6 +464,10 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
   public var goalChange: GoalChange?
   /// What a status row says beyond its text.
   public var notice: ChatNotice?
+  /// A row or card of Orca's own about a bot, an automation or a connector.
+  public var card: ChatCard?
+  /// The orchestration messages a mail row brought.
+  public var mailIds: [String]
   /// A message between agents, or one of them starting another.
   public var mail: AgentMail?
   /// An answered question or approval: who answered what.
@@ -494,6 +498,8 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     producerKind = json["producerKind"]?.stringValue
     let rawBody = json["body"]
     notice = ChatNotice(itemId: id, body)
+    card = ChatCard(body)
+    mailIds = ChatCard.mailIds(body["from"])
     mail = AgentMail(body)
     receipt = PromptReceipt(body)
     turnItemId = json["turnScope"]?["kind"]?.stringValue == "turn" ? json["turnScope"]?["turnItemId"]?.stringValue : nil
