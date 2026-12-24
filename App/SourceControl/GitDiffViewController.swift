@@ -651,6 +651,12 @@ final class GitDiffViewController: UITableViewController {
     return item
   }
 
+  /// A commit's review isn't the branch's.
+  private var offersPullRequest: Bool {
+    if case .commit = comparison { return false }
+    return pullRequest.pr != nil
+  }
+
   private func menu() -> [UIMenuElement] {
     let connected = session.connectionState == .connected
     var file: [UIMenuElement] = []
@@ -681,6 +687,21 @@ final class GitDiffViewController: UITableViewController {
       ) { [weak self] _ in UIPasteboard.general.string = self?.item.path })
 
     var sections: [UIMenuElement] = [UIMenu(options: .displayInline, children: file)]
+    if offersPullRequest {
+      sections.append(
+        UIMenu(
+          options: .displayInline,
+          children: [
+            UIAction(
+              title: String(localized: "sourceControl.hubTab.pullRequest", defaultValue: "Pull request"),
+              image: Lucide.gitPullRequest.image(size: 18)
+            ) { [weak self] _ in
+              guard let self else { return }
+              navigationController?.pushViewController(
+                SourceControlViewController(session: session, worktreeId: worktreeId, showsPullRequest: true), animated: true)
+            }
+          ]))
+    }
     if !review.notes.isEmpty {
       let unsent = review.unsent
       sections.append(
