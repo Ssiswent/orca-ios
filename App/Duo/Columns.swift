@@ -12,7 +12,12 @@ protocol DetailPage: UIViewController {}
 final class ColumnsController: UISplitViewController, UISplitViewControllerDelegate {
   let list: ListNavigationController
   /// Set while the system moves pages between columns, so the list doesn't reroute them.
-  fileprivate var movingColumns = false
+  fileprivate var movingColumns = false {
+    didSet {
+      guard movingColumns != oldValue else { return }
+      if movingColumns { CreaseImmersion.pause() } else { CreaseImmersion.resume() }
+    }
+  }
   private var hinge: Any?
   /// The list's stack as it should be once folded, noted just before the system merges the columns.
   fileprivate var foldedStack: [UIViewController]?
@@ -95,6 +100,8 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
   }
 
   override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
+    CreaseImmersion.pause()
+    coordinator.animate(alongsideTransition: nil) { _ in CreaseImmersion.resume() }
     // Ahead of the turn, so the page arrives at its new width once. Turning back waits for the crease to be known.
     let open = detailPage == nil ? nil : detailNavigation
     if Self.isUpright(size) { showOnePage(true) }

@@ -43,7 +43,7 @@ extension UIView {
     guard let window else { return band.minY }
     let mode = focused?.textInputMode
     let installed = mode.map { String(describing: type(of: $0)).contains("Extension") } ?? false
-    let top = convert(CGPoint(x: 0, y: window.bounds.maxY - (installed ? 397 : 444)), from: window).y
+    let top = convert(CGPoint(x: 0, y: window.bounds.maxY - (installed ? 403 : 444)), from: window).y
     return max(band.minY, top)
   }
 
@@ -176,6 +176,27 @@ final class CreaseImmersion {
   var onChange: ((Bool) -> Void)?
   private var observers: [any NSObjectProtocol] = []
 
+  private static let all = NSHashTable<CreaseImmersion>.weakObjects()
+  private static var holds = 0
+
+  init() { Self.all.add(self) }
+
+  /// While pages change columns every bar is back in place and still: one left hidden, or on its way, as its page
+  /// moves to another stack is laid out for a page it no longer has, which the system ends the app for.
+  static func pause() {
+    holds += 1
+    for immersion in all.allObjects where immersion.isOn {
+      immersion.isOn = false
+      immersion.apply(false, animated: false)
+    }
+  }
+
+  static func resume() {
+    holds -= 1
+    guard holds == 0 else { return }
+    for immersion in all.allObjects { immersion.page?.viewIfLoaded?.setNeedsLayout() }
+  }
+
   deinit { for observer in observers { NotificationCenter.default.removeObserver(observer) } }
 
   /// A page isn't laid out for the keyboard unless something in it follows the keys.
@@ -197,31 +218,40 @@ final class CreaseImmersion {
     watchKeyboard()
     let typing = page.view.typingCrease != nil || page.view.isTightForTyping
     if !typing { keepsBars = false }
-    set(typing && !keepsBars && page.navigationController?.topViewController === page)
+    set(typing && !keepsBars && Self.holds == 0 && page.navigationController?.topViewController === page)
   }
 
   /// The page is leaving; the next one has its bar.
   func end() { set(false) }
 
   private func set(_ on: Bool) {
-    guard on != isOn, let page else { return }
+    guard on != isOn, page != nil else { return }
     isOn = on
     // Not from inside the layout pass that asked.
-    DispatchQueue.main.async { [self] in
-      guard isOn == on else { return }
-      if on {
-        page.view.addSubview(restore)
-        NSLayoutConstraint.activate([
-          restore.leadingAnchor.constraint(equalTo: page.view.safeAreaLayoutGuide.leadingAnchor, constant: Spacing.md),
-          restore.topAnchor.constraint(equalTo: page.view.topAnchor, constant: Spacing.md),
-          restore.widthAnchor.constraint(equalToConstant: 44),
-          restore.heightAnchor.constraint(equalToConstant: 44),
-        ])
-      } else {
-        restore.removeFromSuperview()
-      }
-      page.navigationController?.setNavigationBarHidden(on, animated: true)
-      onChange?(on)
+    DispatchQueue.main.async { [self] in if isOn == on { apply(on, animated: true) } }
+  }
+
+  /// The stack whose bar is away.
+  private weak var stack: UINavigationController?
+
+  private func apply(_ on: Bool, animated: Bool) {
+    guard let page else { return }
+    if on {
+      page.view.addSubview(restore)
+      NSLayoutConstraint.activate([
+        restore.leadingAnchor.constraint(equalTo: page.view.safeAreaLayoutGuide.leadingAnchor, constant: Spacing.md),
+        restore.topAnchor.constraint(equalTo: page.view.topAnchor, constant: Spacing.md),
+        restore.widthAnchor.constraint(equalToConstant: 44),
+        restore.heightAnchor.constraint(equalToConstant: 44),
+      ])
+      stack = page.navigationController
+      stack?.setNavigationBarHidden(true, animated: animated)
+    } else {
+      restore.removeFromSuperview()
+      stack?.setNavigationBarHidden(false, animated: animated)
+      if !animated { stack?.navigationBar.layer.removeAllAnimations() }
+      stack = nil
     }
+    onChange?(on)
   }
 }
