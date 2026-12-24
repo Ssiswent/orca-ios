@@ -634,6 +634,8 @@ final class SessionViewController: UIViewController, DetailPage {
           chat.onSignInAccount = { [weak self] agent in self?.signInAccount(agent) }
         }
         chat.onOpenChat = { [weak self] sessionId in self?.openChat(sessionId) }
+        chat.onOpenBotPage = { [weak self] botId, page in self?.openBotPage(botId, page) }
+        chat.onGoogleSignIn = { [weak self] run in self?.signInToGoogle(run) }
         if bot != nil {
           chat.onOpenItem = { [weak self] reference in
             guard let self else { return }

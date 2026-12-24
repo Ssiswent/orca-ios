@@ -27,7 +27,6 @@ extension ChatViewController {
 
   // MARK: Google
 
-  private static let googlePhoneSignIn = "bots.google-phone-sign-in.v1"
   private static let modes = ["do-it-for-me", "guide-here", "guide-browser"]
   /// Three or more names make a button too long, so it says Sign in again.
   private static let allowNamesUpTo = 2
@@ -173,7 +172,7 @@ extension ChatViewController {
   private static var letMe: String { String(localized: "chat.botCards.google.letMe", defaultValue: "Let me do this one") }
   private static var done: String { String(localized: "chat.botCards.google.done", defaultValue: "Done") }
 
-  private var canSignInToGoogle: Bool { onGoogleSignIn != nil && cards.supports(Self.googlePhoneSignIn) }
+  private var canSignInToGoogle: Bool { onGoogleSignIn != nil && cards.supports(HostCapability.googlePhoneSignIn) }
 
   /// What a press on a blocker's button does here; nil when only the computer can.
   private func repair(_ action: GoogleSetupBlocker.Action, _ run: GoogleSetupRun) -> String? {
@@ -701,7 +700,7 @@ extension ChatViewController {
         try await store.api.cancelComposioConnect(botId: botId, app: setup.app?.slug ?? "")
         store.reread("composio:\(botId)")
       }
-    case "browse": onOpenBotPage?(botId, .tools)
+    case "browse": onOpenBotPage?(botId, .addConnector)
     case "events": setUpEvents(store.composioEvents[setup.hookId ?? ""]?.target == "other", nil)
     case "handDone": setUpEvents(false, events(setup).byHand)
     case "byHand":

@@ -17,6 +17,10 @@ final class NewBotViewController: SettingsPageViewController {
     var purpose: String
     var agent: String?
     var origin: String
+    /// The card in a bot's chat it was proposed on, which the new bot answers.
+    var offer: BotCreateOffer?
+    /// The proposer, when its card asked for `agent`.
+    var askedBy: String?
   }
 
   /// The bot, the desktop it is on, and words to put in its Home Chat's composer.
@@ -48,6 +52,7 @@ final class NewBotViewController: SettingsPageViewController {
     self.session = session
     self.sessions = sessions
     self.seed = seed
+    if let mascot = seed?.offer?.mascot, BotAvatarView.mascotIds.contains(mascot) { mascotId = mascot }
     self.onCreated = onCreated
     super.init()
   }
@@ -166,6 +171,10 @@ final class NewBotViewController: SettingsPageViewController {
             }
           }, enabled: !creating))
     }
+    if seed != nil {
+      form.append(
+        .value(icon: .monitor, title: String(localized: "bots.new.runsOn", defaultValue: "Runs on"), value: session.name, enabled: false))
+    }
     form.append(agentRow)
     var sections = [Section(footerView: note.map(SettingsList.footer), rows: form)]
     if purposeRefused {
@@ -212,8 +221,15 @@ final class NewBotViewController: SettingsPageViewController {
         ? String(localized: "bots.new.cantReach", defaultValue: "Can’t reach \(session.name). Pick another computer.")
         : String(localized: "bots.new.unreachable", defaultValue: "Can’t reach \(session.name).")
     }
-    return choices?.agents.isEmpty == true
-      ? String(localized: "bots.new.noChatAgents", defaultValue: "No chat agents available on \(session.name).") : nil
+    if choices?.agents.isEmpty == true {
+      return String(localized: "bots.new.noChatAgents", defaultValue: "No chat agents available on \(session.name).")
+    }
+    guard let choices, let asked = seed?.agent, let bot = seed?.askedBy, picked == nil else { return nil }
+    let agent = BotRowText.agentName(asked)
+    return choices.agents.contains(asked)
+      ? String(localized: "bots.new.agentAsked", defaultValue: "\(bot) asked for \(agent).")
+      : String(
+        localized: "bots.new.agentAskedUnavailableOn", defaultValue: "\(bot) asked for \(agent), which \(session.name) can’t run.")
   }
 
   private var sourceSections: [Section] {
@@ -444,6 +460,10 @@ final class NewBotViewController: SettingsPageViewController {
   /// What the seed, a template or the typed purpose adds to the create (bot-proposal.ts proposalCreateParams).
   /// A host without template packages takes the seed alone, and a newer template's id only from a host that knows it.
   private var createFields: [String: JSONValue] {
+    if let offer = seed?.offer {
+      let packages = session.status?.supports(HostCapability.botTemplates) ?? false
+      return offer.seed(agent: agent, templateSkills: packages ? offer.templateId.flatMap(BotTemplate.named)?.skills : nil)
+    }
     if let seed {
       var fields: [String: JSONValue] = ["takingOver": true]
       if !seed.purpose.isEmpty { fields["seed"] = ["purpose": .string(seed.purpose)] }

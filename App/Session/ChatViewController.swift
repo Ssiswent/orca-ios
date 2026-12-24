@@ -99,7 +99,6 @@ final class ChatViewController: UIViewController {
   var onOpenBotAutomations: (() -> Void)?
   var onOpenBot: ((String) -> Void)?
   var onOpenBotPage: ((_ botId: String, _ page: ChatBotPage) -> Void)?
-  var onEditBotOffer: ((BotCreateOffer) -> Void)?
   var onGoogleSignIn: ((GoogleSetupRun) -> Void)?
   /// Reads the images messages point at from the workspace's host.
   var imageLoader: ChatImageLoader? {

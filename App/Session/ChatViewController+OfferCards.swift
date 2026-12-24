@@ -118,9 +118,7 @@ extension ChatViewController {
           id: "create", title: String(localized: "chat.botCards.offer.create", defaultValue: "Create bot"), style: .filled,
           enabled: reason == nil && (offer.agent == nil || cards.agents != nil), busy: busy)
       ]
-      if onEditBotOffer != nil {
-        look.buttons.append(.init(id: "edit", title: String(localized: "chat.botCards.offer.edit", defaultValue: "Edit"), enabled: !busy))
-      }
+      look.buttons.append(.init(id: "edit", title: String(localized: "chat.botCards.offer.edit", defaultValue: "Edit"), enabled: !busy))
     }
     return look
   }
@@ -139,7 +137,7 @@ extension ChatViewController {
     }
     switch action {
     case "later": answerOffer(item, offer.botId, "later")
-    case "edit": onEditBotOffer?(offer)
+    case "edit": editOffer(offer, proposer)
     case "create": createBot(item, offer, proposer, name: offer.name)
     case "rename":
       let sheet = ChatCardFieldSheet(
@@ -159,6 +157,16 @@ extension ChatViewController {
     default:
       openSheet(offer.name, subtitle: origin(offer, proposer), at: nil) { [weak self] in self?.offerGroups(offer) ?? [] }
     }
+  }
+
+  /// New bot filled from the card; the bot it makes answers it.
+  private func editOffer(_ offer: BotCreateOffer, _ proposer: Bot) {
+    guard let host = cards.host else { return }
+    let asked = offer.agent ?? proposer.agent
+    let seed = NewBotViewController.Seed(
+      name: offer.name, purpose: offer.purpose, agent: BotAgentChoices.known.contains(asked) ? asked : nil,
+      origin: origin(offer, proposer), offer: offer, askedBy: offer.agent == nil ? nil : proposer.name)
+    present(NewBotViewController.sheet(session: host, seed: seed) { _, _, _ in }, animated: true)
   }
 
   private func origin(_ offer: BotCreateOffer, _ proposer: Bot) -> String {
@@ -208,7 +216,9 @@ extension ChatViewController {
     let connected = offer.isConnected(bot.raw)
     // A connected one can still take in more places.
     let adds = connected && offer.addsAccess && offer.source != "google"
-    if connected, !adds {
+    // Google events don't go through Orca Cloud.
+    let paused = connected && offer.source != "google" && cards.host?.bots.connectorStatus == "signed-out"
+    if connected, !adds, !paused {
       return Look(
         mark: .source(offer.source), title: service, preview: String(localized: "bots.connectorOffer.connected", defaultValue: "Connected"))
     }
@@ -241,7 +251,7 @@ extension ChatViewController {
     look.problem = cards.problems[item.id]
     let busy = cards.isBusy(item.id)
     let host = cards.host?.name ?? "Orca"
-    if cards.host?.bots.connectorStatus == "signed-out", offer.source != "google" {
+    if paused {
       look.problem = look.problem ?? String(localized: "bots.connectorOffer.paused", defaultValue: "Paused until \(host) signs in to Orca.")
       look.problemIsAmber = cards.problems[item.id] == nil
     } else if onOpenBotPage != nil, !isShared(bot) {
@@ -267,7 +277,7 @@ extension ChatViewController {
             localized: "bots.connectorOffer.onComputer", defaultValue: "Connect it in Orca on your computer, from the card in this chat.")
         }
     }
-    if !adds, !dismissed { look.buttons.append(.init(id: "later", title: Self.notNow, enabled: !readOnly, busy: cards.isBusy(item.id, "later"))) }
+    if !connected, !dismissed { look.buttons.append(.init(id: "later", title: Self.notNow, enabled: !readOnly, busy: cards.isBusy(item.id, "later"))) }
     return look
   }
 
@@ -757,7 +767,7 @@ private final class ChatWebhookBlock: UIView, AnswerBlock {
 }
 
 extension BotTemplate {
-  fileprivate static func named(_ id: String) -> BotTemplate? { catalog.templates.first { $0.id == id } }
+  static func named(_ id: String) -> BotTemplate? { catalog.templates.first { $0.id == id } }
 }
 
 extension BotToolAdded {

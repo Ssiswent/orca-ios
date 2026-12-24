@@ -8,15 +8,18 @@ final class ChatMCPSheet: UITableViewController {
   private let agent: String
   private let host: String
   private let openPage: (URL, UIViewController) -> Void
+  /// The host's own list of servers, where it has one.
+  private let manage: (() -> UIViewController)?
   private var groups: [(source: String?, servers: [ChatMCPServer])] = []
   /// The address typed for an agent the browser can't reach.
   private var address = ""
 
-  init(panel: ChatMCPPanel, agent: String, host: String, openPage: @escaping (URL, UIViewController) -> Void) {
+  init(panel: ChatMCPPanel, agent: String, host: String, manage: (() -> UIViewController)?, openPage: @escaping (URL, UIViewController) -> Void) {
     self.panel = panel
     self.agent = agent
     self.host = host
     self.openPage = openPage
+    self.manage = manage
     super.init(style: .insetGrouped)
     title = String(localized: "chat.mcp.title", defaultValue: "MCP servers")
     panel.onOpenURL = { [weak self] url in self.map { $0.openPage(url, $0) } }
@@ -29,10 +32,29 @@ final class ChatMCPSheet: UITableViewController {
     navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
       self?.dismiss(animated: true)
     })
+    if let manage {
+      toolbarItems = [
+        .flexibleSpace(),
+        UIBarButtonItem(
+          title: String(localized: "chat.mcp.manage", defaultValue: "Manage MCP servers"),
+          primaryAction: UIAction { [weak self] _ in self?.navigationController?.pushViewController(manage(), animated: true) }),
+        .flexibleSpace(),
+      ]
+    }
     tableView.register(UITableViewCell.self, forCellReuseIdentifier: "server")
     tableView.keyboardDismissMode = .interactive
     refreshControl = UIRefreshControl(frame: .zero, primaryAction: UIAction { [weak self] _ in self?.load() })
     load()
+  }
+
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    navigationController?.setToolbarHidden(manage == nil, animated: animated)
+  }
+
+  override func viewWillDisappear(_ animated: Bool) {
+    super.viewWillDisappear(animated)
+    navigationController?.setToolbarHidden(true, animated: animated)
   }
 
   override func viewDidDisappear(_ animated: Bool) {
@@ -295,8 +317,10 @@ extension UIView {
 
 extension ChatViewController {
   func openMCP() {
+    let session = model.host.flatMap { $0.status?.supports(HostCapability.mcpServers) == true ? $0 : nil }
     let sheet = ChatMCPSheet(
-      panel: model.mcpPanel(), agent: model.agent.map(Self.agentName) ?? ChatDockView.unnamedAgent, host: model.host?.name ?? "Orca"
+      panel: model.mcpPanel(), agent: model.agent.map(Self.agentName) ?? ChatDockView.unnamedAgent, host: model.host?.name ?? "Orca",
+      manage: session.map { session in { McpServersViewController(session: session) } }
     ) { url, from in
       // The address it lands on may have to be copied back, which any browser allows.
       if PhoneSettings.linkOpenMode == .orcaBrowser {

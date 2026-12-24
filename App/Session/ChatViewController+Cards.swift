@@ -3,7 +3,7 @@ import UIKit
 
 /// A page of a bot's that a card leads to.
 enum ChatBotPage: Equatable {
-  case soul, memory, settings, tools
+  case soul, memory, settings, tools, addConnector
   case connector(source: String)
 }
 
