@@ -530,6 +530,8 @@ public struct SSHConnectionState: Sendable, Equatable {
   /// `disconnected`.
   public var status: String
   public var error: String?
+  /// The target's Orca server holds a stale lock only the desktop can clear.
+  public var needsServerRecovery = false
 
   public init(status: String, error: String? = nil) {
     self.status = status
@@ -541,13 +543,45 @@ public struct SSHConnectionState: Sendable, Equatable {
     if let target = json["targetId"]?.stringValue, target != targetId { return nil }
     self.status = status
     error = json["error"]?.stringValue
+    let serving = json["managedServer"]?["serving"]
+    needsServerRecovery =
+      json["managedServer"]?["kind"]?.stringValue == "managed" && serving?["state"]?.stringValue == "unverifiable"
+      && serving?["detail"]?.stringValue?.contains("--reclaim-stale-lock") == true
   }
 
   public var isConnected: Bool { status == "connected" }
   public var inProgress: Bool { ["connecting", "deploying-relay", "reconnecting"].contains(status) }
 }
 
+/// The desktop's settings a new workspace starts from.
+public struct NewWorkspaceSettings: Sendable, Equatable {
+  /// The computer new workspaces go to: `local` or `ssh:<target>`; nil when none is chosen.
+  public var defaultHostId: String?
+  /// The work item sources the desktop shows.
+  public var providers: [TaskProvider]
+
+  init(_ settings: JSONValue?) {
+    defaultHostId = settings?["defaultWorktreeHostId"]?.stringValue
+    providers = TaskHydration(settings: settings, ui: nil, glabInstalled: false, linearConnected: false).visibleTaskProviders
+  }
+
+  /// The same project on the default computer, when it is there.
+  public func preferred(over repo: Repo, among repos: [Repo]) -> Repo? {
+    guard let defaultHostId, repo.hostId != defaultHostId else { return nil }
+    return repos.first { $0.projectKey == repo.projectKey && $0.hostId == defaultHostId && !$0.isHidden }
+  }
+}
+
+extension Repo {
+  /// getRepoExecutionHostId: the computer the project runs on, as settings name it.
+  var hostId: String { executionHostId ?? connectionId.map { "ssh:\($0)" } ?? "local" }
+}
+
 extension HostAPI {
+  public func newWorkspaceSettings() async -> NewWorkspaceSettings {
+    NewWorkspaceSettings((try? await connection.request("settings.get", [:]))?["settings"])
+  }
+
   /// A project's branches matching a search (`repo.searchRefs`); an empty query lists recent ones.
   public func searchBranches(repoId: String, query: String, limit: Int = 20) async throws -> [BranchRef] {
     let reply = try await connection.request(

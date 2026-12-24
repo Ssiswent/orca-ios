@@ -99,6 +99,7 @@ final class SessionViewController: UIViewController, DetailPage {
 
   override func viewDidLoad() {
     super.viewDidLoad()
+    LastVisitedWorkspace.record(worktreeId, on: session)
     view.backgroundColor = Palette.bgBase
     navigationItem.largeTitleDisplayMode = .never
     // Built as it opens: its toggles read their current state.

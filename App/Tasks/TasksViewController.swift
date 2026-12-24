@@ -40,7 +40,6 @@ final class TasksViewController: UIViewController {
     var projectSortDescending = false
   }
 
-  private static let supportCapability = "mobile.tasks.v1"
   private static let jiraConnectCapability = "jira.mobile-connect.v1"
   /// On this phone for every desktop, as the official app keeps it.
   private static let hiddenSourcesKey = "orca.tasks.hiddenSources"
@@ -301,7 +300,7 @@ final class TasksViewController: UIViewController {
   private var isConnected: Bool { session.connectionState == .connected }
 
   /// An older desktop answers without what these lists need.
-  private var isSupported: Bool { session.status?.supports(Self.supportCapability) ?? true }
+  private var isSupported: Bool { session.status?.supports(HostCapability.tasks) ?? true }
 
   // MARK: Hydration
 

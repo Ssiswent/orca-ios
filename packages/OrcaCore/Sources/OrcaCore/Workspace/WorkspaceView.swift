@@ -15,6 +15,9 @@ public struct WorkspaceView: Sendable, Equatable {
   public var hideAutomationCreated = false
   public var hideCliCreated = false
   public var hideDetachedHead = false
+  public var hideOtherDevices = false
+  /// The host lets clients set `hideOtherDevices`; one that keeps it to itself has other devices' workspaces hidden.
+  public var sharesOtherDevices = true
   public var filterRepoIds: [String] = []
   /// Folded sections and parents, shared with the desktop's sidebar: `pinned`, `repo:<id>`, a status, `lineage:<id>`…
   public var collapsedGroups: Set<String> = []
@@ -32,6 +35,7 @@ public struct WorkspaceView: Sendable, Equatable {
       && a.hideSleeping == b.hideSleeping && a.alwaysShowDefaultBranch == b.alwaysShowDefaultBranch
       && a.hideDefaultBranch == b.hideDefaultBranch && a.hideAutomationCreated == b.hideAutomationCreated
       && a.hideCliCreated == b.hideCliCreated && a.hideDetachedHead == b.hideDetachedHead
+      && a.hideOtherDevices == b.hideOtherDevices && a.sharesOtherDevices == b.sharesOtherDevices
       && a.filterRepoIds == b.filterRepoIds && a.collapsedGroups == b.collapsedGroups && a.statuses.map(\.id) == b.statuses.map(\.id)
       && a.statuses.map(\.label) == b.statuses.map(\.label)
   }
@@ -57,7 +61,7 @@ public struct WorkspaceView: Sendable, Equatable {
   static let cachedFields = [
     "groupBy", "sortBy", "projectOrderBy", "hideSleepingWorkspaces", "alwaysShowDefaultBranchWorkspace",
     "hideDefaultBranchWorkspace", "hideAutomationGeneratedWorkspaces", "hideCliCreatedWorkspaces",
-    "hideDetachedHeadWorkspaces", "filterRepoIds", "collapsedGroups", "workspaceStatuses",
+    "hideDetachedHeadWorkspaces", "hideWorkspacesFromOtherDevices", "filterRepoIds", "collapsedGroups", "workspaceStatuses",
   ]
 
   init(_ ui: JSONValue) {
@@ -70,6 +74,8 @@ public struct WorkspaceView: Sendable, Equatable {
     hideAutomationCreated = ui["hideAutomationGeneratedWorkspaces"]?.boolValue ?? false
     hideCliCreated = ui["hideCliCreatedWorkspaces"]?.boolValue ?? false
     hideDetachedHead = ui["hideDetachedHeadWorkspaces"]?.boolValue ?? false
+    sharesOtherDevices = ui["hideWorkspacesFromOtherDevices"]?.boolValue != nil
+    hideOtherDevices = ui["hideWorkspacesFromOtherDevices"]?.boolValue ?? false
     filterRepoIds = (ui["filterRepoIds"]?.arrayValue ?? []).compactMap(\.stringValue)
     collapsedGroups = Set((ui["collapsedGroups"]?.arrayValue ?? []).compactMap(\.stringValue))
     let listed = (ui["workspaceStatuses"]?.arrayValue ?? []).compactMap { status -> (id: String, label: String)? in
@@ -105,6 +111,7 @@ public struct WorkspaceView: Sendable, Equatable {
       ("hideAutomationGeneratedWorkspaces", \.hideAutomationCreated),
       ("hideCliCreatedWorkspaces", \.hideCliCreated),
       ("hideDetachedHeadWorkspaces", \.hideDetachedHead),
+      ("hideWorkspacesFromOtherDevices", \.hideOtherDevices),
     ]
     for (key, path) in flags where self[keyPath: path] != other[keyPath: path] {
       patch[key] = .bool(other[keyPath: path])
@@ -122,18 +129,22 @@ public struct WorkspaceView: Sendable, Equatable {
     view.hideAutomationCreated = false
     view.hideCliCreated = false
     view.hideDetachedHead = false
+    view.hideOtherDevices = false
     view.filterRepoIds = []
     return view
   }
 
   public var activeFilterCount: Int {
-    [hideSleeping, hideDefaultBranch, hideAutomationCreated, hideCliCreated, hideDetachedHead, !filterRepoIds.isEmpty]
-      .filter { $0 }.count
+    [
+      hideSleeping, hideSleeping && !alwaysShowDefaultBranch, hideDefaultBranch, hideAutomationCreated, hideCliCreated,
+      hideDetachedHead, hideOtherDevices, !filterRepoIds.isEmpty,
+    ].filter { $0 }.count
   }
 
-  /// Whether the filters keep `row` (workspace-row-filters.ts). Folder workspaces follow none of them.
+  /// Whether the filters keep `row` (workspace-row-filters.ts). Folder workspaces follow only the devices one.
   public func keeps(_ row: Worktree, knownRepoIds: Set<String>) -> Bool {
     if row.isArchived { return false }
+    if row.otherClient && (hideOtherDevices || !sharesOtherDevices) { return false }
     if row.isFolderWorkspace { return true }
     if hideDefaultBranch && row.isDefaultBranch { return false }
     if hideAutomationCreated && row.automationCreated { return false }

@@ -2,6 +2,7 @@ import Foundation
 
 /// Capability strings a host advertises in `status.get`, for the features this client gates on them.
 public enum HostCapability {
+  public static let tasks = "mobile.tasks.v1"
   public static let botGroups = "bots.groups.v1"
   public static let botGroupAttachments = "bots.group-attachments.v1"
   public static let structuredChat = "agent-session.structured.v1"

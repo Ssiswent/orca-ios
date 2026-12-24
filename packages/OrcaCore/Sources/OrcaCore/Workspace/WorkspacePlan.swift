@@ -226,6 +226,7 @@ public struct HomeWorkspaceView: Sendable, Equatable {
     self.init()
     guard let data, let json = try? JSONDecoder().decode(JSONValue.self, from: data) else { return }
     if let settings = json["view"] { view = WorkspaceView(settings) }
+    view.sharesOtherDevices = true
     groupByComputer = json["groupByComputer"]?.boolValue ?? false
     visibleComputers = json["visibleComputers"]?.arrayValue?.compactMap(\.stringValue)
   }

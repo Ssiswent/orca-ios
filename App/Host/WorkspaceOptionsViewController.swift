@@ -26,18 +26,27 @@ final class WorkspaceOptionsViewController: UITableViewController {
     case groupBy
     case sortBy
     case projectOrder
-    case filter(String, WritableKeyPath<WorkspaceView, Bool>)
+    case clearProjects
+    /// A kind of workspace, on unless the view hides it.
+    case hidden(String, WritableKeyPath<WorkspaceView, Bool>)
+    case exceptDefaultBranch
   }
 
   private var workspaceView: WorkspaceView
   private let projects: [Project]
+  private let hasOtherDevices: Bool
   private let onChange: (WorkspaceView) -> Void
   /// nil on one computer's list, whose options are the desktop's.
   private var computers: Computers?
   private var sections: [(title: String?, rows: [Row])] = []
 
-  init(view: WorkspaceView, projects: [Project], computers: Computers? = nil, onChange: @escaping (WorkspaceView) -> Void) {
+  /// `hasOtherDevices`: the list holds workspaces made by another device, so they can be hidden.
+  init(
+    view: WorkspaceView, projects: [Project], hasOtherDevices: Bool = false, computers: Computers? = nil,
+    onChange: @escaping (WorkspaceView) -> Void
+  ) {
     workspaceView = view
+    self.hasOtherDevices = hasOtherDevices
     self.computers = computers
     self.projects = projects
     self.onChange = onChange
@@ -48,10 +57,12 @@ final class WorkspaceOptionsViewController: UITableViewController {
 
   /// The sheet, in its own navigation stack so option pages push inside it.
   static func sheet(
-    view: WorkspaceView, projects: [Project], computers: Computers? = nil, onChange: @escaping (WorkspaceView) -> Void
+    view: WorkspaceView, projects: [Project], hasOtherDevices: Bool = false, computers: Computers? = nil,
+    onChange: @escaping (WorkspaceView) -> Void
   ) -> UIViewController {
     let navigation = UINavigationController(
-      rootViewController: WorkspaceOptionsViewController(view: view, projects: projects, computers: computers, onChange: onChange))
+      rootViewController: WorkspaceOptionsViewController(
+        view: view, projects: projects, hasOtherDevices: hasOtherDevices, computers: computers, onChange: onChange))
     if let sheet = navigation.sheetPresentationController {
       sheet.detents = [.medium(), .large()]
       sheet.prefersGrabberVisible = true
@@ -62,10 +73,6 @@ final class WorkspaceOptionsViewController: UITableViewController {
   override func viewDidLoad() {
     super.viewDidLoad()
     title = String(localized: "hostScreen.workspaceOptionsSheet.workspaceOptions", defaultValue: "Workspace options")
-    if computers == nil {
-      navigationItem.subtitle = String(
-        localized: "hostScreen.workspaceOptionsSheet.syncedAcrossDevices", defaultValue: "Synced across your devices")
-    }
     navigationItem.largeTitleDisplayMode = .never
     navigationItem.leftBarButtonItem = UIBarButtonItem(
       title: String(localized: "hostScreen.workspaceOptionsSheet.reset", defaultValue: "Reset"),
@@ -103,41 +110,45 @@ final class WorkspaceOptionsViewController: UITableViewController {
 
   private var hidesComputers: Bool { computers.map { $0.shown.count < $0.choices.count } ?? false }
 
+  /// The saved filter names projects the Projects page can't change: it lists one or none, or none of those.
+  private var clearsProjects: Bool {
+    !workspaceView.filterRepoIds.isEmpty
+      && (projects.count <= 1 || !projects.contains { workspaceView.filterRepoIds.contains($0.id) })
+  }
+
+  private var offersOtherDevices: Bool { workspaceView.sharesOtherDevices && (hasOtherDevices || workspaceView.hideOtherDevices) }
+
   private func rebuild() {
     navigationItem.leftBarButtonItem?.isEnabled = workspaceView.activeFilterCount > 0 || hidesComputers
     sections = []
-    var show: [Row] = projects.count > 1 ? [.projects] : []
-    if let computers, computers.choices.count > 1 { show.insert(.computers, at: 0) }
-    if !show.isEmpty {
-      sections.append((String(localized: "hostScreen.workspaceOptionsSheet.show", defaultValue: "Show"), show))
-    }
+    var pages: [Row] = projects.count > 1 ? [.projects] : []
+    if let computers, computers.choices.count > 1 { pages.insert(.computers, at: 0) }
+    if clearsProjects { pages.append(.clearProjects) }
+    if !pages.isEmpty { sections.append((nil, pages)) }
     sections.append((String(localized: "hostScreen.workspaceOptionsSheet.groupBy", defaultValue: "Group by"), [.groupBy]))
     sections.append((nil, workspaceView.groupBy == "repo" && computers?.groups != true ? [.sortBy, .projectOrder] : [.sortBy]))
-    var filters: [Row] = [
-      .filter(String(localized: "hostScreen.workspaceOptionsSheet.hideSleeping", defaultValue: "Hide sleeping"), \.hideSleeping)
+    var show: [Row] = [
+      .hidden(String(localized: "hostScreen.workspaceOptionsSheet.showSleeping", defaultValue: "Sleeping"), \.hideSleeping)
     ]
     // The exemption only bites while sleeping workspaces are being swept.
-    if workspaceView.hideSleeping {
-      filters.append(
-        .filter(
-          String(localized: "hostScreen.workspaceOptionsSheet.exceptDefaultBranch", defaultValue: "Except default branch"),
-          \.alwaysShowDefaultBranch))
-    }
-    filters += [
-      .filter(
-        String(localized: "hostScreen.workspaceOptionsSheet.hideDefaultBranch", defaultValue: "Hide default branch"),
-        \.hideDefaultBranch),
-      .filter(
-        String(localized: "hostScreen.workspaceOptionsSheet.hideAutomationCreated", defaultValue: "Hide automation-created"),
+    if workspaceView.hideSleeping { show.append(.exceptDefaultBranch) }
+    show += [
+      .hidden(
+        String(localized: "hostScreen.workspaceOptionsSheet.showDefaultBranch", defaultValue: "Default branch"), \.hideDefaultBranch),
+      .hidden(
+        String(localized: "hostScreen.workspaceOptionsSheet.showAutomationWorkspaces", defaultValue: "Automations"),
         \.hideAutomationCreated),
-      .filter(
-        String(localized: "hostScreen.workspaceOptionsSheet.hideCliCreated", defaultValue: "Hide CLI-created"),
-        \.hideCliCreated),
-      .filter(
-        String(localized: "hostScreen.workspaceOptionsSheet.hideDetachedHead", defaultValue: "Hide detached HEAD"),
-        \.hideDetachedHead),
+      .hidden(String(localized: "hostScreen.workspaceOptionsSheet.showCliWorkspaces", defaultValue: "CLI"), \.hideCliCreated),
     ]
-    sections.append((String(localized: "hostScreen.workspaceOptionsSheet.filters", defaultValue: "Filters"), filters))
+    if offersOtherDevices {
+      show.append(
+        .hidden(
+          String(localized: "hostScreen.workspaceOptionsSheet.showOtherDevicesWorkspaces", defaultValue: "Other devices"),
+          \.hideOtherDevices))
+    }
+    show.append(
+      .hidden(String(localized: "hostScreen.workspaceOptionsSheet.showNoBranch", defaultValue: "No branch"), \.hideDetachedHead))
+    sections.append((String(localized: "hostScreen.workspaceOptionsSheet.show", defaultValue: "Show"), show))
     tableView.reloadData()
   }
 
@@ -192,7 +203,10 @@ final class WorkspaceOptionsViewController: UITableViewController {
     if listed.isEmpty || listed.count == projects.count {
       return String(localized: "hostScreen.workspaceOptionControls.allProjects", defaultValue: "All projects")
     }
-    return listed.count == 1 ? listed[0].name : "\(listed.count)/\(projects.count)"
+    if listed.count == 1 { return listed[0].name }
+    return String(
+      format: String(localized: "hostScreen.workspaceOptionControls.selectedCount", defaultValue: "%1$lld of %2$@"),
+      listed.count, "\(projects.count)")
   }
 
   // MARK: Table
@@ -269,22 +283,34 @@ final class WorkspaceOptionsViewController: UITableViewController {
         control.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -Spacing.sm),
       ])
       return cell
-    case .filter(let title, let path):
+    case .clearProjects:
+      content.text = String(localized: "hostScreen.workspaceOptionsSheet.clearProjectFilter", defaultValue: "Clear project filter")
+      content.textProperties.color = .tintColor
+    case .hidden(let title, let path):
       content.text = title
       cell.selectionStyle = .none
-      let toggle = UISwitch()
-      toggle.isOn = workspaceView[keyPath: path]
-      toggle.addAction(
-        UIAction { [weak self, weak toggle] _ in
-          guard let self, let toggle else { return }
-          var view = self.workspaceView
-          view[keyPath: path] = toggle.isOn
-          self.update(view)
-        }, for: .valueChanged)
-      cell.accessoryView = toggle
+      cell.accessoryView = toggle(!workspaceView[keyPath: path]) { $0[keyPath: path] = !$1 }
+    case .exceptDefaultBranch:
+      content.text = String(localized: "hostScreen.workspaceOptionsSheet.exceptDefaultBranch", defaultValue: "Except default branch")
+      content.directionalLayoutMargins.leading += Spacing.lg
+      cell.selectionStyle = .none
+      cell.accessoryView = toggle(workspaceView.alwaysShowDefaultBranch) { $0.alwaysShowDefaultBranch = $1 }
     }
     cell.contentConfiguration = content
     return cell
+  }
+
+  private func toggle(_ isOn: Bool, _ set: @escaping (inout WorkspaceView, Bool) -> Void) -> UISwitch {
+    let toggle = UISwitch()
+    toggle.isOn = isOn
+    toggle.addAction(
+      UIAction { [weak self, weak toggle] _ in
+        guard let self, let toggle else { return }
+        var view = workspaceView
+        set(&view, toggle.isOn)
+        update(view)
+      }, for: .valueChanged)
+    return toggle
   }
 
   override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
@@ -324,13 +350,20 @@ final class WorkspaceOptionsViewController: UITableViewController {
       page = OptionChoiceViewController(
         title: String(localized: "hostScreen.workspaceOptionsSheet.projects", defaultValue: "Projects"),
         choices: projects.map { OptionChoice(id: $0.id, title: $0.name) },
-        selected: Set(listed.isEmpty ? projects.map(\.id) : listed), multiple: true
+        selected: Set(listed.isEmpty ? projects.map(\.id) : listed), multiple: true,
+        all: String(localized: "hostScreen.workspaceOptionControls.allProjects", defaultValue: "All projects"),
+        searchPlaceholder: String(
+          localized: "hostScreen.workspaceOptionControls.searchProjectsPlaceholder", defaultValue: "Search projects…")
       ) { [weak self] picked in
         guard let self else { return }
         var view = self.workspaceView
         view.filterRepoIds = picked.count == self.projects.count ? [] : self.projects.map(\.id).filter(picked.contains)
         self.update(view)
       }
+    case .clearProjects:
+      var view = workspaceView
+      view.filterRepoIds = []
+      return update(view)
     default:
       return
     }
@@ -345,14 +378,23 @@ struct OptionChoice {
 }
 
 /// One option's page: its choices with a check, one or several.
-final class OptionChoiceViewController: UITableViewController {
+final class OptionChoiceViewController: UITableViewController, UISearchResultsUpdating {
   private let choices: [OptionChoice]
+  /// A first row checking every choice.
+  private let all: String?
+  private let searchPlaceholder: String?
+  private var query = ""
   private var selected: Set<String>
   private let multiple: Bool
   private let onPick: (Set<String>) -> Void
 
-  init(title: String, choices: [OptionChoice], selected: Set<String>, multiple: Bool, onPick: @escaping (Set<String>) -> Void) {
+  init(
+    title: String, choices: [OptionChoice], selected: Set<String>, multiple: Bool, all: String? = nil, searchPlaceholder: String? = nil,
+    onPick: @escaping (Set<String>) -> Void
+  ) {
     self.choices = choices
+    self.all = all
+    self.searchPlaceholder = searchPlaceholder
     self.selected = selected
     self.multiple = multiple
     self.onPick = onPick
@@ -371,26 +413,49 @@ final class OptionChoiceViewController: UITableViewController {
       title: String(localized: "hostScreen.workspaceOptionsSheet.done", defaultValue: "Done")
     ) { [weak self] _ in self?.dismiss(animated: true) }
     tableView.register(UITableViewCell.self, forCellReuseIdentifier: "choice")
+    if let searchPlaceholder {
+      let search = UISearchController(searchResultsController: nil)
+      search.searchResultsUpdater = self
+      search.obscuresBackgroundDuringPresentation = false
+      search.searchBar.placeholder = searchPlaceholder
+      navigationItem.searchController = search
+      navigationItem.hidesSearchBarWhenScrolling = false
+    }
   }
 
-  override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { choices.count }
+  func updateSearchResults(for searchController: UISearchController) {
+    query = searchController.searchBar.text?.trimmingCharacters(in: .whitespaces) ?? ""
+    tableView.reloadData()
+  }
+
+  /// The choices listed; nil stands for the row checking them all.
+  private var rows: [OptionChoice?] {
+    guard query.isEmpty else { return choices.filter { $0.title.localizedStandardContains(query) } }
+    return (all == nil ? [] : [nil]) + choices
+  }
+
+  override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { rows.count }
 
   override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-    let choice = choices[indexPath.row]
+    let choice = rows[indexPath.row]
     let cell = tableView.dequeueReusableCell(withIdentifier: "choice", for: indexPath)
     var content = UIListContentConfiguration.subtitleCell()
-    content.text = choice.title
-    content.secondaryText = choice.detail
+    content.text = choice?.title ?? all
+    content.secondaryText = choice?.detail
     content.secondaryTextProperties.color = Palette.textSecondary
     cell.contentConfiguration = content
-    cell.accessoryType = selected.contains(choice.id) ? .checkmark : .none
+    cell.accessoryType = (choice.map { selected.contains($0.id) } ?? (selected.count == choices.count)) ? .checkmark : .none
     return cell
   }
 
   override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
   Haptics.select()
     tableView.deselectRow(at: indexPath, animated: true)
-    let id = choices[indexPath.row].id
+    guard let id = rows[indexPath.row]?.id else {
+      selected = Set(choices.map(\.id))
+      tableView.reloadData()
+      return onPick(selected)
+    }
     if multiple {
       // At least one stays checked; none listed would mean all again.
       if selected.contains(id) {

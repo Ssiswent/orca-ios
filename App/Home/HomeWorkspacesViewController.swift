@@ -168,7 +168,7 @@ final class HomeWorkspacesViewController: UIViewController {
     }
     let choices = model.orderedHosts.map { OptionChoice(id: $0.id.uuidString, title: model.session(for: $0.id)?.name ?? $0.name) }
     return WorkspaceOptionsViewController.sheet(
-      view: options.view, projects: projects,
+      view: options.view, projects: projects, hasOtherDevices: sources.contains { $0.rows.contains(where: \.otherClient) },
       computers: .init(choices: choices, shown: options.shown(of: computers), groups: options.groupByComputer) { [weak self] shown, groups in
         self?.change {
           $0.visibleComputers = shown

@@ -110,7 +110,11 @@ final class NewWorkspaceViewController: UITableViewController {
   /// The picked SSH project's connection.
   private var ssh: SSHConnectionState?
   private var sshFor: String?
-  private var connecting = false
+  /// Targets being connected, so leaving a project and coming back still shows it.
+  private var connectingTargets = Set<String>()
+  private var connecting: Bool { repo?.connectionId.map(connectingTargets.contains) ?? false }
+  /// Once a page has been opened from here, the project is the user's choice.
+  private var touched = false
 
   private let createButton = UIButton(configuration: .prominentGlass())
   private let errorLabel = UILabel()
@@ -118,6 +122,8 @@ final class NewWorkspaceViewController: UITableViewController {
 
   /// A task the form was opened for.
   private let initialStart: WorkspaceStart?
+  /// The form picked the project itself, so the desktop's default computer may move it.
+  private let choosesProject: Bool
 
   /// The folder workspace the new one is attached to, whose name it takes.
   struct Parent {
@@ -141,7 +147,12 @@ final class NewWorkspaceViewController: UITableViewController {
       case .workItem(let item), .gitlab(let item): item.repoId
       default: nil
       }
-    repo = session.repos.first { $0.id == taskRepo } ?? projects.first ?? visible.first ?? session.repos.first
+    let lastVisited = LastVisitedWorkspace.id(on: session).flatMap(session.worktree(id:))?.repoId
+    repo =
+      session.repos.first { $0.id == taskRepo }
+      ?? (projects.isEmpty ? visible : projects).first { $0.id == lastVisited && !$0.isHidden }
+      ?? projects.first ?? visible.first ?? session.repos.first
+    choosesProject = start == nil && parent == nil && projects.count != 1
     super.init(style: .insetGrouped)
     note = UserDefaults.standard.string(forKey: noteKey) ?? ""
     // A kept note opens Options, so it isn't sent unseen.
@@ -351,11 +362,20 @@ final class NewWorkspaceViewController: UITableViewController {
       async let linear = try? api.linearAccount()
       async let jira = try? api.jiraAccount()
       async let trusted = api.orcaHookTrust()
+      let settings = await api.newWorkspaceSettings()
+      if choosesProject, !touched, name.isEmpty, start == .name, group == nil, let repo,
+        let preferred = settings.preferred(over: repo, among: session.repos)
+      {
+        select(preferred)
+      }
+      let shown = settings.providers
       let (sshLabels, gitlabInstalled, linearAccount, jiraAccount, trust) = await (labels, gitlab, linear, jira, trusted)
       self.sshLabels = sshLabels
       self.trust = trust
       availability = WorkspaceSourceAvailability(
-        gitlab: gitlabInstalled, linear: linearAccount?.connected == true, jira: jiraAccount?.connected == true,
+        tasksSupported: session.status?.supports(HostCapability.tasks) ?? true, github: shown.contains(.github),
+        gitlab: gitlabInstalled && shown.contains(.gitlab), linear: linearAccount?.connected == true && shown.contains(.linear),
+        jira: jiraAccount?.connected == true && shown.contains(.jira),
         linearWorkspaceId: linearAccount?.selectedWorkspaceId, jiraSites: jiraAccount?.sites ?? [],
         jiraSiteId: jiraAccount?.selection)
       tableView.reloadData()
@@ -470,7 +490,7 @@ final class NewWorkspaceViewController: UITableViewController {
 
   private func connectSSH() {
     guard let targetId = repo?.connectionId, !connecting else { return }
-    connecting = true
+    connectingTargets.insert(targetId)
     ssh = SSHConnectionState(status: "connecting")
     refresh()
     let api = session.api
@@ -486,7 +506,7 @@ final class NewWorkspaceViewController: UITableViewController {
             or: String(
               localized: "newWorkspace.errors.sshConnectFailed", defaultValue: "Failed to connect to SSH repository.")))
       }
-      connecting = false
+      connectingTargets.remove(targetId)
       guard sshFor == targetId else { return }
       ssh = state
       refresh()
@@ -1100,6 +1120,7 @@ final class NewWorkspaceViewController: UITableViewController {
   }
 
   private func push(_ controller: UIViewController, large: Bool = false) {
+    touched = true
     view.endEditing(true)
     if large, let sheet = navigationController?.sheetPresentationController {
       sheet.animateChanges { sheet.selectedDetentIdentifier = .large }
@@ -1181,7 +1202,12 @@ final class NewWorkspaceViewController: UITableViewController {
   /// What a section adds below its rows: why SSH failed, what a picked source brings with it, what the branch choice does.
   private func note(for section: Section) -> String? {
     switch section {
-    case .ssh: return ssh?.error
+    case .ssh:
+      let recovery = String(
+        localized: "components.newWorkspaceSshConnectionField.serverRecovery",
+        defaultValue: "Its server needs recovering from the desktop: Settings → SSH hosts → Recover server.")
+      let lines = [ssh?.error, ssh?.needsServerRecovery == true ? recovery : nil].compactMap(\.self)
+      return lines.isEmpty ? nil : lines.joined(separator: "\n")
     case .start:
       if base?.forkMayRefusePush == true {
         return String(

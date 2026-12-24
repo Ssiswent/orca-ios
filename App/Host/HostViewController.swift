@@ -28,6 +28,7 @@ final class HostViewController: UIViewController {
   private var unfoldedSections: Set<Section> = []
   private var foldedCounts: [Section: Int] = [:]
   private var foldedBots: Set<String> = []
+  private var revealed: String?
   private var placements: [String: WorkspacePlan.Row] = [:]
   private var planned: [Section: WorkspacePlan.Section] = [:]
   private var query = ""
@@ -93,6 +94,22 @@ final class HostViewController: UIViewController {
     }
   }
 
+  override func viewIsAppearing(_ animated: Bool) {
+    super.viewIsAppearing(animated)
+    revealLastVisited()
+  }
+
+  /// Brings the workspace this phone last opened into view, once each time it changes.
+  private func revealLastVisited() {
+    guard let id = LastVisitedWorkspace.id(on: session), id != revealed, query.isEmpty,
+      let path = dataSource.indexPath(for: .worktree(id))
+    else { return }
+    revealed = id
+    collection.layoutIfNeeded()
+    guard !collection.indexPathsForVisibleItems.contains(path) else { return }
+    collection.scrollToItem(at: path, at: .centeredVertically, animated: false)
+  }
+
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
     navigationController?.setToolbarHidden(true, animated: animated)
@@ -151,7 +168,9 @@ final class HostViewController: UIViewController {
       projects.append(.init(id: worktree.repoId, name: session.repo(id: worktree.repoId)?.displayName ?? worktree.repo))
     }
     present(
-      WorkspaceOptionsViewController.sheet(view: workspaceView, projects: projects) { [weak self] view in
+      WorkspaceOptionsViewController.sheet(
+        view: workspaceView, projects: projects, hasOtherDevices: session.worktrees.contains(where: \.otherClient)
+      ) { [weak self] view in
         self?.setWorkspaceView(view)
       }, animated: true)
   }
