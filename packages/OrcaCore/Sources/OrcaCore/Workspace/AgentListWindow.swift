@@ -111,6 +111,13 @@ public struct AgentListWindow: Sendable {
     public var remaining: Int { open ? section.rows.count - shown : 0 }
   }
 
-  public var sections: [Section]
-  public var groupsRemaining: Int
+  public var sections: [Section] = []
+  public var groupsRemaining = 0
+
+  public init() {}
+
+  init(sections: [Section], groupsRemaining: Int) {
+    self.sections = sections
+    self.groupsRemaining = groupsRemaining
+  }
 }
