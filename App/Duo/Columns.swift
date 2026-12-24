@@ -1,0 +1,197 @@
+import UIKit
+
+/// A page that opens beside the list on a wide screen (an unfolded iPhone Duo, an iPad) instead of over it.
+@MainActor
+protocol DetailPage: UIViewController {}
+
+/// One home tab on any screen: its list, and on a wide screen the page opened from it alongside.
+///
+/// Folded, or on a narrow phone, this is the list's navigation stack and nothing else. Unfolded, a `DetailPage`
+/// pushed from the list lands in the second column; folding again puts it back on top of the list, so the page
+/// someone was reading stays in front through either move.
+final class ColumnsController: UISplitViewController, UISplitViewControllerDelegate {
+  let list: ListNavigationController
+  /// Set while the system moves pages between columns, so the list doesn't reroute them.
+  fileprivate var movingColumns = false
+  private var hinge: Any?
+  /// The list's stack as it should be once folded, noted just before the system merges the columns.
+  private var foldedStack: [UIViewController]?
+  /// The crease's centre in this view while the device is held partly open, else nil.
+  private var crease: CGFloat?
+
+  /// The list's width with the device flat: a third of the screen, never narrower than a phone's list reads well.
+  private static let flatListFraction: CGFloat = 0.38
+
+  init(list: ListNavigationController) {
+    self.list = list
+    super.init(style: .doubleColumn)
+    delegate = self
+    preferredDisplayMode = .oneBesideSecondary
+    preferredSplitBehavior = .tile
+    presentsWithGesture = false
+    displayModeButtonVisibility = .never
+    minimumPrimaryColumnWidth = 300
+    maximumPrimaryColumnWidth = 520
+    preferredPrimaryColumnWidthFraction = Self.flatListFraction
+    setViewController(list, for: .primary)
+    setViewController(EmptyDetailViewController(), for: .secondary)
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    view.backgroundColor = Palette.bgBase
+    if #available(iOS 27.1, *) {
+      // Held partly open like a book, each half of the screen is its own page: the list ends at the crease.
+      let hinge = UIHingeInteraction { [weak self] _, _ in self?.followCrease() }
+      view.addInteraction(hinge)
+      self.hinge = hinge
+    }
+  }
+
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    followCrease()
+  }
+
+  private func followCrease() {
+    var found: CGFloat?
+    if #available(iOS 27.1, *), !isCollapsed {
+      // A crease running top to bottom; one running side to side divides each column instead (the chat handles it).
+      if let region = view.reservedRegions(kind: .division).first(where: { $0.isActive && $0.frame.height > $0.frame.width }) {
+        found = region.frame.midX
+      }
+    }
+    guard found != crease else { return }
+    crease = found
+    UIView.animate(withDuration: 0.3) { [self] in
+      if let found {
+        preferredPrimaryColumnWidth = found
+      } else {
+        preferredPrimaryColumnWidth = UISplitViewController.automaticDimension
+        preferredPrimaryColumnWidthFraction = Self.flatListFraction
+      }
+      view.layoutIfNeeded()
+    }
+  }
+
+  /// Opens a page in the second column, replacing whatever was open there.
+  func showDetail(_ page: UIViewController) {
+    setViewController(page, for: .secondary)
+    show(.secondary)
+  }
+
+  /// Back to the placeholder: the page on show went away (its workspace was deleted, its tab closed).
+  func closeDetail() {
+    setViewController(EmptyDetailViewController(), for: .secondary)
+  }
+
+  /// The second column's own stack, when the columns are side by side.
+  var detailNavigation: UINavigationController? {
+    isCollapsed ? nil : viewController(for: .secondary)?.navigationController
+  }
+
+  /// The page in front in the second column, if one is open.
+  var detailPage: UIViewController? {
+    guard let top = detailNavigation?.viewControllers.first, !(top is EmptyDetailViewController) else { return nil }
+    return top
+  }
+
+  // MARK: Folding and unfolding
+
+  func splitViewController(
+    _ svc: UISplitViewController, topColumnForCollapsingToProposedTopColumn proposedTopColumn: UISplitViewController.Column
+  ) -> UISplitViewController.Column {
+    movingColumns = true
+    // The system's own merge drops pages pushed on the list, so the folded stack is put together here:
+    // the list's pages, then whatever was open beside them.
+    let secondary = viewController(for: .secondary)
+    let beside = secondary?.navigationController?.viewControllers ?? [secondary].compactMap { $0 }
+    foldedStack = list.viewControllers + beside.filter { !($0 is EmptyDetailViewController) }
+    return .primary
+  }
+
+  func splitViewControllerDidCollapse(_ svc: UISplitViewController) {
+    if let foldedStack, foldedStack.map(ObjectIdentifier.init) != list.viewControllers.map(ObjectIdentifier.init) {
+      // Out of the second column before they join the list's stack: a page has one parent.
+      if foldedStack.count > list.viewControllers.count { setViewController(EmptyDetailViewController(), for: .secondary) }
+      list.setViewControllers(foldedStack, animated: false)
+    }
+    foldedStack = nil
+    movingColumns = false
+  }
+
+  func splitViewController(
+    _ svc: UISplitViewController, displayModeForExpandingToProposedDisplayMode proposedDisplayMode: UISplitViewController.DisplayMode
+  ) -> UISplitViewController.DisplayMode {
+    movingColumns = true
+    return .oneBesideSecondary
+  }
+
+  func splitViewControllerDidExpand(_ svc: UISplitViewController) {
+    defer { movingColumns = false }
+    // Unfolded while a detail page was on top of the list: it moves beside the list with everything pushed on it.
+    let stack = list.viewControllers
+    guard let index = stack.firstIndex(where: { $0 is DetailPage }), index > 0 else { return }
+    let moved = Array(stack[index...])
+    list.setViewControllers(Array(stack[..<index]), animated: false)
+    setViewController(moved[0], for: .secondary)
+    if moved.count > 1, let navigation = moved[0].navigationController {
+      navigation.setViewControllers(moved, animated: false)
+    }
+  }
+}
+
+/// A tab's list stack. On a wide screen it hands detail pages to the column beside it.
+final class ListNavigationController: UINavigationController {
+  private var columns: ColumnsController? { splitViewController as? ColumnsController }
+
+  override func pushViewController(_ viewController: UIViewController, animated: Bool) {
+    if let columns, !columns.isCollapsed, !columns.movingColumns, viewController is DetailPage, !viewControllers.isEmpty {
+      columns.showDetail(viewController)
+      return
+    }
+    super.pushViewController(viewController, animated: animated)
+  }
+
+  override func popToRootViewController(animated: Bool) -> [UIViewController]? {
+    if let columns, !columns.isCollapsed { columns.closeDetail() }
+    return super.popToRootViewController(animated: animated)
+  }
+}
+
+/// What the second column shows before anything is opened: the mark, and nothing to read.
+final class EmptyDetailViewController: UIViewController {
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    view.backgroundColor = Palette.bgBase
+    let mark = OrcaLogoView(size: 56)
+    mark.alpha = 0.18
+    mark.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(mark)
+    NSLayoutConstraint.activate([
+      mark.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
+      mark.centerYAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerYAnchor),
+    ])
+  }
+}
+
+extension UIViewController {
+  /// The list stack of the tab this page belongs to, whichever column the page is in.
+  var listNavigation: UINavigationController? {
+    if let columns = splitViewController as? ColumnsController { return columns.list }
+    return navigationController
+  }
+
+  /// Leaves this page: back on a phone; on a wide screen, where it has the column to itself, the column empties.
+  func closePage(animated: Bool = true) {
+    if let columns = splitViewController as? ColumnsController, !columns.isCollapsed,
+      let navigation = navigationController, navigation !== columns.list, navigation.viewControllers.first === self
+    {
+      columns.closeDetail()
+    } else {
+      navigationController?.popViewController(animated: animated)
+    }
+  }
+}

@@ -142,7 +142,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     if let welcome = tabs.presentedViewController as? WelcomeViewController { WelcomeViewController.seen = true; welcome.dismiss(animated: false) }
     tabs.presentedViewController?.dismiss(animated: false)
     tabs.selectedTab = tabs.tabs.first
-    guard let navigation = tabs.selectedViewController as? UINavigationController else { return }
+    guard let navigation = tabs.selectedList else { return }
     navigation.popToRootViewController(animated: false)
     navigation.pushViewController(HostViewController(session: session), animated: false)
     navigation.pushViewController(SessionViewController(session: session, worktreeId: worktreeId), animated: true)

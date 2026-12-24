@@ -56,12 +56,12 @@ final class HomeTabController: UITabBarController {
       let tab = UITab(
         title: homeTab.title, image: homeTab.icon.image(size: 24, strokeWidth: 2), identifier: homeTab.rawValue
       ) { [weak self] _ in
-        let navigation = UINavigationController(rootViewController: self?.root(for: homeTab) ?? UIViewController())
+        let navigation = ListNavigationController(rootViewController: self?.root(for: homeTab) ?? UIViewController())
         navigation.navigationBar.prefersLargeTitles = true
         // A tab's title shares the row with its buttons (home/tabs/MobileHomeTabHeader.tsx): 22 pt bold, -0.4 pt
         // tracking, never iOS's 34 pt large title.
         navigation.navigationBar.largeTitleTextAttributes = HomeTab.titleAttributes
-        return navigation
+        return ColumnsController(list: navigation)
       }
       tabsByID[homeTab] = tab
       return tab
@@ -93,15 +93,18 @@ final class HomeTabController: UITabBarController {
     if HomeTab.hidden.contains(homeTab) {
       let page = root(for: homeTab)
       if let hostId, let scoped = page as? HostScoped { scoped.show(hostId: hostId) }
-      (selectedTab?.viewController as? UINavigationController)?.pushViewController(page, animated: true)
+      selectedList?.pushViewController(page, animated: true)
       return
     }
     guard let tab = tabsByID[homeTab] else { return }
     selectedTab = tab
-    let navigation = tab.viewController as? UINavigationController
+    let navigation = (tab.viewController as? ColumnsController)?.list
     navigation?.popToRootViewController(animated: false)
     if let hostId, let root = navigation?.viewControllers.first as? HostScoped { root.show(hostId: hostId) }
   }
+
+  /// The list stack of the tab on screen.
+  var selectedList: ListNavigationController? { (selectedTab?.viewController as? ColumnsController)?.list }
 
   func setBadge(_ count: Int, on homeTab: HomeTab) {
     tabsByID[homeTab]?.badgeValue = count > 0 ? (count > 99 ? "99+" : "\(count)") : nil

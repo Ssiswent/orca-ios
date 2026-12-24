@@ -3,7 +3,7 @@ import UIKit
 
 /// A workspace's session (session/MobileSessionRouteScreen.tsx): the system navigation bar with the branch
 /// as subtitle, the official tab strip, and the active tab's content (a chat for agent sessions).
-final class SessionViewController: UIViewController {
+final class SessionViewController: UIViewController, DetailPage {
   private let session: HostSession
   private let worktreeId: String
   private let strip = SessionTabStrip()
@@ -196,7 +196,7 @@ final class SessionViewController: UIViewController {
       terminalChatChoices = terminalChatChoices.filter { terminalIDs.contains($0.key) }
     }
     if next.removed {
-      navigationController?.popViewController(animated: true)
+      closePage()
       return
     }
     if let tab = next.agentTab(sessionId: focusSessionId, paneKey: focusPaneKey) {
