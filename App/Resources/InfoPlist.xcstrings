@@ -21,6 +21,54 @@
             "state": "translated",
             "value": "允許 Orca 使用相機掃描 QR 碼。"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca erlauben, die Kamera zum Scannen von QR-Codes zu verwenden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permite que Orca use la cámara para escanear códigos QR."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autorisez Orca à utiliser l'appareil photo pour scanner des QR codes."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QR コードをスキャンするため、Orca にカメラの使用を許可してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca가 QR 코드를 스캔할 수 있도록 카메라 사용을 허용하세요."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permita que o Orca use a câmera para ler códigos QR."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешите Orca использовать камеру для сканирования QR-кодов."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca'nın QR kodlarını taramak için kamerayı kullanmasına izin verin."
+          }
         }
       }
     },
@@ -43,6 +91,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Orca 會透過區域網路連線至桌面版應用程式。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca verbindet sich über das LAN mit der Desktop-App."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca se conecta a la aplicación de escritorio en tu LAN."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca se connecte à l'application sur votre ordinateur via votre LAN."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca は LAN 上のデスクトップアプリに接続します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca는 LAN을 통해 데스크톱 앱에 연결합니다."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Orca se conecta ao aplicativo para desktop na sua rede local (LAN)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca подключается к настольному приложению в вашей локальной сети."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca, yerel ağınızdaki masaüstü uygulamasına bağlanır."
           }
         }
       }
@@ -67,6 +163,54 @@
             "state": "translated",
             "value": "允許 Orca 使用麥克風進行語音聽寫，在此手機或已配對的電腦上轉寫。"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlaube Orca, dein Mikrofon für Sprachdiktat zu verwenden. Es wird auf diesem Telefon oder auf deinem gekoppelten Computer transkribiert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permite que Orca use tu micrófono para el dictado por voz, transcrito en este teléfono o en tu ordenador vinculado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autorisez Orca à utiliser votre micro pour la dictée vocale, transcrite sur ce téléphone ou sur votre ordinateur associé."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音声入力のためにマイクを使用します。文字起こしはこの端末またはペアリングしたコンピュータで行われます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음성 받아쓰기에 마이크를 사용하도록 Orca를 허용합니다. 받아쓰기는 이 휴대폰 또는 페어링된 컴퓨터에서 이루어집니다."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permita que o Orca use seu microfone para ditado por voz, transcrito neste celular ou no seu computador pareado."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешите Orca использовать микрофон для голосовой диктовки. Речь распознаётся на этом телефоне или на связанном компьютере."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca’nın sesli dikte için mikrofonunuzu kullanmasına izin verin; konuşma bu telefonda veya eşlenmiş bilgisayarınızda yazıya dökülür."
+          }
         }
       }
     },
@@ -90,6 +234,54 @@
             "state": "translated",
             "value": "允許 Orca 將工作階段中的影像儲存到「照片」。"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca erlauben, Bilder aus deinen Sitzungen in Fotos zu sichern."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permite que Orca guarde imágenes de tus sesiones en Fotos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autorisez Orca à enregistrer des images de vos sessions dans Photos."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッションの画像を写真に保存するため、Orca に写真への追加を許可してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "세션의 이미지를 사진 앱에 저장할 수 있도록 Orca를 허용하세요."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permita que o Orca salve imagens das suas sessões no app Fotos."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешите Orca сохранять изображения из ваших сессий в Фото."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca'nın oturumlarınızdaki görselleri Fotoğraflar'a kaydetmesine izin verin."
+          }
         }
       }
     },
@@ -112,6 +304,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "允許 Orca 將圖庫中的照片附加至已配對電腦上的終端機工作階段。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca erlauben, Fotos aus der Mediathek an eine Terminal-Sitzung auf dem gekoppelten Desktop anzuhängen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permite que Orca adjunte fotos de tu fototeca a una sesión de terminal en tu escritorio emparejado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autorisez Orca à joindre des photos de votre photothèque à une session de terminal sur votre ordinateur appairé."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ペアリング済みのデスクトップのターミナルセッションに写真を添付するため、Orca に写真ライブラリへのアクセスを許可してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca가 사진 보관함의 사진을 페어링된 데스크톱의 터미널 세션에 첨부할 수 있도록 허용하세요."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permita que o Orca anexe fotos da sua biblioteca a uma sessão de terminal no seu desktop pareado."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешите Orca прикреплять фотографии из медиатеки к сессии терминала на связанном компьютере."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca'nın arşivinizdeki fotoğrafları eşleştirdiğiniz masaüstü bilgisayardaki bir terminal oturumuna eklemesine izin verin."
           }
         }
       }

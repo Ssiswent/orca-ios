@@ -35,6 +35,14 @@ enum AppLanguage: String, CaseIterable {
   case english = "en"
   case simplifiedChinese = "zh-Hans"
   case traditionalChinese = "zh-Hant"
+  case korean = "ko"
+  case japanese = "ja"
+  case spanish = "es"
+  case french = "fr"
+  case portuguese = "pt"
+  case russian = "ru"
+  case turkish = "tr"
+  case german = "de"
 
   private static let key = "orca.uiLanguage"
 
@@ -57,6 +65,14 @@ enum AppLanguage: String, CaseIterable {
     case .english: "English"
     case .simplifiedChinese: "中文（简体）"
     case .traditionalChinese: "繁體中文（台灣）"
+    case .korean: "한국어"
+    case .japanese: "日本語"
+    case .spanish: "Español"
+    case .french: "Français"
+    case .portuguese: "Português (Brasil)"
+    case .russian: "Русский"
+    case .turkish: "Türkçe"
+    case .german: "Deutsch"
     }
   }
 
@@ -140,28 +156,33 @@ final class AppearanceViewController: SettingsPageViewController {
           }
         }),
       Section(
-        header: String(localized: "settings.appearance.language.heading", defaultValue: "LANGUAGE"),
-        footer: String(
-          localized: "settings.appearance.language.description",
-          defaultValue: "System follows this device’s language. Permission prompts always use the device language."),
-        rows: AppLanguage.allCases.map { choice in
-          let title =
-            choice == .system
-            ? String(
-              format: String(localized: "settings.appearance.language.systemWithCurrent", defaultValue: "System (%1$@)"),
-              AppLanguage.systemResolved.nativeName)
-            : choice.nativeName
-          return .check(title: title, checked: choice == language) { [weak self] in
-            guard choice != AppLanguage.current else { return }
-            AppLanguage.current = choice
-            self?.rebuild()
-            self?.showAlert(
-              title: String(localized: "orcaios.language.restartTitle", defaultValue: "Reopen Orca to change the language"),
-              message: String(
-                localized: "orcaios.language.restartMessage",
-                defaultValue: "Close Orca from the app switcher and open it again. Until then, Orca keeps its current language."))
-          }
-        }),
+        footer: String(localized: "settings.appearance.language.footer", defaultValue: "Permission prompts use the device language."),
+        rows: [
+          .menu(
+            title: String(localized: "settings.appearance.language.heading", defaultValue: "Language"),
+            value: Self.title(language),
+            options: AppLanguage.allCases.map { choice in
+              Option(title: Self.title(choice), selected: choice == language) { [weak self] in self?.choose(choice) }
+            })
+        ]),
     ]
+  }
+
+  private static func title(_ language: AppLanguage) -> String {
+    guard language == .system else { return language.nativeName }
+    return String(
+      format: String(localized: "settings.appearance.language.systemWithCurrent", defaultValue: "System (%1$@)"),
+      AppLanguage.systemResolved.nativeName)
+  }
+
+  private func choose(_ language: AppLanguage) {
+    guard language != AppLanguage.current else { return }
+    AppLanguage.current = language
+    rebuild()
+    showAlert(
+      title: String(localized: "orcaios.language.restartTitle", defaultValue: "Reopen Orca to change the language"),
+      message: String(
+        localized: "orcaios.language.restartMessage",
+        defaultValue: "Close Orca from the app switcher and open it again. Until then, Orca keeps its current language."))
   }
 }

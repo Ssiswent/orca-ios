@@ -49,7 +49,9 @@ enum HostText {
       let values: [CVarArg] = (1..<max(1, match.numberOfRanges)).compactMap { index in
         Range(match.range(at: index), in: string).map { String(string[$0]) as NSString }
       }
-      said.append(String(format: Bundle.main.localizedString(forKey: template.key, value: nil, table: nil), arguments: values))
+      let translation = Bundle.main.localizedString(forKey: template.key, value: nil, table: nil)
+      // Not every language has every sentence; one it lacks stays as the host wrote it.
+      said.append(translation == template.key ? String(string[..<end]) : String(format: translation, arguments: values))
       rest = string[end...].drop(while: \.isWhitespace)
     }
     return said.joined(separator: language.hasPrefix("zh") || language.hasPrefix("ja") ? "" : " ")
