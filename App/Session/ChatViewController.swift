@@ -427,13 +427,18 @@ final class ChatViewController: UIViewController {
       // One line stays one line; words over several take more or fewer.
       for (line, known) in heights { guesses[line] = known.height > 48 ? max(48, known.height * scale) : known.height }
       heights.removeAll()
-      relayout()
-      // As the columns beside it move, the list skips that pass; asked again after the layout, it takes the new width.
-      DispatchQueue.main.async { [weak self] in
-        guard let self else { return }
+      if SplitResize.isLive {
+        relayoutLive()
+      } else {
+        measuresLive = false
         relayout()
-        fitPinRoom()
-        if followsBottom, !isPinning { scrollToBottom(animated: false) }
+        // As the columns beside it move, the list skips that pass; asked again after the layout, it takes the new width.
+        DispatchQueue.main.async { [weak self] in
+          guard let self else { return }
+          relayout()
+          fitPinRoom()
+          if followsBottom, !isPinning { scrollToBottom(animated: false) }
+        }
       }
     }
     if tailInset != bottom {
@@ -1216,6 +1221,42 @@ final class ChatViewController: UIViewController {
     guard isViewLoaded, dataSource != nil else { return }
     measureNear()
     let anchor = followsBottom ? visibleAnchor() : heldAnchor
+    collection.collectionViewLayout.invalidateLayout()
+    collection.layoutIfNeeded()
+    hold(anchor)
+  }
+
+  /// Unmeasured rows keep a guess: the line beside the chat is being dragged.
+  private var measuresLive = false
+  private var watchesLive = false
+
+  @objc private func liveEnded() {
+    guard measuresLive else { return }
+    measuresLive = false
+    relayout()
+  }
+
+  /// One width of many on the line's way: only the rows in view are measured for it, the rest when it rests.
+  private func relayoutLive() {
+    guard isViewLoaded, dataSource != nil else { return }
+    if !watchesLive {
+      watchesLive = true
+      NotificationCenter.default.addObserver(self, selector: #selector(liveEnded), name: SplitResize.didEnd, object: nil)
+    }
+    measuresLive = true
+    let width = collection.bounds.width
+    let lines = projection.lines
+    if width > 0, let start = readerIndex, lines.indices.contains(start) {
+      let room = collection.bounds.height
+      for side in [Array(lines[...start].reversed()), Array(lines[(start + 1)...])] {
+        var covered: CGFloat = 0
+        for line in side {
+          guard covered < room else { break }
+          covered += heights[line]?.height ?? measure(line, width)
+        }
+      }
+    }
+    let anchor = followsBottom ? nil : heldAnchor
     collection.collectionViewLayout.invalidateLayout()
     collection.layoutIfNeeded()
     hold(anchor)
@@ -2464,7 +2505,7 @@ extension ChatViewController: UICollectionViewDelegateFlowLayout {
     let width = collectionView.bounds.width
     guard width > 0, let line = dataSource.itemIdentifier(for: indexPath) else { return CGSize(width: max(width, 1), height: 1) }
     if let known = heights[line] { return CGSize(width: width, height: known.height) }
-    if measureLink != nil { return CGSize(width: width, height: guesses[line] ?? Self.guess) }
+    if measureLink != nil || measuresLive { return CGSize(width: width, height: guesses[line] ?? Self.guess) }
     return CGSize(width: width, height: measure(line, width))
   }
 

@@ -128,7 +128,13 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     let area = CGRect(x: 0, y: 0, width: view.bounds.width - view.safeAreaInsets.right, height: view.bounds.height)
     return SplitResize.Stage(
       host: view, below: grip, area: area, end: edge, start: edge, narrowest: Self.narrowest,
-      stops: Self.stops.map { $0 * view.bounds.width }, keepsTrailing: true)
+      stops: Self.stops.map { $0 * view.bounds.width }, keepsTrailing: true,
+      relay: { [weak self] line in
+        guard let self else { return }
+        setList(line)
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+      })
   }
 
   private func dropList(_ drop: SplitResize.Drop) {
@@ -145,6 +151,8 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     case .away:
       hidesList = true
       fadeOver { showList(false) }
+      // What the drag left it at is not what it comes back at.
+      setList(fitting(listShare * view.bounds.width))
     }
   }
 

@@ -1,14 +1,15 @@
 import UIKit
 
-/// Dragging the line between two pages as the system does between two apps: each is a picture on a card, blurred the
-/// further the line is from where it was, and only the cards move while the finger does. The pages themselves are laid
-/// out once, when the finger lets go, and show as the blur clears. The list beside a page and two sessions side by side
-/// both use it.
+/// Dragging the line between two pages. The pages themselves are laid out for where the line is as it moves, under a
+/// light blur that takes the edge off words wrapping anew; over them a dark seam follows the finger every frame.
+/// Laying the pages out holds this thread up for a few frames. The seam doesn't wait for it: it is sent on ahead at
+/// the finger's pace for as long as the layout is expected to take, drawn by the system meanwhile, and the pages are
+/// laid out for where that gets it. The list beside a page and two sessions side by side both use it.
 @MainActor
 final class SplitResize {
   struct Stage {
     let host: UIView
-    /// What stays over the cards.
+    /// What stays over the veil.
     let below: UIView
     /// What the two pages fill, in the host.
     let area: CGRect
@@ -20,6 +21,8 @@ final class SplitResize {
     let stops: [CGFloat]
     /// The page after the line can't be dragged away.
     var keepsTrailing = false
+    /// Lays both pages out for the line being here; nothing is kept.
+    let relay: (CGFloat) -> Void
   }
 
   enum Drop {
@@ -31,17 +34,32 @@ final class SplitResize {
 
   var stage: (() -> Stage?)?
   var onDrop: ((Drop) -> Void)?
-  var isDragging: Bool { cards != nil }
+  var isDragging: Bool { veil != nil }
+  /// A line is being dragged: pages lay out for each width on the way as cheaply as they can.
+  private(set) static var isLive = false
+  /// It was let go.
+  static let didEnd = Notification.Name("orca.splitResize.didEnd")
 
   private let divider: SplitDivider
-  private var cards: Cards?
+  private var veil: Veil?
   private var current: Stage?
   private var stop: CGFloat?
   private var away: Bool?
   private var atLimit = false
   private var line: CGFloat = 0
+  /// Where the pages are laid out for.
+  private var laid: CGFloat = 0
+  private var relaysAfter: CFTimeInterval = 0
+  /// What laying the pages out has been taking.
+  private var cost: CFTimeInterval = 0.03
+  private var movedAt: CFTimeInterval = 0
+  /// The finger's, in points a second.
+  private var velocity: CGFloat = 0
+  private var link: CADisplayLink?
 
   fileprivate static let gap: CGFloat = 12
+  /// The furthest the seam is sent ahead of a layout: a line flung further than this gets its pages when it slows.
+  private static let lead: CGFloat = 40
 
   init(_ divider: SplitDivider) {
     self.divider = divider
@@ -52,19 +70,28 @@ final class SplitResize {
 
   private func begin() {
     // Caught again while the last one settles.
-    cards?.removeFromSuperview()
-    cards = nil
+    veil?.removeFromSuperview()
+    veil = nil
     guard let stage = stage?() else { return }
     current = stage
     line = (stage.end + stage.start) / 2
-    let cards = Cards(stage)
-    stage.host.insertSubview(cards, belowSubview: stage.below)
-    self.cards = cards
-    cards.lift(at: line)
+    laid = line
+    velocity = 0
+    Self.isLive = true
+    movedAt = CACurrentMediaTime()
+    relaysAfter = 0
+    let veil = Veil(stage)
+    stage.host.insertSubview(veil, belowSubview: stage.below)
+    self.veil = veil
+    veil.lift(at: line)
+    link?.invalidate()
+    let link = CADisplayLink(target: self, selector: #selector(tick))
+    link.add(to: .main, forMode: .common)
+    self.link = link
   }
 
   private func move(to x: CGFloat) {
-    guard let cards, let stage = current else { return }
+    guard let veil, let stage = current else { return }
     let width = stage.area.width
     let raw = min(max(x - stage.area.minX, 0), width)
     let near = stage.stops.first { abs($0 - raw) < 10 }
@@ -72,37 +99,90 @@ final class SplitResize {
     if leaves != away {
       away = leaves
       UIImpactFeedbackGenerator(style: leaves == nil ? .light : .heavy).impactOccurred()
-      cards.dim(leading: leaves == true, trailing: leaves == false)
+      veil.dim(leading: leaves == true, trailing: leaves == false)
     }
     let limit = raw < stage.narrowest || raw > width - stage.narrowest
     if limit != atLimit {
       atLimit = limit
       if limit { UIImpactFeedbackGenerator(style: .rigid).impactOccurred() }
     }
-    line = near ?? raw
+    let now = CACurrentMediaTime()
+    let next = near ?? raw
+    velocity = velocity * 0.5 + (next - line) / max(0.004, now - movedAt) * 0.5
+    movedAt = now
+    line = next
     if near != stop {
       // Drawn in, and let out again.
       stop = near
       if near != nil { Haptics.select() }
-      UIView.animate(springDuration: 0.2, bounce: 0.2, options: [.allowUserInteraction, .beginFromCurrentState]) { place(cards, stage) }
+      UIView.animate(springDuration: 0.2, bounce: 0.2, options: [.allowUserInteraction, .beginFromCurrentState]) { place(veil, stage) }
     } else {
-      place(cards, stage)
+      place(veil, stage)
     }
+    relay()
   }
 
-  private func place(_ cards: Cards, _ stage: Stage) {
-    cards.place(at: line)
+  /// A finger at rest sends nothing: this is what notices.
+  @objc private func tick() {
+    guard current != nil else { return }
+    if CACurrentMediaTime() - movedAt > 0.04 { velocity = 0 }
+    relay()
+  }
+
+  private func place(_ veil: Veil, _ stage: Stage) {
+    veil.place(at: line, laid: laid)
     divider.center.x = stage.area.minX + line
   }
 
+  /// Where the pages are laid out with the line at `line`: neither narrower than it can be shown.
+  private func reach(_ line: CGFloat, _ stage: Stage) -> CGFloat {
+    let least = max(80, stage.narrowest - 70)
+    return min(max(line, least), stage.area.width - (stage.keepsTrailing ? stage.narrowest : least)).rounded()
+  }
+
+  private func relay() {
+    guard let veil, let stage = current else { return }
+    let start = CACurrentMediaTime()
+    guard start >= relaysAfter else { return }
+    // Where the finger has the line by the time the pages show: drawn in by a stop, it is there already.
+    let ahead = stop == nil ? velocity * cost : 0
+    guard abs(ahead) <= Self.lead else { return }
+    let coming = min(max(line + ahead, 0), stage.area.width)
+    let target = reach(coming, stage)
+    guard abs(target - laid) >= 1 else { return }
+    if abs(coming - line) > 0.5 {
+      UIView.animate(withDuration: cost, delay: 0, options: [.curveLinear, .allowUserInteraction, .beginFromCurrentState]) { [self] in
+        veil.place(at: coming, laid: laid)
+        divider.center.x = stage.area.minX + coming
+      }
+      // On its way before the layout starts.
+      CATransaction.flush()
+    }
+    UIView.performWithoutAnimation {
+      stage.relay(target)
+      veil.place(at: coming, laid: target)
+    }
+    laid = target
+    // Drawing the pages is part of what it takes.
+    CATransaction.flush()
+    let end = CACurrentMediaTime()
+    cost = min(0.08, cost * 0.3 + (end - start) * 0.7)
+    // The finger gets as long as the pages did.
+    relaysAfter = end + max(1.0 / 70, end - start)
+  }
+
   private func end() {
-    guard let cards, let stage = current else { return }
+    guard let veil, let stage = current else { return }
     let width = stage.area.width
     let leaves = away
     stop = nil
     away = nil
     atLimit = false
     current = nil
+    link?.invalidate()
+    link = nil
+    Self.isLive = false
+    defer { NotificationCenter.default.post(name: Self.didEnd, object: nil) }
     line = switch leaves {
     case true?: -Self.gap / 2
     case false?: width + Self.gap / 2
@@ -114,128 +194,72 @@ final class SplitResize {
       UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
     let rest = line
-    UIView.animate(springDuration: 0.32, bounce: 0.1, options: [.allowUserInteraction, .beginFromCurrentState]) {
-      place(cards, stage)
-    }
     if let leaves {
+      UIView.animate(springDuration: 0.32, bounce: 0.1, options: [.allowUserInteraction, .beginFromCurrentState]) {
+        place(veil, stage)
+      }
       // Out of sight by then, though the spring has yet to come to rest.
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) { [self] in
-        guard self.cards === cards else { return }
-        self.cards = nil
-        // The page left standing takes over from its card under a picture of its own.
+        guard self.veil === veil else { return }
+        self.veil = nil
+        // The page left standing takes over under a picture of its own.
         onDrop?(.away(leading: leaves))
-        cards.removeFromSuperview()
+        veil.removeFromSuperview()
       }
       return
     }
-    // The cards are on their way already: laying the pages out can take its time under them.
-    CATransaction.flush()
-    DispatchQueue.main.async { [self] in
-      guard self.cards === cards else { return }
-      self.cards = nil
-      onDrop?(.at(rest))
-      cards.clear()
+    self.veil = nil
+    UIView.performWithoutAnimation { onDrop?(.at(rest)) }
+    laid = rest
+    UIView.animate(springDuration: 0.25, bounce: 0.1, options: [.allowUserInteraction, .beginFromCurrentState]) {
+      place(veil, stage)
     }
+    veil.clear()
   }
 }
 
-/// The two pictures, over the pages they are of.
-private final class Cards: UIView {
-  private let leading: Card
-  private let trailing: Card
-  /// The line they were pictured at.
+/// What lies over the two pages while the line between them moves: the blur, the dark seam with the corners it gives
+/// the pages, and the room a page has yet to be laid out for.
+private final class Veil: UIView {
+  /// The line the pages were at.
   private let origin: CGFloat
-  private static let dark = UIColor { $0.userInterfaceStyle == .dark ? .black : UIColor(white: 0.82, alpha: 1) }
-
-  init(_ stage: SplitResize.Stage) {
-    let area = stage.area
-    let first = CGRect(x: area.minX, y: area.minY, width: stage.end, height: area.height)
-    let second = CGRect(x: area.minX + stage.start, y: area.minY, width: area.width - stage.start, height: area.height)
-    leading = Card(of: stage.host, first, gripAtEnd: true, dim: Self.dark)
-    trailing = Card(of: stage.host, second, gripAtEnd: false, dim: Self.dark)
-    origin = (stage.end + stage.start) / 2
-    super.init(frame: area)
-    clipsToBounds = true
-    isUserInteractionEnabled = false
-    addSubview(leading)
-    addSubview(trailing)
-    leading.frame = first.offsetBy(dx: -area.minX, dy: -area.minY)
-    trailing.frame = second.offsetBy(dx: -area.minX, dy: -area.minY)
-  }
-
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  /// Off the page: corners, and the dark between them.
-  func lift(at line: CGFloat) {
-    UIView.animate(withDuration: 0.18, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) { [self] in
-      backgroundColor = Self.dark
-      leading.layer.cornerRadius = 22
-      trailing.layer.cornerRadius = 22
-      place(at: line)
-    }
-  }
-
-  func place(at line: CGFloat) {
-    let end = line - SplitResize.gap / 2
-    let start = line + SplitResize.gap / 2
-    // Neither page is drawn for the width it has now, the wider it is off the less so.
-    let blur = min(abs(line - origin) / 50, 1) * 0.3
-    leading.place(CGRect(x: 0, y: 0, width: max(0, end), height: bounds.height), blur: blur)
-    trailing.place(CGRect(x: start, y: 0, width: max(0, bounds.width - start), height: bounds.height), blur: blur)
-  }
-
-  /// The page that letting go would close goes dark.
-  func dim(leading first: Bool, trailing second: Bool) {
-    UIView.animate(withDuration: 0.15, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) { [self] in
-      leading.shade.alpha = first ? 0.6 : 0
-      trailing.shade.alpha = second ? 0.6 : 0
-    }
-  }
-
-  /// Both pages are laid out where the line rests: they show through as the blur clears.
-  func clear() {
-    leading.clear()
-    trailing.clear()
-    UIView.animate(withDuration: 0.2, delay: 0.06, options: [.curveEaseInOut, .allowUserInteraction]) { [self] in
-      backgroundColor = .clear
-    }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [self] in removeFromSuperview() }
-  }
-}
-
-/// A page's picture at the size it had, held by its leading edge as the page itself is: narrower, it loses its end;
-/// wider, it has room it wasn't drawn for.
-private final class Card: UIView {
-  /// The half of the divider's grip over the page's edge, left out of the picture.
-  private static let grip: CGFloat = 4
-  private let picture: UIView
-  private let size: CGSize
-  private let gripAtEnd: Bool
   private let blur = UIVisualEffectView(effect: nil)
   /// The blur's strength, set by how far along its appearing it is stopped.
   private var strength: UIViewPropertyAnimator?
-  /// Over the blur, which an alpha on the card would undo.
-  let shade = UIView()
+  private let seam = UIView()
+  private let filler = UIView()
+  private let shades = [UIView(), UIView()]
+  private let corners: [Corner]
+  private var solids: [UIView] { [seam] + corners }
 
-  init(of host: UIView, _ rect: CGRect, gripAtEnd: Bool, dim: UIColor) {
-    let shown = CGRect(x: gripAtEnd ? rect.minX : rect.minX + Self.grip, y: rect.minY, width: rect.width - Self.grip, height: rect.height)
-    picture = host.resizableSnapshotView(from: shown, afterScreenUpdates: false, withCapInsets: .zero) ?? UIView()
-    size = rect.size
-    self.gripAtEnd = gripAtEnd
-    super.init(frame: rect)
-    backgroundColor = Palette.bgBase
+  private static let dark = UIColor { $0.userInterfaceStyle == .dark ? .black : UIColor(white: 0.82, alpha: 1) }
+
+  init(_ stage: SplitResize.Stage) {
+    origin = (stage.end + stage.start) / 2
+    let dark = Self.dark.resolvedColor(with: stage.host.traitCollection)
+    corners = (0..<8).map { Corner(dark, right: $0 % 2 == 1, bottom: $0 % 4 >= 2) }
+    super.init(frame: stage.area)
     clipsToBounds = true
-    layer.cornerCurve = .continuous
-    shade.backgroundColor = dim
-    shade.alpha = 0
-    addSubview(picture)
+    isUserInteractionEnabled = false
+    blur.frame = bounds
+    filler.backgroundColor = Palette.bgBase
+    filler.isHidden = true
+    seam.backgroundColor = dark
+    addSubview(filler)
     addSubview(blur)
-    addSubview(shade)
+    for shade in shades {
+      shade.backgroundColor = dark
+      shade.alpha = 0
+      addSubview(shade)
+    }
+    solids.forEach {
+      $0.alpha = 0
+      addSubview($0)
+    }
     let strength = UIViewPropertyAnimator(duration: 1, curve: .linear) { [blur] in blur.effect = UIBlurEffect(style: .regular) }
     strength.pausesOnCompletion = true
     strength.pauseAnimation()
     self.strength = strength
-    place(rect, blur: 0)
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -248,25 +272,87 @@ private final class Card: UIView {
     strength.stopAnimation(true)
   }
 
-  func place(_ rect: CGRect, blur amount: CGFloat) {
-    frame = rect
-    picture.frame = CGRect(x: gripAtEnd ? 0 : Self.grip, y: 0, width: size.width - Self.grip, height: size.height)
-    blur.frame = CGRect(origin: .zero, size: rect.size)
-    shade.frame = blur.frame
-    if let strength, strength.state == .active, !strength.isRunning { strength.fractionComplete = amount }
+  /// The pages come apart: the seam, and corners.
+  func lift(at line: CGFloat) {
+    place(at: line, laid: line)
+    UIView.animate(withDuration: 0.18, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) { [self] in
+      solids.forEach { $0.alpha = 1 }
+    }
   }
 
-  /// The page is under the card, laid out: the picture goes first, and what blur is left clears over the page.
+  /// The seam is at `line`; the pages are laid out for it at `laid`.
+  func place(at line: CGFloat, laid: CGFloat) {
+    let half = SplitResize.gap / 2
+    let end = max(0, line - half)
+    let start = min(bounds.width, line + half)
+    seam.frame = CGRect(x: line - half, y: 0, width: SplitResize.gap, height: bounds.height)
+    let cards = [CGRect(x: 0, y: 0, width: end, height: bounds.height), CGRect(x: start, y: 0, width: bounds.width - start, height: bounds.height)]
+    for (index, card) in cards.enumerated() {
+      shades[index].frame = card
+      for corner in corners[(index * 4)..<(index * 4 + 4)] { corner.sit(in: card) }
+    }
+    // Between where a page ends and where the seam has got to, the other page would show: bare page instead.
+    filler.isHidden = abs(line - laid) < 0.5
+    filler.frame = line > laid
+      ? CGRect(x: laid - half, y: 0, width: line - laid, height: bounds.height)
+      : CGRect(x: line + half, y: 0, width: laid - line, height: bounds.height)
+    if let strength, strength.state == .active, !strength.isRunning {
+      strength.fractionComplete = min(abs(line - origin) / 40, 1) * 0.18
+    }
+  }
+
+  /// The page that letting go would close goes dark.
+  func dim(leading first: Bool, trailing second: Bool) {
+    UIView.animate(withDuration: 0.15, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) { [self] in
+      shades[0].alpha = first ? 0.6 : 0
+      shades[1].alpha = second ? 0.6 : 0
+    }
+  }
+
+  /// The pages are laid out where the line rests: the blur clears and the seam closes.
   func clear() {
+    filler.isHidden = true
     if let strength {
       strength.isReversed = true
-      strength.continueAnimation(withTimingParameters: UICubicTimingParameters(animationCurve: .easeOut), durationFactor: 0.3)
+      strength.continueAnimation(withTimingParameters: UICubicTimingParameters(animationCurve: .easeOut), durationFactor: 0.25)
     }
-    UIView.animate(withDuration: 0.16, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { [self] in
-      picture.alpha = 0
-      shade.alpha = 0
-      backgroundColor = .clear
+    UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { [self] in
+      (solids + shades).forEach { $0.alpha = 0 }
     }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [self] in removeFromSuperview() }
+  }
+}
+
+/// The dark outside one rounded corner of a page.
+private final class Corner: UIView {
+  private static let radius: CGFloat = 22
+  private let right: Bool
+  private let bottom: Bool
+
+  init(_ color: UIColor, right: Bool, bottom: Bool) {
+    self.right = right
+    self.bottom = bottom
+    let side = Self.radius
+    super.init(frame: CGRect(x: 0, y: 0, width: side, height: side))
+    let shape = CAShapeLayer()
+    let path = UIBezierPath()
+    // The top left one: the square less the quarter circle that is the page's.
+    path.move(to: .zero)
+    path.addLine(to: CGPoint(x: side, y: 0))
+    path.addArc(withCenter: CGPoint(x: side, y: side), radius: side, startAngle: -.pi / 2, endAngle: .pi, clockwise: false)
+    path.close()
+    shape.path = path.cgPath
+    shape.fillColor = color.cgColor
+    layer.addSublayer(shape)
+    transform = CGAffineTransform(scaleX: right ? -1 : 1, y: bottom ? -1 : 1)
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func sit(in card: CGRect) {
+    let half = Self.radius / 2
+    center = CGPoint(x: right ? card.maxX - half : card.minX + half, y: bottom ? card.maxY - half : card.minY + half)
+    isHidden = card.width < Self.radius * 2
   }
 }
 

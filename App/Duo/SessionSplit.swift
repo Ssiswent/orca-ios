@@ -252,7 +252,7 @@ final class SessionSplit: NSObject {
 
   /// Call as the page lays out.
   func arrange() {
-    // Nothing moves under the pictures being dragged.
+    // The drag lays the panes out itself.
     guard let first = page.contentSides, !resize.isDragging else { return }
     if page.columns?.bookCrease == nil { leftCrease = false }
     let split = second != nil && isWide
@@ -303,7 +303,21 @@ final class SessionSplit: NSObject {
     let free = area.width - Self.gap
     return SplitResize.Stage(
       host: page.view, below: divider, area: CGRect(x: area.minX, y: top, width: area.width, height: height),
-      end: seam.end, start: seam.start, narrowest: Self.narrowest, stops: Self.stops.map { $0 * free + Self.gap / 2 })
+      end: seam.end, start: seam.start, narrowest: Self.narrowest, stops: Self.stops.map { $0 * free + Self.gap / 2 },
+      relay: { [weak self] in self?.relay($0) })
+  }
+
+  /// Both panes for the line being here, while it is dragged.
+  private func relay(_ line: CGFloat) {
+    guard let first = page.contentSides else { return }
+    let leading: (CGFloat, CGFloat) = (0, line - Self.gap / 2 - area.width)
+    let trailing: (CGFloat, CGFloat) = (line + Self.gap / 2, 0)
+    let (firstSides, secondSides) = secondLeads ? (trailing, leading) : (leading, trailing)
+    set(secondLeading, secondSides.0)
+    set(secondTrailing, secondSides.1)
+    set(first.leading, firstSides.0)
+    set(first.trailing, firstSides.1)
+    page.view.layoutIfNeeded()
   }
 
   /// The panes are laid out once, where the line was let go.
