@@ -80,4 +80,20 @@ import Testing
     let sending = try #require(TranscriptSubmission(["clientMessageId": "c", "dispatchState": "pending"]))
     #expect(ChatCut.latest(in: stopped, submissions: [sending]) == nil)
   }
+
+  @Test func findsTheMessageThatOpenedATurn() throws {
+    var transcript = ChatTranscript()
+    transcript.apply([
+      "type": "batch",
+      "batch": [
+        "items": [
+          ["itemId": "orca:1-a", "sequence": 1, "body": ["kind": "message", "role": "user", "blocks": [["type": "text", "text": "hi"]]]],
+          ["itemId": "t", "sequence": 2, "body": ["kind": "turn", "turnId": "t", "state": "completed", "userItemId": "claude:s:u"]],
+        ],
+        "submissions": [["clientMessageId": "1-a", "dispatchState": "accepted", "providerItemId": "claude:s:u"]],
+      ],
+    ])
+    guard case .turn(let turn)? = transcript.items.last?.body else { throw CancellationError() }
+    #expect(turn.userItemId == "orca:1-a")
+  }
 }

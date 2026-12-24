@@ -50,6 +50,8 @@ public struct ChatOptions: Sendable, Equatable {
   public var contextFloor: TranscriptCursor?
   /// The chat can move to another of the agent's accounts after a usage limit.
   public var canSwitchAccount = false
+  /// `supported`, `unsupported`, or `unknown` until the host can say.
+  public var forkSupport: String?
   /// How full the context window is, as last learned (agent-session-context-usage.ts).
   public var contextUsage: ContextUsage?
 
@@ -151,6 +153,7 @@ public struct ChatOptions: Sendable, Equatable {
     canRewind = rewindRefusal == nil || rewindRefusal == "outcome-unknown"
     contextFloor = (json["contextUsage"]?["contextFloor"] ?? json["threadGoal"]?["contextFloor"]).flatMap(TranscriptCursor.init)
     canSwitchAccount = json["canSwitchAccount"]?.boolValue ?? false
+    forkSupport = json["forkSupport"]?.stringValue
     goalsChangeable = json["threadGoal"] != nil && json["threadGoal"] != .null
     if let raw = json["threadGoal"]?["current"] ?? json["reportedThreadGoal"]?["current"], let objective = raw["objective"]?.stringValue {
       goal = Goal(

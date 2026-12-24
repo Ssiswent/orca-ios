@@ -168,6 +168,65 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     /// Work the agent did with an image, not words it said: Codex viewing one, or making one
     /// (native-chat-generated-image.ts). Its image blocks are the pictures.
     public var isImageOperation = false
+    /// Someone other than the person looking, who typed it on a paired computer.
+    public var typist: Typist? = nil
+    /// Where a connector brought it from, such as a Slack channel.
+    public var asker: Asker? = nil
+    public var sentAsGoal = false
+
+    /// agent-journal-typed-by.ts
+    public struct Typist: Sendable, Equatable {
+      public var name: String
+      public var computer: String?
+      public var phone: String?
+
+      init?(_ json: JSONValue?) {
+        func text(_ key: String) -> String? {
+          json?[key]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
+        }
+        // The host compared the account with its own; what it can't tell is never someone else.
+        guard json?["by"]?.stringValue == "device", json?["own"]?.boolValue == false, text("accountId") != nil,
+          let name = text("account")
+        else { return nil }
+        self.name = name
+        computer = text("computer")
+        phone = text("phone")
+      }
+    }
+
+    /// connector-message-asker.ts
+    public struct Asker: Sendable, Equatable {
+      public var name: String
+      public var source: String
+      public var place: String
+      /// A pull request or an issue, which its source names on its own.
+      public var isItem: Bool
+      public var url: URL?
+      /// What people without access wrote in the thread before it.
+      public var earlier: [(name: String?, text: String)]
+
+      public static func == (a: Asker, b: Asker) -> Bool {
+        a.name == b.name && a.source == b.source && a.place == b.place && a.url == b.url && a.earlier.count == b.earlier.count
+      }
+
+      private static let linkHosts = ["slack": "app.slack.com", "github": "github.com", "linear": "linear.app"]
+
+      init?(_ json: JSONValue?) {
+        guard let source = json?["source"]?.stringValue, let name = json?["name"]?.stringValue else { return nil }
+        self.source = source
+        self.name = name
+        let kind = json?["place"]?["kind"]?.stringValue ?? ""
+        isItem = kind == "issue" || kind == "pull_request"
+        place = json?["place"]?["name"]?.stringValue ?? json?["place"]?["id"]?.stringValue ?? ""
+        // Only the source's own site is ever opened from it.
+        url = json?["url"]?.stringValue.flatMap(URL.init).flatMap {
+          $0.scheme == "https" && $0.user == nil && $0.port == nil && $0.host == Self.linkHosts[source] ? $0 : nil
+        }
+        earlier = (json?["noAccess"]?.arrayValue ?? []).compactMap { line in
+          line["text"]?.stringValue.map { (line["name"]?.stringValue, $0) }
+        }
+      }
+    }
 
     public var subagents: [ChatSubagent] {
       blocks.flatMap { block -> [ChatSubagent] in
@@ -421,7 +480,8 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
         isImageOperation: (json["blocks"]?.arrayValue ?? []).contains { block in
           block["type"]?.stringValue == "text"
             && ["image-operation", "generated-image"].contains(block["presentation"]?.stringValue ?? "")
-        }))
+        }, typist: Message.Typist(json["typedBy"]), asker: Message.Asker(json["asker"]),
+        sentAsGoal: json["sentAs"]?.stringValue == "goal"))
     case "tool-call":
       return .toolCall(ToolCall(json))
     case "diff":
@@ -517,6 +577,13 @@ public struct TranscriptSubmission: Sendable, Equatable {
   /// The journal row the message became, once accepted.
   public var providerItemId: String?
   public var reason: String?
+  /// `stop` or `close`: the turn ended before the agent read it.
+  public var notAnswered: String?
+  /// A Stop took it back before the agent saw it: not a failure.
+  public var isWithdrawn: Bool
+
+  /// The journal row this phone's or another device's send became.
+  public var itemId: String { "orca:\(clientMessageId.addingPercentEncoding(withAllowedCharacters: .urlUnreserved) ?? clientMessageId)" }
 
   init?(_ json: JSONValue) {
     guard let id = json["clientMessageId"]?.stringValue else {
@@ -526,7 +593,18 @@ public struct TranscriptSubmission: Sendable, Equatable {
     dispatchState = json["dispatchState"]?.stringValue ?? "unknown"
     providerItemId = json["providerItemId"]?.stringValue
     reason = json["reason"]?.stringValue
+    notAnswered = json["notAnswered"]?.stringValue
+    isWithdrawn = json["rejection"]?["kind"]?.stringValue == "cancelled"
   }
+}
+
+extension CharacterSet {
+  /// What encodeURIComponent leaves alone.
+  static let urlUnreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
+}
+
+extension String {
+  var nonEmpty: String? { isEmpty ? nil : self }
 }
 
 /// A chat's transcript as built from `agentSession.subscribe` frames and history pages.
@@ -615,6 +693,8 @@ public struct ChatTranscript: Sendable, Equatable {
       break
     }
   }
+
+  public func item(_ id: String) -> TranscriptItem? { byId[id] }
 
   /// Merges an older page from `agentSession.history`.
   public mutating func prepend(page: JSONValue) {
@@ -774,6 +854,15 @@ public struct ChatTranscript: Sendable, Equatable {
   private mutating func rebuild() {
     // Journal order, never arrival or clock order.
     items = byId.values.sorted { ($0.sequence, $0.sequenceIndex, $0.id) < ($1.sequence, $1.sequenceIndex, $1.id) }
+    // A turn names its opener by the provider's own id; the submission ties that to the row the chat shows.
+    let taken = Dictionary(submissions.values.compactMap { each in each.providerItemId.map { ($0, each.itemId) } }, uniquingKeysWith: { $1 })
+    for index in items.indices {
+      guard case .turn(var turn) = items[index].body, let opener = turn.userItemId, byId[opener] == nil, let row = taken[opener],
+        byId[row] != nil
+      else { continue }
+      turn.userItemId = row
+      items[index].body = .turn(turn)
+    }
     var roster = subagentRoster
     for item in items where roster[item.id] == nil {
       guard case .message(let message) = item.body else { continue }

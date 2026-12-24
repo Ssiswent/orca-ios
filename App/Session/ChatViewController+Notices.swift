@@ -364,6 +364,108 @@ extension ChatViewController {
     present(ChatNoticeSheet(title: title, sentence: sentence, toggle: toggle, link: link, details: details).inSheet(), animated: true)
   }
 
+  // MARK: Messages
+
+  func marks(_ item: TranscriptItem, _ message: TranscriptItem.Message) -> UserMessageView.Marks {
+    var marks = UserMessageView.Marks(isGoal: message.sentAsGoal)
+    if let typist = message.typist {
+      let computer = typist.computer ?? String(localized: "components.native-chat.typedBy.anotherComputer", defaultValue: "another computer")
+      marks.sender = "\(typist.name) · \(computer)"
+    } else if let asker = message.asker {
+      let source = Self.connectorNames[asker.source] ?? asker.source.capitalized
+      let place = asker.isItem
+        ? String(
+          format: String(localized: "components.native-chat.connectorAsker.itemPlace", defaultValue: "%1$@ %2$@"), source, asker.place)
+        : source
+      marks.sender = String(
+        format: String(localized: "components.native-chat.connectorAsker.caption", defaultValue: "%1$@ via %2$@"), asker.name, place)
+      marks.link = asker.url
+    }
+    switch model.deliveryMark(item) {
+    case .unread:
+      marks.note = String(localized: "components.native-chat.steer.unread", defaultValue: "Waiting to be read")
+      marks.noteIcon = .clock
+    case .notAnswered(let beforeStop):
+      marks.note = beforeStop
+        ? String(localized: "components.native-chat.steer.notAnsweredStop", defaultValue: "Not answered before Stop")
+        : String(localized: "components.native-chat.steer.notAnswered", defaultValue: "Not answered")
+    case .rejected(let reason):
+      marks.note = reason.isEmpty
+        ? String(localized: "session.structuredSendDelivery.messageNotSent", defaultValue: "Message not sent") : HostText.localized(reason)
+      marks.isProblem = true
+    case .unconfirmed:
+      marks.note = String(localized: "chat.sendError.deliveryUnconfirmed", defaultValue: "Delivery unconfirmed — check chat before retrying")
+    case nil: break
+    }
+    return marks
+  }
+
+  private static let connectorNames = ["slack": "Slack", "github": "GitHub", "linear": "Linear", "discord": "Discord", "telegram": "Telegram"]
+
+  /// Editing goes back to the message; where that can't be done, its words can start another chat.
+  func userActions(_ item: TranscriptItem, _ message: TranscriptItem.Message) -> [UIMenuElement] {
+    guard !model.isTerminalChat, !readOnly else { return [] }
+    var actions: [UIMenuElement] = []
+    let editable = model.rewindTargets.contains(item.id) && model.wholeState(item.id) == nil
+    let block = model.rewindBlock
+    if editable {
+      let edit = UIAction(title: String(localized: "common.edit", defaultValue: "Edit"), image: UIImage(systemName: "pencil")) { [weak self] _ in
+        self?.rewind(to: item, text: message.text)
+      }
+      if let block {
+        edit.attributes = .disabled
+        edit.subtitle = rewindWords(.reason(block))
+      }
+      actions.append(edit)
+    }
+    if !editable || block != nil, onNewChat != nil, !message.text.isEmpty || !message.imagePaths.isEmpty {
+      actions.append(
+        UIAction(
+          title: String(localized: "chat.messageActionsSheet.copyAndStartNewChat", defaultValue: "Copy & start new chat"),
+          image: UIImage(systemName: "plus.bubble")
+        ) { [weak self] _ in self?.startNewChat(with: item) })
+    }
+    return actions
+  }
+
+  private func startNewChat(with item: TranscriptItem) {
+    Task {
+      var item = item
+      if model.wholeState(item.id) != nil {
+        guard let whole = await model.fullItem(item.id) else {
+          return Toast.shared.show(
+            String(localized: "chat.newChat.fullMessageUnavailable", defaultValue: "Couldn't load the full message."), kind: .error)
+        }
+        item = whole
+      }
+      guard case .message(let message) = item.body else { return }
+      if !message.text.isEmpty { ChatClipboard.copy(message.text) }
+      var images: [OutgoingAttachment] = []
+      for path in message.imagePaths {
+        if let data = await imageLoader?.image(path)?.jpegData(compressionQuality: 0.9) {
+          images.append(OutgoingAttachment(kind: .image, name: ((path as NSString).lastPathComponent as NSString).deletingPathExtension + ".jpg", data: data))
+        }
+      }
+      if images.count < message.imagePaths.count {
+        Toast.shared.show(
+          message.imagePaths.count == 1
+            ? String(localized: "chat.newChat.imageCopyFailed", defaultValue: "Couldn't copy this message's image.")
+            : String(localized: "chat.newChat.imagesNotCopied", defaultValue: "Some images couldn't be copied to the new chat."), kind: .error)
+      }
+      onNewChat?(message.text, images)
+    }
+  }
+
+  func forkAction(_ itemId: String) -> UIAction? {
+    guard !readOnly, onFork != nil, let offered = model.forkOffer(itemId) else { return nil }
+    let fork = UIAction(
+      title: String(localized: "chat.message.forkFromResponse", defaultValue: "Fork from this response"),
+      image: UIImage(systemName: "arrow.triangle.branch")
+    ) { [weak self] _ in self?.onFork?(itemId) }
+    if !offered { fork.attributes = .disabled }
+    return fork
+  }
+
   // MARK: Rewind
 
   func rewindWords(_ notice: ChatSessionModel.RewindNotice) -> String {

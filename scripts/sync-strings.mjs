@@ -74,7 +74,7 @@ for (const dir of ['App', 'Shared', 'Widgets']) {
   }
 }
 // Host sentences are matched against these whole groups at run time (App/Session/HostText.swift), not named one by one.
-const GROUPS = ['session.failure.', 'hostCopy.', 'chat.restartNote.', 'chat.hostStatus.', 'chat.turnStatus.', 'chat.notice.notSignedIn']
+const GROUPS = ['session.failure.', 'hostCopy.', 'chat.restartNote.', 'chat.hostStatus.', 'chat.turnStatus.', 'chat.notice.notSignedIn', 'session.writeNotice.']
 for (const key of Object.keys(catalogs.en)) {
   if (GROUPS.some((group) => key.startsWith(group))) used.add(key.replace(PLURAL, ''))
 }

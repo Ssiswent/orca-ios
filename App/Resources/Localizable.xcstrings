@@ -61608,6 +61608,29 @@
         }
       }
     },
+    "chat.message.moreActions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More actions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多操作"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多操作"
+          }
+        }
+      }
+    },
     "chat.message.scrollMessageToTop": {
       "extractionState": "manual",
       "localizations": {
@@ -61650,6 +61673,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "無法將文字複製到剪貼簿。"
+          }
+        }
+      }
+    },
+    "chat.messageActionsSheet.copyAndStartNewChat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy & start new chat"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制并开启新聊天"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製並開啟新聊天"
           }
         }
       }
@@ -61742,6 +61788,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "選取文字"
+          }
+        }
+      }
+    },
+    "chat.messageTime.today": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天 %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今天 %1$@"
           }
         }
       }
@@ -63041,6 +63110,121 @@
           "stringUnit": {
             "state": "translated",
             "value": "視覺化不可用"
+          }
+        }
+      }
+    },
+    "chat.newChat.busy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another chat or terminal is opening. Wait, then try starting the %1$@ chat again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一个聊天或终端正在打开。请稍候，再尝试开启 %1$@ 聊天。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一個聊天或終端機正在開啟。請稍候，再試著開啟 %1$@ 聊天。"
+          }
+        }
+      }
+    },
+    "chat.newChat.draftAdded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message added to the new chat."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "消息已添加到新聊天。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "訊息已加入新聊天。"
+          }
+        }
+      }
+    },
+    "chat.newChat.fullMessageUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the full message."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法加载完整消息。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法載入完整訊息。"
+          }
+        }
+      }
+    },
+    "chat.newChat.imageCopyFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't copy this message's image."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法复制这条消息中的图片。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法複製這則訊息中的圖片。"
+          }
+        }
+      }
+    },
+    "chat.newChat.imagesNotCopied": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some images couldn't be copied to the new chat."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有些图片未能复制到新聊天。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有些圖片無法複製到新聊天。"
           }
         }
       }
@@ -66043,6 +66227,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "將所選文字作為引用加入訊息"
+          }
+        }
+      }
+    },
+    "chat.sendError.deliveryUnconfirmed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delivery unconfirmed — check chat before retrying"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送达未确认——重试前请先查看聊天"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法確認是否已送達 — 重試前請先檢查聊天內容"
           }
         }
       }
@@ -77952,6 +78159,29 @@
         }
       }
     },
+    "components.native-chat.connectorAsker.caption": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ via %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@（通过 %2$@）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@（透過 %2$@）"
+          }
+        }
+      }
+    },
     "components.native-chat.connectorAsker.directMessage": {
       "extractionState": "manual",
       "localizations": {
@@ -78023,6 +78253,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 群组私信"
+          }
+        }
+      }
+    },
+    "components.native-chat.connectorAsker.itemPlace": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@"
           }
         }
       }
@@ -78420,6 +78673,75 @@
         }
       }
     },
+    "components.native-chat.steer.notAnswered": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not answered"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未回复"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未回覆"
+          }
+        }
+      }
+    },
+    "components.native-chat.steer.notAnsweredStop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not answered before Stop"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止前未回复"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止前未回覆"
+          }
+        }
+      }
+    },
+    "components.native-chat.steer.unread": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting to be read"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待读取"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待讀取"
+          }
+        }
+      }
+    },
     "components.native-chat.turnDiff.changedFiles": {
       "extractionState": "manual",
       "localizations": {
@@ -78514,6 +78836,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "另一台电脑"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一部電腦"
           }
         }
       }
@@ -123461,6 +123789,75 @@
         }
       }
     },
+    "session.writeNotice.diskFull": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The disk on the computer running this chat is full."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行此聊天的电脑磁盘已满"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行此聊天的電腦磁碟已滿。"
+          }
+        }
+      }
+    },
+    "session.writeNotice.freeDiskSpace": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free up space on that disk, then try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请释放该磁盘空间后重试"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請釋放該磁碟空間後重試。"
+          }
+        }
+      }
+    },
+    "session.writeNotice.goalsDisabled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goals are turned off in this agent's config, so the goal wasn't changed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此智能体的配置中已关闭目标功能，因此目标未更改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此代理程式的設定已停用目標功能，因此目標未變更。"
+          }
+        }
+      }
+    },
     "session.writeNotice.goalsUnsupported": {
       "extractionState": "manual",
       "localizations": {
@@ -123589,6 +123986,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Orca 无法确认这条消息是否仍属于此聊天"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 無法確認此訊息是否仍應送往此聊天。"
           }
         }
       }
@@ -124030,6 +124433,52 @@
         }
       }
     },
+    "session.writeNotice.pickDropsApprovals": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That agent can't ask before it acts, and this chat asks for approval, so the chat stays on its agent."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该智能体无法在操作前请求批准，而此聊天要求批准，因此将继续使用当前智能体。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該代理程式無法在執行前詢問，而此聊天會請求核准，因此聊天會維持使用原本的代理程式。"
+          }
+        }
+      }
+    },
+    "session.writeNotice.pickUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That agent isn't available on the computer running this chat, so this chat stays on its agent. Install it there or pick another agent."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行此聊天的电脑无法使用所选智能体，因此会继续使用当前智能体。请在该电脑上安装所选智能体或选择其他智能体。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "執行此聊天的電腦無法使用所選的代理程式，因此會維持使用目前的代理程式。請在該電腦安裝該代理程式或選擇其他代理程式。"
+          }
+        }
+      }
+    },
     "session.writeNotice.promptPending": {
       "extractionState": "manual",
       "localizations": {
@@ -124233,6 +124682,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "請重新開啟聊天以再次檢查。"
+          }
+        }
+      }
+    },
+    "session.writeNotice.requestLimit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca hit a request limit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 已达到请求上限。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 已達到請求上限。"
           }
         }
       }
@@ -124743,6 +125215,29 @@
         }
       }
     },
+    "session.writeNotice.waitForWorkerTask": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again after that task ends."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在该任务结束后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在該任務結束後再試一次。"
+          }
+        }
+      }
+    },
     "session.writeNotice.waitMoment": {
       "extractionState": "manual",
       "localizations": {
@@ -124762,6 +125257,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "請稍候。"
+          }
+        }
+      }
+    },
+    "session.writeNotice.workerTaskOpen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This chat still has an open worker task."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此对话仍有未完成的工作任务。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此對話仍有未完成的工作任務。"
           }
         }
       }

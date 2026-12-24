@@ -363,6 +363,9 @@ final class SessionViewController: UIViewController, DetailPage {
           guard let self, let chat else { return }
           self.moves.fork(sessionId, through: itemId, agent: chat.model.agent ?? agentType ?? "claude")
         }
+        chat.onNewChat = { [weak self, weak chat] text, images in
+          self?.moves.startChat(agent: chat?.model.agent ?? agentType ?? "claude", text: text, images: images)
+        }
         chat.onSideQuestion = { [weak self, weak chat] question, itemId in
           guard let self else { return }
           let api = self.session.api

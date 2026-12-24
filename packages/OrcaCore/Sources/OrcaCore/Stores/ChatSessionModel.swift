@@ -81,6 +81,9 @@ public final class ChatSessionModel {
   /// Where the host's own word on this chat is read: its agent, and the one picked for the next message.
   @ObservationIgnored public private(set) weak var host: HostSession?
   @ObservationIgnored private let openedWith: String?
+  /// Messages read whole after the stream carried only their head.
+  private var wholes: [String: TranscriptItem] = [:]
+  private var wholeStates: [String: WholeState] = [:]
   /// The cut this phone asked to continue, hidden until the journal shows what came of it.
   var continueAsked: String?
   var continueFailed: String?
@@ -137,7 +140,7 @@ public final class ChatSessionModel {
   public var rows: [ChatRow] {
     // A subagent's rows share the session's journal; the chat draws only its own agent's, and a subagent's
     // work is read from its task in the dock (`subagentItems`).
-    transcript.items.filter { $0.agentId == nil && Self.isDrawable($0) }.map(ChatRow.item) + pending.map(ChatRow.pending)
+    transcript.items.filter { $0.agentId == nil && Self.isDrawable($0) }.map { ChatRow.item(wholes[$0.id] ?? $0) } + pending.map(ChatRow.pending)
   }
 
   /// What one subagent wrote and ran, in order.
@@ -726,6 +729,45 @@ public final class ChatSessionModel {
         try? await Task.sleep(for: .seconds(2))
         self?.resendUnconfirmed()
       }
+    }
+  }
+
+  /// What reading a message the host shortened came to.
+  public enum WholeState: Equatable, Sendable { case available, loading, failed, partial }
+
+  /// Whether a message's whole text is still to be read; nil when the chat has all of it.
+  public func wholeState(_ itemId: String) -> WholeState? {
+    if let state = wholeStates[itemId] { return state }
+    if wholes[itemId] != nil { return nil }
+    return transcript.item(itemId)?.shortened == true ? .available : nil
+  }
+
+  /// Reads a shortened message whole, in place of the copy the stream carried.
+  public func loadWhole(_ itemId: String) async {
+    guard [.available, .failed].contains(wholeState(itemId)) else { return }
+    wholeStates[itemId] = .loading
+    guard let item = await fullItem(itemId) else {
+      wholeStates[itemId] = .failed
+      return
+    }
+    wholes[itemId] = item
+    wholeStates[itemId] = item.shortened ? .partial : nil
+  }
+
+  /// What a message of the person's says under it about its delivery.
+  public enum DeliveryMark: Equatable, Sendable {
+    case unread, notAnswered(beforeStop: Bool), rejected(String), unconfirmed
+  }
+
+  public func deliveryMark(_ item: TranscriptItem) -> DeliveryMark? {
+    guard let submission = transcript.submissions.values.first(where: { $0.itemId == item.id }) else { return nil }
+    if let why = submission.notAnswered { return .notAnswered(beforeStop: why == "stop") }
+    switch submission.dispatchState {
+    case "rejected": return submission.isWithdrawn ? nil : .rejected(submission.reason ?? "")
+    case "unknown": return .unconfirmed
+    // Antigravity takes a message mid-turn at once and reads it only between its replies.
+    case "pending" where isWorking && item.turnItemId?.hasPrefix("legacy:antigravity:") == true: return .unread
+    default: return nil
     }
   }
 

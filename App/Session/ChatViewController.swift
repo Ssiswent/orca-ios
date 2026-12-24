@@ -50,6 +50,8 @@ final class ChatViewController: UIViewController {
   /// Activity lines opened to their calls, and calls opened to their input and output.
   private var openRuns: Set<String> = []
   private var openCalls: Set<String> = []
+  /// Long messages of the person's shown in full.
+  private var openUserMessages: Set<String> = []
   private var lastWorking: Bool?
   /// Ticks each second while a line on screen counts time.
   private var liveClock: Timer?
@@ -62,6 +64,8 @@ final class ChatViewController: UIViewController {
   /// Types a command in a new terminal on the computer, such as an agent's login.
   var onRunInTerminal: ((String) -> Void)?
   var onSwitchAccount: (() -> Void)?
+  /// A new chat with the same agent, these words and images waiting in its composer.
+  var onNewChat: ((String, [OutgoingAttachment]) -> Void)?
   /// Another chat this one names, such as the one it was forked from.
   var onOpenChat: ((String) -> Void)?
   /// A file path tapped in the transcript, as written there.
@@ -918,7 +922,7 @@ final class ChatViewController: UIViewController {
   /// What a row draws that its height depends on. A row is measured again only when this changes.
   private enum RowStamp: Equatable {
     case fixed
-    case words(String, images: Int, settled: Bool)
+    case words(String, images: Int, settled: Bool, marks: UserMessageView.Marks? = nil, open: Bool = false, whole: ChatSessionModel.WholeState? = nil)
     case item(TranscriptItem)
     case status(ChatNoticeLook)
     case divider(NoticeDividerView.Look)
@@ -933,14 +937,18 @@ final class ChatViewController: UIViewController {
     switch line {
     case .user(let id):
       guard let item = projection.items[id], case .message(let message) = item.body else { return .fixed }
-      return .words(message.text, images: message.imagePaths.count, settled: true)
+      return .words(
+        message.text, images: message.imagePaths.count, settled: true, marks: marks(item, message), open: openUserMessages.contains(id),
+        whole: model.wholeState(id))
     case .pending(let id):
       guard let send = projection.pending[id] else { return .fixed }
-      return .words(send.text, images: send.attachments.count, settled: false)
+      return .words(
+        send.text, images: send.attachments.count, settled: false, marks: .init(isProblem: Self.isStuck(send)),
+        open: openUserMessages.contains(id))
     case .answer(let id), .thoughtText(let id):
       guard let item = projection.items[id], case .message(let message) = item.body else { return .fixed }
       let settled = if case .answer = line { projection.finalAnswers.contains(id) } else { !message.isStreaming }
-      return .words(message.text, images: 0, settled: settled)
+      return .words(message.text, images: 0, settled: settled, whole: model.wholeState(id))
     case .workItem(let id):
       return projection.items[id].map(RowStamp.item) ?? .fixed
     case .call(let id):
@@ -1210,11 +1218,21 @@ final class ChatViewController: UIViewController {
     present(ImageViewerController(sources: all, index: start), animated: true)
   }
 
-  /// "Scroll this message to top": the row's top under the tab strip.
-  private func scrollToTop(_ line: ChatLine) {
-    guard let indexPath = dataSource.indexPath(for: line) else { return }
+  private func toggleFold(_ id: String) {
     followsBottom = false
-    collection.scrollToItem(at: indexPath, at: .top, animated: true)
+    if openUserMessages.contains(id), ![.available, .failed].contains(model.wholeState(id)) {
+      openUserMessages.remove(id)
+    } else {
+      openUserMessages.insert(id)
+      if model.wholeState(id) != nil { return loadWhole(id) }
+    }
+    animatesNextChange = true
+    setNeedsUpdateProperties()
+  }
+
+  private func loadWhole(_ id: String) {
+    followsBottom = false
+    Task { await model.loadWhole(id) }
   }
 
   /// A send that neither went nor is on its way: the host refused it, or its reply never came.
@@ -1471,15 +1489,19 @@ final class ChatViewController: UIViewController {
       )
     }
     let terminalReadOnly = model.isTerminalChat
-    let user = registration({ UserMessageView(allowsRewind: !terminalReadOnly) }) { [weak self] view, line, measuring in
+    let user = registration(UserMessageView.init) { [weak self] view, line, measuring in
       guard let self else { return }
       switch line {
       case .user(let id):
         if let item = self.projection.items[id], case .message(let message) = item.body {
           // Measuring needs the thumbnails' room, not the pictures: nothing is read from the host for it.
           let images = measuring ? Self.blankImages(message.imagePaths.count) : self.imageSources(message.imagePaths)
-          view.show(text: message.text, images: images, at: item.observedAt, sending: false)
-          view.onRewind = { [weak self] in self?.rewind(to: item, text: message.text) }
+          view.show(
+            text: message.text, images: images, at: item.observedAt, sending: false, marks: self.marks(item, message),
+            width: self.collection.bounds.width, open: self.openUserMessages.contains(id), whole: self.model.wholeState(id))
+          view.onFold = { [weak self] in self?.toggleFold(id) }
+          view.onOpenURL = { [weak self] url in self?.open(url) }
+          view.moreActions = { [weak self] in self?.userActions(item, message) ?? [] }
           view.onOpenImage = { [weak self] index in self?.openImage(ownerId: id, index: index) }
         }
       case .pending(let id):
@@ -1487,7 +1509,10 @@ final class ChatViewController: UIViewController {
           let stuck = Self.isStuck(send)
           view.show(
             text: send.text, images: Self.localImages(send.attachments), at: nil, sending: true,
-            notice: stuck ? String(localized: "session.structuredSendDelivery.messageNotSent", defaultValue: "Message not sent") : nil)
+            notice: stuck ? String(localized: "session.structuredSendDelivery.messageNotSent", defaultValue: "Message not sent") : nil,
+            width: self.collection.bounds.width, open: self.openUserMessages.contains(id))
+          view.onFold = { [weak self] in self?.toggleFold(id) }
+          view.moreActions = nil
           view.onOpenImage = { [weak self] index in self?.openImage(ownerId: id, index: index) }
         }
       default: break
@@ -1520,7 +1545,7 @@ final class ChatViewController: UIViewController {
         Task { await model.loadOlder(retrying: true) }
       }
     }
-    let answer = registration({ AnswerView(allowsFork: !terminalReadOnly) }) { [weak self] view, line, measuring in
+    let answer = registration(AnswerView.init) { [weak self] view, line, measuring in
       guard let self, case .answer(let id) = line, let item = self.projection.items[id],
         case .message(let message) = item.body
       else { return }
@@ -1536,9 +1561,10 @@ final class ChatViewController: UIViewController {
             : quiet.words
         }
       }
+      let whole = self.model.wholeState(id)
       if measuring {
         view.measures = true
-        view.show(markdown: text, id: id, at: item.observedAt, streaming: streaming, width: self.collection.bounds.width)
+        view.show(markdown: text, id: id, at: item.observedAt, streaming: streaming, width: self.collection.bounds.width, whole: whole)
         return
       }
       // A reply arriving now types out; one already read when the chat opened just shows.
@@ -1548,12 +1574,12 @@ final class ChatViewController: UIViewController {
         self?.settledAnswers.insert(id)
         self?.buzzIfDone()
       }
-      view.show(markdown: text, id: id, at: item.observedAt, streaming: streaming, width: self.collection.bounds.width)
+      view.show(markdown: text, id: id, at: item.observedAt, streaming: streaming, width: self.collection.bounds.width, whole: whole)
       if !streaming, !view.isRevealing { self.settledAnswers.insert(id) }
       view.onHeightChange = { [weak self] in self?.rowGrew() }
       view.onOpenURL = { [weak self] url in self?.open(url) }
-      view.onFork = { [weak self] in self?.onFork?(id) }
-      view.onScrollToTop = { [weak self] in self?.scrollToTop(line) }
+      view.onWhole = { [weak self] in self?.loadWhole(id) }
+      view.moreActions = { [weak self] in self?.forkAction(id).map { [$0] } ?? [] }
       view.onOpenPath = { [weak self] path in self?.onOpenPath?(path) }
       if !terminalReadOnly { view.onQuote = { [weak self] text in self?.quote(text) } }
     }

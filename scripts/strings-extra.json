@@ -224,6 +224,9 @@
           "textOnly": "Side chats take text only. Remove attachments, then send it again.",
           "replyRunning": "Available when this reply finishes.",
           "noReply": "Available after the first reply."
+        },
+        "connectorAsker": {
+          "itemPlace": "{{source}} {{place}}"
         }
       }
     },
@@ -477,6 +480,9 @@
           "textOnly": "旁聊只支持文字。请移除附件后再发送。",
           "replyRunning": "这条回复结束后可用。",
           "noReply": "收到第一条回复后可用。"
+        },
+        "connectorAsker": {
+          "itemPlace": "{{source}} {{place}}"
         }
       }
     },
@@ -708,6 +714,9 @@
           "textOnly": "旁聊只支援文字。請移除附件後再傳送。",
           "replyRunning": "這則回覆結束後可用。",
           "noReply": "收到第一則回覆後可用。"
+        },
+        "connectorAsker": {
+          "itemPlace": "{{source}} {{place}}"
         }
       }
     },

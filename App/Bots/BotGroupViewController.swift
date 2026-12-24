@@ -610,10 +610,6 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
         guard let self else { return }
         if remote { ChatLinkHandler.showUnavailable(from: self) }
         else { openPath(path, from: senderWorktree) }
-      }, scrollToTop: measuring ? nil : { [weak self] in
-        guard let self, let current = lines.firstIndex(where: { $0.id == row.id }) else { return }
-        followsTail = false
-        table.scrollToRow(at: IndexPath(row: current + (showsEarlier ? 1 : 0), section: 0), at: .top, animated: !UIAccessibility.isReduceMotionEnabled)
       })
   }
 

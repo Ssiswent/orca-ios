@@ -198,6 +198,17 @@ extension ChatSessionModel {
       })
   }
 
+  /// Whether a new chat can hold this one through a reply: nil where it isn't offered, false while the host
+  /// can't say yet (native-chat-fork-offer.ts).
+  public func forkOffer(_ itemId: String) -> Bool? {
+    guard !isTerminalChat, options?.forkSupport != "unsupported", let item = transcript.item(itemId), item.agentId == nil else { return nil }
+    let floor = max(
+      options?.contextFloor.flatMap { $0.epoch == transcript.cursor?.epoch ? $0.sequence : nil } ?? 0,
+      transcript.items.last(where: \.clearsContext)?.sequence ?? 0)
+    guard item.sequence > floor else { return nil }
+    return options != nil && options?.forkSupport != "unknown"
+  }
+
   /// Read-only: can the workspace's files go back to how they were at this message?
   public func rewindFilesState(_ itemId: String) async -> RewindFiles {
     guard

@@ -9,7 +9,7 @@ enum HostText {
     var length: Int
   }
 
-  private static let groups = ["session.failure.", "hostCopy.", "chat.restartNote.", "chat.hostStatus.", "chat.notice.notSignedIn"]
+  private static let groups = ["session.failure.", "hostCopy.", "chat.restartNote.", "chat.hostStatus.", "chat.notice.notSignedIn", "session.writeNotice."]
 
   private static let templates: [Template] = {
     guard let path = Bundle.main.path(forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: "en"),

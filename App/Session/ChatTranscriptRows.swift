@@ -472,55 +472,117 @@ enum MessageClock {
   }
 }
 
-/// Small 44 pt icon buttons after a message's time (messages/MobileNativeChatMessageMeta.tsx).
+/// The day and time a message was written, as its menu's title says it.
+extension MessageClock {
+  static func full(_ milliseconds: Double) -> String {
+    let date = Date(timeIntervalSince1970: milliseconds / 1000)
+    let clock = time(milliseconds)
+    if Calendar.current.isDateInToday(date) {
+      return String(format: String(localized: "chat.messageTime.today", defaultValue: "Today %1$@"), clock)
+    }
+    if Calendar.current.isDateInYesterday(date) {
+      return String(format: String(localized: "chat.messageTime.yesterday", defaultValue: "Yesterday %1$@"), clock)
+    }
+    let thisYear = Calendar.current.isDate(date, equalTo: .now, toGranularity: .year)
+    return thisYear
+      ? date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+      : date.formatted(.dateTime.year().month(.abbreviated).day().hour().minute())
+  }
+}
+
+/// What can be done with one message (MobileNativeChatMessageActionsSheet.tsx).
+enum MessageMenu {
+  /// `more` goes between Copy and Select Text; `after` ends the menu.
+  static func make(text: String, at time: Double?, own: Bool, more: [UIMenuElement] = [], after: [UIMenuElement] = [], from view: UIView) -> UIMenu {
+    var children: [UIMenuElement] = []
+    if !text.isEmpty {
+      children.append(
+        UIAction(
+          title: own
+            ? String(localized: "common.copy", defaultValue: "Copy")
+            : String(localized: "chat.messageActionsSheet.copyMessage", defaultValue: "Copy message"),
+          image: UIImage(systemName: "doc.on.doc")
+        ) { _ in ChatClipboard.copy(text) })
+    }
+    children += more
+    if !text.isEmpty {
+      children.append(
+        UIAction(
+          title: String(localized: "chat.messageActionsSheet.selectText", defaultValue: "Select text"),
+          image: UIImage(systemName: "character.cursor.ibeam")
+        ) { [weak view] _ in
+          guard let owner = view?.owningViewController else { return }
+          owner.present(SelectTextController(text: text).inSheet(), animated: true)
+        })
+    }
+    return UIMenu(title: time.map(MessageClock.full) ?? "", children: children + after)
+  }
+}
+
+private extension UIView {
+  var owningViewController: UIViewController? {
+    sequence(first: next, next: { $0?.next }).lazy.compactMap { $0 as? UIViewController }.first
+  }
+}
+
+/// A whole message as plain text, to pick words from.
+final class SelectTextController: UIViewController {
+  private let text: String
+
+  init(text: String) {
+    self.text = text
+    super.init(nibName: nil, bundle: nil)
+    title = String(localized: "chat.messageActionsSheet.selectText", defaultValue: "Select text")
+    navigationItem.rightBarButtonItem = UIBarButtonItem(
+      systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func inSheet() -> UIViewController { UINavigationController(rootViewController: self) }
+
+  override func loadView() {
+    let field = UITextView()
+    field.isEditable = false
+    field.alwaysBounceVertical = true
+    field.backgroundColor = Palette.bgBase
+    field.textContainerInset = .init(top: Spacing.md, left: Spacing.lg - 5, bottom: Spacing.lg, right: Spacing.lg - 5)
+    field.attributedText = NSAttributedString(string: text, attributes: ChatProse.bodyAttributes(color: Palette.textPrimary, scale: 1))
+    view = field
+  }
+}
+
+/// Copy and More under an answer that has ended.
 final class MessageMetaView: UIStackView {
   var onCopy: (() -> Void)?
-  /// The other actions, by their position after Copy (1 is the first after it).
-  var onAction: ((Int) -> Void)?
-  private let time = TextLabel(size: Typography.metaSize + 1, color: Palette.textMuted, tabular: true)
+  /// Built as it opens, so what it offers is current.
+  var menu: (() -> UIMenu)?
   private var copyButton: UIButton!
 
-  init(trailing: Bool, actions: [Lucide]) {
+  init() {
     super.init(frame: .zero)
     axis = .horizontal
     alignment = .center
-    spacing = 0
     translatesAutoresizingMaskIntoConstraints = false
-    if trailing { addArrangedSubview(UIView()) }
-    addArrangedSubview(time)
-    setCustomSpacing(4, after: time)
-    for (index, icon) in actions.enumerated() {
-      let button = UIButton(configuration: .plain())
-      button.configuration?.image = icon.image(size: 16, strokeWidth: 2)
-      button.configuration?.baseForegroundColor = Palette.textMuted
-      button.configuration?.contentInsets = .init(top: 6, leading: 5, bottom: 6, trailing: 5)
-      if index == 0 {
-        copyButton = button
-        button.addAction(UIAction { [weak self] _ in self?.copied() }, for: .primaryActionTriggered)
-        button.accessibilityLabel = String(localized: "common.copy", defaultValue: "Copy")
-      } else {
-        button.addAction(UIAction { [weak self] _ in self?.onAction?(index) }, for: .primaryActionTriggered)
-        button.accessibilityLabel = Self.label(icon)
-      }
-      addArrangedSubview(button)
-    }
-    if !trailing { addArrangedSubview(UIView()) }
+    copyButton = button(.copy, String(localized: "common.copy", defaultValue: "Copy"))
+    copyButton.addAction(UIAction { [weak self] _ in self?.copied() }, for: .primaryActionTriggered)
+    let more = button(.ellipsis, String(localized: "chat.message.moreActions", defaultValue: "More actions"))
+    more.showsMenuAsPrimaryAction = true
+    more.menu = UIMenu(children: [
+      UIDeferredMenuElement.uncached { [weak self] done in done(self?.menu.map { [$0().inlined] } ?? []) }
+    ])
+    for view in [copyButton, more, UIView()] as [UIView] { addArrangedSubview(view) }
   }
 
   required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  func set(time milliseconds: Double?) {
-    time.text = milliseconds.map(MessageClock.time)
-    time.isHidden = milliseconds == nil
-  }
-
-  private static func label(_ icon: Lucide) -> String {
-    switch icon {
-    case .reply: String(localized: "chat.messageActionsSheet.rewind", defaultValue: "Rewind to here")
-    case .gitFork: String(localized: "chat.message.forkFromResponse", defaultValue: "Fork from this response")
-    case .arrowUp: String(localized: "chat.message.scrollMessageToTop", defaultValue: "Scroll this message to top")
-    default: ""
-    }
+  private func button(_ icon: Lucide, _ label: String) -> UIButton {
+    let button = UIButton(configuration: .plain())
+    button.configuration?.image = icon.image(size: 16, strokeWidth: 2)
+    button.configuration?.baseForegroundColor = Palette.textMuted
+    button.configuration?.contentInsets = .init(top: 6, leading: 5, bottom: 6, trailing: 5)
+    button.accessibilityLabel = label
+    return button
   }
 
   /// Copy feedback is inline; the glyph turns into a check for 1.6 s.
@@ -534,27 +596,51 @@ final class MessageMetaView: UIStackView {
   }
 }
 
-/// The user's message: a bubble on the right with its time, Copy and Reply under it.
+private extension UIMenu {
+  /// Shown in place inside another menu, its title kept as a heading.
+  var inlined: UIMenu { UIMenu(title: title, options: .displayInline, children: children) }
+}
+
+/// The user's message: a bubble on the right. Holding it offers what can be done with it.
 final class UserMessageView: UIView {
+  /// What reads beside the words: who sent it, how, and what came of it.
+  struct Marks: Equatable {
+    /// "Sam Lee · Sam's MacBook Pro", "Sam Lee via Slack".
+    var sender: String?
+    var link: URL?
+    var isGoal = false
+    /// Under the bubble: "Not answered", "Message not sent".
+    var note: String?
+    var noteIcon: Lucide?
+    var isProblem = false
+  }
+
+  /// A long message shows its first lines (native-chat-user-message-fold.ts).
+  static let foldedLines = 8
+
   private let bubble = UIView()
   private let text = TextLabel(size: ChatProse.bodySize, lines: 0)
   private let quoted = ChatQuoteBlock()
-  private let meta: MessageMetaView
   private let images = ChatImageStack()
-  /// "Message not sent", where the time goes once a message is in the journal.
-  private let notice = TextLabel(size: Typography.metaSize + 1, color: Palette.statusRed, alignment: .right)
+  private let sender = UIButton(configuration: .plain())
+  private let fold = UIButton(configuration: .plain())
+  private let goalMark = UIStackView()
+  private let notice = TextLabel(size: Typography.metaSize + 1, color: Palette.statusRed, alignment: .right, lines: 0)
+  private let noticeIcon = LucideView(.clock, size: 13, strokeWidth: 2, color: Palette.textMuted)
+  private lazy var noticeRow = UIStackView(arrangedSubviews: [noticeIcon, notice])
   private var raw = ""
+  private var time: Double?
+  private var link: URL?
   /// Opens the message's image at that index in the viewer.
   var onOpenImage: ((Int) -> Void)? {
     didSet { images.onOpen = onOpenImage }
   }
-  /// Rewind to here: the conversation drops this message and everything after it.
-  var onRewind: (() -> Void)? {
-    didSet { meta.onAction = { [weak self] _ in self?.onRewind?() } }
-  }
+  var onFold: (() -> Void)?
+  var onOpenURL: ((URL) -> Void)?
+  /// What the menu offers besides copying: between Copy and Select text.
+  var moreActions: (() -> [UIMenuElement])?
 
-  init(allowsRewind: Bool = true) {
-    meta = MessageMetaView(trailing: true, actions: allowsRewind ? [.copy, .reply] : [.copy])
+  init() {
     super.init(frame: .zero)
     bubble.translatesAutoresizingMaskIntoConstraints = false
     bubble.backgroundColor = Palette.chatUserSurface
@@ -566,51 +652,100 @@ final class UserMessageView: UIView {
     column.spacing = Spacing.sm
     column.translatesAutoresizingMaskIntoConstraints = false
     bubble.addSubview(column)
-    addSubview(bubble)
-    addSubview(meta)
-    addSubview(notice)
-    notice.isHidden = true
-    meta.onCopy = { [weak self] in ChatClipboard.copy(self?.raw ?? "") }
+    for button in [sender, fold] {
+      button.configuration?.contentInsets = .init(top: 4, leading: 0, bottom: 4, trailing: 0)
+      button.configuration?.baseForegroundColor = Palette.textMuted
+      button.configuration?.titleTextAttributesTransformer = .init { incoming in
+        var outgoing = incoming
+        outgoing.font = .systemFont(ofSize: Typography.metaSize + 1)
+        return outgoing
+      }
+    }
+    sender.configuration?.titleLineBreakMode = .byTruncatingTail
+    sender.addAction(UIAction { [weak self] _ in self?.link.map { self?.onOpenURL?($0) } }, for: .primaryActionTriggered)
+    fold.addAction(UIAction { [weak self] _ in self?.onFold?() }, for: .primaryActionTriggered)
+    goalMark.spacing = Spacing.xs
+    goalMark.alignment = .center
+    goalMark.addArrangedSubview(LucideView(.target, size: 13, strokeWidth: 2, color: Palette.textMuted))
+    goalMark.addArrangedSubview(
+      TextLabel(
+        String(localized: "components.native-chat.goal.sentAsGoal", defaultValue: "Sent as goal"), size: Typography.metaSize + 1,
+        color: Palette.textMuted))
+    noticeRow.spacing = Spacing.xs
+    noticeRow.alignment = .center
+    let stack = UIStackView(arrangedSubviews: [sender, bubble, fold, goalMark, noticeRow])
+    stack.axis = .vertical
+    stack.alignment = .trailing
+    stack.spacing = Spacing.xs
+    stack.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(stack)
     NSLayoutConstraint.activate([
-      notice.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg),
-      notice.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: Spacing.lg),
-      notice.centerYAnchor.constraint(equalTo: meta.centerYAnchor),
-      bubble.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.sm),
-      bubble.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg),
-      bubble.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: Spacing.lg),
-      bubble.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, multiplier: 0.88, constant: -Spacing.lg * 2 * 0.88),
+      stack.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.sm),
+      stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg),
+      stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg),
+      stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Spacing.sm),
+      bubble.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor, multiplier: 0.88),
       // The 1 pt border takes room inside the box, as it does in React Native's layout.
       column.leadingAnchor.constraint(equalTo: bubble.leadingAnchor, constant: Spacing.md + 1),
       column.trailingAnchor.constraint(equalTo: bubble.trailingAnchor, constant: -Spacing.md - 1),
       column.topAnchor.constraint(equalTo: bubble.topAnchor, constant: Spacing.sm + 1),
       column.bottomAnchor.constraint(equalTo: bubble.bottomAnchor, constant: -Spacing.sm - 1),
-      meta.topAnchor.constraint(equalTo: bubble.bottomAnchor, constant: 2),
-      meta.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg),
-      meta.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg + 5),
-      meta.bottomAnchor.constraint(equalTo: bottomAnchor),
     ])
+    bubble.addInteraction(UIContextMenuInteraction(delegate: self))
     updateColors()
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+  /// Whether a message runs past the lines a folded one shows, at a row's width.
+  static func folds(_ value: String, width: CGFloat, scale: CGFloat = 1) -> Bool {
+    guard value.utf16.count > 120 || value.contains("\n") else { return false }
+    let room = (width - Spacing.lg * 2) * 0.88 - (Spacing.md + 1) * 2
+    let attributes = ChatProse.bodyAttributes(color: .label, scale: scale)
+    // Past what eight lines can hold the exact height no longer matters.
+    let sample = NSAttributedString(string: String(value.prefix(4000)), attributes: attributes)
+    let line = NSAttributedString(string: "A", attributes: attributes).size().height
+    let height = sample.boundingRect(with: CGSize(width: room, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin, context: nil).height
+    return height > line * (CGFloat(foldedLines) + 0.5)
+  }
+
+  /// `width` lets a long message fold; without it the whole message shows.
   func show(
     text value: String, images sources: [ImageViewerController.Source] = [], at time: Double?, sending: Bool,
-    notice problem: String? = nil, sendingStatus: String? = nil, scale: CGFloat = 1
+    notice problem: String? = nil, sendingStatus: String? = nil, scale: CGFloat = 1, marks: Marks = Marks(), width: CGFloat? = nil,
+    open: Bool = false, whole: ChatSessionModel.WholeState? = nil
   ) {
-    notice.text = problem ?? sendingStatus
-    notice.textColor = problem == nil ? Palette.textMuted : Palette.statusRed
-    notice.isHidden = notice.text == nil
+    let note = problem ?? sendingStatus ?? marks.note
+    notice.text = note
+    notice.textColor = problem != nil || marks.isProblem ? Palette.statusRed : Palette.textMuted
+    noticeIcon.isHidden = marks.noteIcon == nil || problem != nil
+    if let icon = marks.noteIcon { noticeIcon.icon = icon }
+    noticeRow.isHidden = note == nil
+    goalMark.isHidden = !marks.isGoal
+    sender.isHidden = marks.sender == nil
+    sender.configuration?.title = marks.sender
+    sender.isUserInteractionEnabled = marks.link != nil
+    link = marks.link
     raw = value
+    self.time = time
     // A quote it opens with draws as its own block over the words.
     let parts = ChatQuote.split(value)
     quoted.show(parts.quote)
     let base = ChatProse.bodyAttributes(color: Palette.chatForegroundStrong, scale: scale)
     text.styledText = ChatMarkdown.linkingPaths(ChatMarkdown.inline(parts.body, color: Palette.chatForegroundStrong, base: base))
     text.isHidden = parts.body.isEmpty
+    let long = width.map { Self.folds(parts.body, width: $0, scale: scale) } ?? false
+    text.numberOfLines = long && !open ? Self.foldedLines : 0
+    text.lineBreakMode = .byTruncatingTail
+    fold.isHidden = !long && whole != .available && whole != .loading && whole != .failed
+    fold.isEnabled = whole != .loading
+    fold.configuration?.title =
+      whole == .failed
+      ? String(localized: "chat.nativeChatUserMessageFold.loadFailed", defaultValue: "Retry full message")
+      : open && whole != .available
+        ? String(localized: "chat.nativeChatUserMessageFold.showLess", defaultValue: "Show less")
+        : String(localized: "chat.nativeChatUserMessageFold.showFullMessage", defaultValue: "Show full message")
     images.show(sources)
-    if let time { meta.set(time: time) }
-    meta.isHidden = time == nil
     // One that didn't go keeps its full colour: it is waiting on the person, not on the host.
     bubble.alpha = sending && problem == nil ? 0.6 : 1
   }
@@ -625,7 +760,25 @@ final class UserMessageView: UIView {
   }
 }
 
-/// "Worked for 12s ›" (transcript/tool-results): the agent's work folded into one row, a hairline under it.
+extension UserMessageView: UIContextMenuInteractionDelegate {
+  func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint)
+    -> UIContextMenuConfiguration?
+  {
+    UIContextMenuConfiguration(actionProvider: { [weak self] _ in
+      guard let self else { return nil }
+      return MessageMenu.make(text: self.raw, at: self.time, own: true, more: self.moreActions?() ?? [], from: self)
+    })
+  }
+
+  func contextMenuInteraction(
+    _ interaction: UIContextMenuInteraction, configuration: UIContextMenuConfiguration, highlightPreviewForItemWithIdentifier identifier: any NSCopying
+  ) -> UITargetedPreview? {
+    let parameters = UIPreviewParameters()
+    parameters.visiblePath = UIBezierPath(roundedRect: bubble.bounds, cornerRadius: Radius.surface)
+    return UITargetedPreview(view: bubble, parameters: parameters)
+  }
+}
+
 /// A label across the transcript between two hairlines (MobileNativeChatDivider.tsx).
 final class NoticeDividerView: UIView {
   struct Look: Equatable {
@@ -850,7 +1003,7 @@ final class WorkItemView: UIView {
 /// The agent's answer, rendered by MarkdownView, then its time, Copy, Fork and Scroll-to-top.
 final class AnswerView: UIView {
   private let body = ChatAnswerMarkdownView()
-  private let meta: MessageMetaView
+  private let meta = MessageMetaView()
   /// The time and actions row ends the view once the turn is over; mid-turn the words end it, so a hidden
   /// row leaves no gap before the next activity.
   private lazy var metaAtBottom = meta.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Spacing.sm)
@@ -882,29 +1035,40 @@ final class AnswerView: UIView {
   var onQuote: ((String) -> Void)? {
     didSet { body.onQuote = onQuote }
   }
-  var onFork: (() -> Void)?
-  var onScrollToTop: (() -> Void)?
+  /// What More offers besides copying, such as forking.
+  var moreActions: (() -> [UIMenuElement])?
+  /// Reads the rest of a message the host shortened.
+  var onWhole: (() -> Void)?
   /// The streamed text grew a line: the row should re-measure.
   var onHeightChange: (() -> Void)? {
     didSet { body.onHeightChange = onHeightChange }
   }
 
-  init(allowsFork: Bool = true) {
-    meta = MessageMetaView(trailing: false, actions: allowsFork ? [.copy, .gitFork, .arrowUp] : [.copy, .arrowUp])
+  private let wholeButton = UIButton(configuration: .plain())
+  private var time: Double?
+
+  init() {
     super.init(frame: .zero)
     body.translatesAutoresizingMaskIntoConstraints = false
     addSubview(body)
     addSubview(meta)
+    wholeButton.configuration?.contentInsets = .init(top: 4, leading: 0, bottom: 4, trailing: 0)
+    wholeButton.configuration?.baseForegroundColor = Palette.textMuted
+    wholeButton.addAction(UIAction { [weak self] _ in self?.onWhole?() }, for: .primaryActionTriggered)
+    wholeButton.isHidden = true
+    meta.insertArrangedSubview(wholeButton, at: 0)
+    meta.setCustomSpacing(Spacing.sm, after: wholeButton)
     meta.onCopy = { [weak self] in ChatClipboard.copy(self?.raw ?? "") }
-    meta.onAction = { [weak self] index in
-      if allowsFork && index == 1 { self?.onFork?() } else { self?.onScrollToTop?() }
+    meta.menu = { [weak self] in
+      guard let self else { return UIMenu() }
+      return MessageMenu.make(text: self.raw, at: self.time, own: false, after: self.moreActions?() ?? [], from: self)
     }
     NSLayoutConstraint.activate([
       body.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.sm),
       body.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg),
       body.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg),
       meta.topAnchor.constraint(equalTo: body.bottomAnchor, constant: 2),
-      meta.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg),
+      meta.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg - 5),
       meta.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg),
       metaAtBottom,
     ])
@@ -913,12 +1077,22 @@ final class AnswerView: UIView {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   /// `width` is the row's: the text wraps inside its margins, measured before the row is laid out.
-  func show(markdown: String, id: String, at time: Double?, streaming: Bool, width: CGFloat, scale: CGFloat = 1) {
+  func show(markdown: String, id: String, at time: Double?, streaming: Bool, width: CGFloat, scale: CGFloat = 1,
+    whole: ChatSessionModel.WholeState? = nil
+  ) {
     raw = markdown
     body.setWidth(width - Spacing.lg * 2)
     body.show(markdown, streaming: streaming, identity: id, scale: scale)
-    meta.set(time: time)
+    self.time = time
     meta.isHidden = streaming
+    wholeButton.isHidden = whole == nil
+    wholeButton.isEnabled = whole == .available || whole == .failed
+    wholeButton.configuration?.title =
+      switch whole {
+      case .failed: String(localized: "session.nativeChatFullContent.loadMessageFailed", defaultValue: "Retry full message")
+      case .partial: String(localized: "session.nativeChatFullContent.partialMessage", defaultValue: "Showing part of this message.")
+      default: String(localized: "session.nativeChatFullContent.showFullMessage", defaultValue: "Show full message")
+      }
     // Release one end before taking the other, so the two never hold at once.
     (streaming ? metaAtBottom : bodyAtBottom).isActive = false
     (streaming ? bodyAtBottom : metaAtBottom).isActive = true
