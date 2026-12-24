@@ -237,6 +237,7 @@ final class FeedViewController: UIViewController {
         return configuration
       }
       let section = NSCollectionLayoutSection.list(using: list, layoutEnvironment: environment)
+      section.contentInsetsReference = .safeArea
       section.contentInsets.leading = Spacing.lg
       section.contentInsets.trailing = Spacing.lg
       return section

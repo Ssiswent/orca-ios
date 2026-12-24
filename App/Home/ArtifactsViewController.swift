@@ -235,6 +235,7 @@ final class ArtifactsViewController: UIViewController {
       list.headerMode = self?.dataSource?.sectionIdentifier(for: index) == "more" ? .none : .supplementary
       list.separatorConfiguration.color = Palette.borderSubtle
       let section = NSCollectionLayoutSection.list(using: list, layoutEnvironment: environment)
+      section.contentInsetsReference = .safeArea
       section.contentInsets.leading = Spacing.lg
       section.contentInsets.trailing = Spacing.lg
       return section

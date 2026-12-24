@@ -226,6 +226,7 @@ final class AgentsViewController: UIViewController, OpenRowList {
       list.leadingSwipeActionsConfigurationProvider = { path in self?.row(at: path).flatMap(AgentRowActions.readSwipe) }
       list.trailingSwipeActionsConfigurationProvider = { path in self?.row(at: path).flatMap(AgentRowActions.clearSwipe(for:)) }
       let section = NSCollectionLayoutSection.list(using: list, layoutEnvironment: environment)
+      section.contentInsetsReference = .safeArea
       section.contentInsets.leading = Spacing.lg
       section.contentInsets.trailing = Spacing.lg
       return section
