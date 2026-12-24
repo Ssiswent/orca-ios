@@ -54,6 +54,76 @@ public struct WorkerApproval: Sendable, Equatable, Identifiable {
   }
 }
 
+/// A worker's permission request once it is closed: who answered and how (worker-approval-record.ts).
+public struct WorkerReceipt: Sendable, Equatable, Identifiable {
+  public enum Sentence: String, Sendable {
+    case youAllowed, youDenied, coordinatorAllowed, coordinatorDenied, allowedInTerminal, deniedInTerminal, allowedInChat, deniedInChat, timedOut,
+      workerEnded, unanswered
+  }
+
+  public var id: String
+  public var dispatchId: String
+  public var sentence: Sentence
+  public var tone: PromptReceipt.Tone
+  /// The tool's own name, else the request's title.
+  public var tool: String
+  /// The worker's task.
+  public var task: String
+  /// The command it asked to run, or the request's detail.
+  public var detail: String?
+  /// The coordinator's reason, and whether the worker got it as a message because its prompt took none.
+  public var reason: String?
+  public var reasonWasMessage = false
+  /// Epoch ms.
+  public var askedAt: Double
+  public var closedAt: Double
+
+  /// Nil for one still open, or that only its terminal can answer.
+  init?(_ entry: JSONValue) {
+    guard let approval = entry["approval"], let state = approval["state"]?.stringValue, state != "open",
+      let id = approval["approvalId"]?.stringValue, let dispatchId = approval["worker"]?["dispatchId"]?.stringValue,
+      let closed = entry["at"]?.stringValue.flatMap(WorkerApproval.date)
+    else { return nil }
+    let outcome = approval["outcome"]
+    let by = outcome?["by"]?.stringValue
+    guard by != "terminal-only" else { return nil }
+    let decision = outcome?["decision"]?.stringValue
+    let allowed = decision == "allow"
+    let answered = { (yes: Sentence, no: Sentence) in allowed ? yes : no }
+    tone = allowed ? .allowed : .denied
+    switch decision == nil && by != "worker-ended" ? nil : by {
+    case "person": sentence = answered(.youAllowed, .youDenied)
+    case "coordinator": sentence = answered(.coordinatorAllowed, .coordinatorDenied)
+    case "worker-terminal": sentence = answered(.allowedInTerminal, .deniedInTerminal)
+    case "worker-chat": sentence = answered(.allowedInChat, .deniedInChat)
+    case "auto":
+      sentence = .timedOut
+      tone = .denied
+    case "worker-ended":
+      sentence = .workerEnded
+      tone = .closed
+    default:
+      sentence = .unanswered
+      tone = .closed
+    }
+    self.id = id
+    self.dispatchId = dispatchId
+    let summary = approval["summary"]
+    let named = summary?["tool"]?.stringValue?.trimmingCharacters(in: .whitespaces) ?? ""
+    tool = named.isEmpty ? summary?["title"]?.stringValue ?? "" : named
+    task = entry["worker"]?["label"]?.stringValue ?? ""
+    if let written = summary?["detail"]?.stringValue, !written.isEmpty {
+      detail = PromptReceipt.command(tool: named.isEmpty ? nil : named, detail: written) ?? written
+    }
+    if by == "coordinator", let words = outcome?["reason"]?.stringValue, !words.isEmpty {
+      reason = words
+      reasonWasMessage = decision == "deny" && outcome?["reasonDelivered"]?.boolValue != true
+    }
+    closedAt = closed.timeIntervalSince1970 * 1000
+    askedAt = entry["askedAt"]?.stringValue.flatMap(WorkerApproval.date).map { $0.timeIntervalSince1970 * 1000 } ?? closedAt
+  }
+}
+
 /// An agent on a paired server wanting to message a bot here (`pairedServerAsks.*`).
 public struct PairedServerAsk: Sendable, Equatable, Identifiable {
   public var id: String

@@ -334,6 +334,7 @@ final class ChatViewController: UIViewController {
       rows: model.rows, expanded: expanded, openThoughts: openThoughts, openRuns: openRuns, transcript: model.transcript,
       showsQuestionCalls: model.isTerminalChat, speaksUp: liveLineSpeaksUp, older: showsOlder, showsChanges: !isBotChat, root: rootPath, workers: model.workers,
       cards: ChatCardScope(isBotChat: isBotChat, answeredMail: answeredMail), waitingMail: model.waitingMail)
+    projection.place(model.workerReceipts)
     announceWaitingMail()
     showEmptyState()
     if let open = retrySheet, !(projection.pending[open.id].map(Self.isStuck) ?? false) {
@@ -892,7 +893,7 @@ final class ChatViewController: UIViewController {
       return .files(projection.files[key] ?? [], folded: foldedChanges.contains(key), all: allChanges.contains(key))
     case .work(let key):
       return .work(running: projection.work[key]?.running ?? false)
-    case .run, .thoughts, .prompt, .subagent, .subagents, .subagentOf, .agentStarted, .agentMail, .working:
+    case .run, .thoughts, .prompt, .subagent, .subagents, .subagentOf, .agentStarted, .agentMail, .workerReceipt, .working:
       return activityLook(line).map(RowStamp.activity) ?? .fixed
     case .notice(let id):
       return projection.items[id].flatMap(dividerLook).map(RowStamp.divider) ?? .fixed
@@ -1113,7 +1114,7 @@ final class ChatViewController: UIViewController {
   /// line do; the person's words, the agent's words and cards break it.
   private static func onThread(_ line: ChatLine?) -> Bool {
     switch line {
-    case .run, .thoughts, .thoughtText, .call, .edit, .tasks, .viewedImages, .prompt, .workItem, .status, .subagent, .subagents, .agentStarted, .agentMail, .working: true
+    case .run, .thoughts, .thoughtText, .call, .edit, .tasks, .viewedImages, .prompt, .workItem, .status, .subagent, .subagents, .agentStarted, .agentMail, .workerReceipt, .working: true
     default: false
     }
   }
@@ -1394,6 +1395,7 @@ final class ChatViewController: UIViewController {
         expanded: openThoughts.contains(key))
     case .prompt(let id): return projection.items[id].map(Self.promptLook)
     case .subagent(let itemId, let agentId): return subagent(itemId: itemId, agentId: agentId).map { subagentLook($0, grouped: false) }
+    case .workerReceipt(let id): return model.workerReceipts.first { $0.id == id }.map(Self.receiptLook)
     case .subagents(let key): return projection.subagentGroups[key].map { groupLook(key, $0.map(\.agent)) }
     case .subagentOf(let itemId, let agentId):
       return subagent(itemId: itemId, agentId: agentId).map { subagentLook($0, grouped: true) }
@@ -1631,7 +1633,7 @@ final class ChatViewController: UIViewController {
       case .document: document
       case .older: older
       case .answer: answer
-      case .run, .thoughts, .prompt, .subagent, .subagents, .subagentOf, .agentStarted, .agentMail, .working: activity
+      case .run, .thoughts, .prompt, .subagent, .subagents, .subagentOf, .agentStarted, .agentMail, .workerReceipt, .working: activity
       case .thoughtText: thoughtText
       case .call, .edit: step
       case .tasks: tasks
@@ -2052,7 +2054,7 @@ extension ChatViewController: UICollectionViewDelegateFlowLayout {
 
   func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
     switch dataSource.itemIdentifier(for: indexPath) {
-    case .work, .run, .call, .edit, .backgroundRun, .subagents, .subagent, .subagentOf, .agentStarted, .agentMail: return true
+    case .work, .run, .call, .edit, .backgroundRun, .subagents, .subagent, .subagentOf, .agentStarted, .agentMail, .workerReceipt: return true
     // A live thought opens too, and its words stream in under it.
     case .thoughts: return true
     case .prompt(let id): return projection.items[id].map { Self.promptLook($0).opens } ?? false
@@ -2095,6 +2097,8 @@ extension ChatViewController: UICollectionViewDelegateFlowLayout {
     case .prompt(let id):
       guard let item = projection.items[id] else { return }
       if ChatProjection.isWaiting(item) { showPrompt(id) } else { openReceipt(item) }
+    case .workerReceipt(let id):
+      if let receipt = model.workerReceipts.first(where: { $0.id == id }) { openReceipt(receipt) }
     case .pending(let id):
       if let send = projection.pending[id] { offerRetry(send) }
     case .status(let id):

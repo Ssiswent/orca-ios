@@ -159,6 +159,76 @@ extension ChatViewController {
     present(ChatDetailSheet(links: detailLinks) { page }.inSheet(), animated: true)
   }
 
+  // MARK: Workers' permission requests
+
+  static func receiptLook(_ receipt: WorkerReceipt) -> ActivityLook {
+    let format =
+      switch receipt.sentence {
+      case .youAllowed:
+        String(localized: "chat.workerApproval.record.youAllowedFor", defaultValue: "You allowed <tool>%1$@</tool> for <task>%2$@</task>")
+      case .youDenied:
+        String(localized: "chat.workerApproval.record.youDeniedFor", defaultValue: "You denied <tool>%1$@</tool> for <task>%2$@</task>")
+      case .coordinatorAllowed:
+        String(
+          localized: "chat.workerApproval.record.coordinatorAllowed",
+          defaultValue: "Coordinator allowed <tool>%1$@</tool> for <task>%2$@</task>")
+      case .coordinatorDenied:
+        String(
+          localized: "chat.workerApproval.record.coordinatorDenied", defaultValue: "Coordinator denied <tool>%1$@</tool> for <task>%2$@</task>")
+      case .allowedInTerminal:
+        String(
+          localized: "chat.workerApproval.record.allowedInTerminal",
+          defaultValue: "<tool>%1$@</tool> for <task>%2$@</task> allowed in its terminal")
+      case .deniedInTerminal:
+        String(
+          localized: "chat.workerApproval.record.deniedInTerminal",
+          defaultValue: "<tool>%1$@</tool> for <task>%2$@</task> denied in its terminal")
+      case .allowedInChat:
+        String(
+          localized: "chat.workerApproval.record.allowedInChat", defaultValue: "<tool>%1$@</tool> for <task>%2$@</task> allowed in its chat")
+      case .deniedInChat:
+        String(localized: "chat.workerApproval.record.deniedInChat", defaultValue: "<tool>%1$@</tool> for <task>%2$@</task> denied in its chat")
+      case .timedOut:
+        String(localized: "chat.workerApproval.record.timedOut", defaultValue: "<tool>%1$@</tool> for <task>%2$@</task> timed out")
+      case .workerEnded:
+        String(
+          localized: "chat.workerApproval.record.workerEnded",
+          defaultValue: "<tool>%1$@</tool> for <task>%2$@</task> closed: the worker ended")
+      case .unanswered:
+        String(
+          localized: "chat.workerApproval.record.closedUnnamed",
+          defaultValue: "<tool>%1$@</tool> for <task>%2$@</task> closed without a recorded answer")
+      }
+    let icon: Lucide =
+      switch receipt.tone {
+      case .allowed: .shieldCheck
+      case .denied: .shieldX
+      case .closed: .shieldMinus
+      }
+    return ActivityLook(icon: icon, text: fill(format, receipt.tool, receipt.task), running: false, value: .time(receipt.closedAt))
+  }
+
+  func openReceipt(_ receipt: WorkerReceipt) {
+    var parts: [ChatDetailSheet.Part] = []
+    if let reason = receipt.reason {
+      parts.append(
+        .heading(
+          receipt.reasonWasMessage
+            ? String(localized: "chat.workerApproval.record.reasonSentAsMessage", defaultValue: "Reason, sent as a message")
+            : String(localized: "chat.workerApproval.record.coordinatorReason", defaultValue: "Coordinator's reason")))
+      parts.append(.plain(reason))
+    }
+    if let detail = receipt.detail { parts.append(.code(detail)) }
+    parts.append(.link(String(localized: "chat.workerApproval.openWorker", defaultValue: "Open worker"), id: receipt.dispatchId))
+    var links = detailLinks
+    links.follow = { [weak self] _ in self?.openWorker(receipt.dispatchId, name: receipt.task) }
+    let page = ChatDetailSheet.Page(
+      title: Self.receiptLook(receipt).text, subtitle: MessageClock.full(receipt.closedAt), parts: parts,
+      copyTitle: receipt.detail == nil ? nil : String(localized: "chat.toolSheet.copyCommand", defaultValue: "Copy command"),
+      copyText: receipt.detail)
+    present(ChatDetailSheet(links: links) { page }.inSheet(), animated: true)
+  }
+
   // MARK: Subagents
 
   private static func state(_ agent: ChatSubagent) -> String {

@@ -43,6 +43,25 @@ import Testing
     await model.stopAndClose()
   }
 
+  @Test func aClosedRequestSaysWhoAnswered() throws {
+    func receipt(_ outcome: JSONValue, state: String = "answered") -> WorkerReceipt? {
+      WorkerReceipt([
+        "approval": [
+          "approvalId": "a", "state": .string(state), "worker": ["dispatchId": "d-1"],
+          "summary": ["title": "Run a command?", "tool": "Bash", "detail": #"{"command":"ls -l"}"#], "outcome": outcome,
+        ], "at": "2026-12-24T01:00:05Z", "askedAt": "2026-12-24T01:00:00.000Z", "worker": ["label": "Fix tests"],
+      ])
+    }
+    let denied = try #require(receipt(["by": "coordinator", "decision": "deny", "reason": "no", "reasonDelivered": false]))
+    #expect(denied.sentence == .coordinatorDenied && denied.tone == .denied && denied.detail == "ls -l" && denied.reasonWasMessage)
+    #expect(denied.closedAt - denied.askedAt == 5000)
+    #expect(receipt(["by": "person", "decision": "allow"])?.sentence == .youAllowed)
+    #expect(receipt(["by": "person", "decision": nil])?.sentence == .unanswered)
+    #expect(receipt(["by": "worker-ended", "decision": nil])?.tone == .closed)
+    #expect(receipt(["by": "terminal-only", "decision": nil]) == nil)
+    #expect(receipt(nil, state: "open") == nil)
+  }
+
   @Test func aWorkersStateComesFromItsIdentity() {
     let row: JSONValue = ["id": "a", "dispatchId": "d-1", "name": "n", "title": "", "state": "running", "startedAt": 1000]
     func list(_ state: String, _ settlement: JSONValue) -> [DockWorker] {

@@ -93,6 +93,8 @@ public final class ChatSessionModel {
   private var clearSent: (epoch: String?, tail: Int)?
   /// Its workers' open permission requests, oldest first.
   public internal(set) var workerApprovals: [WorkerApproval] = []
+  /// The closed ones, for their lines in the transcript; kept through a reconnect.
+  public internal(set) var workerReceipts: [WorkerReceipt] = []
   /// What agents on paired servers ask of this bot, oldest first.
   public internal(set) var pairedAsks: [PairedServerAsk] = []
   /// The Slack thread this bot chat came from.

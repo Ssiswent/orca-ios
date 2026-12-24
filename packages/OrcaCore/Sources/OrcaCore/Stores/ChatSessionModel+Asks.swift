@@ -36,13 +36,18 @@ extension ChatSessionModel {
 
   private func followApprovals() async {
     var pending: [WorkerApproval]?
+    var closed: [WorkerReceipt] = []
     await follow("orchestration.workerApprovalsSubscribe", ["party": party]) { frame in
       switch frame?["type"]?.stringValue {
-      case "begin": pending = []
+      case "begin":
+        pending = []
+        closed = []
       case "approval":
         if let entry = frame?["entry"].flatMap(WorkerApproval.init) { pending?.append(entry) }
+        if let entry = frame?["entry"].flatMap(WorkerReceipt.init) { closed.append(entry) }
       case "complete":
         if let pending, pending != self.workerApprovals { self.workerApprovals = pending }
+        if pending != nil, closed != self.workerReceipts { self.workerReceipts = closed }
         pending = nil
         self.dropLapsed()
       case nil:

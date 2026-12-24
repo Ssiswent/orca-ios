@@ -50,11 +50,38 @@ enum ChatLine: Hashable {
   case agentMail(id: String)
   /// A row or card of Orca's own: a bot, an automation or a connector.
   case card(key: String)
+  /// How a worker's permission request ended.
+  case workerReceipt(id: String)
   /// The running turn's last line.
   case working
 }
 
 struct ChatProjection {
+  /// Puts each closed request after the last row dated before it was asked (native-chat-timed-row-anchors.ts). One
+  /// older than every row here waits for the history it belongs to.
+  mutating func place(_ receipts: [WorkerReceipt]) {
+    guard !receipts.isEmpty else { return }
+    for receipt in receipts.sorted(by: { $0.askedAt > $1.askedAt }) {
+      let after = lines.lastIndex { line in
+        let id: String
+        switch line {
+        case .user(let item), .answer(let item), .agentMail(let item), .agentStarted(let item), .notice(let item), .card(let item): id = item
+        default: return false
+        }
+        return items[id].map { $0.observedAt > 0 && $0.observedAt <= receipt.askedAt } ?? false
+      }
+      guard var next = after.map({ $0 + 1 }) else { continue }
+      // What belongs to that row stays with it. Newest first, so an earlier one put here ends up above.
+      follow: while next < lines.count {
+        switch lines[next] {
+        case .work, .files, .viewedImages: next += 1
+        default: break follow
+        }
+      }
+      lines.insert(.workerReceipt(id: receipt.id), at: next)
+    }
+  }
+
   struct Run {
     var items: [TranscriptItem]
     var running: Bool

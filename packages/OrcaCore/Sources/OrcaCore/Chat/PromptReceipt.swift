@@ -87,11 +87,7 @@ public struct PromptReceipt: Sendable, Equatable {
     {
       page = (host, subject?["completedAt"].map { $0 != .null } ?? false)
     }
-    if let toolName, let detail, TranscriptItem.ToolCall(name: toolName, input: .null, output: nil).category == .command,
-      let input = try? JSONDecoder().decode(JSONValue.self, from: Data(detail.utf8)), let command = input["command"]?.stringValue
-    {
-      self.command = command.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
-    }
+    command = detail.flatMap { Self.command(tool: toolName, detail: $0) }
     guard state == "resolved" else { return }
     let option = body["options"]?.arrayValue?.first { $0["id"]?.stringValue == picked }
     let intent = option?["intent"]?.stringValue
@@ -116,6 +112,14 @@ public struct PromptReceipt: Sendable, Equatable {
     } else {
       sentence = .youAnswered(option?["label"]?.stringValue)
     }
+  }
+
+  /// The command in a shell request's detail, which holds the call's arguments.
+  static func command(tool: String?, detail: String) -> String? {
+    guard let tool, TranscriptItem.ToolCall(name: tool, input: .null, output: nil).category == .command,
+      let input = try? JSONDecoder().decode(JSONValue.self, from: Data(detail.utf8)), let command = input["command"]?.stringValue
+    else { return nil }
+    return command.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
   }
 
   private mutating func readAnswers(_ body: JSONValue, _ resolution: JSONValue?, picked: String?, resolved: Bool) {

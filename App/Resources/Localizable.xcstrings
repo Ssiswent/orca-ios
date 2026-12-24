@@ -261641,6 +261641,929 @@
         }
       }
     },
+    "chat.workerApproval.record.allowedInChat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> for <task>%2$@</task> allowed in its chat"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> 的 <tool>%1$@</tool> 已在工作者的聊天中允许"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> 用於 <task>%2$@</task>，已在其聊天中允許"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> für <task>%2$@</task> in dessen Chat zugelassen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> para <task>%2$@</task> permitido en su chat"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> pour <task>%2$@</task> autorisé dans son chat"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> の <tool>%1$@</tool> はワーカーのチャットで許可されました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task>의 <tool>%1$@</tool>을(를) 해당 채팅에서 허용했습니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> para <task>%2$@</task> permitido no chat dele"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> для <task>%2$@</task> разрешено в чате исполнителя"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> için <tool>%1$@</tool> izni kendi sohbetinde verildi"
+          }
+        }
+      }
+    },
+    "chat.workerApproval.record.allowedInTerminal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> for <task>%2$@</task> allowed in its terminal"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> 的 <tool>%1$@</tool> 已在工作者的终端中允许"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> 用於 <task>%2$@</task>，已在其終端機中允許"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> für <task>%2$@</task> in dessen Terminal zugelassen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> para <task>%2$@</task> permitido en su terminal"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> pour <task>%2$@</task> autorisé dans son terminal"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> の <tool>%1$@</tool> はワーカーのターミナルで許可されました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task>의 <tool>%1$@</tool>을(를) 해당 터미널에서 허용했습니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> para <task>%2$@</task> permitido no terminal dele"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> для <task>%2$@</task> разрешено в терминале исполнителя"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> için <tool>%1$@</tool> izni kendi terminalinde verildi"
+          }
+        }
+      }
+    },
+    "chat.workerApproval.record.closedUnnamed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> for <task>%2$@</task> closed without a recorded answer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> 的 <tool>%1$@</tool> 已关闭，未记录回答"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> 用於 <task>%2$@</task>，已關閉且無記錄的回應"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> für <task>%2$@</task> ohne aufgezeichnete Antwort geschlossen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> para <task>%2$@</task> cerrado sin una respuesta registrada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> pour <task>%2$@</task> clos sans réponse enregistrée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> の <tool>%1$@</tool> は回答が記録されないまま閉じられました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task>의 <tool>%1$@</tool>이(가) 기록된 답변 없이 닫혔습니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> para <task>%2$@</task> fechado sem uma resposta registrada"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> для <task>%2$@</task> закрыто без записанного ответа"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> için <tool>%1$@</tool> isteği kayıtlı bir yanıt olmadan kapandı"
+          }
+        }
+      }
+    },
+    "chat.workerApproval.record.coordinatorAllowed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coordinator allowed <tool>%1$@</tool> for <task>%2$@</task>"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "协调者已为 <task>%2$@</task> 允许 <tool>%1$@</tool>"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "協調者已允許 <tool>%1$@</tool> 用於 <task>%2$@</task>"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koordinator hat <tool>%1$@</tool> für <task>%2$@</task> zugelassen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El coordinador permitió <tool>%1$@</tool> para <task>%2$@</task>"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le coordinateur a autorisé <tool>%1$@</tool> pour <task>%2$@</task>"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コーディネーターが <task>%2$@</task> の <tool>%1$@</tool> を許可しました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "코디네이터가 <task>%2$@</task>의 <tool>%1$@</tool>을(를) 허용했습니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O coordenador permitiu <tool>%1$@</tool> para <task>%2$@</task>"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Координатор разрешил <tool>%1$@</tool> для <task>%2$@</task>"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koordinatör <task>%2$@</task> için <tool>%1$@</tool> izni verdi"
+          }
+        }
+      }
+    },
+    "chat.workerApproval.record.coordinatorDenied": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coordinator denied <tool>%1$@</tool> for <task>%2$@</task>"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "协调者已为 <task>%2$@</task> 拒绝 <tool>%1$@</tool>"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "協調者已拒絕 <tool>%1$@</tool> 用於 <task>%2$@</task>"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koordinator hat <tool>%1$@</tool> für <task>%2$@</task> abgelehnt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El coordinador denegó <tool>%1$@</tool> para <task>%2$@</task>"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le coordinateur a refusé <tool>%1$@</tool> pour <task>%2$@</task>"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コーディネーターが <task>%2$@</task> の <tool>%1$@</tool> を拒否しました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "코디네이터가 <task>%2$@</task>의 <tool>%1$@</tool>을(를) 거부했습니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O coordenador negou <tool>%1$@</tool> para <task>%2$@</task>"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Координатор отклонил <tool>%1$@</tool> для <task>%2$@</task>"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koordinatör <task>%2$@</task> için <tool>%1$@</tool> isteğini reddetti"
+          }
+        }
+      }
+    },
+    "chat.workerApproval.record.coordinatorReason": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coordinator's reason"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "协调者的原因"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "協調者的原因"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Begründung des Koordinators"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motivo del coordinador"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raison du coordinateur"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コーディネーターの理由"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "코디네이터의 사유"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motivo do coordenador"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Причина координатора"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koordinatörün gerekçesi"
+          }
+        }
+      }
+    },
+    "chat.workerApproval.record.deniedInChat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> for <task>%2$@</task> denied in its chat"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> 的 <tool>%1$@</tool> 已在工作者的聊天中拒绝"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> 用於 <task>%2$@</task>，已在其聊天中拒絕"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> für <task>%2$@</task> in dessen Chat abgelehnt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> para <task>%2$@</task> denegado en su chat"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> pour <task>%2$@</task> refusé dans son chat"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> の <tool>%1$@</tool> はワーカーのチャットで拒否されました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task>의 <tool>%1$@</tool>을(를) 해당 채팅에서 거부했습니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> para <task>%2$@</task> negado no chat dele"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> для <task>%2$@</task> отклонено в чате исполнителя"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> için <tool>%1$@</tool> isteği kendi sohbetinde reddedildi"
+          }
+        }
+      }
+    },
+    "chat.workerApproval.record.deniedInTerminal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> for <task>%2$@</task> denied in its terminal"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> 的 <tool>%1$@</tool> 已在工作者的终端中拒绝"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> 用於 <task>%2$@</task>，已在其終端機中拒絕"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> für <task>%2$@</task> in dessen Terminal abgelehnt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> para <task>%2$@</task> denegado en su terminal"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> pour <task>%2$@</task> refusé dans son terminal"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> の <tool>%1$@</tool> はワーカーのターミナルで拒否されました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task>의 <tool>%1$@</tool>을(를) 해당 터미널에서 거부했습니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> para <task>%2$@</task> negado no terminal dele"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> для <task>%2$@</task> отклонено в терминале исполнителя"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> için <tool>%1$@</tool> isteği kendi terminalinde reddedildi"
+          }
+        }
+      }
+    },
+    "chat.workerApproval.record.reasonSentAsMessage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reason, sent as a message"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原因（已作为消息发送）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原因，將以訊息傳送"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grund, als Nachricht gesendet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motivo, enviado como mensaje"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raison, envoyée sous forme de message"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "理由（メッセージとして送信）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사유 (메시지로 전송)"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motivo, enviado como mensagem"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Причина, отправленная сообщением"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesaj olarak gönderilen gerekçe"
+          }
+        }
+      }
+    },
+    "chat.workerApproval.record.timedOut": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> for <task>%2$@</task> timed out"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> 的 <tool>%1$@</tool> 已超时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> 用於 <task>%2$@</task>，已逾時"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> für <task>%2$@</task>: Zeitüberschreitung"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> para <task>%2$@</task> agotó el tiempo de espera"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> pour <task>%2$@</task> expiré"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> の <tool>%1$@</tool> はタイムアウトしました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task>의 <tool>%1$@</tool>이(가) 시간 초과되었습니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> para <task>%2$@</task> expirou"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Время ожидания для <tool>%1$@</tool> (<task>%2$@</task>) истекло"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> için <tool>%1$@</tool> isteği zaman aşımına uğradı"
+          }
+        }
+      }
+    },
+    "chat.workerApproval.record.workerEnded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> for <task>%2$@</task> closed: the worker ended"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> 的 <tool>%1$@</tool> 已关闭：工作者已结束"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> 用於 <task>%2$@</task>，已關閉：工作者已結束"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> für <task>%2$@</task> geschlossen: Der Worker wurde beendet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> para <task>%2$@</task> cerrado: el worker terminó"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> pour <task>%2$@</task> clos : le worker s'est terminé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> の <tool>%1$@</tool> は閉じられました: ワーカーが終了しました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task>의 <tool>%1$@</tool> 닫힘: 워커가 종료되었습니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> para <task>%2$@</task> fechado: o worker foi encerrado"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<tool>%1$@</tool> для <task>%2$@</task> закрыто: исполнитель завершил работу"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> için <tool>%1$@</tool> isteği kapandı: alt ajan sona erdi"
+          }
+        }
+      }
+    },
+    "chat.workerApproval.record.youAllowedFor": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You allowed <tool>%1$@</tool> for <task>%2$@</task>"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你已为 <task>%2$@</task> 允许 <tool>%1$@</tool>"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你已允許 <tool>%1$@</tool> 用於 <task>%2$@</task>"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du hast <tool>%1$@</tool> für <task>%2$@</task> zugelassen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitiste <tool>%1$@</tool> para <task>%2$@</task>"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous avez autorisé <tool>%1$@</tool> pour <task>%2$@</task>"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "あなたが <task>%2$@</task> の <tool>%1$@</tool> を許可しました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task>의 <tool>%1$@</tool>을(를) 허용했습니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você permitiu <tool>%1$@</tool> para <task>%2$@</task>"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы разрешили <tool>%1$@</tool> для <task>%2$@</task>"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> için <tool>%1$@</tool> izni verdiniz"
+          }
+        }
+      }
+    },
+    "chat.workerApproval.record.youDeniedFor": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You denied <tool>%1$@</tool> for <task>%2$@</task>"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你已为 <task>%2$@</task> 拒绝 <tool>%1$@</tool>"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你已拒絕 <tool>%1$@</tool> 用於 <task>%2$@</task>"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du hast <tool>%1$@</tool> für <task>%2$@</task> abgelehnt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denegaste <tool>%1$@</tool> para <task>%2$@</task>"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous avez refusé <tool>%1$@</tool> pour <task>%2$@</task>"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "あなたが <task>%2$@</task> の <tool>%1$@</tool> を拒否しました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task>의 <tool>%1$@</tool>을(를) 거부했습니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você negou <tool>%1$@</tool> para <task>%2$@</task>"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы отклонили <tool>%1$@</tool> для <task>%2$@</task>"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<task>%2$@</task> için <tool>%1$@</tool> isteğini reddettiniz"
+          }
+        }
+      }
+    },
     "chat.workerApproval.title": {
       "extractionState": "manual",
       "localizations": {
