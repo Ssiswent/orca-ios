@@ -285,6 +285,11 @@ final class TerminalToolbar: UIView, UIInputViewAudioFeedback {
     content.addSubview(status)
     content.addSubview(trailing)
     let safe = safeAreaLayoutGuide
+    func narrow(_ key: UIView) -> NSLayoutConstraint {
+      let width = key.widthAnchor.constraint(equalToConstant: 0)
+      width.priority = .defaultLow
+      return width
+    }
     NSLayoutConstraint.activate([
       pill.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: Spacing.md),
       pill.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -Spacing.md),
@@ -301,6 +306,8 @@ final class TerminalToolbar: UIView, UIInputViewAudioFeedback {
       status.bottomAnchor.constraint(equalTo: scroll.bottomAnchor),
       trailing.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -5),
       trailing.centerYAnchor.constraint(equalTo: content.centerYAnchor),
+      // As narrow as they go: the spare width is the scrolling keys'.
+      narrow(microphone), narrow(keyboard),
       row.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
       row.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
       row.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
