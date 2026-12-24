@@ -310,7 +310,7 @@ private struct ActivityRowConfiguration: UIContentConfiguration {
   func updated(for state: UIConfigurationState) -> ActivityRowConfiguration { self }
 }
 
-private final class ActivityCardView: UIView, UIContentView {
+private final class ActivityCardView: RowContentView, UIContentView {
   static let avatarSize: CGFloat = 36
   static let textInset = Spacing.lg + avatarSize + Spacing.md
 

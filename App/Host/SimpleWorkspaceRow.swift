@@ -52,7 +52,7 @@ struct SimpleWorkspaceRowConfiguration: UIContentConfiguration {
   func updated(for state: UIConfigurationState) -> SimpleWorkspaceRowConfiguration { self }
 }
 
-final class SimpleWorkspaceRowView: UIView, UIContentView {
+final class SimpleWorkspaceRowView: RowContentView, UIContentView {
   /// lg 16 + the 20 pt state lane + md 12.
   static let textInset: CGFloat = Spacing.lg + 20 + Spacing.md
   static func indent(depth: Int) -> CGFloat { CGFloat(min(depth, 2)) * 20 }
@@ -250,7 +250,7 @@ struct MoreRowConfiguration: UIContentConfiguration {
   func updated(for state: UIConfigurationState) -> MoreRowConfiguration { self }
 }
 
-private final class MoreRowView: UIView, UIContentView {
+private final class MoreRowView: RowContentView, UIContentView {
   private let chevron = UIImageView()
   private let label = TextLabel(size: 14, color: Palette.textSecondary, lineHeight: 19)
   var configuration: UIContentConfiguration { didSet { apply() } }

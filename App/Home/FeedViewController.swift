@@ -549,7 +549,7 @@ extension TileRowConfiguration {
   }
 }
 
-private final class TileRowView: UIView, UIContentView {
+private final class TileRowView: RowContentView, UIContentView {
   private static let leading: CGFloat = Spacing.lg
   private let tile = UIView()
   private let glyph = LucideView(.monitor, size: 17, strokeWidth: 1.8)

@@ -352,7 +352,19 @@ struct NoteRowConfiguration: UIContentConfiguration {
   func updated(for state: UIConfigurationState) -> NoteRowConfiguration { self }
 }
 
-private final class NoteRowView: UIView, UIContentView {
+/// A drawn list row, as tall as what it holds. Lists measure rows against an unlimited height at a low priority, which
+/// a centred or baseline stack stretches to fill, and a row that tall is refused with an exception.
+class RowContentView: UIView {
+  override func systemLayoutSizeFitting(
+    _ targetSize: CGSize, withHorizontalFittingPriority horizontal: UILayoutPriority, verticalFittingPriority vertical: UILayoutPriority
+  ) -> CGSize {
+    let height = vertical < .required ? 0 : targetSize.height
+    return super.systemLayoutSizeFitting(
+      CGSize(width: targetSize.width, height: height), withHorizontalFittingPriority: horizontal, verticalFittingPriority: vertical)
+  }
+}
+
+private final class NoteRowView: RowContentView, UIContentView {
   private let label = TextLabel(size: 14, color: Palette.textSecondary, lines: 0)
   private var constraintsForInsets: [NSLayoutConstraint] = []
   var configuration: UIContentConfiguration { didSet { apply() } }

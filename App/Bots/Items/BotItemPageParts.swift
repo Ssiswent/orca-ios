@@ -15,7 +15,7 @@ struct BotItemTitleConfiguration: UIContentConfiguration {
   func updated(for state: UIConfigurationState) -> BotItemTitleConfiguration { self }
 }
 
-private final class BotItemTitleView: UIView, UIContentView {
+private final class BotItemTitleView: RowContentView, UIContentView {
   private let title = TextLabel(size: 22, weight: .semibold, lines: 0)
   private let body = ChatAnswerMarkdownView()
   private let clip = UIView()

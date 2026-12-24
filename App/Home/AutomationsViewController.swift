@@ -274,7 +274,7 @@ private struct AutomationRunRowConfiguration: UIContentConfiguration {
   func updated(for state: UIConfigurationState) -> AutomationRunRowConfiguration { self }
 }
 
-private final class AutomationRunRowView: UIView, UIContentView {
+private final class AutomationRunRowView: RowContentView, UIContentView {
   private let dot = AgentStatusDot()
   private let title = TextLabel(size: 16, lineHeight: 21, lines: 1)
   private let detail = TextLabel(size: 14, color: Palette.textSecondary, lineHeight: 18, lines: 2)

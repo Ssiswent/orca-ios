@@ -409,7 +409,7 @@ private struct BotPausedRowConfiguration: UIContentConfiguration {
   func updated(for state: UIConfigurationState) -> Self { self }
 }
 
-private final class BotPausedRowView: UIView, UIContentView {
+private final class BotPausedRowView: RowContentView, UIContentView {
   private let title = TextLabel(size: 13, weight: .medium, color: Palette.textSecondary)
   private let count = TextLabel(size: 13, color: Palette.textMuted, tabular: true)
   private let badge = TextLabel(size: 12, weight: .semibold, color: Palette.agentQuestionText, tabular: true)

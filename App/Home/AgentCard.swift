@@ -16,7 +16,7 @@ struct AgentCardConfiguration: UIContentConfiguration {
   func updated(for state: UIConfigurationState) -> AgentCardConfiguration { self }
 }
 
-private final class AgentCardView: UIView, UIContentView {
+private final class AgentCardView: RowContentView, UIContentView {
   private let dot = AgentStatusDot()
   private let branch = LucideView(.cornerDownRight, size: 12, strokeWidth: 2, color: Palette.textMuted)
   private let fork = LucideView(.gitFork, size: 13, strokeWidth: 2, color: Palette.textSecondary)

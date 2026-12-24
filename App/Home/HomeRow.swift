@@ -22,7 +22,7 @@ struct HomeRowConfiguration: UIContentConfiguration {
   func updated(for state: UIConfigurationState) -> HomeRowConfiguration { self }
 }
 
-private final class HomeRowView: UIView, UIContentView {
+private final class HomeRowView: RowContentView, UIContentView {
   private let avatar = BotAvatarView(size: 22)
   private let mark = FilledIconView(size: 18)
   private let logo = UIImageView()
