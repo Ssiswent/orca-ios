@@ -30,6 +30,21 @@ public struct PendingSend: Sendable, Equatable, Identifiable {
   public var createdAt: Double = Date().timeIntervalSince1970 * 1000
   /// Where its images went on the host, once uploaded: what a message of only images is known by.
   public var imagePaths: [String] = []
+  /// Sent to wait for the turn's end: it stands in the queue from the start, never in the conversation.
+  var queues = false
+  /// The host took it into its queue, which is still to say so.
+  var isHeld = false
+  /// A queued message on its way out: the conversation shows it until the journal does.
+  var isHandedOff = false
+
+  /// Still on its way into the queue. One that failed goes back to the conversation, with its retry.
+  var isJoiningQueue: Bool {
+    guard queues else { return false }
+    switch state {
+    case .uploading, .sending: return true
+    default: return false
+    }
+  }
 }
 
 struct SendWrite {
@@ -224,7 +239,21 @@ public final class ChatSessionModel {
     // A `/clear` starts the chat over: what came before its divider stays in the journal, not here.
     let floor = clearedTail.map { $0 + 1 } ?? transcript.clearSequence
     return transcript.items.filter { $0.sequence >= floor && $0.agentId == nil && Self.isDrawable($0) }.map { ChatRow.item(wholes[$0.id] ?? $0) }
-      + (steeringIn + pending).map(ChatRow.pending)
+      + (steeringIn + unqueued).map(ChatRow.pending)
+  }
+
+  /// The sends the conversation shows: not those the queue has, or is about to.
+  private var unqueued: [PendingSend] {
+    guard !pending.isEmpty else { return [] }
+    let queued = Set(transcript.queuedMessages.map(\.id))
+    return pending.filter { !$0.isJoiningQueue && ($0.isHandedOff || !queued.contains($0.id)) }
+  }
+
+  /// Messages on their way into the queue, before the host lists them there under the same ids.
+  public var joiningQueue: [PendingSend] {
+    guard pending.contains(where: \.isJoiningQueue) else { return [] }
+    let queued = Set(transcript.queuedMessages.map(\.id))
+    return pending.filter { $0.isJoiningQueue && !queued.contains($0.id) }
   }
 
   /// Messages the host holds only until the running turn takes them in: shown as sent, not as queued.
@@ -684,7 +713,9 @@ public final class ChatSessionModel {
   }
 
   private func apply(_ frame: JSONValue) {
+    let queued = transcript.queuedMessages
     transcript.apply(frame)
+    noteHandOffs(from: queued)
     noteRequests(frame)
     let type = frame["type"]?.stringValue
     if type != "end" { cache.record(frame, isSnapshot: type == "snapshot") }
@@ -708,15 +739,36 @@ public final class ChatSessionModel {
     }
   }
 
+  /// A queued message handed to the agent leaves the queue before the journal has its row.
+  private func noteHandOffs(from queued: [QueuedMessage]) {
+    for message in queued where !message.steers && !message.isAgentMail && !message.isCommand && !message.isAutomationRun {
+      guard let submission = transcript.submissions.values.first(where: { $0.queuedMessageId == message.id }),
+        ["pending", "accepted"].contains(submission.dispatchState),
+        !pending.contains(where: { $0.id == submission.clientMessageId })
+      else { continue }
+      var send = PendingSend(id: submission.clientMessageId, text: message.text, attachments: [], state: .sending)
+      send.imagePaths = message.imagePaths
+      send.isHandedOff = true
+      pending.append(send)
+    }
+  }
+
   /// The journal is the truth about a send once it names it.
   private func reconcilePending() {
+    let queued = Set(transcript.queuedMessages.map(\.id))
     pending = pending.compactMap { send in
+      // Listed, it is the queue's, whether or not the reply to the send came.
+      if !send.isHandedOff, queued.contains(send.id) { return nil }
       // The person's own message in the journal settles the send, whatever the submission row says: a
       // host may name the provider's item rather than the journal's, so the ids need not match.
       if Self.arrivedWithoutSubmission(send, in: transcript) { return nil }
       guard let submission = transcript.submissions[send.id] else { return send }
       var send = send
+      // The turn had ended by the time it got there: it went straight to the agent.
+      send.queues = false
       switch submission.dispatchState {
+      case "rejected" where send.isHandedOff, "unknown" where send.isHandedOff:
+        return nil
       case "accepted":
         // Keep the local bubble until the journal's own row can take its place.
         let arrived = submission.providerItemId.map { id in transcript.items.contains { $0.id == id } } ?? true
@@ -799,9 +851,10 @@ public final class ChatSessionModel {
       return
     }
     let uploads = !attachments.isEmpty
-    pending.append(
-      PendingSend(
-        id: operationId, text: text, attachments: attachments, skills: skills, state: uploads ? .uploading(progress: 0) : .sending))
+    var send = PendingSend(
+      id: operationId, text: text, attachments: attachments, skills: skills, state: uploads ? .uploading(progress: 0) : .sending)
+    send.queues = joinsQueue(queue)
+    pending.append(send)
 
     var imagePaths: [String] = []
     var filePaths: [String] = []
@@ -912,8 +965,15 @@ public final class ChatSessionModel {
           if queued["state"]?.stringValue == "withdrawn" {
             update(operationId) { $0.state = .failed(reason: "") }
           } else {
-            pending.removeAll { $0.id == operationId }
+            // Kept until the queue lists it, so it doesn't leave the screen in between.
+            update(operationId) { $0.isHeld = true }
+            Task { [weak self] in
+              try? await Task.sleep(for: .seconds(3))
+              self?.pending.removeAll { $0.id == operationId && $0.isHeld }
+            }
           }
+        } else {
+          update(operationId) { $0.queues = false }
         }
         reconcilePending()
       case .refused(let code, let message, let details):

@@ -12,7 +12,7 @@ final class ChatViewController: UIViewController {
   private var olderPending = false
   private var lastInvisiblePage: TranscriptCursor?
 
-  private lazy var collection = UICollectionView(frame: .zero, collectionViewLayout: Self.layout())
+  lazy var collection = UICollectionView(frame: .zero, collectionViewLayout: Self.layout())
   /// Runs under the navigation bar and the tab strip, which blur it with the soft scroll edge.
   var edgeScrollView: UIScrollView { collection }
   private var dataSource: UICollectionViewDiffableDataSource<Int, ChatLine>!
@@ -396,8 +396,23 @@ final class ChatViewController: UIViewController {
       tailInset = bottom
       collection.verticalScrollIndicatorInsets.bottom = bottom
       fitPinRoom()
-      if followsBottom, !isPinning { scrollToBottom(animated: false) }
+      if followsBottom, !isPinning {
+        if .now < tailGlidesUntil { glideToBottom() } else { scrollToBottom(animated: false) }
+      }
     }
+  }
+
+  /// The queue over the composer just grew or shrank: the conversation glides to its new end with it. The cards
+  /// can take more than one pass to settle.
+  var tailGlidesUntil = ContinuousClock.now
+
+  private func glideToBottom() {
+    stopFollowing()
+    collection.layoutIfNeeded()
+    fitPinRoom()
+    let target = bottomOffset
+    guard abs(target - collection.contentOffset.y) < collection.bounds.height else { return settleAtBottom() }
+    UIView.animate(springDuration: 0.34, bounce: 0, options: .allowUserInteraction) { self.collection.contentOffset.y = target }
   }
 
   private var wasConnected = true

@@ -132,10 +132,14 @@ extension ChatViewController {
     saveDraft()
     TerminalInputHistory.shared.record(BotMention.plain(typed), source: .chat)
     model.followUpOverride = SendWhileWorking.current.queues
-    followsBottom = true
-    expectPin()
+    // One that waits its turn goes to the queue over the composer: the conversation stays where it is.
+    if !model.waitsOverComposer(alternate: alternate) {
+      followsBottom = true
+      expectPin()
+    }
     let opensTerminal = model.isTerminalChat && TerminalAgentCommand.opensInTerminal(text, agent: model.agent)
-    Task {
+    // At once, so the emptied field and the message's new place are one change on screen.
+    Task.immediate {
       if let refusal = await model.submit(text: text, attachments: attachments, skills: skills, alternate: alternate) { say(refusal) }
       if opensTerminal, model.terminalFailure == nil { onShowTerminal?() }
     }
@@ -222,7 +226,9 @@ extension ChatViewController {
     parts.prompt.maxBodyHeight = max(120, (view.keyboardLayoutGuide.layoutFrame.minY - view.safeAreaInsets.top) * 0.42)
     let prompt = currentPrompt()
     parts.prompt.show(prompt)
+    let queued = parts.queue.rowCount
     parts.queue.show(queueContent(isFolded: prompt != nil))
+    if parts.queue.rowCount != queued { queueChanged(from: queued) }
     updateBars()
     updateAnswering()
     if let back = model.handedBack {
@@ -235,6 +241,21 @@ extension ChatViewController {
       say(Self.words(for: failure, sending: .message))
     }
     if model.queueEdit?.isLost == true { editWasLost(composer.draftText, composer.attachments, alreadySent: false) }
+  }
+
+  /// A message joined or left the queue: it rises out of the composer, and the conversation glides to its new end.
+  private func queueChanged(from count: Int) {
+    guard view.window != nil, !UIAccessibility.isReduceMotionEnabled else { return }
+    let queue = composerParts.queue
+    tailGlidesUntil = .now + .milliseconds(200)
+    view.setNeedsLayout()
+    guard queue.rowCount > count, let entering = count == 0 ? queue : queue.lastRow else { return }
+    entering.alpha = 0
+    entering.transform = CGAffineTransform(translationX: 0, y: count == 0 ? 28 : 14)
+    UIView.animate(springDuration: 0.34, bounce: 0, options: .allowUserInteraction) {
+      entering.alpha = 1
+      entering.transform = .identity
+    }
   }
 
   /// Puts words back in the field after whatever is there.
@@ -255,6 +276,11 @@ extension ChatViewController {
         id: card.id, text: BotMention.plain(card.message.text), images: card.message.images.count, caption: caption(card),
         needsAttention: card.message.needsAttention, send: card.waitsForAgent ? nil : sendTitle(card), sendHint: sendHint(card),
         edits: card.message.isEditable && model.queueEdit == nil, movesUp: reorders && index > 0, movesDown: reorders && index < cards.count - 1)
+    }
+    content.rows += model.joiningQueue.map { send in
+      ChatQueueView.Row(
+        id: send.id, text: BotMention.plain(send.text), images: send.attachments.count(where: { $0.kind == .image }), deletes: false,
+        isSending: send.state != .sending)
     }
     let blocked = model.offline.first?.hold != nil
     content.rows += model.offline.enumerated().map { index, send in

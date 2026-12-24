@@ -39,6 +39,43 @@ import Testing
     await model.stopAndClose()
   }
 
+  @Test func aQueuedMessageStandsInTheQueueFromTheStart() async throws {
+    let id = AgentSessionMutation.newOperationId()
+    let stream = LockedBox<(@Sendable (JSONValue) -> Void)?>(nil)
+    let host = FakeHost { request, socket in
+      switch request["method"] {
+      case "agentSession.subscribe":
+        stream.set { socket.stream(request, $0) }
+        socket.stream(request, ChatSessionModelTests.snapshot())
+        socket.stream(request, ["type": "batch", "batch": [:], "working": true])
+      case "agentSession.send":
+        socket.succeed(request, Self.ok(["clientMessageId": .string(id), "queued": ["messageId": .string(id), "position": 0, "state": "waiting"]]))
+      default: socket.succeed(request, Self.ok())
+      }
+    }
+    let model = await ChatSessionModelTests.model(host, capabilities: [HostCapability.queuedMessages])
+    model.start()
+    await eventually("the turn") { model.isWorking }
+    model.followUpOverride = true
+    #expect(model.waitsOverComposer(alternate: false) && !model.waitsOverComposer(alternate: true))
+    await model.send(text: "later", attachments: [], queue: true, id: id)
+    // Taken, but not listed yet: over the composer, not in the conversation.
+    #expect(model.joiningQueue.map(\.id) == [id])
+    #expect(!model.rows.contains { $0.id == "pending:" + id })
+    let send = try #require(stream.get())
+    send(["type": "batch", "batch": [:], "queuedMessages": [ChatQueueTests.card(id, 0)]])
+    await eventually("the card") { model.composerCards.map(\.id) == [id] }
+    #expect(model.joiningQueue.isEmpty && !model.rows.contains { $0.id == "pending:" + id })
+    // Handed to the agent: the conversation has it before the journal's row comes.
+    send([
+      "type": "batch", "queuedMessages": [],
+      "batch": ["submissions": [["clientMessageId": "out", "dispatchState": "pending", "queuedMessageId": .string(id)]]],
+    ])
+    await eventually("the bubble") { model.rows.contains { $0.id == "pending:out" } }
+    #expect(model.composerCards.isEmpty)
+    await model.stopAndClose()
+  }
+
   @Test func aDeletedMessageThatHadGoneSaysSo() async throws {
     let (model, _) = await Self.open([]) { _ in Self.ok(["deleted": false, "messageId": "m", "disposition": "dispatched"]) }
     #expect(await model.deleteQueued("m") == .alreadySent)

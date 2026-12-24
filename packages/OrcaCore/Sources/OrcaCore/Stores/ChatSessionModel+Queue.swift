@@ -37,6 +37,17 @@ extension ChatSessionModel {
       isWorking: isWorking, isStopping: isStopping)
   }
 
+  /// Whether a send goes to the host's queue rather than to the agent now.
+  func joinsQueue(_ queue: Bool) -> Bool {
+    isWorking && capabilities.contains(HostCapability.queuedMessages) && (queue || pendingSwitch != nil)
+  }
+
+  /// Whether a message sent now waits over the composer, for the turn's end or for the computer.
+  public func waitsOverComposer(alternate: Bool) -> Bool {
+    guard !isTerminalChat else { return false }
+    return !isReachable || !offline.isEmpty || joinsQueue(queues(alternate: alternate))
+  }
+
   /// Follows the desktop's follow-up setting: read once, then told of each change.
   func watchPreferences() {
     guard preferencesTask == nil, !isTerminalChat else { return }

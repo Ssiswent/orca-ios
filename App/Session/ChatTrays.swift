@@ -139,6 +139,8 @@ final class ChatQueueView: ChatTrayCard {
   var onQueue: ((QueueAction) -> Void)?
 
   private var shown = Content()
+  var rowCount: Int { shown.rows.count }
+  var lastRow: UIView? { list.arrangedSubviews.last }
   private let title = TextLabel(size: 13, weight: .semibold, color: Palette.textSecondary)
   private let resume = UIButton(configuration: .plain())
   private let more = UIButton(configuration: .plain())
