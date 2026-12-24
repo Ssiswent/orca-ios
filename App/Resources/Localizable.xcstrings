@@ -2246,6 +2246,12 @@
             "state": "translated",
             "value": "筛选和排序，已启用 %1$lld 项"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "篩選與排序，%1$lld 個已啟用"
+          }
         }
       }
     },
@@ -2279,6 +2285,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "重置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重設"
           }
         }
       }
@@ -2708,6 +2720,12 @@
             "state": "translated",
             "value": "隐藏详情"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隱藏詳情"
+          }
         }
       }
     },
@@ -2753,6 +2771,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "此工作階段缺少恢復識別碼。"
+          }
+        }
+      }
+    },
+    "agentHistory.panel.needsNewerOrca": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent history needs a newer version."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体历史记录需要较新的版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理程式歷史記錄需要較新版本的 Orca。"
           }
         }
       }
@@ -2954,6 +2995,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "显示详情"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示詳情"
           }
         }
       }
@@ -3422,6 +3469,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "显示最近的消息"
+          }
+        }
+      }
+    },
+    "agentHistory.sessionHistoryList.thisWorkspace": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workspace"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此工作区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此工作區"
           }
         }
       }
@@ -74790,6 +74860,12 @@
             "state": "translated",
             "value": "重新连接"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新連線"
+          }
         }
       }
     },
@@ -94687,6 +94763,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "请在其源码目录中更新"
+          }
+        }
+      }
+    },
+    "host.updateNotice.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update Orca on %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新 %1$@ 上的 Orca"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新 %1$@ 上的 Orca"
           }
         }
       }
@@ -121739,6 +121838,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "智能体的窗格已不可用"
+          }
+        }
+      }
+    },
+    "session.structuredOpen.projectRemoved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The project was removed from Orca."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目已从 Orca 中移除"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "專案已從 Orca 移除。"
           }
         }
       }
