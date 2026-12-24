@@ -21,7 +21,7 @@ final class BotPictureHeader: UIView {
     button.addTarget(self, action: #selector(shuffle), for: .primaryActionTriggered)
     addSubview(button)
     NSLayoutConstraint.activate([
-      avatar.centerXAnchor.constraint(equalTo: centerXAnchor),
+      avatar.centerXAnchor.constraint(equalTo: safeAreaLayoutGuide.centerXAnchor),
       avatar.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.md),
       button.centerXAnchor.constraint(equalTo: avatar.trailingAnchor, constant: -4),
       button.centerYAnchor.constraint(equalTo: avatar.bottomAnchor, constant: -4),

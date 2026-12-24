@@ -57,10 +57,17 @@ final class BotTemplatesViewController: UITableViewController, UISearchResultsUp
         }, for: .primaryActionTriggered)
       chips.addArrangedSubview(button)
     }
-    let scroll = UIScrollView(frame: CGRect(x: 0, y: 0, width: 0, height: 44))
+    let scroll = UIScrollView()
+    scroll.translatesAutoresizingMaskIntoConstraints = false
     scroll.showsHorizontalScrollIndicator = false
     scroll.addSubview(chips)
+    // The strip keeps to the list's width: beside it an outer screen has its buttons and clock.
+    let header = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: 44))
+    header.addSubview(scroll)
     NSLayoutConstraint.activate([
+      scroll.leadingAnchor.constraint(equalTo: header.safeAreaLayoutGuide.leadingAnchor),
+      scroll.trailingAnchor.constraint(equalTo: header.safeAreaLayoutGuide.trailingAnchor),
+      scroll.topAnchor.constraint(equalTo: header.topAnchor), scroll.bottomAnchor.constraint(equalTo: header.bottomAnchor),
       chips.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: Spacing.lg),
       chips.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -Spacing.lg),
       chips.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
@@ -68,7 +75,7 @@ final class BotTemplatesViewController: UITableViewController, UISearchResultsUp
       chips.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor),
     ])
     chips.alignment = .center
-    tableView.tableHeaderView = scroll
+    tableView.tableHeaderView = header
   }
 
   func updateSearchResults(for searchController: UISearchController) {
@@ -196,8 +203,8 @@ final class BotTemplateDetailViewController: UITableViewController {
     header.addSubview(stack)
     NSLayoutConstraint.activate([
       stack.topAnchor.constraint(equalTo: header.topAnchor, constant: Spacing.md),
-      stack.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: Spacing.xl),
-      stack.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -Spacing.xl),
+      stack.leadingAnchor.constraint(equalTo: header.safeAreaLayoutGuide.leadingAnchor, constant: Spacing.xl),
+      stack.trailingAnchor.constraint(equalTo: header.safeAreaLayoutGuide.trailingAnchor, constant: -Spacing.xl),
       stack.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -Spacing.sm),
       use.widthAnchor.constraint(equalTo: stack.widthAnchor),
     ])

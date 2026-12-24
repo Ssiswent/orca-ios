@@ -54,7 +54,7 @@ final class BotGroupMembersViewController: SettingsPageViewController, UITextFie
       view.translatesAutoresizingMaskIntoConstraints = false
       header.addSubview(view)
       NSLayoutConstraint.activate([
-        view.centerXAnchor.constraint(equalTo: header.centerXAnchor), view.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+        view.centerXAnchor.constraint(equalTo: header.safeAreaLayoutGuide.centerXAnchor), view.centerYAnchor.constraint(equalTo: header.centerYAnchor),
       ])
     }
     tableView.tableHeaderView = header

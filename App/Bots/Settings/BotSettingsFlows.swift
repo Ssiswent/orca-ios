@@ -543,7 +543,7 @@ final class BotIdentityViewController: SettingsPageViewController, UITextFieldDe
     header.addSubview(hero)
     hero.translatesAutoresizingMaskIntoConstraints = false
     NSLayoutConstraint.activate([
-      hero.centerXAnchor.constraint(equalTo: header.centerXAnchor), hero.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+      hero.centerXAnchor.constraint(equalTo: header.safeAreaLayoutGuide.centerXAnchor), hero.centerYAnchor.constraint(equalTo: header.centerYAnchor),
     ])
     tableView.tableHeaderView = header
     tableView.keyboardDismissMode = .onDrag

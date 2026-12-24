@@ -193,7 +193,7 @@ final class AboutViewController: SettingsPageViewController {
     stack.translatesAutoresizingMaskIntoConstraints = false
     header.addSubview(stack)
     NSLayoutConstraint.activate([
-      stack.centerXAnchor.constraint(equalTo: header.centerXAnchor),
+      stack.centerXAnchor.constraint(equalTo: header.safeAreaLayoutGuide.centerXAnchor),
       stack.centerYAnchor.constraint(equalTo: header.centerYAnchor),
       stack.leadingAnchor.constraint(greaterThanOrEqualTo: header.layoutMarginsGuide.leadingAnchor),
     ])

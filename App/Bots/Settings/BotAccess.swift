@@ -241,8 +241,12 @@ final class BotAccessConfirmViewController: SettingsPageViewController {
     stack.setCustomSpacing(Spacing.md, after: tile)
     let header = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 1))
     header.addSubview(stack)
-    stack.pin(to: header, insets: UIEdgeInsets(top: Spacing.sm, left: Spacing.xl, bottom: Spacing.sm, right: Spacing.xl))
+    stack.translatesAutoresizingMaskIntoConstraints = false
     NSLayoutConstraint.activate([
+      stack.topAnchor.constraint(equalTo: header.topAnchor, constant: Spacing.sm),
+      stack.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -Spacing.sm),
+      stack.leadingAnchor.constraint(equalTo: header.safeAreaLayoutGuide.leadingAnchor, constant: Spacing.xl),
+      stack.trailingAnchor.constraint(equalTo: header.safeAreaLayoutGuide.trailingAnchor, constant: -Spacing.xl),
       tile.widthAnchor.constraint(equalToConstant: 48), tile.heightAnchor.constraint(equalToConstant: 48),
       shield.centerXAnchor.constraint(equalTo: tile.centerXAnchor), shield.centerYAnchor.constraint(equalTo: tile.centerYAnchor),
     ])
