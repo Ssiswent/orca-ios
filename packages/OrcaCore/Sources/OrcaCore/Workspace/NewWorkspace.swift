@@ -63,6 +63,9 @@ public struct WorkspaceCreateRequest: Sendable, Equatable {
   public var parentWorkspace: String?
   /// This name or none, on a host with `HostCapability.createExactName`.
   public var exactName = false
+  /// A multi-repo project's members to check out, and the branches they start from; nil takes the project's defaults.
+  public var memberIds: [String]?
+  public var memberBases: [String: String] = [:]
 
   public init(
     repoId: String, name: String, displayName: String?, nameWasGenerated: Bool, source: Source = .none,
@@ -162,6 +165,10 @@ public struct WorkspaceCreateRequest: Sendable, Equatable {
     if let parentWorkspace {
       params["parentWorkspace"] = .string(parentWorkspace)
       params["parentWorkspaceOrigin"] = "manual"
+    }
+    if let memberIds {
+      params["selectedGitMemberIds"] = .array(memberIds.map(JSONValue.string))
+      params["memberBaseBranches"] = .object(memberBases.mapValues(JSONValue.string))
     }
     if exactName {
       params["branchIntent"] = "create-exact"

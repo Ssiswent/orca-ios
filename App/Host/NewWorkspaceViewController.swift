@@ -47,7 +47,7 @@ final class NewWorkspaceViewController: UITableViewController {
   private enum Section { case addProject, location, ssh, start, agent, options, branch, setup }
   private enum Row: Equatable {
     case addProject(AddProjectViewController.Choice)
-    case project, runOn, ssh, start, agent, name, branchName, note, reuseBranch, newBranchName, setupRun, setupSkip
+    case project, runOn, repos, ssh, start, agent, name, branchName, note, reuseBranch, newBranchName, setupRun, setupSkip
     case setupToggle, setupWait
   }
   private enum AgentCheck { case pending, failed, done }
@@ -64,6 +64,8 @@ final class NewWorkspaceViewController: UITableViewController {
   private var repo: Repo?
   /// A project group with a folder, picked in place of a project: the workspace opens that folder.
   private var group: ProjectGroup?
+  /// What was picked among each multi-repo project's repositories, kept while other projects are tried.
+  private var memberChoices: [String: ProjectMemberChoices] = [:]
   private var sshLabels: [String: String] = [:]
   /// Until the host says which agents it has, the form offers the first one, as the official form does.
   private var agent = NewWorkspaceViewController.agentChoice("claude")
@@ -278,7 +280,7 @@ final class NewWorkspaceViewController: UITableViewController {
         if agentCanWait { setupRows.append(.setupWait) }
       }
     }
-    var result: [(Section, [Row])] = [(.location, [.project, .runOn])]
+    var result: [(Section, [Row])] = [(.location, takesMembers ? [.project, .runOn, .repos] : [.project, .runOn])]
     if repo?.connectionId != nil { result.append((.ssh, [.ssh])) }
     result += [(.start, [.start]), (.agent, [.agent]), (.options, options)]
     if optionsOpen, reusableBranch != nil {
@@ -286,6 +288,32 @@ final class NewWorkspaceViewController: UITableViewController {
     }
     if !setupRows.isEmpty { result.append((.setup, setupRows)) }
     return result
+  }
+
+  /// The host can check out several repositories for one workspace, and the project is on the host itself.
+  private var takesMembers: Bool {
+    guard let repo, repo.connectionId == nil, ["", "local"].contains(repo.executionHostId ?? "") else { return false }
+    return session.status?.supports(HostCapability.taskFolders) == true
+  }
+
+  /// The picked source already says where the project's own repository starts.
+  private var sourceHasBase: Bool {
+    switch start {
+    case .branch: true
+    case .workItem(let item), .gitlab(let item): item.kind == .pr
+    default: false
+    }
+  }
+
+  private func openMembers() {
+    guard let repo else { return }
+    push(
+      ProjectMembersViewController(
+        session: session, repo: repo, choices: memberChoices[repo.id], anchorHasBase: sourceHasBase
+      ) { [weak self] choices in
+        self?.memberChoices[repo.id] = choices
+        self?.refresh()
+      }, large: true)
   }
 
   private func refresh() {
@@ -648,6 +676,13 @@ final class NewWorkspaceViewController: UITableViewController {
         var request = makeRequest(repo: repo)
         request.parentWorkspace = parentWorkspace?.workspaceId
         request.setupDecision = decision
+        // A work item can land in another project, whose repositories weren't the ones shown.
+        if takesMembers, request.repoId == repo.id,
+          let picked = memberChoices[repo.id]?.request(anchorHasBase: sourceHasBase)
+        {
+          request.memberIds = picked.ids
+          request.memberBases = picked.bases
+        }
         // Setup is checked for the project the create lands in, which a work item may not share.
         guard let setupRepo = session.repos.first(where: { $0.id == request.repoId }) ?? (request.repoId == repo.id ? repo : nil)
         else {
@@ -1250,6 +1285,14 @@ final class NewWorkspaceViewController: UITableViewController {
       content.image = Self.hostIcon(group == nil ? repo : nil)
       // A run target belongs to a project; until one is picked there is nothing to choose. A group has the one.
       enabled = repo != nil && group == nil
+    case .repos:
+      content.text = String(localized: "workspaceRepos.title", defaultValue: "Repos")
+      content.secondaryText = repo.flatMap { memberChoices[$0.id] }.map { choices in
+        choices.members.isEmpty
+          ? String(localized: "workspaceRepos.defaults", defaultValue: "Project defaults")
+          : choices.count == choices.members.count ? "\(choices.count)" : "\(choices.count)/\(choices.members.count)"
+      }
+      content.image = Lucide.gitFork.image(size: 18)
     case .ssh:
       // NewWorkspaceSshConnectionField.tsx: a status dot, the project and its state, and Connect until connected.
       content = .subtitleCell()
@@ -1393,6 +1436,7 @@ final class NewWorkspaceViewController: UITableViewController {
     case .addProject(let choice): openAddProject(choice)
     case .project: openProjects()
     case .runOn: openRunTargets()
+    case .repos: openMembers()
     case .agent: openAgents()
     case .start: if start == .name { openSource() }
     case .setupRun, .setupSkip:
