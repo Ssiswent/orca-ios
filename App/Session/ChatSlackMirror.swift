@@ -187,6 +187,34 @@ enum SlackMirrorCopy {
     case .other: nil
     }
   }
+
+  /// What can be done with a message Slack didn't take: again, its words, or no more of it.
+  static func actions(
+    _ post: SlackMirror.Post, text: String?, retries: Bool, act: @escaping (ChatSessionModel.SlackPostAction) -> Void
+  ) -> [UIMenuElement] {
+    var actions: [UIMenuElement] = []
+    if retries {
+      actions.append(
+        UIAction(title: String(localized: "bots.slack.setup.retry", defaultValue: "Try again"), image: Lucide.rotateCcw.image(size: 18)) { _ in
+          act(.retry)
+        })
+    }
+    if let text {
+      actions.append(
+        UIAction(
+          title: String(localized: "components.native-chat.slackMirror.copyText", defaultValue: "Copy text"),
+          image: Lucide.copy.image(size: 18)
+        ) { _ in
+          UIPasteboard.general.string = text
+          Haptics.select()
+        })
+    }
+    actions.append(
+      UIAction(
+        title: String(localized: "components.native-chat.dismissDeliveryNotice", defaultValue: "Dismiss"), image: Lucide.x.image(size: 18)
+      ) { _ in act(.dismiss) })
+    return actions
+  }
 }
 
 /// The thread's switch, who sees what it posts, and the messages Slack didn't take.
@@ -266,33 +294,15 @@ final class ChatSlackMirrorSheet: SettingsPageViewController {
     let cell = UITableViewCell()
     cell.selectionStyle = .none
     cell.contentConfiguration = content
-    var actions: [UIMenuElement] = []
-    if retries {
-      actions.append(
-        UIAction(title: String(localized: "bots.slack.setup.retry", defaultValue: "Try again"), image: Lucide.rotateCcw.image(size: 18)) {
-          [weak self, model] _ in self?.run { await model.act(onSlackPost: post.id, .retry) }
-        })
-    }
-    if let text {
-      actions.append(
-        UIAction(
-          title: String(localized: "components.native-chat.slackMirror.copyText", defaultValue: "Copy text"),
-          image: Lucide.copy.image(size: 18)
-        ) { _ in
-          UIPasteboard.general.string = text
-          Haptics.select()
-        })
-    }
-    actions.append(
-      UIAction(
-        title: String(localized: "components.native-chat.dismissDeliveryNotice", defaultValue: "Dismiss"), image: Lucide.x.image(size: 18)
-      ) { [weak self, model] _ in self?.run { await model.act(onSlackPost: post.id, .dismiss) } })
     let more = UIButton(configuration: .plain())
     more.configuration?.image = UIImage(systemName: "ellipsis")
     more.configuration?.baseForegroundColor = Palette.textSecondary
     more.accessibilityLabel = String(localized: "session.queuedMessageCardRow.moreActions", defaultValue: "More actions")
     more.showsMenuAsPrimaryAction = true
-    more.menu = UIMenu(children: actions)
+    more.menu = UIMenu(
+      children: SlackMirrorCopy.actions(post, text: text, retries: retries) { [weak self, model] action in
+        self?.run { await model.act(onSlackPost: post.id, action) }
+      })
     more.frame.size = CGSize(width: 44, height: 44)
     cell.accessoryView = more
     return cell

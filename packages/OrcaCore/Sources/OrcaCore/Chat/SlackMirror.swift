@@ -24,6 +24,10 @@ public struct SlackMirror: Sendable, Equatable {
   public var place: String?
   /// What didn't reach Slack, oldest first.
   public var failed: [Post]
+  /// Messages with nothing Slack could take: said under them, no more.
+  public var empty: [Post]
+  /// The messages on their way there.
+  public var posting: Set<String>
 
   init?(_ json: JSONValue) {
     guard json["source"] == "slack", json["bot"]?["kind"] == "bot", let url = Self.url(json) else { return nil }
@@ -37,7 +41,9 @@ public struct SlackMirror: Sendable, Equatable {
     isOwn = opener?["role"] == "owner"
     self.opener = Self.plain(opener?["name"]?.stringValue)
     place = json["place"]?.stringValue
-    failed = (json["mirrorPosts"]?.objectValue ?? [:]).compactMap { id, post in
+    let posts = json["mirrorPosts"]?.objectValue ?? [:]
+    posting = Set(posts.filter { $0.value["state"] == "posting" }.keys)
+    let unposted: [Post] = posts.compactMap { id, post in
       guard post["state"] == "failed" else { return nil }
       let reason: Post.Reason =
         switch post["error"]?.stringValue {
@@ -46,9 +52,11 @@ public struct SlackMirror: Sendable, Equatable {
         case "file_too_large": .file
         default: .other
         }
-      // The host marks a message with nothing to post this way; nothing went missing.
-      return reason == .empty ? nil : Post(id: id, at: post["at"]?.doubleValue ?? 0, reason: reason)
+      return Post(id: id, at: post["at"]?.doubleValue ?? 0, reason: reason)
     }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+    // The host marks a message with nothing to post this way; nothing went missing.
+    failed = unposted.filter { $0.reason != .empty }
+    empty = unposted.filter { $0.reason == .empty }
   }
 
   /// This chat's own link, out of `folderWorkspace.list`.

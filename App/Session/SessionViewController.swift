@@ -21,6 +21,7 @@ final class SessionViewController: UIViewController, DetailPage {
   private var chats: [String: ChatViewController] = [:]
   private(set) var current: UIViewController?
   private var resolvingPath = false
+  private var findingAccount = false
   private var shownTabKind: SessionTab.Kind?
   private var shownTerminalChat: TerminalChatSource?
   /// Terminal tabs switched here between their chat and the terminal, kept on this phone; the rest open as
@@ -629,6 +630,9 @@ final class SessionViewController: UIViewController, DetailPage {
           guard let self else { return }
           self.navigationController?.pushViewController(HostAccountsViewController(session: self.session), animated: true)
         }
+        if session.status?.supports(HostCapability.accountSignIn) == true, worktree.flatMap({ session.repo(id: $0.repoId)?.connectionId }) == nil {
+          chat.onSignInAccount = { [weak self] agent in self?.signInAccount(agent) }
+        }
         chat.onOpenChat = { [weak self] sessionId in self?.openChat(sessionId) }
         if bot != nil {
           chat.onOpenItem = { [weak self] reference in
@@ -841,6 +845,31 @@ final class SessionViewController: UIViewController, DetailPage {
 
   /// A path from a chat, resolved by the desktop as the official file tap does: relative, absolute or `~/…`,
   /// in this workspace, a sibling one, or anywhere the desktop grants a read.
+  /// The account new `agent` chats start on, signed in again; without one, the computer's accounts.
+  private func signInAccount(_ agent: String) {
+    guard !findingAccount else { return }
+    findingAccount = true
+    Task { [weak self] in
+      let accounts = try? await self?.session.api.accounts()
+      guard let self else { return }
+      findingAccount = false
+      guard view.window != nil, presentedViewController == nil else { return }
+      let provider = agent == "claude" ? accounts?.claude : accounts?.codex
+      guard let account = provider?.activeByRuntime?["host"]?.stringValue ?? provider?.activeAccountId else {
+        navigationController?.pushViewController(HostAccountsViewController(session: session), animated: true)
+        return
+      }
+      let sheet = AccountSignInViewController(session: session, provider: agent, accountId: account) { status in
+        guard let saved = status.accounts.first(where: { $0.id == account }) else { return }
+        Toast.shared.show(
+          String(format: String(localized: "accounts.hostSignIn.signedInAs", defaultValue: "Signed in as %1$@"), saved.primaryLabel))
+      }
+      let navigation = UINavigationController(rootViewController: sheet)
+      navigation.sheetPresentationController?.detents = [.medium(), .large()]
+      present(navigation, animated: true)
+    }
+  }
+
   private func openPath(_ written: String) {
     // One lookup at a time: taps while it runs (or a tap reaching here twice) are dropped.
     guard !resolvingPath else { return }

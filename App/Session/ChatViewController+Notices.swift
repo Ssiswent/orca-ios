@@ -230,9 +230,9 @@ extension ChatViewController {
     guard let failure = notice.failure, failure.kind == "notSignedIn", let agent = model.agent, model.unresolvedFailures.contains(item.id)
     else { return nil }
     let title = String(localized: "chat.notice.signIn", defaultValue: "Sign in")
-    if failure.account == "managed", agent == "claude" || agent == "codex", onSwitchAccount != nil {
+    if failure.account == "managed", agent == "claude" || agent == "codex", onSignInAccount != nil || onSwitchAccount != nil {
       return .init(
-        kind: .switchAccount, title: title,
+        kind: onSignInAccount != nil ? .signInAccount(agent: agent) : .switchAccount, title: title,
         hint: String(localized: "chat.notice.signInAccountHint", defaultValue: "Signs this account in again on the computer running this chat"))
     }
     guard onRunInTerminal != nil, let command = AgentSignIn.command(agent, account: failure.account) else { return nil }
@@ -324,6 +324,7 @@ extension ChatViewController {
         }
       }
     case .switchAccount: onSwitchAccount?()
+    case .signInAccount(let agent): onSignInAccount?(agent)
     case .run(let command): onRunInTerminal?(command)
     case .open(let url): UIApplication.shared.open(url)
     }
@@ -395,9 +396,35 @@ extension ChatViewController {
       marks.isProblem = true
     case .unconfirmed:
       marks.note = String(localized: "chat.sendError.deliveryUnconfirmed", defaultValue: "Delivery unconfirmed — check chat before retrying")
-    case nil: break
+    case nil: slackMark(item.id, &marks)
     }
     return marks
+  }
+
+  /// Under a message typed here while it goes to Slack, or once it didn't (slack-mirror-post-line.ts).
+  private func slackMark(_ id: String, _ marks: inout UserMessageView.Marks) {
+    guard let mirror = model.slackMirror else { return }
+    if mirror.posting.contains(id) {
+      marks.note = String(localized: "components.native-chat.slackMirror.posting", defaultValue: "Posting to Slack…")
+    } else if let post = mirror.failed.first(where: { $0.id == id }) {
+      marks.note = String(localized: "components.native-chat.slackMirror.failed", defaultValue: "Not posted to Slack")
+      marks.noteIcon = .alertCircle
+      marks.isProblem = true
+      marks.unposted = post
+    } else if let post = mirror.empty.first(where: { $0.id == id }) {
+      marks.note = String(localized: "components.native-chat.slackMirror.failedEmpty", defaultValue: "Not posted to Slack · nothing to post")
+      marks.unposted = post
+    }
+  }
+
+  func unpostedMenu(_ id: String, _ text: String) -> UIMenu? {
+    guard let mirror = model.slackMirror, let post = (mirror.failed + mirror.empty).first(where: { $0.id == id }) else { return nil }
+    let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    return UIMenu(
+      title: SlackMirrorCopy.reason(post) ?? "",
+      children: SlackMirrorCopy.actions(post, text: words.isEmpty ? nil : words, retries: mirror.block == nil) { [weak self, model] action in
+        Task { if let refusal = await model.act(onSlackPost: id, action) { self?.say(refusal) } }
+      })
   }
 
   private static let connectorNames = ["slack": "Slack", "github": "GitHub", "linear": "Linear", "discord": "Discord", "telegram": "Telegram"]

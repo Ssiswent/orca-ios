@@ -853,6 +853,8 @@ final class UserMessageView: UIView {
     var note: String?
     var noteIcon: Lucide?
     var isProblem = false
+    /// Slack didn't take it: the line under it opens what can be done.
+    var unposted: SlackMirror.Post?
   }
 
   /// A long message shows its first lines (native-chat-user-message-fold.ts).
@@ -881,6 +883,9 @@ final class UserMessageView: UIView {
   var onOpenURL: ((URL) -> Void)?
   /// An attached file's path.
   var onOpenFile: ((String) -> Void)?
+  /// What pressing the line under the bubble offers.
+  var noticeActions: (() -> UIMenu?)?
+  private let noticeMenu = UIButton()
   /// What the menu offers besides copying: between Copy and Select text.
   var moreActions: (() -> [UIMenuElement])?
 
@@ -938,6 +943,18 @@ final class UserMessageView: UIView {
       column.topAnchor.constraint(equalTo: bubble.topAnchor, constant: Spacing.sm + 1),
       column.bottomAnchor.constraint(equalTo: bubble.bottomAnchor, constant: -Spacing.sm - 1),
     ])
+    noticeMenu.translatesAutoresizingMaskIntoConstraints = false
+    noticeMenu.showsMenuAsPrimaryAction = true
+    noticeMenu.menu = UIMenu(children: [
+      UIDeferredMenuElement.uncached { [weak self] done in done(self?.noticeActions?().map { [$0.inlined] } ?? []) }
+    ])
+    addSubview(noticeMenu)
+    NSLayoutConstraint.activate([
+      noticeMenu.leadingAnchor.constraint(equalTo: noticeRow.leadingAnchor, constant: -Spacing.sm),
+      noticeMenu.trailingAnchor.constraint(equalTo: noticeRow.trailingAnchor, constant: Spacing.sm),
+      noticeMenu.topAnchor.constraint(equalTo: noticeRow.topAnchor, constant: -Spacing.md),
+      noticeMenu.bottomAnchor.constraint(equalTo: noticeRow.bottomAnchor, constant: Spacing.md),
+    ])
     bubble.addInteraction(UIContextMenuInteraction(delegate: self))
     updateColors()
   }
@@ -968,6 +985,9 @@ final class UserMessageView: UIView {
     notice.textColor = problem != nil || marks.isProblem ? Palette.statusRed : Palette.textMuted
     noticeIcon.isHidden = marks.noteIcon == nil || problem != nil
     if let icon = marks.noteIcon { noticeIcon.icon = icon }
+    noticeIcon.color = marks.isProblem ? Palette.statusRed : Palette.textMuted
+    noticeMenu.isHidden = marks.unposted == nil || problem != nil
+    noticeMenu.accessibilityLabel = note
     noticeRow.isHidden = note == nil
     goalMark.isHidden = !marks.isGoal
     sender.isHidden = marks.sender == nil

@@ -7,6 +7,7 @@ struct ChatNoticeLook: Equatable {
   struct Action: Equatable {
     enum Kind: Equatable {
       case continueInterrupted, continueNow, autoContinue, switchAccount
+      case signInAccount(agent: String)
       case run(command: String)
       case open(URL)
     }

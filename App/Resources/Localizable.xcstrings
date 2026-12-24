@@ -93281,6 +93281,29 @@
         }
       }
     },
+    "components.native-chat.slackMirror.failedEmpty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not posted to Slack · nothing to post"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未发布到 Slack · 没有可发布的内容"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未張貼到 Slack · 沒有可張貼的內容"
+          }
+        }
+      }
+    },
     "components.native-chat.slackMirror.headingChannel": {
       "extractionState": "manual",
       "localizations": {
@@ -93438,6 +93461,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "同時張貼到你與 %1$@ 的私訊"
+          }
+        }
+      }
+    },
+    "components.native-chat.slackMirror.posting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posting to Slack…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在发布到 Slack…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在張貼到 Slack…"
           }
         }
       }

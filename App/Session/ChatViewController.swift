@@ -73,6 +73,8 @@ final class ChatViewController: UIViewController {
   /// Types a command in a new terminal on the computer, such as an agent's login.
   var onRunInTerminal: ((String) -> Void)?
   var onSwitchAccount: (() -> Void)?
+  /// Signs the account this agent runs on in again on its computer; nil where the phone can't.
+  var onSignInAccount: ((String) -> Void)?
   /// A new chat with the same agent, these words and images waiting in its composer.
   var onNewChat: ((String, [OutgoingAttachment]) -> Void)?
   /// Another chat this one names, such as the one it was forked from.
@@ -1436,6 +1438,7 @@ final class ChatViewController: UIViewController {
           view.onOpenURL = { [weak self] url in self?.open(url) }
           view.onOpenFile = { [weak self] path in self?.onOpenPath?(path) }
           view.moreActions = { [weak self] in self?.userActions(item, message) ?? [] }
+          view.noticeActions = { [weak self] in self?.unpostedMenu(id, message.text) }
           view.onOpenImage = { [weak self] index in
             guard message.imagePaths.indices.contains(index) else { return }
             self?.openImage(message.imagePaths[index], in: id)
