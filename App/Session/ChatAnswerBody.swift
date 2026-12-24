@@ -1,3 +1,5 @@
+import Litext
+import MarkdownView
 import OrcaCore
 import UIKit
 
@@ -38,7 +40,8 @@ final class AnswerBodyView: UIView {
   private var width: CGFloat = 0
   private var segments: [AnswerSegment] = []
   private var blocks: [UIView & AnswerBlock] = []
-  private var parsed: (text: String, streaming: Bool)?
+  private var parsed: (text: String, streaming: Bool, wraps: Int)?
+  private var scale: CGFloat = 1
   private var identity: String?
   private static let gap: CGFloat = 10
 
@@ -58,9 +61,11 @@ final class AnswerBodyView: UIView {
   var isRevealing: Bool { blocks.contains { ($0 as? AnswerProse)?.view.isRevealing ?? false } }
 
   func show(_ text: String, streaming: Bool, identity: String, scale: CGFloat = 1) {
-    if parsed?.text != text || parsed?.streaming != streaming {
-      parsed = (text, streaming)
-      segments = AnswerSegment.parse(text.trimmingCharacters(in: .whitespacesAndNewlines), streaming: streaming)
+    self.scale = scale
+    let wraps = AnswerWrappedCode.wrapped
+    if parsed?.text != text || parsed?.streaming != streaming || parsed?.wraps != wraps.count {
+      parsed = (text, streaming, wraps.count)
+      segments = AnswerSegment.parse(text.trimmingCharacters(in: .whitespacesAndNewlines), streaming: streaming, wrapped: wraps)
       if segments.isEmpty { segments = [.prose("")] }
     }
     let fresh = identity != self.identity
@@ -121,7 +126,11 @@ final class AnswerBodyView: UIView {
       block.view.onHeightChange = changed
       block.view.onRevealFinished = { [weak self] in self?.onRevealFinished?() }
       if onQuote != nil { block.view.onQuote = { [weak self] in self?.onQuote?($0) } }
+      block.view.onWrapCode = { [weak self] in self?.wrap($0, true) }
       return block
+    case .code(let language, let code):
+      let block = AnswerWrappedCode(language: language, code: code, scale: scale) { [weak self] in self?.wrap(code, false) }
+      return AnswerFixed(segment, block, height: block.height)
     case .callout(let kind, _):
       return AnswerCallout(kind)
     case .details(_, let open, _):
@@ -150,6 +159,15 @@ final class AnswerBodyView: UIView {
     case .carousel(let images):
       return AnswerFixed(segment, measures ? nil : AnswerCarousel(images, services: services), height: { AnswerCarousel.height(images, width: $0) })
     }
+  }
+
+  /// Wraps a code block's lines, or lets them run off the side again.
+  private func wrap(_ code: String, _ on: Bool) {
+    let code = code.trimmingCharacters(in: .newlines)
+    if on { AnswerWrappedCode.wrapped.insert(code) } else { AnswerWrappedCode.wrapped.remove(code) }
+    guard let parsed, let identity else { return }
+    show(parsed.text, streaming: parsed.streaming, identity: identity, scale: scale)
+    onHeightChange?()
   }
 
   /// Makes one part again: a picture was let in, or a drawing turned out to be code.
@@ -538,6 +556,90 @@ final class AnswerCode: UIView {
   override func layoutSubviews() {
     super.layoutSubviews()
     view.frame = bounds
+  }
+}
+
+/// A code block with its long lines wrapped: the bar as the rest have it, no line numbers.
+final class AnswerWrappedCode: UIView {
+  static let symbol = "arrow.turn.down.left"
+  /// The blocks the reader wrapped, by their text, until the app closes.
+  static var wrapped: Set<String> = []
+
+  private static let padding: CGFloat = 8
+  private let bar = UIView()
+  private let name: TextLabel
+  private let words = TextLabelView()
+  private let buttons = UIStackView()
+
+  init(language: String?, code: String, scale: CGFloat, unwrap: @escaping () -> Void) {
+    let size = ChatProse.codeSize * scale
+    name = TextLabel(
+      language ?? String(localized: "components.markdownBlocks.codeLabel", defaultValue: "Code"), size: size, color: Palette.textPrimary, lines: 1)
+    name.font = Typography.mono(size)
+    super.init(frame: .zero)
+    backgroundColor = Palette.bgRaised
+    layer.cornerRadius = 8
+    layer.cornerCurve = .continuous
+    clipsToBounds = true
+    bar.backgroundColor = MarkdownTheme().colors.codeBlockBarBackground
+    let text = NSMutableAttributedString(attributedString: CodeColors.render(code, language: language, size: size))
+    let style = NSMutableParagraphStyle()
+    style.lineSpacing = 4
+    text.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: text.length))
+    words.attributedText = text
+    words.isSelectable = true
+    words.backgroundColor = .clear
+    let copy = Self.button("doc.on.doc", String(localized: "components.markdownBlocks.copyCode", defaultValue: "Copy code"))
+    copy.addAction(
+      UIAction { [weak copy] _ in
+        UIPasteboard.general.string = code
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        copy?.setImage(Self.image("checkmark"), for: .normal)
+        Task {
+          try? await Task.sleep(for: .seconds(1.5))
+          copy?.setImage(Self.image("doc.on.doc"), for: .normal)
+        }
+      }, for: .touchUpInside)
+    let wrap = Self.button(Self.symbol, String(localized: "components.markdownBlocks.disableLineWrap", defaultValue: "Disable line wrap"))
+    wrap.tintColor = Palette.accentBlue
+    wrap.accessibilityTraits.insert(.selected)
+    wrap.addAction(UIAction { _ in unwrap() }, for: .touchUpInside)
+    [wrap, copy].forEach(buttons.addArrangedSubview)
+    [bar, name, words, buttons].forEach {
+      $0.translatesAutoresizingMaskIntoConstraints = true
+      addSubview($0)
+    }
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  private static func image(_ symbol: String) -> UIImage? {
+    UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(scale: .small))
+  }
+
+  private static func button(_ symbol: String, _ title: String) -> UIButton {
+    let button = UIButton()
+    button.setImage(image(symbol), for: .normal)
+    button.tintColor = .label
+    button.accessibilityLabel = title
+    button.widthAnchor.constraint(equalToConstant: 40).isActive = true
+    return button
+  }
+
+  private var barHeight: CGFloat { ceil(name.intrinsicContentSize.height) + Self.padding * 2 }
+
+  func height(width: CGFloat) -> CGFloat {
+    words.preferredMaxLayoutWidth = width - Self.padding * 2
+    return barHeight + ceil(words.intrinsicContentSize.height) + Self.padding * 2
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    let head = barHeight
+    bar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: head)
+    buttons.frame = CGRect(x: bounds.width - 84, y: 0, width: 80, height: head)
+    name.frame = CGRect(x: Self.padding, y: 0, width: max(0, bounds.width - 84 - Self.padding * 2), height: head)
+    words.frame = CGRect(x: Self.padding, y: head + Self.padding, width: bounds.width - Self.padding * 2, height: max(0, bounds.height - head - Self.padding * 2))
   }
 }
 

@@ -27,13 +27,16 @@ public enum AnswerSegment: Sendable, Equatable {
   case image(Image)
   case carousel([Image])
   case mermaid(String)
+  /// Code the reader asked to wrap; the rest is drawn with the prose around it.
+  case code(language: String?, String)
   case callout(Callout, body: String)
   case details(summary: String, open: Bool, body: String)
 
   static let maxVisuals = 8
 
   /// `streaming` holds back what is still being typed at the end: half a directive never shows as text.
-  public static func parse(_ raw: String, streaming: Bool) -> [AnswerSegment] {
+  /// `wrapped` holds the code blocks to cut out, by their text.
+  public static func parse(_ raw: String, streaming: Bool, wrapped: Set<String> = []) -> [AnswerSegment] {
     var text = raw.replacingOccurrences(of: "\r\n", with: "\n")
     if streaming { text = withoutPendingTail(text) }
     let quick = ["::orca-", "![", "```", "~~~", "[!", "<details", "[^"]
@@ -64,6 +67,8 @@ public enum AnswerSegment: Sendable, Equatable {
           cut(.mermaid(body))
         } else if end != nil, language == "carousel", let images = carousel(body) {
           cut(.carousel(images))
+        } else if end != nil, !wrapped.isEmpty, wrapped.contains(body.trimmingCharacters(in: .newlines)) {
+          cut(.code(language: fence.info.split(separator: " ").first.map(String.init), body.trimmingCharacters(in: .newlines)))
         } else {
           prose += lines[at...(end ?? lines.count - 1)]
         }

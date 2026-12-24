@@ -25,6 +25,10 @@ final class ChatAnswerMarkdownView: UIView {
       }
     }
   }
+  /// Wraps the long lines of a code block; without it the block has no such button.
+  var onWrapCode: ((String) -> Void)? {
+    didSet { if (oldValue == nil) != (onWrapCode == nil) { markdown.codeBlockActionProvider = onWrapCode == nil ? nil : self } }
+  }
   /// The content's height changed after it was laid out (a stream added a line): the row should re-measure.
   var onHeightChange: (() -> Void)?
 
@@ -226,6 +230,16 @@ final class ChatAnswerMarkdownView: UIView {
     theme.spacings.general = 8 * settings.lineFactor
     theme.spacings.paragraph = 12 * settings.lineFactor
     return theme
+  }
+}
+
+extension ChatAnswerMarkdownView: CodeBlockActionProvider {
+  func codeBlockActions(forLanguage language: String?) -> [CodeBlockAction] {
+    [
+      CodeBlockAction(
+        title: String(localized: "components.markdownBlocks.wrapLines", defaultValue: "Wrap lines"), systemImage: AnswerWrappedCode.symbol
+      ) { [weak self] block in self?.onWrapCode?(block.content) }
+    ]
   }
 }
 

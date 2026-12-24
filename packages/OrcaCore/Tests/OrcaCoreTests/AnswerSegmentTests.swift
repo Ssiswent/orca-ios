@@ -61,4 +61,13 @@ struct AnswerSegmentTests {
     #expect(AnswerSegment.breakingLines("# h\nx\n| a |\n|---|\n```\nq\nw\n```") == "# h\nx\n| a |\n|---|\n```\nq\nw\n```")
     #expect(AnswerSegment.breakingLines("Title\n===") == "Title\n===")
   }
+
+  @Test func cutsOutWrappedCode() {
+    let text = "One\n```sh\nls -la\n```\n```\npwd\n```"
+    #expect(AnswerSegment.parse(text, streaming: false) == [.prose(text)])
+    #expect(
+      AnswerSegment.parse(text, streaming: false, wrapped: ["ls -la"]) == [
+        .prose("One"), .code(language: "sh", "ls -la"), .prose("```\npwd\n```"),
+      ])
+  }
 }
