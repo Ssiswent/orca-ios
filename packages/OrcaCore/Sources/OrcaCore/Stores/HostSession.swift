@@ -34,6 +34,7 @@ public final class HostSession {
   @ObservationIgnored private var tasks: [Task<Void, Never>] = []
   @ObservationIgnored private var statusTask: Task<Void, Never>?
   @ObservationIgnored private var eventsTask: Task<Void, Never>?
+  @ObservationIgnored private var eventObservers: [UUID: AsyncStream<JSONValue>.Continuation] = [:]
   @ObservationIgnored private var refreshTask: Task<Void, Never>?
   @ObservationIgnored private var refreshQueued = false
   @ObservationIgnored private var groupRefreshTask: Task<Void, Never>?
@@ -152,6 +153,8 @@ public final class HostSession {
     markBotGroupsUnavailable()
     for (_, continuation) in groupObservers.values { continuation.finish() }
     groupObservers.removeAll()
+    for continuation in eventObservers.values { continuation.finish() }
+    eventObservers.removeAll()
     let connection = api.connection
     Task { await connection.close() }
   }
@@ -232,6 +235,7 @@ public final class HostSession {
       do {
         for try await event in events.events {
           guard let self else { return }
+          for observer in self.eventObservers.values { observer.yield(event) }
           switch event["type"]?.stringValue {
           case "ready", "worktreesChanged", "reposChanged", "worktreeRowsChanged", "agentListChanged", "workspaceMetadataSet",
             "botsChanged":
@@ -248,6 +252,17 @@ public final class HostSession {
         // Polling keeps the lists and any open room fresh on hosts without this stream.
       }
     }
+  }
+
+  /// The desktop's events (`runtime.clientEvents`) as they arrive, for a screen that keeps itself current while open.
+  public func hostEvents() -> AsyncStream<JSONValue> {
+    let id = UUID()
+    let (stream, continuation) = AsyncStream<JSONValue>.makeStream(bufferingPolicy: .bufferingNewest(64))
+    eventObservers[id] = continuation
+    continuation.onTermination = { [weak self] _ in
+      Task { @MainActor in self?.eventObservers.removeValue(forKey: id) }
+    }
+    return stream
   }
 
   /// A room is visible while it holds this stream. Coalesce wake-ups while it reads.

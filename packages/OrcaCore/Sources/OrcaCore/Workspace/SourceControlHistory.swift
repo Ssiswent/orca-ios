@@ -56,6 +56,8 @@ public struct GitHistoryPage: Sendable, Equatable {
     public var baseRef: String
     /// `remote branches` for a base that can be rebased onto; a local base has nothing to fetch from.
     public var baseRefCategory: String?
+    /// The commit the base was at: pages read against different ones don't line up.
+    public var baseRevision: String?
     public var ahead: Int
     public var behind: Int
     public var unpushed: Int
@@ -75,6 +77,7 @@ public struct GitHistoryPage: Sendable, Equatable {
     if let range = json["branch"], let base = range["baseRef"]?["name"]?.stringValue {
       branch = BranchRange(
         baseRef: base, baseRefCategory: range["baseRef"]?["category"]?.stringValue,
+        baseRevision: range["baseRef"]?["revision"]?.stringValue,
         ahead: range["ahead"]?.intValue ?? 0, behind: range["behind"]?.intValue ?? 0,
         unpushed: range["unpushed"]?.intValue ?? 0)
     }
@@ -86,7 +89,7 @@ public struct GitHistoryPage: Sendable, Equatable {
 }
 
 /// One file a commit changed (`git.commitCompare`).
-public struct GitChangedFile: Sendable, Equatable {
+public struct GitChangedFile: Sendable, Equatable, Hashable {
   public var path: String
   public var status: String
   public var oldPath: String?
@@ -103,18 +106,48 @@ public struct GitChangedFile: Sendable, Equatable {
   }
 }
 
-/// `git.branchCompare`'s summary: how many commits the branch has over its base.
+/// A commit's files and the parent they are compared with.
+public struct GitCommitChanges: Sendable, Equatable {
+  public var parentId: String?
+  public var files: [GitChangedFile]
+}
+
+/// `git.branchCompare`: how the branch stands against its base, and the files it changed.
 public struct GitBranchCompareSummary: Sendable, Equatable {
   public var baseRef: String
   /// `ready`, `invalid-base`, `unborn-head`, `no-merge-base`, `loading` or `error`.
   public var status: String
   public var commitsAhead: Int?
+  public var baseOid: String?
+  public var headOid: String?
+  public var mergeBase: String?
+  public var errorMessage: String?
+  /// Sorted by file name, as the official list.
+  public var files: [GitChangedFile]
 
-  init?(_ json: JSONValue?) {
-    guard let json, let baseRef = json["baseRef"]?.stringValue else { return nil }
+  init?(_ reply: JSONValue) {
+    guard let json = reply["summary"], let baseRef = json["baseRef"]?.stringValue else { return nil }
     self.baseRef = baseRef
     status = json["status"]?.stringValue ?? "error"
     commitsAhead = json["commitsAhead"]?.intValue
+    baseOid = json["baseOid"]?.stringValue
+    headOid = json["headOid"]?.stringValue
+    mergeBase = json["mergeBase"]?.stringValue
+    errorMessage = json["errorMessage"]?.stringValue
+    files = (reply["entries"]?.arrayValue ?? []).compactMap(GitChangedFile.init).sorted {
+      let (left, right) = (($0.path as NSString).lastPathComponent, ($1.path as NSString).lastPathComponent)
+      let order = left.localizedStandardCompare(right)
+      return order == .orderedSame ? $0.path < $1.path : order == .orderedAscending
+    }
+  }
+
+  /// Whether a file's diff can be read: the host names both ends of the comparison.
+  public var canOpenFiles: Bool { status == "ready" && headOid != nil && mergeBase != nil }
+
+  /// The base without its `origin/`.
+  public var baseName: String {
+    let name = ["refs/remotes/", "refs/heads/"].reduce(baseRef) { $0.hasPrefix($1) ? String($0.dropFirst($1.count)) : $0 }
+    return name.hasPrefix("origin/") ? String(name.dropFirst("origin/".count)) : name
   }
 }
 
@@ -139,20 +172,21 @@ extension HostAPI {
   }
 
   /// The files one commit changed against its first parent.
-  public func gitCommitFiles(worktreeId: String, commitId: String) async throws -> [GitChangedFile] {
+  public func gitCommitFiles(worktreeId: String, commitId: String) async throws -> GitCommitChanges {
     let reply = try await connection.request(
       "git.commitCompare", worktreeParams(worktreeId, ["commitId": .string(commitId)]), timeout: .seconds(60))
     if reply["summary"]?["status"]?.stringValue == "error" {
       throw PullRequestReplyError.refused(reply["summary"]?["errorMessage"]?.stringValue ?? "Failed to load commit files")
     }
-    return (reply["entries"]?.arrayValue ?? []).compactMap(GitChangedFile.init)
+    return GitCommitChanges(
+      parentId: reply["summary"]?["parentOid"]?.stringValue,
+      files: (reply["entries"]?.arrayValue ?? []).compactMap(GitChangedFile.init))
   }
 
   public func gitBranchCompare(worktreeId: String, baseRef: String) async throws -> GitBranchCompareSummary? {
     GitBranchCompareSummary(
       try await connection.request(
-        "git.branchCompare", worktreeParams(worktreeId, ["baseRef": .string(baseRef)]), timeout: .seconds(60)
-      )["summary"])
+        "git.branchCompare", worktreeParams(worktreeId, ["baseRef": .string(baseRef)]), timeout: .seconds(60)))
   }
 
   /// The base PRs and rebases target (mobile-branch-base-ref.ts): the workspace's own, else the repo's
@@ -172,7 +206,7 @@ extension HostAPI {
   /// Rebases the branch onto its remote base (`git.rebaseFromBase`).
   public func gitRebaseFromBase(worktreeId: String, baseRef: String) async throws {
     _ = try await connection.request(
-      "git.rebaseFromBase", worktreeParams(worktreeId, ["baseRef": .string(baseRef)]), timeout: .seconds(120))
+      "git.rebaseFromBase", worktreeParams(worktreeId, ["baseRef": .string(baseRef)]), timeout: Self.gitWriteTimeout)
   }
 
   /// `git.generateCommitMessage` from what is staged, written by the host's agent; nil when cancelled.

@@ -1,30 +1,92 @@
 import OrcaCore
 import UIKit
 
-/// One changed file's diff (source-control/review): the file's lines with additions and removals coloured, three
-/// lines of context around each change and the rest folded until tapped. The toolbar stages, unstages or discards it.
+/// One file to review and what it is compared with.
+enum GitDiffItem: Hashable {
+  /// A working-tree or staged change.
+  case change(GitStatusEntry)
+  /// Changed on this branch since it left its base.
+  case branch(GitChangedFile)
+  /// Changed by one commit.
+  case commit(GitChangedFile)
+
+  var path: String {
+    switch self {
+    case .change(let entry): entry.path
+    case .branch(let file), .commit(let file): file.path
+    }
+  }
+
+  var entry: GitStatusEntry? {
+    if case .change(let entry) = self { return entry }
+    return nil
+  }
+
+  var areaLabel: String {
+    switch self {
+    case .change(let entry):
+      switch entry.area {
+      case .staged: String(localized: "session.diffReviewScreenModel.staged", defaultValue: "Staged")
+      case .unstaged: String(localized: "session.diffReviewScreenModel.unstaged", defaultValue: "Unstaged")
+      case .untracked: String(localized: "components.diffReviewFileSummary.untracked", defaultValue: "Untracked")
+      }
+    case .branch: String(localized: "session.diffReviewScreenModel.branch", defaultValue: "Branch")
+    case .commit: String(localized: "sourceControl.commitDetail.title", defaultValue: "Commit")
+    }
+  }
+
+  /// Lock files, build output and generated code are read last (mobile-diff-review-queue.ts).
+  private var isGenerated: Bool {
+    let parts = path.split(separator: "/").map(String.init)
+    let name = parts.last ?? path
+    return ["package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb"].contains(name) || name.hasSuffix(".lock")
+      || name.hasSuffix(".generated.ts") || name.hasSuffix(".generated.tsx") || parts.dropLast().contains("dist")
+      || parts.dropLast().contains("coverage") || parts.dropFirst().dropLast().contains("build")
+  }
+
+  static func reviewOrder(_ items: [GitDiffItem]) -> [GitDiffItem] {
+    items.filter { !$0.isGenerated } + items.filter(\.isGenerated)
+  }
+}
+
+/// The files of one section, one diff at a time (source-control/review): lines with additions and removals
+/// coloured, three lines of context around each change and the rest folded until tapped. The toolbar steps through
+/// the files and stages, unstages or discards the one on show.
 final class GitDiffViewController: UITableViewController {
+  /// How a file that isn't a working-tree change is read.
+  enum Comparison {
+    case workingTree
+    case branch(GitBranchCompareSummary)
+    case commit(id: String, parentId: String?)
+  }
+
   private let session: HostSession
   private let worktreeId: String
-  private let entry: GitStatusEntry
+  private let comparison: Comparison
+  private var items: [GitDiffItem]
+  private var index: Int
+  private var loadTask: Task<Void, Never>?
+  private var item: GitDiffItem { items[index] }
   private var rows: [LineDiff.Row] = []
   private var numberWidth = 1
   private var busy = false
 
-  init(session: HostSession, worktreeId: String, entry: GitStatusEntry) {
+  init(session: HostSession, worktreeId: String, items: [GitDiffItem], open item: GitDiffItem, comparison: Comparison = .workingTree) {
     self.session = session
     self.worktreeId = worktreeId
-    self.entry = entry
+    self.comparison = comparison
+    let ordered = GitDiffItem.reviewOrder(items)
+    self.items = ordered.contains(item) ? ordered : [item]
+    index = self.items.firstIndex(of: item) ?? 0
     super.init(style: .plain)
   }
+
+  deinit { loadTask?.cancel() }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    let slash = entry.path.lastIndex(of: "/")
-    title = slash.map { String(entry.path[entry.path.index(after: $0)...]) } ?? entry.path
-    navigationItem.subtitle = slash.map { String(entry.path[..<$0]) }
     navigationItem.largeTitleDisplayMode = .never
     view.backgroundColor = Palette.editorSurface
     tableView.backgroundColor = Palette.editorSurface
@@ -35,9 +97,32 @@ final class GitDiffViewController: UITableViewController {
       image: Lucide.copy.image(size: 18), style: .plain, target: nil, action: nil)
     navigationItem.rightBarButtonItem?.primaryAction = UIAction(
       title: String(localized: "session.sheets.copyPath", defaultValue: "Copy Path"), image: Lucide.copy.image(size: 18)
-    ) { [entry] _ in UIPasteboard.general.string = entry.path }
+    ) { [weak self] _ in UIPasteboard.general.string = self?.item.path }
+    showItem()
+  }
+
+  /// Puts the file at `index` on show.
+  private func showItem() {
+    let path = item.path as NSString
+    title = path.lastPathComponent
+    let folder = (path.deletingLastPathComponent as NSString).lastPathComponent
+    let position = String(
+      format: String(localized: "chat.ask.previewPosition", defaultValue: "%1$@ of %2$@"),
+      "\(index + 1)", "\(items.count)")
+    navigationItem.subtitle = [folder, item.areaLabel, items.count > 1 ? position : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    rows = []
+    tableView.reloadData()
     updateToolbar()
     load()
+  }
+
+  /// Next and previous wrap around, as the official review does.
+  private func step(_ offset: Int) {
+    guard !busy, items.count > 1 else { return }
+    Haptics.select()
+    index = (index + offset + items.count) % items.count
+    showItem()
+    tableView.setContentOffset(CGPoint(x: 0, y: -tableView.adjustedContentInset.top), animated: false)
   }
 
   override func viewWillAppear(_ animated: Bool) {
@@ -49,16 +134,29 @@ final class GitDiffViewController: UITableViewController {
     contentUnavailableConfiguration = UIContentUnavailableConfiguration.loading()
     let api = session.api
     let worktreeId = worktreeId
-    let entry = entry
-    Task { [weak self] in
+    let item = item
+    let comparison = comparison
+    loadTask?.cancel()
+    loadTask = Task { [weak self] in
       do {
-        let diff = try await api.gitDiff(worktreeId: worktreeId, entry: entry)
-        guard let self else { return }
+        let diff: GitFileDiff
+        switch (item, comparison) {
+        case (.change(let entry), _):
+          diff = try await api.gitDiff(worktreeId: worktreeId, entry: entry)
+        case (.branch(let file), .branch(let compare)):
+          diff = try await api.gitBranchDiff(worktreeId: worktreeId, file: file, compare: compare)
+        case (.commit(let file), .commit(let id, let parentId)):
+          diff = try await api.gitCommitDiff(worktreeId: worktreeId, file: file, commitId: id, parentId: parentId)
+        default:
+          return
+        }
+        guard let self, !Task.isCancelled else { return }
         switch diff {
         case .text(let original, let modified):
           let rows = await Task.detached(priority: .userInitiated) {
             LineDiff.rows(LineDiff.diff(original: original, modified: modified))
           }.value
+          guard !Task.isCancelled else { return }
           show(rows)
         case .binary:
           showNotice(
@@ -74,6 +172,7 @@ final class GitDiffViewController: UITableViewController {
               defaultValue: "This diff is too large for the mobile preview."))
         }
       } catch {
+        guard !Task.isCancelled else { return }
         self?.showNotice(
           String(localized: "components.diffReviewBody.diffUnavailable", defaultValue: "Diff Unavailable"),
           (error as? RPCError)?.message ?? error.localizedDescription, retry: true)
@@ -115,7 +214,16 @@ final class GitDiffViewController: UITableViewController {
 
   private func updateToolbar() {
     var items: [UIBarButtonItem] = []
-    if entry.canDiscard {
+    let entry = item.entry
+    let several = self.items.count > 1
+    if several {
+      let previous = UIBarButtonItem(
+        image: Lucide.chevronLeft.image(size: 20), primaryAction: UIAction { [weak self] _ in self?.step(-1) })
+      previous.accessibilityLabel = String(localized: "components.diffReviewFooter.previousFile", defaultValue: "Previous file")
+      previous.isEnabled = !busy
+      items += [previous, .fixedSpace(Spacing.sm)]
+    }
+    if entry?.canDiscard == true {
       let discard = UIBarButtonItem(
         title: String(localized: "sourceControl.fileRows.discard", defaultValue: "Discard"), style: .plain, target: nil,
         action: nil)
@@ -130,38 +238,55 @@ final class GitDiffViewController: UITableViewController {
       let spinner = UIActivityIndicatorView(style: .medium)
       spinner.startAnimating()
       items.append(UIBarButtonItem(customView: spinner))
-    } else if entry.canStage {
-      let title = String(localized: "orcaios.sourceControl.stage", defaultValue: "Stage")
+    } else if entry?.canStage == true {
+      let title =
+        several
+        ? String(localized: "components.diffReviewFooter.stageNext", defaultValue: "Stage · next file")
+        : String(localized: "orcaios.sourceControl.stage", defaultValue: "Stage")
       let stage = UIBarButtonItem(title: title, style: .prominent, target: nil, action: nil)
       stage.primaryAction = UIAction(title: title) { [weak self] _ in
         self?.run { try await $0.gitStage(worktreeId: $1, path: $2.path) }
       }
       items.append(stage)
-    } else if entry.canUnstage {
+    } else if entry?.canUnstage == true {
       let title = String(localized: "components.diffReviewDrawers.unstageFile", defaultValue: "Unstage")
       let unstage = UIBarButtonItem(title: title, style: .prominent, target: nil, action: nil)
       unstage.primaryAction = UIAction(title: title) { [weak self] _ in
-        self?.run { try await $0.gitUnstage(worktreeId: $1, path: $2.path) }
+        self?.run { try await $0.gitUnstage(worktreeId: $1, paths: $2.unstagePaths) }
       }
       items.append(unstage)
+    }
+    if several {
+      let next = UIBarButtonItem(
+        image: Lucide.chevronRight.image(size: 20), primaryAction: UIAction { [weak self] _ in self?.step(1) })
+      next.accessibilityLabel = String(localized: "components.diffReviewFooter.nextFile", defaultValue: "Next file")
+      next.isEnabled = !busy
+      items += [entry == nil ? .flexibleSpace() : .fixedSpace(Spacing.sm), next]
     }
     // The flexible space alone means this file has nothing to act on.
     toolbarItems = items.count > 1 ? items : []
   }
 
-  /// Runs the change and goes back to the list, which reads status again on appearing.
+  /// Runs the change and opens the file after it; the last one goes back to the list, which reads status again.
   private func run(_ body: @escaping (HostAPI, String, GitStatusEntry) async throws -> Void) {
-    guard !busy else { return }
+    guard !busy, let entry = item.entry else { return }
     busy = true
     updateToolbar()
     let api = session.api
     let worktreeId = worktreeId
-    let entry = entry
     Task { [weak self] in
       do {
         try await body(api, worktreeId, entry)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        self?.navigationController?.popViewController(animated: true)
+        guard let self else { return }
+        busy = false
+        items.remove(at: index)
+        if items.isEmpty {
+          navigationController?.popViewController(animated: true)
+        } else {
+          index %= items.count
+          showItem()
+        }
       } catch {
         guard let self else { return }
         busy = false
@@ -181,7 +306,7 @@ final class GitDiffViewController: UITableViewController {
       message: String(
         format: String(
           localized: "sourceControl.modals.discardConfirmMessage",
-          defaultValue: "Discard changes to \"%1$@\"? This cannot be undone."), entry.path),
+          defaultValue: "Discard changes to \"%1$@\"? This cannot be undone."), item.path),
       preferredStyle: .alert)
     alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
     alert.addAction(

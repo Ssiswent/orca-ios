@@ -104,6 +104,12 @@ final class CommitsViewController: UITableViewController {
       do {
         let page = try await api.gitHistory(worktreeId: worktreeId, baseRef: baseRef, skip: skip)
         guard let self, current == generation else { return }
+        // The base moved between pages: the offsets no longer line up, so read from the top.
+        if let known = branch?.baseRevision, let now = page.branch?.baseRevision, known != now {
+          moreState = "idle"
+          reload()
+          return
+        }
         // HEAD can move between pages; drop repeats rather than show a commit twice.
         let seen = Set(items.map(\.id))
         items += page.items.filter { !seen.contains($0.id) }
@@ -576,7 +582,7 @@ final class CommitDetailViewController: UIViewController {
     }
   }
 
-  private func showFiles(_ result: Result<[GitChangedFile], Error>) {
+  private func showFiles(_ result: Result<GitCommitChanges, Error>) {
     filesStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
     switch result {
     case .failure(let error):
@@ -586,7 +592,8 @@ final class CommitDetailViewController: UIViewController {
           action: (String(localized: "common.retry", defaultValue: "Retry"), { [weak self] in self?.loadFiles() })))
       filesStack.addArrangedSubview(
         TextLabel(PullRequestController.message(error), size: Typography.metaSize, color: Palette.statusRed, lines: 0))
-    case .success(let files):
+    case .success(let changes):
+      let files = changes.files
       let header = SectionLabelView(
         String.localizedStringWithFormat(
           String(localized: "sourceControl.commitDetail.files", defaultValue: "%lld files"), files.count))
@@ -607,7 +614,14 @@ final class CommitDetailViewController: UIViewController {
           GitFileCell.letter(file.status), size: Typography.metaSize, weight: .bold, color: GitFileCell.color(file.status))
         let name = (file.path as NSString).lastPathComponent
         let folder = (file.path as NSString).deletingLastPathComponent
-        group.add(ListRowView(title: name, subtitle: folder.isEmpty ? nil : folder, leading: letter, accessory: stat))
+        group.add(
+          ListRowView(title: name, subtitle: folder.isEmpty ? nil : folder, leading: letter, accessory: stat) { [weak self] in
+            guard let self else { return }
+            navigationController?.pushViewController(
+              GitDiffViewController(
+                session: session, worktreeId: worktreeId, items: files.map(GitDiffItem.commit), open: .commit(file),
+                comparison: .commit(id: commit.id, parentId: changes.parentId)), animated: true)
+          })
       }
       filesStack.addArrangedSubview(group)
     }

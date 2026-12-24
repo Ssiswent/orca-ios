@@ -13,7 +13,13 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   private struct FileSection {
     let id: String
     let title: String
-    let entries: [GitStatusEntry]
+    var entries: [GitStatusEntry] = []
+    /// The branch section's files, already committed: read-only.
+    var branchFiles: [GitChangedFile] = []
+    /// Beside the title ("vs main"), and a line under it when the files can't be shown.
+    var meta: String?
+    var message: String?
+    var count: Int { entries.count + branchFiles.count }
   }
 
   /// The commit area's decision (source-control-primary-action-decision.ts), for the bar and its label.
@@ -40,6 +46,9 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   /// The base PRs and rebases target, and the branch's commits over it: the commits row and the PR tab's empty state.
   private var baseRef: String?
   private var commitsAhead: Int?
+  private var branchCompare: GitBranchCompareSummary?
+  private var eventsTask: Task<Void, Never>?
+  private var draftKey: String { "orca.commitDraft.\(session.host.id.uuidString).\(worktreeId)" }
   private var compareTask: Task<Void, Never>?
   private var generatingMessage = false
   private weak var commitsPage: CommitsViewController?
@@ -63,6 +72,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
 
   deinit {
     loadTask?.cancel()
+    eventsTask?.cancel()
     if let foregroundObserver { NotificationCenter.default.removeObserver(foregroundObserver) }
   }
 
@@ -72,6 +82,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
 
   override func viewDidLoad() {
     super.viewDidLoad()
+    commitMessage = UserDefaults.standard.string(forKey: draftKey) ?? ""
     view.backgroundColor = Palette.bgBase
     title = String(localized: "sourceControl.header.title", defaultValue: "Source Control")
     navigationItem.subtitle = worktree?.displayName
@@ -207,6 +218,34 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     rebuild()
   }
 
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    watchGit()
+  }
+
+  override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    // The Commits page over this one follows the same reads.
+    if commitsPage == nil { eventsTask?.cancel() }
+  }
+
+  /// Commits, staging and checkouts made on the desktop show here as they happen, at most one read a second.
+  private func watchGit() {
+    eventsTask?.cancel()
+    let events = session.hostEvents()
+    let worktreeId = worktreeId
+    let repoId = worktree?.repoId
+    eventsTask = Task { [weak self] in
+      for await event in events {
+        guard event["type"]?.stringValue == "gitStatusChanged", event["repoId"]?.stringValue == repoId else { continue }
+        if let ids = event["worktreeIds"]?.arrayValue, !ids.contains(.string(worktreeId)) { continue }
+        try? await Task.sleep(for: .seconds(1))
+        guard !Task.isCancelled, let self else { return }
+        if !busy { reload(background: true) }
+      }
+    }
+  }
+
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
     // A pushed diff shows its own toolbar; this screen has its bar instead.
@@ -239,12 +278,12 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   // MARK: Loading
 
   /// Reads status, then the branch's PR and how far it is past its base. `refresh` asks the host past its caches.
-  private func reload(refresh: Bool = false) {
+  private func reload(refresh: Bool = false, background: Bool = false) {
     loadTask?.cancel()
     loadTask = Task { [weak self] in
       guard let self else { return }
       do {
-        let status = try await api.gitStatus(worktreeId: worktreeId)
+        let status = try await api.gitStatus(worktreeId: worktreeId, background: background)
         guard !Task.isCancelled else { return }
         let pushed = (self.status?.upstream?.ahead ?? 0) > 0 && status.upstream?.ahead == 0
         let moved = self.status?.head != status.head || self.status?.branch != status.branch
@@ -254,7 +293,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
         if refresh || moved || pushed || prController.state == .idle {
           prController.load(branch: status.branch, headSha: status.head, gitStatus: status, refresh: refresh)
         }
-        if refresh || moved || pushed || baseRef == nil { readBranchCompare() }
+        readBranchCompare()
         commitsPage?.reload()
       } catch {
         guard !Task.isCancelled else { return }
@@ -279,6 +318,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
       guard !Task.isCancelled, let self else { return }
       baseRef = base
       commitsAhead = summary?.status == "ready" ? summary?.commitsAhead : nil
+      branchCompare = summary
       rebuild()
     }
   }
@@ -316,6 +356,20 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
               : String(localized: "sourceControl.gitStatus.staged", defaultValue: "Staged"),
             entries: staged))
       }
+      if let compare = branchCompare, !compare.files.isEmpty || compare.status != "ready" {
+        sections.append(
+          FileSection(
+            id: "branch",
+            title: String.localizedStringWithFormat(
+              String(localized: "sourceControl.fileList.onThisBranch", defaultValue: "On this branch %1$lld"), compare.files.count),
+            branchFiles: compare.files,
+            meta: String(
+              format: String(localized: "sourceControl.fileList.versusBase", defaultValue: "vs %1$@"), compare.baseName),
+            message: compare.status == "ready"
+              ? nil
+              : compare.errorMessage
+                ?? String(localized: "sourceControl.fileRows.committedUnavailable", defaultValue: "Committed changes unavailable.")))
+      }
     }
     let ready = status != nil
     header.show(
@@ -327,7 +381,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     table.reloadData()
     sizeHeader()
     table.isHidden = hubTab != .changes || !ready
-    cleanState.isHidden = hubTab != .changes || !ready || !sections.isEmpty
+    cleanState.isHidden = hubTab != .changes || !ready || sections.contains { $0.count > 0 }
     prView.isHidden = hubTab != .pr || !ready
     if hubTab == .pr { buildPullRequest() }
     showGate()
@@ -374,7 +428,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   private var entries: [GitStatusEntry] { status?.entries ?? [] }
   private var stagedCount: Int { entries.filter { $0.area == .staged }.count }
   private var stageablePaths: [String] { entries.filter(\.canStage).map(\.path) }
-  private var unstageablePaths: [String] { entries.filter(\.canUnstage).map(\.path) }
+  private var unstageablePaths: [String] { entries.filter(\.canUnstage).flatMap(\.unstagePaths) }
   private var hasUnresolvedConflicts: Bool { entries.contains { $0.conflictStatus == "unresolved" } }
   private var hasMessage: Bool { !commitMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
   private var hasBranch: Bool { status?.branch != nil }
@@ -944,20 +998,58 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   }
 
   private func sync() {
-    run("sync") {
-      try await $0.gitPull(worktreeId: $1)
-      try await $0.gitPush(worktreeId: $1)
-    }
+    run("sync") { try await $0.gitSync(worktreeId: $1) }
   }
 
   private func completeMerge() {
-    run("complete-merge") { try await $0.gitConflictOperation("git.completeMerge", worktreeId: $1) }
+    let failed = String(localized: "sourceControl.conflictActions.completeMergeFailed", defaultValue: "Complete merge failed")
+    run("complete-merge") {
+      do {
+        try await $0.gitConflictOperation("git.completeMerge", worktreeId: $1)
+      } catch let error as GitActionFailure {
+        throw GitActionFailure(message: error.message ?? failed)
+      }
+    }
+  }
+
+  /// Settles one conflicted file; when the last one is settled, the bar offers to complete the merge.
+  private func resolve(_ entry: GitStatusEntry, _ resolution: GitStatusEntry.ConflictResolution) {
+    let needsNewerHost = String(
+      localized: "sourceControl.conflictActions.needsNewerHost",
+      defaultValue: "Update Orca on the computer running this workspace to resolve merge conflicts from your phone.")
+    run("resolve:\(entry.path)") {
+      do {
+        try await $0.gitResolveConflict(worktreeId: $1, path: entry.path, resolution: resolution)
+      } catch let error as RPCError where ["method_not_found", "forbidden"].contains(error.code) {
+        throw GitActionFailure(message: needsNewerHost)
+      }
+    }
   }
 
   private func abort(_ operation: String) {
-    run("abort") {
-      try await $0.gitConflictOperation(operation == "rebase" ? "git.abortRebase" : "git.abortMerge", worktreeId: $1)
-    }
+    let rebase = operation == "rebase"
+    let alert = UIAlertController(
+      title: rebase
+        ? String(localized: "sourceControl.conflictAbort.confirmRebaseTitle", defaultValue: "Abort the rebase?")
+        : String(localized: "sourceControl.conflictAbort.confirmMergeTitle", defaultValue: "Abort the merge?"),
+      message: String(
+        localized: "sourceControl.conflictAbort.confirmMessage",
+        defaultValue: "The branch goes back to where it was, and the resolved files are lost."),
+      preferredStyle: .alert)
+    alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
+    alert.addAction(
+      UIAlertAction(
+        title: rebase
+          ? String(localized: "sourceControl.conflictAbort.abortRebase", defaultValue: "Abort rebase")
+          : String(localized: "sourceControl.conflictAbort.abortMerge", defaultValue: "Abort merge"), style: .destructive
+      ) { [weak self] _ in
+        // The desktop may have finished it while this asked.
+        guard let self, self.operation == operation else { return }
+        run("abort") {
+          try await $0.gitConflictOperation(rebase ? "git.abortRebase" : "git.abortMerge", worktreeId: $1)
+        }
+      })
+    present(alert, animated: true)
   }
 
   /// Commits what's staged; `then` sends it on ("push" or "sync") once the commit landed.
@@ -969,10 +1061,17 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     run(next.map { "commit-\($0)" } ?? "commit") { [weak self] api, worktreeId in
       let outcome = try await api.gitCommit(worktreeId: worktreeId, message: message)
       guard outcome.success else { throw CommitFailure(message: outcome.error ?? failed) }
-      await MainActor.run { self?.commitMessage = "" }
-      if next == "sync" { try await api.gitPull(worktreeId: worktreeId) }
-      if next != nil { try await api.gitPush(worktreeId: worktreeId) }
+      await MainActor.run { self?.clearCommitMessage(committed: message) }
+      if next == "sync" { try await api.gitSync(worktreeId: worktreeId) }
+      if next == "push" { try await api.gitPush(worktreeId: worktreeId) }
     }
+  }
+
+  /// The box empties only if it still holds what was committed: the next message may be started already.
+  private func clearCommitMessage(committed: String) {
+    guard commitMessage.trimmingCharacters(in: .whitespacesAndNewlines) == committed else { return }
+    commitMessage = ""
+    UserDefaults.standard.removeObject(forKey: draftKey)
   }
 
   private struct CommitFailure: LocalizedError {
@@ -985,7 +1084,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   }
 
   private func unstage(_ entry: GitStatusEntry) {
-    run(entry.path) { try await $0.gitUnstage(worktreeId: $1, path: entry.path) }
+    run(entry.path) { try await $0.gitUnstage(worktreeId: $1, paths: entry.unstagePaths) }
   }
 
   private func confirmDiscard(_ entry: GitStatusEntry) {
@@ -1006,8 +1105,19 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
 
   private func open(_ entry: GitStatusEntry) {
     guard entry.canOpen, !busy else { return }
+    let section = sections.first { $0.entries.contains(entry) }
     navigationController?.pushViewController(
-      GitDiffViewController(session: session, worktreeId: worktreeId, entry: entry), animated: true)
+      GitDiffViewController(
+        session: session, worktreeId: worktreeId, items: (section?.entries ?? []).filter(\.canOpen).map(GitDiffItem.change),
+        open: .change(entry)), animated: true)
+  }
+
+  private func open(_ file: GitChangedFile) {
+    guard let compare = branchCompare, compare.canOpenFiles else { return }
+    navigationController?.pushViewController(
+      GitDiffViewController(
+        session: session, worktreeId: worktreeId, items: compare.files.map(GitDiffItem.branch), open: .branch(file),
+        comparison: .branch(compare)), animated: true)
   }
 
   // MARK: Pull request
@@ -1257,6 +1367,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
         guard let self, generatingMessage else { return }
         if let message, !hasMessage {
           commitMessage = message
+          UserDefaults.standard.set(message, forKey: draftKey)
           UINotificationFeedbackGenerator().notificationOccurred(.success)
         }
       } catch {
@@ -1274,7 +1385,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
 
   func numberOfSections(in tableView: UITableView) -> Int { sections.count }
 
-  func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { sections[section].entries.count }
+  func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { sections[section].count }
 
   func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
     let section = sections[section]
@@ -1294,37 +1405,48 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
           attributes: unstageablePaths.isEmpty || busy ? .disabled : []
         ) { [weak self] _ in self?.unstageAll() })
     }
-    header?.configure(title: "\(section.title) \(section.entries.count)", actions: actions)
+    header?.configure(
+      title: section.id == "branch" ? section.title : "\(section.title) \(section.entries.count)", meta: section.meta,
+      message: section.message, actions: actions)
     return header
   }
 
   func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
     let cell = tableView.dequeueReusableCell(withIdentifier: GitFileCell.reuseIdentifier, for: indexPath) as! GitFileCell
-    let entry = sections[indexPath.section].entries[indexPath.row]
-    cell.configure(entry: entry, rowBusy: busyAction == entry.path, busy: busy) { [weak self] in
-      if entry.canUnstage { self?.unstage(entry) } else { self?.stage(entry) }
+    guard let entry = entry(at: indexPath) else {
+      cell.configure(file: sections[indexPath.section].branchFiles[indexPath.row], enabled: branchCompare?.canOpenFiles == true)
+      return cell
     }
+    cell.configure(
+      entry: entry, rowBusy: busyAction == entry.path || busyAction == "resolve:\(entry.path)", busy: busy,
+      onToggle: { [weak self] in
+        if entry.canUnstage { self?.unstage(entry) } else { self?.stage(entry) }
+      }, onResolve: { [weak self] in self?.resolve(entry, $0) })
     return cell
   }
 
-  private func entry(at indexPath: IndexPath) -> GitStatusEntry { sections[indexPath.section].entries[indexPath.row] }
+  /// The change at a row; nil for a file already committed on the branch.
+  private func entry(at indexPath: IndexPath) -> GitStatusEntry? {
+    let entries = sections[indexPath.section].entries
+    return entries.indices.contains(indexPath.row) ? entries[indexPath.row] : nil
+  }
 
   func tableView(_ tableView: UITableView, shouldHighlightRowAt indexPath: IndexPath) -> Bool {
-    entry(at: indexPath).canOpen && !busy
+    guard let entry = entry(at: indexPath) else { return branchCompare?.canOpenFiles == true }
+    return entry.canOpen && !busy
   }
 
   func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
     Haptics.select()
     tableView.deselectRow(at: indexPath, animated: true)
-    open(entry(at: indexPath))
+    if let entry = entry(at: indexPath) { open(entry) } else { open(sections[indexPath.section].branchFiles[indexPath.row]) }
   }
 
   /// Discard sits behind a left swipe and still asks first.
   func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath)
     -> UISwipeActionsConfiguration?
   {
-    let entry = entry(at: indexPath)
-    guard entry.canDiscard, !busy else { return nil }
+    guard let entry = entry(at: indexPath), entry.canDiscard, !busy else { return nil }
     let discard = UIContextualAction(
       style: .destructive, title: String(localized: "sourceControl.fileRows.discard", defaultValue: "Discard")
     ) { [weak self] _, _, done in
@@ -1341,7 +1463,16 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   func tableView(_ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath, point: CGPoint)
     -> UIContextMenuConfiguration?
   {
-    let entry = entry(at: indexPath)
+    guard let entry = entry(at: indexPath) else {
+      let path = sections[indexPath.section].branchFiles[indexPath.row].path
+      return UIContextMenuConfiguration(actionProvider: { _ in
+        UIMenu(children: [
+          UIAction(title: String(localized: "session.sheets.copyPath", defaultValue: "Copy Path"), image: Lucide.copy.image(size: 18)) { _ in
+            UIPasteboard.general.string = path
+          }
+        ])
+      })
+    }
     return UIContextMenuConfiguration(actionProvider: { [weak self] _ in
       guard let self else { return nil }
       var children: [UIMenuElement] = []
@@ -1382,6 +1513,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
 
   func textViewDidChange(_ textView: UITextView) {
     commitMessage = textView.text
+    UserDefaults.standard.set(commitMessage.isEmpty ? nil : commitMessage, forKey: draftKey)
     bar.updatePlaceholder()
     updateBar()
   }
@@ -1550,6 +1682,8 @@ private final class FileSectionHeader: UITableViewHeaderFooterView {
   static let reuseIdentifier = "fileSection"
 
   private let title = TextLabel(size: 13, weight: .medium, color: Palette.textSecondary)
+  private let meta = TextLabel(size: 13, color: Palette.textMuted)
+  private let message = TextLabel(size: Typography.metaSize, color: Palette.textSecondary, lines: 0)
   private let actions = UIStackView()
 
   override init(reuseIdentifier: String?) {
@@ -1558,9 +1692,12 @@ private final class FileSectionHeader: UITableViewHeaderFooterView {
     background.backgroundColor = Palette.bgBase
     backgroundConfiguration = background
     actions.spacing = Spacing.lg
-    let row = UIStackView(arrangedSubviews: [title, UIView(), actions])
-    row.alignment = .center
-    row.spacing = 6
+    let line = UIStackView(arrangedSubviews: [title, UIView(), meta, actions])
+    line.alignment = .center
+    line.spacing = 6
+    let row = UIStackView(arrangedSubviews: [line, message])
+    row.axis = .vertical
+    row.spacing = Spacing.xs
     row.translatesAutoresizingMaskIntoConstraints = false
     contentView.addSubview(row)
     NSLayoutConstraint.activate([
@@ -1573,8 +1710,13 @@ private final class FileSectionHeader: UITableViewHeaderFooterView {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  func configure(title text: String, actions items: [UIAction]) {
+  func configure(title text: String, meta detail: String? = nil, message note: String? = nil, actions items: [UIAction]) {
     title.text = text
+    meta.text = detail ?? ""
+    meta.isHidden = detail == nil
+    message.text = note ?? ""
+    message.isHidden = note == nil
+    actions.isHidden = items.isEmpty
     actions.arrangedSubviews.forEach { $0.removeFromSuperview() }
     for item in items {
       var configuration = UIButton.Configuration.plain()
@@ -1582,7 +1724,9 @@ private final class FileSectionHeader: UITableViewHeaderFooterView {
       configuration.attributedTitle = AttributedString(
         item.title,
         attributes: AttributeContainer([.font: Typography.font(13, .semibold), .foregroundColor: Palette.textPrimary]))
-      let button = UIButton(configuration: configuration, primaryAction: item)
+      let button = UIButton(configuration: configuration)
+      // As a primary action it would replace the title's font and colour with its own.
+      button.addAction(item, for: .touchUpInside)
       button.isEnabled = !item.attributes.contains(.disabled)
       button.alpha = button.isEnabled ? 1 : 0.45
       actions.addArrangedSubview(button)
@@ -1603,6 +1747,8 @@ final class GitFileCell: UITableViewCell {
   private let statsLabel = UILabel()
   private let toggle = UIButton(type: .system)
   private let spinner = UIActivityIndicatorView(style: .medium)
+  /// "Mark as resolved" and the like under an unresolved conflict.
+  private let resolutions = UIStackView()
   private var onToggle: (() -> Void)?
 
   override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
@@ -1631,8 +1777,10 @@ final class GitFileCell: UITableViewCell {
     toggle.tintColor = Palette.textSecondary
     toggle.addAction(UIAction { [weak self] _ in self?.onToggle?() }, for: .touchUpInside)
     spinner.color = Palette.textSecondary
-    let text = UIStackView(arrangedSubviews: [nameLabel, folderLabel])
+    resolutions.spacing = Spacing.lg
+    let text = UIStackView(arrangedSubviews: [nameLabel, folderLabel, resolutions])
     text.axis = .vertical
+    text.alignment = .leading
     text.spacing = 2
     let row = UIStackView(arrangedSubviews: [statusLabel, text, statsLabel, toggle, spinner])
     row.alignment = .center
@@ -1658,37 +1806,87 @@ final class GitFileCell: UITableViewCell {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  func configure(entry: GitStatusEntry, rowBusy: Bool, busy: Bool, onToggle: @escaping () -> Void) {
-    self.onToggle = onToggle
-    let slash = entry.path.lastIndex(of: "/")
-    let name = slash.map { String(entry.path[entry.path.index(after: $0)...]) } ?? entry.path
-    let folder = slash.map { String(entry.path[..<$0]) } ?? ""
-    statusLabel.text = Self.letter(entry.status)
-    statusLabel.textColor = Self.color(entry.status)
-    let gone = entry.status == "deleted"
+  /// A file committed on the branch: its counts and nothing to stage.
+  func configure(file: GitChangedFile, enabled: Bool) {
+    onToggle = nil
+    showFile(path: file.path, status: file.status, oldPath: file.oldPath, conflict: nil, added: file.added, removed: file.removed)
+    showResolutions([], path: file.path, busy: false, onResolve: { _ in })
+    toggle.isHidden = true
+    spinner.isHidden = true
+    contentView.alpha = enabled ? 1 : 0.72
+  }
+
+  private func showResolutions(
+    _ choices: [GitStatusEntry.ConflictResolution], path: String, busy: Bool,
+    onResolve: @escaping (GitStatusEntry.ConflictResolution) -> Void
+  ) {
+    resolutions.arrangedSubviews.forEach { $0.removeFromSuperview() }
+    resolutions.isHidden = choices.isEmpty
+    // VoiceOver reaches the buttons, not the row around them.
+    isAccessibilityElement = choices.isEmpty
+    for choice in choices {
+      let title: String =
+        switch choice {
+        case .markResolved: String(localized: "sourceControl.conflictActions.markResolved", defaultValue: "Mark as resolved")
+        case .keepFile: String(localized: "sourceControl.conflictActions.keepFile", defaultValue: "Keep file")
+        case .keepDeletion: String(localized: "sourceControl.conflictActions.keepDeletion", defaultValue: "Keep deletion")
+        }
+      var configuration = UIButton.Configuration.plain()
+      configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 0, bottom: 2, trailing: 0)
+      configuration.attributedTitle = AttributedString(
+        title, attributes: AttributeContainer([.font: Typography.font(13, .semibold), .foregroundColor: Palette.textPrimary]))
+      let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in onResolve(choice) })
+      button.isEnabled = !busy
+      button.alpha = busy ? 0.45 : 1
+      button.accessibilityLabel = "\(title): \(path)"
+      resolutions.addArrangedSubview(button)
+    }
+  }
+
+  private func showFile(path: String, status: String, oldPath: String?, conflict: String?, added: Int?, removed: Int?) {
+    let slash = path.lastIndex(of: "/")
+    let name = slash.map { String(path[path.index(after: $0)...]) } ?? path
+    let folder = slash.map { String(path[..<$0]) } ?? ""
+    statusLabel.text = Self.letter(status)
+    statusLabel.textColor = Self.color(status)
+    let gone = status == "deleted"
     nameLabel.attributedText = NSAttributedString(
       string: name,
       attributes: gone ? [.strikethroughStyle: NSUnderlineStyle.single.rawValue, .foregroundColor: Palette.textSecondary] : [:])
     var detail: String?
-    if let oldPath = entry.oldPath {
+    if let oldPath {
       detail = String(format: String(localized: "sourceControl.fileRows.renamedFrom", defaultValue: "from %1$@"), oldPath)
-    } else if entry.conflictStatus == "unresolved" {
-      detail = Self.conflictLabel(entry.conflictKind)
+    } else {
+      detail = conflict
     }
     let subtitle = [detail, folder.isEmpty ? nil : folder].compactMap { $0 }.joined(separator: " · ")
     folderLabel.text = subtitle
     folderLabel.isHidden = subtitle.isEmpty
     let stats = NSMutableAttributedString()
-    if let added = entry.added, added > 0 {
+    if let added, added > 0 {
       stats.append(NSAttributedString(string: "+\(added)", attributes: [.foregroundColor: Palette.diffAddedSign]))
     }
-    if let removed = entry.removed, removed > 0 {
+    if let removed, removed > 0 {
       if stats.length > 0 { stats.append(NSAttributedString(string: " ")) }
       stats.append(NSAttributedString(string: "−\(removed)", attributes: [.foregroundColor: Palette.diffDeletedSign]))
     }
     statsLabel.attributedText = stats
     statsLabel.isHidden = stats.length == 0
-    let canToggle = (entry.canStage || entry.canUnstage) && entry.conflictStatus != "unresolved"
+    accessibilityLabel = String(
+      format: String(localized: "sourceControl.fileRows.openChangedFile", defaultValue: "Open changed file %1$@"), path)
+  }
+
+  func configure(
+    entry: GitStatusEntry, rowBusy: Bool, busy: Bool, onToggle: @escaping () -> Void,
+    onResolve: @escaping (GitStatusEntry.ConflictResolution) -> Void
+  ) {
+    self.onToggle = onToggle
+    let unresolved = entry.conflictStatus == "unresolved"
+    showFile(
+      path: entry.path, status: entry.status, oldPath: entry.oldPath,
+      conflict: unresolved ? Self.conflictLabel(entry.conflictKind) : nil, added: entry.added, removed: entry.removed)
+    showResolutions(rowBusy ? [] : entry.conflictResolutions, path: entry.path, busy: busy, onResolve: onResolve)
+    let canToggle = (entry.canStage || entry.canUnstage) && !unresolved
     toggle.isHidden = rowBusy || !canToggle
     toggle.configuration?.image = (entry.canUnstage ? Lucide.minus : Lucide.plus).image(size: 18, strokeWidth: 2.2)
     toggle.isEnabled = !busy
@@ -1699,9 +1897,7 @@ final class GitFileCell: UITableViewCell {
         : String(localized: "sourceControl.fileRows.stageFile", defaultValue: "Stage %1$@"), entry.path)
     spinner.isHidden = !rowBusy
     if rowBusy { spinner.startAnimating() } else { spinner.stopAnimating() }
-    contentView.alpha = !entry.canOpen && entry.conflictStatus != "unresolved" ? 0.72 : 1
-    accessibilityLabel = String(
-      format: String(localized: "sourceControl.fileRows.openChangedFile", defaultValue: "Open changed file %1$@"), entry.path)
+    contentView.alpha = !entry.canOpen && !unresolved ? 0.72 : 1
   }
 
   /// git-status-labels.ts.

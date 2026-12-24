@@ -17,8 +17,22 @@ public struct GitStatusEntry: Sendable, Equatable, Hashable {
   /// `unresolved` or `resolved_locally`.
   public var conflictStatus: String?
   public var submoduleRoot: String?
+  public var submodule: Submodule?
   public var added: Int?
   public var removed: Int?
+
+  /// What changed in a submodule's row: its commit, or only files inside it.
+  public struct Submodule: Sendable, Equatable, Hashable {
+    public var commitChanged: Bool
+    public var restoreRecurses: Bool
+  }
+
+  /// How one unresolved conflict can be settled (`git.resolveConflict`).
+  public enum ConflictResolution: String, Sendable, CaseIterable {
+    case markResolved = "mark_resolved"
+    case keepFile = "keep_file"
+    case keepDeletion = "keep_deletion"
+  }
 
   init?(_ json: JSONValue) {
     guard let path = json["path"]?.stringValue, !path.isEmpty,
@@ -33,15 +47,38 @@ public struct GitStatusEntry: Sendable, Equatable, Hashable {
     conflictKind = json["conflictKind"]?.stringValue
     conflictStatus = json["conflictStatus"]?.stringValue
     submoduleRoot = json["submoduleRoot"]?.stringValue
+    submodule = json["submodule"].flatMap { value in
+      guard let commitChanged = value["commitChanged"]?.boolValue else { return nil }
+      return Submodule(commitChanged: commitChanged, restoreRecurses: value["restoreRecurses"]?.boolValue ?? false)
+    }
     added = json["added"]?.intValue
     removed = json["removed"]?.intValue
   }
 
   /// Pinned to the Conflicts section, as desktop pins them.
   public var isConflict: Bool { conflictStatus == "unresolved" || conflictStatus == "resolved_locally" }
-  public var canStage: Bool { area != .staged && submoduleRoot == nil }
+  /// A submodule row whose commit didn't move has nothing the parent repo can stage.
+  public var canStage: Bool {
+    guard area != .staged, submoduleRoot == nil, conflictStatus != "unresolved" else { return false }
+    return !(area == .unstaged && status != "deleted" && submodule?.commitChanged == false)
+  }
   public var canUnstage: Bool { area == .staged && submoduleRoot == nil }
-  public var canDiscard: Bool { !isConflict && submoduleRoot == nil && area != .staged }
+  public var canDiscard: Bool {
+    guard !isConflict, submoduleRoot == nil, area != .staged else { return false }
+    return submodule == nil || status == "deleted" || submodule?.restoreRecurses == true
+  }
+  /// What unstaging this row sends: a staged rename's old path is its own staged deletion.
+  public var unstagePaths: [String] {
+    guard status == "renamed", let oldPath else { return [path] }
+    return [path, oldPath]
+  }
+  /// source-control-entry-actions.ts getConflictResolutions.
+  public var conflictResolutions: [ConflictResolution] {
+    guard conflictStatus == "unresolved", let conflictKind, submoduleRoot == nil else { return [] }
+    if status == "deleted" { return [.keepDeletion] }
+    if conflictKind == "deleted_by_us" || conflictKind == "deleted_by_them" { return [.keepFile, .keepDeletion] }
+    return [.markResolved]
+  }
   /// Unresolved conflicts cannot open as stable files.
   public var canOpen: Bool { conflictStatus != "unresolved" }
 }
@@ -103,6 +140,29 @@ public enum GitFileDiff: Sendable, Equatable {
   case text(original: String, modified: String)
   case binary
   case tooLarge
+
+  init(_ result: JSONValue) {
+    switch result["kind"]?.stringValue {
+    case "text":
+      self = .text(
+        original: result["originalContent"]?.stringValue ?? "", modified: result["modifiedContent"]?.stringValue ?? "")
+    case "too-large":
+      self = .tooLarge
+    default:
+      self = result["tooLarge"]?.boolValue == true ? .tooLarge : .binary
+    }
+  }
+}
+
+/// A git action the host accepted and then refused in its reply.
+public struct GitActionFailure: LocalizedError, Sendable, Equatable {
+  /// Nil when the host gave no reason.
+  public var message: String?
+  public var errorDescription: String? { message }
+
+  public init(message: String?) {
+    self.message = message
+  }
 }
 
 /// `git.commit`: the host can accept the call and still fail the commit (a hook, nothing staged).
@@ -112,13 +172,18 @@ public struct GitCommitOutcome: Sendable, Equatable {
 }
 
 extension HostAPI {
+  /// Hooks and large pushes routinely run past two minutes (git-write-rpc-timeout.ts).
+  static let gitWriteTimeout: Duration = .seconds(600)
+
   private func gitParams(_ worktreeId: String, _ extra: [String: JSONValue] = [:]) -> JSONValue {
     .object(extra.merging(["worktree": .string("id:\(worktreeId)")]) { $1 })
   }
 
-  /// `git.status` with per-file line counts.
-  public func gitStatus(worktreeId: String) async throws -> GitStatus {
-    GitStatus(try await connection.request("git.status", gitParams(worktreeId)))
+  /// `git.status` with per-file line counts. A `background` read is one nobody asked for: the host may reuse its
+  /// line counts and run it after other work.
+  public func gitStatus(worktreeId: String, background: Bool = false) async throws -> GitStatus {
+    let extra: [String: JSONValue] = background ? ["reuseLineStats": true, "admissionTier": "background"] : [:]
+    return GitStatus(try await connection.request("git.status", gitParams(worktreeId, extra)))
   }
 
   /// `git.diff`: the staged side compares HEAD with the index, otherwise the index with the working tree.
@@ -126,24 +191,62 @@ extension HostAPI {
     let staged = entry.area == .staged
     var params: [String: JSONValue] = ["filePath": .string(entry.path), "staged": .bool(staged)]
     if staged, let oldPath = entry.oldPath { params["oldPath"] = .string(oldPath) }
-    let result = try await connection.request("git.diff", gitParams(worktreeId, params))
-    switch result["kind"]?.stringValue {
-    case "text":
-      return .text(
-        original: result["originalContent"]?.stringValue ?? "", modified: result["modifiedContent"]?.stringValue ?? "")
-    case "too-large":
-      return .tooLarge
-    default:
-      return result["tooLarge"]?.boolValue == true ? .tooLarge : .binary
+    return GitFileDiff(try await connection.request("git.diff", gitParams(worktreeId, params)))
+  }
+
+  /// One file as the branch changed it, from the merge base to its head (`git.branchDiff`).
+  public func gitBranchDiff(worktreeId: String, file: GitChangedFile, compare: GitBranchCompareSummary) async throws
+    -> GitFileDiff
+  {
+    var range: [String: JSONValue] = ["baseRef": .string(compare.baseRef)]
+    if let oid = compare.baseOid { range["baseOid"] = .string(oid) }
+    if let oid = compare.headOid { range["headOid"] = .string(oid) }
+    if let oid = compare.mergeBase { range["mergeBase"] = .string(oid) }
+    var params: [String: JSONValue] = ["filePath": .string(file.path), "compare": .object(range)]
+    if let oldPath = file.oldPath { params["oldPath"] = .string(oldPath) }
+    return GitFileDiff(
+      try await connection.request("git.branchDiff", gitParams(worktreeId, params), timeout: .seconds(60)))
+  }
+
+  /// One file as a commit changed it (`git.commitDiff`).
+  public func gitCommitDiff(worktreeId: String, file: GitChangedFile, commitId: String, parentId: String?) async throws
+    -> GitFileDiff
+  {
+    var params: [String: JSONValue] = [
+      "filePath": .string(file.path), "commitOid": .string(commitId),
+      "parentOid": parentId.map(JSONValue.string) ?? .null,
+    ]
+    if let oldPath = file.oldPath { params["oldPath"] = .string(oldPath) }
+    return GitFileDiff(
+      try await connection.request("git.commitDiff", gitParams(worktreeId, params), timeout: .seconds(60)))
+  }
+
+  /// Settles one conflicted file (`git.resolveConflict`).
+  public func gitResolveConflict(worktreeId: String, path: String, resolution: GitStatusEntry.ConflictResolution)
+    async throws
+  {
+    _ = try await connection.request(
+      "git.resolveConflict",
+      gitParams(worktreeId, ["filePath": .string(path), "resolution": .string(resolution.rawValue)]),
+      timeout: .seconds(60))
+  }
+
+  /// Fetch, pull, then push only what the pull left ahead (use-mobile-git-requests.ts runMobileGitSyncSteps).
+  public func gitSync(worktreeId: String) async throws {
+    try await gitFetch(worktreeId: worktreeId)
+    try await gitPull(worktreeId: worktreeId)
+    let upstream: GitUpstreamStatus?
+    do {
+      upstream = GitUpstreamStatus(
+        try await connection.request("git.upstreamStatus", gitParams(worktreeId, ["divergedProbeMode": "fast"])))
+    } catch let error as RPCError where error.code == "method_not_found" {
+      upstream = try await gitStatus(worktreeId: worktreeId).upstream
     }
+    if let upstream, upstream.ahead > 0 { try await gitPush(worktreeId: worktreeId) }
   }
 
   public func gitStage(worktreeId: String, path: String) async throws {
     _ = try await connection.request("git.stage", gitParams(worktreeId, ["filePath": .string(path)]))
-  }
-
-  public func gitUnstage(worktreeId: String, path: String) async throws {
-    _ = try await connection.request("git.unstage", gitParams(worktreeId, ["filePath": .string(path)]))
   }
 
   public func gitStage(worktreeId: String, paths: [String]) async throws {
@@ -164,7 +267,7 @@ extension HostAPI {
   /// `git.commit` of what is staged.
   public func gitCommit(worktreeId: String, message: String) async throws -> GitCommitOutcome {
     let result = try await connection.request(
-      "git.commit", gitParams(worktreeId, ["message": .string(message)]), timeout: .seconds(120))
+      "git.commit", gitParams(worktreeId, ["message": .string(message)]), timeout: Self.gitWriteTimeout)
     // A missing or null outcome is a failed commit, as the official client reads it.
     return GitCommitOutcome(
       success: result["success"]?.boolValue ?? false,
@@ -177,12 +280,12 @@ extension HostAPI {
     var extra: [String: JSONValue] = [:]
     if publish { extra["publish"] = true }
     if forceWithLease { extra["forceWithLease"] = true }
-    _ = try await connection.request("git.push", gitParams(worktreeId, extra), timeout: .seconds(120))
+    _ = try await connection.request("git.push", gitParams(worktreeId, extra), timeout: Self.gitWriteTimeout)
   }
 
   /// Pulls only when the branch can move forward without a merge.
   public func gitFastForward(worktreeId: String) async throws {
-    _ = try await connection.request("git.fastForward", gitParams(worktreeId), timeout: .seconds(120))
+    _ = try await connection.request("git.fastForward", gitParams(worktreeId), timeout: Self.gitWriteTimeout)
   }
 
   /// The worktree's local branches and the one checked out (`git.localBranches`).
@@ -196,14 +299,18 @@ extension HostAPI {
 
   /// Ends a paused merge or rebase: `git.abortMerge`, `git.abortRebase`, or `git.completeMerge` to commit it.
   public func gitConflictOperation(_ method: String, worktreeId: String) async throws {
-    _ = try await connection.request(method, gitParams(worktreeId), timeout: .seconds(60))
+    let reply = try await connection.request(method, gitParams(worktreeId), timeout: Self.gitWriteTimeout)
+    // The merge commit can fail (a hook, a file still in conflict) inside a reply that arrived fine.
+    if method == "git.completeMerge", reply["success"]?.boolValue != true {
+      throw GitActionFailure(message: reply["error"]?.stringValue)
+    }
   }
 
   public func gitPull(worktreeId: String) async throws {
-    _ = try await connection.request("git.pull", gitParams(worktreeId), timeout: .seconds(120))
+    _ = try await connection.request("git.pull", gitParams(worktreeId), timeout: Self.gitWriteTimeout)
   }
 
   public func gitFetch(worktreeId: String) async throws {
-    _ = try await connection.request("git.fetch", gitParams(worktreeId), timeout: .seconds(120))
+    _ = try await connection.request("git.fetch", gitParams(worktreeId), timeout: Self.gitWriteTimeout)
   }
 }
