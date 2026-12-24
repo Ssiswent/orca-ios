@@ -360,8 +360,14 @@ final class HostViewController: UIViewController, OpenRowList {
     }
     let others = (botRows?.count ?? 0) + (listsServers ? servers.count : 0)
     showState(rows: listed.reduce(0) { $0 + $1.rows.count } + others, sections: plan.sections.count + others)
+    let moves = dataSource.snapshot().itemIdentifiers != snapshot.itemIdentifiers
     snapshot.reconfigureItems(snapshot.itemIdentifiers)
-    dataSource.apply(snapshot, animatingDifferences: view.window != nil) { [weak self] in self?.refreshHeaders() }
+    dataSource.apply(snapshot, animatingDifferences: view.window != nil) { [weak self] in
+      guard let self else { return }
+      refreshHeaders()
+      // A row that moved in the same update isn't drawn again by it: a new parent would lack the line that folds its children.
+      if moves { dataSource.redraw(collection) }
+    }
   }
 
   /// What stands in for the list when there is nothing on it (host-workspace-list-states.tsx).

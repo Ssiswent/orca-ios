@@ -108,8 +108,14 @@ final class HomeWorkspacesViewController: UIViewController, OpenRowList {
       snapshot.appendItems(shown.map { .workspace($0.id) }, toSection: section.id)
       if section.foldedCount > 0 { snapshot.appendItems([.more(section: section.id)], toSection: section.id) }
     }
+    let moves = dataSource.snapshot().itemIdentifiers != snapshot.itemIdentifiers
     snapshot.reconfigureItems(snapshot.itemIdentifiers)
-    dataSource.apply(snapshot, animatingDifferences: view.window != nil) { [weak self] in self?.refreshHeaders() }
+    dataSource.apply(snapshot, animatingDifferences: view.window != nil) { [weak self] in
+      guard let self else { return }
+      refreshHeaders()
+      // A row that moved in the same update isn't drawn again by it.
+      if moves { dataSource.redraw(collection) }
+    }
     collection.backgroundView = plan.sections.isEmpty ? emptyState() : nil
   }
 
