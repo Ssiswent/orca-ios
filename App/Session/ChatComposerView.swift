@@ -234,6 +234,8 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     row.alignment = .center
     row.spacing = Spacing.sm
     row.isLayoutMarginsRelativeArrangement = true
+    row.insetsLayoutMarginsFromSafeArea = false
+    attachmentStrip.contentInsetAdjustmentBehavior = .never
     row.directionalLayoutMargins = .init(top: 0, leading: Spacing.md, bottom: 0, trailing: Spacing.md)
     row.translatesAutoresizingMaskIntoConstraints = false
     for view in [attachmentStrip, textView, placeholder, dictationWords, row, grabberArea] as [UIView] { surface.contentView.addSubview(view) }

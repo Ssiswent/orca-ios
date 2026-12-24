@@ -76,6 +76,7 @@ final class BrowserBottomBar: UIStackView, UITextFieldDelegate {
     let row = UIStackView(arrangedSubviews: [type, site, field, reload])
     row.alignment = .fill
     row.isLayoutMarginsRelativeArrangement = true
+    row.insetsLayoutMarginsFromSafeArea = false
     row.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: Spacing.xs, bottom: 0, trailing: Spacing.xs)
     pill.contentView.addSubview(row)
     row.pin(to: pill.contentView)

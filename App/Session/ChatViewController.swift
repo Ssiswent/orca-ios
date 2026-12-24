@@ -213,6 +213,12 @@ final class ChatViewController: UIViewController {
       trays.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       trays.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       dock.bottomAnchor.constraint(equalTo: trays.topAnchor),
+      {
+        // With the keyboard up on a wide screen there is little room: the queue scrolls in what is left.
+        let room = dock.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor)
+        room.priority = .init(710)
+        return room
+      }(),
 
       suggestions.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       suggestions.trailingAnchor.constraint(equalTo: view.trailingAnchor),

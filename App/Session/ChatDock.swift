@@ -54,6 +54,7 @@ final class ChatDockView: UIView {
     row.alignment = .center
     row.translatesAutoresizingMaskIntoConstraints = false
     scroll.showsHorizontalScrollIndicator = false
+    scroll.contentInsetAdjustmentBehavior = .never
     scroll.alwaysBounceHorizontal = false
     scroll.translatesAutoresizingMaskIntoConstraints = false
     glass.contentView.addSubview(scroll)
@@ -487,6 +488,7 @@ extension UIButton {
     let row = UIStackView(arrangedSubviews: [self, label])
     row.alignment = .center
     row.isLayoutMarginsRelativeArrangement = true
+    row.insetsLayoutMarginsFromSafeArea = false
     row.directionalLayoutMargins = .init(top: 0, leading: 0, bottom: 0, trailing: 8)
     return row
   }

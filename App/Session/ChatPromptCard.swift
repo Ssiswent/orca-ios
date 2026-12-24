@@ -107,6 +107,7 @@ final class ChatPromptCard: ChatTrayCard {
     body.translatesAutoresizingMaskIntoConstraints = false
     scroll.addSubview(body)
     scroll.keyboardDismissMode = .interactive
+    scroll.contentInsetAdjustmentBehavior = .never
     let fits = scroll.heightAnchor.constraint(equalTo: body.heightAnchor)
     // Under the words' own, or a body taller than the limit is squeezed instead of scrolled.
     fits.priority = .defaultHigh - 1

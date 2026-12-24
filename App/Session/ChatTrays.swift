@@ -174,8 +174,10 @@ final class ChatQueueView: ChatTrayCard {
     list.axis = .vertical
     list.translatesAutoresizingMaskIntoConstraints = false
     scroll.addSubview(list)
+    scroll.contentInsetAdjustmentBehavior = .never
+    // Gives way before the cards would reach under the top bar (`ChatViewController`).
     let fits = scroll.heightAnchor.constraint(equalTo: list.heightAnchor)
-    fits.priority = .defaultHigh
+    fits.priority = .init(700)
     NSLayoutConstraint.activate([
       list.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
       list.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
@@ -183,6 +185,11 @@ final class ChatQueueView: ChatTrayCard {
       list.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
       list.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
       scroll.heightAnchor.constraint(lessThanOrEqualToConstant: 180),
+      {
+        let least = scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+        least.priority = .init(730)
+        return least
+      }(),
       fits,
     ])
     content.addArrangedSubview(header)
@@ -253,6 +260,8 @@ final class ChatQueueView: ChatTrayCard {
     let line = UIStackView(arrangedSubviews: [column])
     line.alignment = .center
     line.isLayoutMarginsRelativeArrangement = true
+    // Under the top bar its margins would take in the safe area: taller, it goes further under, without end.
+    line.insetsLayoutMarginsFromSafeArea = false
     line.directionalLayoutMargins = .init(top: 5, leading: 0, bottom: 5, trailing: 0)
     line.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
     let id = row.id
