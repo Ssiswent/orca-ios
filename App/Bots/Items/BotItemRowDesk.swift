@@ -28,11 +28,30 @@ final class BotItemRowDesk {
     return loader
   }
 
-  static func ask(_ ask: BotAsk) -> BotItemRowConfiguration {
+  /// `prompts` answers what it can from the row; `onOpen` shows the rest.
+  static func ask(_ ask: BotAsk, prompts: BotAskPrompts? = nil, width: CGFloat = 0, onOpen: @escaping () -> Void = {})
+    -> BotItemRowConfiguration
+  {
     var row = BotItemRowConfiguration(
       glyph: .image((ask.approval ? Lucide.shield : .circleHelp).image(size: 17), Palette.agentQuestion), title: ask.title)
     row.line = ask.text
-    row.trailing = RelativeTime.short(ask.at)
+    row.trailing = ask.at > 0 ? RelativeTime.short(ask.at) : nil
+    row.width = width
+    guard let prompts, let prompt = ask.prompt else { return row }
+    row.lines = 3
+    row.consent = prompt.consent.map { consent in
+      .init(prompt: consent, opened: prompts.isOpened(prompt)) { [weak prompts] in prompts?.toggle(prompt) }
+    }
+    row.chips = prompt.choices.map { choice in
+      .init(label: choice.label, quiet: choice.quiet) { [weak prompts] in prompts?.answer(ask, prompt, choice) }
+    }
+    if prompt.opens {
+      row.chips.append(
+        .init(
+          label: prompt.choices.isEmpty
+            ? String(localized: "bots.needs.answer", defaultValue: "Answer…") : String(localized: "chat.ask.other", defaultValue: "Other…"),
+          quiet: !prompt.choices.isEmpty, action: onOpen))
+    }
     return row
   }
 

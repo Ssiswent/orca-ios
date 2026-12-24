@@ -84,6 +84,20 @@ public struct ChatStatus: Sendable, Equatable {
   /// Item events the reply under way was given.
   public var replyItemEvents: [String]
   public var statusStartedAt: Double?
+  /// The tool an approval it waits on asks to run, and the command where there is one.
+  public var awaitsApproval: (tool: String, input: String?)? { approvalTool.map { ($0, approvalInput) } }
+  private var approvalTool: String?
+  private var approvalInput: String?
+  /// The question its turn stopped for.
+  public var awaitsQuestion: String?
+  /// Its own agent waits on the person, for whatever reason.
+  public var waitsOnPerson: Bool
+  /// Changes whenever what it waits on may have.
+  public var waitKey: String {
+    [status ?? "", statusStartedAt.map { "\($0)" } ?? "", approvalTool ?? "", approvalInput ?? "", awaitsQuestion ?? "", askedItem ?? ""]
+      .joined(separator: "\u{0}")
+  }
+  private var askedItem: String?
 
   init?(_ json: JSONValue) {
     guard let sessionId = json["sessionId"]?.stringValue, let agent = json["agent"]?.stringValue else { return nil }
@@ -113,6 +127,11 @@ public struct ChatStatus: Sendable, Equatable {
     isCompacting = json["compacting"] != nil && json["compacting"] != .null && json["compacting"]?.boolValue != false
     replyItemEvents = (json["replyItemEvents"]?.arrayValue ?? []).compactMap(\.stringValue)
     statusStartedAt = json["statusStartedAt"]?.doubleValue
+    approvalTool = json["awaitsApproval"]?["tool"]?.stringValue
+    approvalInput = json["awaitsApproval"]?["input"]?.stringValue
+    awaitsQuestion = json["awaitsBlockingQuestion"]?["text"]?.stringValue
+    waitsOnPerson = status == "attention" || json["awaitsAnswer"]?.boolValue == true
+    askedItem = json["awaitsQuestion"]?["itemId"]?.stringValue
     if let cut = json["usageLimitContinue"], let at = cut["continueAt"]?.doubleValue ?? cut["resetsAt"]?.doubleValue {
       usageLimit = UsageLimitStop(
         sessionId: sessionId, workspaceId: workspaceId, name: json["conversationName"]?.stringValue, at: at,

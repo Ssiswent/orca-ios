@@ -72,6 +72,7 @@ public enum HostCapability {
   public static let chatMCP = "agent-session.mcp.v1"
   public static let accountUsage = "agent-session.account-usage.phone.v1"
   public static let workerApprovals = "orchestration.paired-worker-approvals.v1"
+  public static let currentRequests = "agent-session.current-requests.v1"
   public static let agentAsks = "orchestration.client-agent-asks.v1"
   public static let compactSkills = "skills.discover-compact.v1"
   public static let discoverWorkspaceSkills = "skills.discover-workspace.v1"
@@ -116,6 +117,7 @@ public enum ClientCapability {
     "agent-session.turn-item.v1",
     "agent-session.pending-send-result.v1",
     "agent-session.queued-image-cards.v1",
+    "agent-session.current-requests.v1",
     "agent.launch.v2",
     "agent.launch.unstarted-tab.v1",
     "terminal.host-pane-respawn.v1",

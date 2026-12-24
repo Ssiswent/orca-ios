@@ -132,6 +132,7 @@ final class BotItemsViewController: UITableViewController {
   // MARK: Rows
 
   private func rebuild() {
+    model.followPrompts()
     let now = Date().timeIntervalSince1970 * 1000
     var next: [(section: Section, count: Int, rows: [Row])] = []
     let groups = model.groups(now: now)
@@ -515,7 +516,10 @@ final class BotItemsViewController: UITableViewController {
         ? String(localized: "bots.items.row.select", defaultValue: "Select \(item.title)")
         : "#\(item.number) \(item.title), \(BotItemStatusText.name(item.status))"
     case .ask(let ask):
-      cell.contentConfiguration = BotItemRowDesk.ask(ask)
+      cell.contentConfiguration = BotItemRowDesk.ask(
+        ask, prompts: dead ? nil : model.prompts,
+        width: tableView.bounds.width - tableView.layoutMargins.left - tableView.layoutMargins.right
+      ) { [weak self] in self?.open(ask) }
       cell.contentView.alpha = dead || ask.target == nil ? 0.5 : 1
       cell.accessibilityLabel = Self.actionFor(String(localized: "bots.needs.open", defaultValue: "Open"), ask.title)
     case .access(let request):

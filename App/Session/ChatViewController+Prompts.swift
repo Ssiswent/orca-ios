@@ -24,28 +24,10 @@ extension ChatViewController {
   /// The oldest request of this chat's workers, while the chat has none of its own.
   private func workerPrompt() -> ChatPrompt? {
     guard let ask = model.workerApprovals.first else { return nil }
-    let title = ask.tool.map {
-      String(format: String(localized: "chat.workerApproval.allowFor", defaultValue: "Allow %1$@ for %2$@?"), $0, ask.worker)
-    } ?? String(format: String(localized: "chat.workerApproval.title", defaultValue: "%1$@ · %2$@"), ask.worker, ask.title)
-    let options = ask.decisions.map { decision in
-      switch decision {
-      case .allow:
-        TranscriptItem.PromptOption(
-          id: decision.rawValue, label: String(localized: "chat.workerApproval.allow", defaultValue: "Allow"), intent: "allow_once")
-      case .allowForSession:
-        TranscriptItem.PromptOption(
-          id: decision.rawValue, label: String(localized: "chat.approval.allowForSession", defaultValue: "Allow for this session"),
-          intent: "allow_always")
-      case .deny:
-        TranscriptItem.PromptOption(
-          id: decision.rawValue, label: String(localized: "chat.workerApproval.deny", defaultValue: "Deny"), intent: "reject_once")
-      }
-    }
     // Workers, not requests: one worker's helpers can each ask at once.
     let waiting = Set(model.workerApprovals.map(\.workerKey)).count
     return ChatPrompt(
-      id: ask.id, kind: .approval(.asked(title, detail: ask.detail, reason: ask.reason, options: options)), title: title,
-      agentName: ask.worker, takesWords: false,
+      id: ask.id, kind: .approval(ask.prompt), title: ask.prompt.title, agentName: ask.worker, takesWords: false,
       note: waiting > 1
         ? String(
           format: String(localized: "chat.workerApproval.waiting", defaultValue: "%1$lld workers waiting · oldest first"), waiting) : nil,
@@ -149,6 +131,29 @@ extension ChatViewController {
       do { uploaded.append((try await model.upload(file) { _ in }, file.name)) } catch { say(Self.uploadWords(error, name: file.name)) }
     }
     return uploaded
+  }
+}
+
+extension WorkerApproval {
+  var prompt: TranscriptItem.Prompt {
+    let title = tool.map {
+      String(format: String(localized: "chat.workerApproval.allowFor", defaultValue: "Allow %1$@ for %2$@?"), $0, worker)
+    } ?? String(format: String(localized: "chat.workerApproval.title", defaultValue: "%1$@ · %2$@"), worker, self.title)
+    let options = decisions.map { decision in
+      switch decision {
+      case .allow:
+        TranscriptItem.PromptOption(
+          id: decision.rawValue, label: String(localized: "chat.workerApproval.allow", defaultValue: "Allow"), intent: "allow_once")
+      case .allowForSession:
+        TranscriptItem.PromptOption(
+          id: decision.rawValue, label: String(localized: "chat.approval.allowForSession", defaultValue: "Allow for this session"),
+          intent: "allow_always")
+      case .deny:
+        TranscriptItem.PromptOption(
+          id: decision.rawValue, label: String(localized: "chat.workerApproval.deny", defaultValue: "Deny"), intent: "reject_once")
+      }
+    }
+    return .asked(title, detail: detail, reason: reason, options: options)
   }
 }
 

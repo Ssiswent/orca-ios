@@ -215,6 +215,7 @@ final class BotGroupItemsViewController: UITableViewController {
   // MARK: Rows
 
   private func rebuild() {
+    model.shown.forEach { $0.followPrompts() }
     let groups = model.groups(now: Date().timeIntervalSince1970 * 1000)
     let needs = model.asks.map { Row.ask($0.ask, $0.bot) } + (groups[.needsYou] ?? []).map(Row.item)
     let working = groups[.working]?.count ?? 0
@@ -464,7 +465,10 @@ final class BotGroupItemsViewController: UITableViewController {
       cell.contentView.alpha = dead ? 0.6 : 1
       cell.accessibilityLabel = "#\(item.number) \(item.title), \(bot.name), \(BotItemStatusText.name(item.status))"
     case .ask(let ask, let member):
-      var row = BotItemRowDesk.ask(ask)
+      var row = BotItemRowDesk.ask(
+        ask, prompts: online && model.error == nil ? member.prompts : nil,
+        width: tableView.bounds.width - tableView.layoutMargins.left - tableView.layoutMargins.right
+      ) { [weak self] in self?.open(ask, of: member) }
       if let bot = member.route.bot {
         let chat = member.tree?.chats.first { $0.id == ask.chatId }
         row.owner = .init(

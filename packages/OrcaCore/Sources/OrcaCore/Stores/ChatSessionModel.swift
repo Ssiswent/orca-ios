@@ -145,6 +145,9 @@ public final class ChatSessionModel {
   public var terminalFailure: TerminalWriteFailure?
   @ObservationIgnored private var terminalTranscript = TerminalChatTranscript()
   @ObservationIgnored private var streamTask: Task<Void, Never>?
+  /// What the chat waits on, whole, as last read for the version the host named.
+  var requests: [TranscriptItem] = []
+  @ObservationIgnored var requestsRead: (version: String, task: Task<Void, Never>)?
   @ObservationIgnored var asksTasks: [Task<Void, Never>] = []
   @ObservationIgnored var lapseTask: Task<Void, Never>?
   @ObservationIgnored private var workersTask: Task<Void, Never>?
@@ -673,6 +676,7 @@ public final class ChatSessionModel {
 
   private func apply(_ frame: JSONValue) {
     transcript.apply(frame)
+    noteRequests(frame)
     let type = frame["type"]?.stringValue
     if type != "end" { cache.record(frame, isSnapshot: type == "snapshot") }
     if type != "end" {

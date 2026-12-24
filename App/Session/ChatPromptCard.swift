@@ -676,7 +676,7 @@ final class ChatPromptCard: ChatTrayCard {
     }
   }
 
-  private static func localized(explanation: String, of prompt: TranscriptItem.Prompt) -> String {
+  static func localized(explanation: String, of prompt: TranscriptItem.Prompt) -> String {
     let access = "Write access: "
     guard prompt.title == "Apply file changes?", explanation.hasPrefix(access) else { return explanation }
     return String(

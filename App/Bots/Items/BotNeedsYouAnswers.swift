@@ -12,6 +12,8 @@ final class BotNeedsYouAnswers {
 
   private struct Entry {
     var id = UUID()
+    /// The request inside the row, so the next one of the same chat or worker still shows.
+    var request: String?
     var sent = false
     var send: () async -> String?
     var timer: Task<Void, Never>?
@@ -23,16 +25,17 @@ final class BotNeedsYouAnswers {
   static func key(_ item: BotItem) -> String { "item:\(item.uid)@\(item.question?.eventId ?? "")" }
 
   func hides(_ key: String) -> Bool { entries[key] != nil }
+  func holds(request: String) -> Bool { entries.values.contains { $0.request == request } }
 
   /// `send` answers nil once the host took it, else why it didn't ("" when it said so itself).
-  func hold(_ key: String, toast: String, send: @escaping () async -> String?) {
+  func hold(_ key: String, request: String? = nil, toast: String, send: @escaping () async -> String?) {
     flush()
     if background == nil {
       background = NotificationCenter.default.addObserver(
         forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
       ) { _ in MainActor.assumeIsolated { BotNeedsYouAnswers.shared.flush() } }
     }
-    var entry = Entry(send: send)
+    var entry = Entry(request: request, send: send)
     let id = entry.id
     entry.timer = Task { [weak self] in
       guard (try? await Task.sleep(for: .seconds(5))) != nil else { return }
@@ -88,6 +91,8 @@ enum BotUndoToast {
     let glass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
     glass.cornerConfiguration = .capsule()
     let label = TextLabel(text, size: 15, color: Palette.textPrimary, lines: 2)
+    // On one line wherever the screen is wide enough.
+    label.preferredMaxLayoutWidth = window.safeAreaLayoutGuide.layoutFrame.width - 140
     let button = UIButton(
       configuration: .plain(),
       primaryAction: UIAction(title: String(localized: "bots.access.undo", defaultValue: "Undo")) { _ in

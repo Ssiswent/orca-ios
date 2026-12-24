@@ -35,6 +35,10 @@ final class BotItemsModel {
   private(set) var error: String?
   /// Its chats, for the ones waiting on an approval or an answer.
   private(set) var tree: BotChatTree?
+  /// What its chats and workers wait on, for the answers their rows take.
+  let prompts: BotAskPrompts
+  /// Paired servers' agents waiting to message it; their cards are in its Home Chat.
+  private var pairedAsks: [PairedServerAsk] = []
   private var closedPages: [BotItem] = []
   /// The seen mark as the page opened: rows changed since keep their dot while it stays open.
   private var seenEventId: String?
@@ -48,6 +52,7 @@ final class BotItemsModel {
   init(route: BotRoute, chatIds: [String]? = nil) {
     self.route = route
     self.chatIds = chatIds
+    prompts = BotAskPrompts(session: route.session)
     listing = Self.lastRead[key]
     closedCursor = listing?.nextClosedCursor
   }
@@ -67,6 +72,7 @@ final class BotItemsModel {
   func stop() {
     updates?.cancel()
     updates = nil
+    prompts.stop()
   }
 
   /// One read at a time; a change during a read queues exactly one more.
@@ -80,6 +86,7 @@ final class BotItemsModel {
       while queued {
         queued = false
         async let chats = try? api.botChatTree(botId: botId)
+        async let paired = session.status?.supports(HostCapability.agentAsks) == true ? api.pairedServerAsks() : []
         do {
           let next = try await api.botItems(botId: botId, chatIds: chatIds)
           if seenEventId == nil { seenEventId = next.seenEventId }
@@ -94,6 +101,7 @@ final class BotItemsModel {
           self.error = TasksViewController.message(error)
         }
         if let chats = await chats, chats != tree { tree = chats }
+        if let paired = await paired, paired != pairedAsks { pairedAsks = paired }
       }
       reading = false
     }
@@ -161,23 +169,43 @@ final class BotItemsModel {
 
   var closedTotal: Int { (listing?.counts[.done] ?? 0) + (listing?.counts[.canceled] ?? 0) }
 
-  /// Orca's own asks: chats and workers waiting on the owner, approvals first.
+  /// Orca's own asks: chats and workers waiting on the owner and agents that want to message the bot, approvals first.
   var asks: [BotAsk] {
+    let asks = waiting.compactMap { ask -> BotAsk? in
+      var ask = ask
+      ask.prompt = prompts.prompt(for: ask)
+      if let prompt = ask.prompt, BotNeedsYouAnswers.shared.holds(request: prompt.id) { ask.prompt = nil }
+      // Answered here: gone until its next request.
+      return ask.prompt == nil && BotNeedsYouAnswers.shared.hides(ask.key) ? nil : ask
+    }
+    return asks.filter(\.approval) + asks.filter { !$0.approval }
+  }
+
+  /// Reads what the asks wait on, while they are on screen.
+  func followPrompts() { prompts.follow(updates == nil ? [] : waiting) }
+
+  private var waiting: [BotAsk] {
     var byDispatch: [String: BotItem] = [:]
     for item in all { for link in item.links where link.kind == "dispatch" { byDispatch[link.latest ?? link.ref] = item } }
     let workers = Dictionary((route.activity?.workers ?? []).map { ($0.id, $0) }, uniquingKeysWith: { $1 })
     var asks: [BotAsk] = []
-    for chat in tree?.chats ?? [] where !chat.closed {
-      if chat.live == "needs-you" {
-        let row = session.worktree(id: route.bot?.homeWorktreeId ?? "")?.agents.first {
-          $0.paneKey == ChatPane.key(chat.liveSessionId ?? chat.id)
-        }
+    let chats = tree?.chats ?? []
+    let ids = Set(chats.map { $0.liveSessionId ?? $0.id })
+    let paired = pairedAsks.filter { $0.chatSessionId.map(ids.contains) == true }
+    for chat in chats where !chat.closed {
+      let sessionId = chat.liveSessionId ?? chat.id
+      let status = session.chatStatuses[sessionId]
+      // Home counts as waiting while a paired server's card waits there: that card is its row, unless Home's own
+      // agent waits too.
+      if chat.live == "needs-you", !(chat.isHome && !paired.isEmpty && status?.waitsOnPerson != true) {
+        let row = session.worktree(id: route.bot?.homeWorktreeId ?? "")?.agents.first { $0.paneKey == ChatPane.key(sessionId) }
+        let said = status?.awaitsApproval.map { $0.input ?? $0.tool } ?? status?.awaitsQuestion
         asks.append(
           BotAsk(
-            id: "chat:\(chat.id)", approval: row?.state == "blocked",
+            id: "chat:\(chat.id)", approval: status?.awaitsApproval != nil || row?.state == "blocked",
             title: chat.isHome ? String(localized: "bots.chats.home", defaultValue: "Home Chat") : chat.title,
-            line: row?.compactLine.map(MarkdownPreview.plain), worker: nil, at: chat.lastActiveAt,
-            chatId: chat.id, target: .chat(chat)))
+            line: said ?? row?.compactLine.map(MarkdownPreview.plain), worker: nil, at: chat.lastActiveAt,
+            chatId: chat.id, sessionId: sessionId, target: .chat(chat)))
       }
       for worker in chat.running where worker.state == .needsYou {
         let activity = worker.dispatchId.flatMap { workers["worker:\($0)"] }
@@ -186,12 +214,19 @@ final class BotItemsModel {
           BotAsk(
             id: "worker:\(worker.id)", approval: activity?.dot == "permission",
             title: item.map { "#\($0.number) \($0.title)" } ?? worker.title, line: nil,
-            worker: item == nil ? nil : worker.title, at: worker.startedAt, chatId: item?.originChatId ?? chat.id,
+            worker: item == nil ? nil : worker.title, at: worker.startedAt, chatId: item?.originChatId ?? chat.id, sessionId: sessionId,
             target: worker.worktreeId == nil ? nil : .worker(worker)))
       }
     }
+    for ask in paired {
+      guard let chat = chats.first(where: { ($0.liveSessionId ?? $0.id) == ask.chatSessionId }) else { continue }
+      asks.append(
+        BotAsk(
+          id: "paired-ask:\(ask.id)", approval: true, title: ask.from, line: nil, worker: nil, at: 0, chatId: chat.id,
+          sessionId: chat.liveSessionId ?? chat.id, target: .chat(chat)))
+    }
     if let chatIds { asks.removeAll { !chatIds.contains($0.chatId) } }
-    return asks.filter(\.approval) + asks.filter { !$0.approval }
+    return asks
   }
 
   var accessRequests: [BotAccessRequest] {
@@ -217,11 +252,18 @@ struct BotAsk: Equatable {
   var at: Double
   /// The chat it came from: its worker's item's, else the one it runs under.
   var chatId: String
+  /// The chat whose stream carries the request: its own, or the one a worker works for.
+  var sessionId: String
   /// What a tap opens; nil when the phone can't reach it.
   var target: Target?
+  /// The request itself, once read.
+  var prompt: BotAskPrompt?
+
+  /// A later ask of the same chat or worker begins at another time, so it shows again.
+  var key: String { "\(id)@\(Int(at))" }
 
   var text: String {
-    var need = line
+    var need = prompt?.line ?? line
       ?? (approval
         ? String(localized: "bots.needs.permission", defaultValue: "Permission needed")
         : String(localized: "bots.needs.waiting", defaultValue: "Waiting for you"))

@@ -10,6 +10,13 @@ struct BotItemRowConfiguration: UIContentConfiguration {
     var action: () -> Void
   }
 
+  /// What an approval's answers allow, over them.
+  struct Consent {
+    var prompt: TranscriptItem.Prompt
+    var opened: Bool
+    var toggle: () -> Void
+  }
+
   struct Owner {
     var bot: Bot
     var session: HostSession
@@ -34,6 +41,7 @@ struct BotItemRowConfiguration: UIContentConfiguration {
   var trailing: String?
   /// The first of the pictures its question carries.
   var thumbnail: ImageViewerController.Source?
+  var consent: Consent?
   var chips: [Chip] = []
   /// The row's width, so its answers wrap right the first time it is measured.
   var width: CGFloat = 0
@@ -53,6 +61,7 @@ private final class BotItemRowView: RowContentView, UIContentView {
   private let dot = UIView()
   private let trailing = TextLabel(size: 12, color: Palette.textMuted, tabular: true)
   private let thumb = UIImageView()
+  private let consent = BotAskConsentView()
   private let chips = FlowView()
   private var load: Task<Void, Never>?
 
@@ -83,11 +92,14 @@ private final class BotItemRowView: RowContentView, UIContentView {
     end.axis = .vertical
     end.alignment = .trailing
     end.spacing = 6
-    end.setContentHuggingPriority(.required, for: .horizontal)
+    // The words take all the room the age leaves.
+    for label in [title, line] { label.setContentHuggingPriority(.init(100), for: .horizontal) }
+    let narrow = end.widthAnchor.constraint(equalToConstant: 0)
+    narrow.priority = .init(200)
     let row = UIStackView(arrangedSubviews: [text, end])
     row.alignment = .top
     row.spacing = Spacing.sm
-    let column = UIStackView(arrangedSubviews: [row, chips])
+    let column = UIStackView(arrangedSubviews: [row, consent, chips])
     column.axis = .vertical
     column.spacing = Spacing.sm
     for view in [glyph, spinner, column] as [UIView] {
@@ -99,6 +111,7 @@ private final class BotItemRowView: RowContentView, UIContentView {
     title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     line.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     NSLayoutConstraint.activate([
+      narrow,
       glyph.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg),
       glyph.widthAnchor.constraint(equalToConstant: 18),
       glyph.heightAnchor.constraint(equalToConstant: 18),
@@ -159,6 +172,7 @@ private final class BotItemRowView: RowContentView, UIContentView {
       }
     case nil: thumb.image = nil
     }
+    consent.show(configuration.consent)
     chips.isHidden = configuration.chips.isEmpty
     if chips.bounds.width == 0 { chips.measured = configuration.width - Spacing.lg * 2 - 28 }
     chips.show(
@@ -180,9 +194,85 @@ private final class BotItemRowView: RowContentView, UIContentView {
             Haptics.select()
             chip.action()
           })
-        button.accessibilityLabel = "\(chip.label), \(configuration.title)"
+        button.accessibilityLabel = String(localized: "bots.needs.actionFor", defaultValue: "\(chip.label): \(configuration.title)")
         return button
       })
+  }
+}
+
+/// What an approval would let the agent do: why, the path outside its reach and the command, a long one cut short
+/// until it is opened (NeedsYouApprovalContext).
+private final class BotAskConsentView: UIStackView {
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    axis = .vertical
+    spacing = 6
+  }
+
+  required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func show(_ consent: BotItemRowConfiguration.Consent?) {
+    arrangedSubviews.forEach { $0.removeFromSuperview() }
+    defer { isHidden = arrangedSubviews.isEmpty }
+    guard let consent else { return }
+    let prompt = consent.prompt
+    let command = prompt.command
+    let whole = command?.command ?? (prompt.detail == prompt.explanation ? nil : prompt.detail) ?? ""
+    let preview = String(whole.split(separator: "\n", omittingEmptySubsequences: false).prefix(4).joined(separator: "\n").prefix(512))
+    // Allowing it also lets it out of the sandbox, which is never left for Details.
+    let rest = consent.opened || command?.leavesSandbox == true ? command?.otherArguments : nil
+    let text = consent.opened ? whole : preview
+    if let words = prompt.explanation, !words.isEmpty { line(ChatPromptCard.localized(explanation: words, of: prompt)) }
+    if let reason = prompt.reason, !reason.isEmpty {
+      line(reason, label: String(localized: "chat.permission.reason", defaultValue: "Reason: "))
+    }
+    if let path = prompt.blockedPath, !path.isEmpty, !text.contains(path), rest?.contains(path) != true {
+      line(path, label: String(localized: "chat.permission.needsAccessTo", defaultValue: "Needs access to: "))
+    }
+    if !text.isEmpty { code(text) }
+    if let rest { code(rest) }
+    guard preview != whole || (command?.otherArguments != nil && command?.leavesSandbox == false) else { return }
+    var style = UIButton.Configuration.plain()
+    style.title =
+      consent.opened
+      ? String(localized: "common.hideDetails", defaultValue: "Hide details") : String(localized: "common.details", defaultValue: "Details")
+    style.image = (consent.opened ? Lucide.chevronUp : .chevronDown).image(size: 14)
+    style.imagePlacement = .trailing
+    style.imagePadding = 4
+    style.contentInsets = .init(top: 4, leading: 0, bottom: 4, trailing: 0)
+    style.baseForegroundColor = Palette.textSecondary
+    style.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer {
+      var attributes = $0
+      attributes.font = .systemFont(ofSize: 13, weight: .medium)
+      return attributes
+    }
+    let button = UIButton(
+      configuration: style,
+      primaryAction: UIAction { _ in
+        Haptics.select()
+        consent.toggle()
+      })
+    button.contentHorizontalAlignment = .leading
+    addArrangedSubview(button)
+  }
+
+  private func line(_ text: String, label: String = "") {
+    let view = TextLabel(size: 13, lines: 0)
+    view.runs = [(label, Palette.textPrimary), (text, Palette.textSecondary)].filter { !$0.0.isEmpty }
+    addArrangedSubview(view)
+  }
+
+  private func code(_ text: String) {
+    let label = TextLabel(size: 12, lines: 0)
+    label.font = Typography.mono(12)
+    label.text = text
+    let box = UIView()
+    box.backgroundColor = Palette.translucentFill
+    box.layer.cornerRadius = Radius.control
+    box.layer.cornerCurve = .continuous
+    box.addSubview(label)
+    label.pin(to: box, insets: .init(top: 6, left: 8, bottom: 6, right: 8))
+    addArrangedSubview(box)
   }
 }
 

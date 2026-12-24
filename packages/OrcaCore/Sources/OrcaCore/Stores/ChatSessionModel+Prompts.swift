@@ -2,12 +2,6 @@ import Foundation
 
 /// Answering what the agent asks.
 extension ChatSessionModel {
-  /// The prompts waiting on the person, oldest first.
-  public var waitingPrompts: [TranscriptItem] {
-    guard !isTerminalChat else { return [] }
-    return transcript.items.filter { transcript.isActionable($0) }
-  }
-
   /// A question asked in passing; a prompt that holds the agent comes first.
   public var asyncQuestion: AsyncQuestion? {
     guard isTerminalChat ? takesTerminalInput && terminalPrompt == nil : waitingPrompts.isEmpty, phase == .ready else { return nil }
@@ -17,19 +11,11 @@ extension ChatSessionModel {
     return asked
   }
 
-  private func settled(_ result: Result<JSONValue, ChatWriteRefusal>) -> ChatWriteRefusal? {
-    // Someone else answered first; the stream already shows their answer.
-    guard let refusal = result.refusal, refusal.code != "agent_session_already_resolved" else { return nil }
-    return refusal
-  }
-
-  private func target(_ item: TranscriptItem) -> [String: JSONValue] {
-    ["itemId": .string(item.id), "expectedRevision": .number(Double(item.revision))]
-  }
+  private func settled(_ result: Result<JSONValue, ChatWriteRefusal>) -> ChatWriteRefusal? { PromptWrite.settled(result.refusal) }
 
   /// Picks an approval's option. `words` tell the agent what to do instead of what was declined.
   public func respond(to item: TranscriptItem, optionId: String, words: String? = nil) async -> ChatWriteRefusal? {
-    var fields = target(item)
+    var fields = PromptWrite.target(item)
     fields["optionId"] = .string(optionId)
     guard item.isApproval else { return settled(await write("agentSession.respondToQuestion", fields)) }
     let words = words?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
@@ -45,21 +31,10 @@ extension ChatSessionModel {
 
   /// Answers a structured question. `answers` holds one for each of its questions.
   public func answer(_ item: TranscriptItem, with answers: [TranscriptItem.Answer]) async -> ChatWriteRefusal? {
-    var fields = target(item)
-    if capabilities.contains(HostCapability.questionAnswers) {
-      let files = capabilities.contains(HostCapability.questionAnswerAttachments)
-      fields["answers"] = .array(
-        answers.map { answer in
-          var answer = answer
-          if !files { answer.attachments = [] }
-          return answer.json
-        })
-    } else {
-      guard let id = LegacyAnswer.optionId(answers, grouped: (item.prompt?.questions.count ?? 0) > 1) else {
-        return .init(code: "answer_too_large", message: "", write: .answer)
-      }
-      fields["optionId"] = .string(id)
+    guard let answered = PromptWrite.answers(answers, to: item, capabilities: capabilities) else {
+      return .init(code: "answer_too_large", message: "", write: .answer)
     }
+    let fields = PromptWrite.target(item).merging(answered) { $1 }
     return settled(await write("agentSession.respondToQuestion", fields))
   }
 
@@ -74,7 +49,7 @@ extension ChatSessionModel {
   public var cancelOnlyDismisses: Bool { ["claude", "claude-agent-teams", "pi"].contains(agent ?? "") }
 
   public func cancelPrompt(_ item: TranscriptItem) async -> ChatWriteRefusal? {
-    var fields: [String: JSONValue] = ["prompt": .object(target(item))]
+    var fields: [String: JSONValue] = ["prompt": .object(PromptWrite.target(item))]
     if let turn = transcript.runningTurnId { fields["turnId"] = .string(turn) }
     return settled(await write("agentSession.cancel", fields))
   }
