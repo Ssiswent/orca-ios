@@ -145,7 +145,8 @@ final class BotItemsViewController: UITableViewController {
     }
     for group in Group.allCases where !needsYouOnly || group == .needsYou {
       if group == .needsYou {
-        if !needs.isEmpty { next.append((.group(group), needs.count, folded.contains(group) ? [] : fold(needs, group))) }
+        let others = needs.count { if case .ask(let ask) = $0 { model.isOthers(ask) } else { false } }
+        if !needs.isEmpty { next.append((.group(group), needs.count - others, folded.contains(group) ? [] : fold(needs, group))) }
         continue
       }
       let items = groups[group] ?? []

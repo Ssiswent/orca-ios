@@ -218,10 +218,11 @@ final class BotGroupItemsViewController: UITableViewController {
     model.shown.forEach { $0.followPrompts() }
     let groups = model.groups(now: Date().timeIntervalSince1970 * 1000)
     let needs = model.asks.map { Row.ask($0.ask, $0.bot) } + (groups[.needsYou] ?? []).map(Row.item)
+    let waiting = needs.count - model.asks.count { $0.bot.isOthers($0.ask) }
     let working = groups[.working]?.count ?? 0
     title = model.group?.name ?? String(localized: "bots.groups.group", defaultValue: "Group")
     navigationItem.subtitle = [
-      needs.isEmpty ? nil : String(localized: "bots.groups.items.needsYouCount", defaultValue: "\(needs.count) needs you"),
+      waiting == 0 ? nil : String(localized: "bots.groups.items.needsYouCount", defaultValue: "\(waiting) needs you"),
       working == 0 ? nil : String(localized: "bots.groups.items.workingCount", defaultValue: "\(working) working"),
     ].compactMap { $0 }.joined(separator: " · ")
     filterItem?.isSelected = model.filters

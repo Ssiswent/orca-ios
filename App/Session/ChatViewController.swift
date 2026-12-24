@@ -72,6 +72,7 @@ final class ChatViewController: UIViewController {
   /// Ticks each second while a line on screen counts time.
   private var liveClock: Timer?
   var followsBottom = true
+  private var landing: Task<Void, Never>?
   let links = ChatLinkHandler()
   private let touchSpot = TouchSpot()
   /// Called when the agent starts or stops, or its latest words change: (working, latest text).
@@ -1791,6 +1792,52 @@ final class ChatViewController: UIViewController {
   /// Where following the chat keeps the view: its end, or the message pinned at the top.
   private var bottomOffset: CGFloat {
     pinOffset ?? plainEnd
+  }
+
+  /// Shows the row a link names, reading back a few pages for it: its card when it still waits, else the row itself.
+  func land(on itemId: String) {
+    landing?.cancel()
+    landing = Task { [weak self] in
+      let start = ContinuousClock.now
+      var pages = 0
+      while ContinuousClock.now - start < .seconds(15), !Task.isCancelled {
+        guard let self else { return }
+        if self.isViewLoaded, self.view.window != nil, self.model.phase == .ready, !self.model.isLoadingOlder {
+          self.updatePropertiesIfNeeded()
+          if self.model.waitingPrompts.contains(where: { $0.id == itemId }) { return self.showPrompt(itemId) }
+          if let line = self.projection.line(of: itemId) {
+            if case .work(let key) = line, !self.expanded.contains(key) {
+              self.expanded.insert(key)
+              self.setNeedsUpdateProperties()
+              continue
+            }
+            return self.show(line)
+          }
+          guard self.model.transcript.hasOlder, self.model.olderFailure == nil, pages < 8 else { break }
+          pages += 1
+          await self.model.loadOlder()
+          self.setNeedsUpdateProperties()
+          continue
+        }
+        try? await Task.sleep(for: .milliseconds(100))
+      }
+      guard !Task.isCancelled else { return }
+      Toast.shared.show(
+        String(localized: "session.nativeChatView.linkedMessageMissing", defaultValue: "Couldn’t find that message."), kind: .error)
+    }
+  }
+
+  /// Brings a line near the top of the view and leaves the reader there.
+  private func show(_ line: ChatLine) {
+    guard let indexPath = dataSource.indexPath(for: line) else { return }
+    followsBottom = false
+    unpin()
+    stopFollowing()
+    collection.layoutIfNeeded()
+    guard let frame = collection.layoutAttributesForItem(at: indexPath)?.frame else { return }
+    let top = -collection.adjustedContentInset.top
+    collection.contentOffset.y = min(max(top, frame.minY + top - Spacing.xl), max(top, plainEnd))
+    updateToBottomButton()
   }
 
   private func scrollToBottom(animated: Bool) {

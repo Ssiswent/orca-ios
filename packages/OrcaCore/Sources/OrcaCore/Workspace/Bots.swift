@@ -33,6 +33,22 @@ public struct Bot: Sendable, Equatable, Identifiable {
   /// The record as the host sent it, for the connector fields each connector page reads itself.
   public var raw: JSONValue
 
+  /// Who is looking at a teammate's shared bot; nil on the owner's own.
+  public struct Viewer: Sendable, Equatable {
+    public var accountId: String
+    /// Nil while the owner is signed out.
+    public var ownerName: String?
+
+    init?(_ json: JSONValue?) {
+      guard let accountId = json?["accountId"]?.stringValue else { return nil }
+      self.accountId = accountId
+      let name = json?["ownerName"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+      ownerName = name.isEmpty ? nil : name
+    }
+  }
+
+  public var viewer: Viewer? { Viewer(raw["shareViewer"]) }
+
   init?(_ json: JSONValue) {
     guard let id = json["id"]?.stringValue, !id.isEmpty, let workspace = json["folderWorkspaceId"]?.stringValue else {
       return nil

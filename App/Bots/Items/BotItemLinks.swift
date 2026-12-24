@@ -225,6 +225,8 @@ struct BotItemLinkRows {
   func openFile(_ path: String, anywhere: Bool) {
     guard let presenter, let home else { return ChatLinkHandler.showUnavailable(from: presenter) }
     let session = session
+    // A teammate's reach ends at the bot's folder.
+    let anywhere = anywhere && session.bots.bots.first { $0.homeWorktreeId == home }?.viewer == nil
     Task { [weak presenter] in
       let found = try? await session.api.resolvePath(worktreeId: home, pathText: path)
       guard let presenter, presenter.viewIfLoaded?.window != nil else { return }

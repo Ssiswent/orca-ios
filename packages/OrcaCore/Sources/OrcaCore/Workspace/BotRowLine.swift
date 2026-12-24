@@ -97,6 +97,9 @@ public struct BotRowReads: Sendable, Equatable {
   /// Panes and workspaces that are a teammate's work, by bot; they never speak for it here.
   public var othersPanes: [String: Set<String>] = [:]
   public var othersWorkspaces: [String: Set<String>] = [:]
+  /// Their chats and workers: listed with the rest, left out of what is counted.
+  public var othersChats: [String: Set<String>] = [:]
+  public var othersDispatches: [String: Set<String>] = [:]
   /// Threads by folder workspace id.
   public var links: [String: [BotPaneLink]] = [:]
   public var newSuggestions: [String: Int] = [:]
@@ -337,6 +340,8 @@ extension HostAPI {
     }
     for (botId, work) in own?["othersWork"]?.objectValue ?? [:] {
       reads.othersPanes[botId] = Set((work["paneKeys"]?.arrayValue ?? []).compactMap(\.stringValue))
+      reads.othersChats[botId] = Set((work["chatIds"]?.arrayValue ?? []).compactMap(\.stringValue))
+      reads.othersDispatches[botId] = Set((work["dispatchIds"]?.arrayValue ?? []).compactMap(\.stringValue))
       reads.othersWorkspaces[botId] = Set(
         (work["workspaces"]?.arrayValue ?? []).compactMap { workspace in
           guard workspace["environmentId"]?.stringValue == nil else { return nil }

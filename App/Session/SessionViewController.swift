@@ -66,6 +66,8 @@ final class SessionViewController: UIViewController, DetailPage {
   /// The chat to bring to the front once the tabs arrive, as an item or a past session asked.
   private var focusSessionId: String?
   private var focusPaneKey: String?
+  /// A row a link names, until its chat is on screen.
+  private var landing: (sessionId: String, itemId: String)?
   private static let floatingWorkspaceId = "global-floating-terminal"
   /// A chat the host says it brought back, asked for only once.
   private var revealedSessionId: String?
@@ -708,6 +710,10 @@ final class SessionViewController: UIViewController, DetailPage {
         chats[sessionId] = chat
         next = chat
       }
+      if let landing, landing.sessionId == sessionId, let chat = next as? ChatViewController {
+        self.landing = nil
+        chat.land(on: landing.itemId)
+      }
     case .terminal(nil):
       // The desktop is still starting this tab's terminal; the tab shows it once it has a handle.
       next = SessionStateViewController(bodyState) { [weak self] _ in self?.bodyAction() }
@@ -1148,6 +1154,15 @@ final class SessionViewController: UIViewController, DetailPage {
     guard focusSessionId != nil, tabs.agentTab(sessionId: sessionId, paneKey: nil) == nil else { return }
     let api = session.api
     run { try await api.revealChat(sessionId) }
+  }
+
+  /// Shows one row of a chat this page opens, or has open.
+  func land(on itemId: String, in sessionId: String) {
+    if let chat = current as? ChatViewController, chat.model.sessionId == sessionId, !chat.model.isTerminalChat {
+      chat.land(on: itemId)
+    } else {
+      landing = (sessionId, itemId)
+    }
   }
 
   /// Starts the bot's Home Chat if it has none, and shows it unless another tab was picked meanwhile.

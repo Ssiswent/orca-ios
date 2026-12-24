@@ -8,8 +8,8 @@ public enum BotDeepLink: Sendable, Equatable {
     public var externalId: String
   }
 
-  /// A bot's Home, one of its items, or the chat of a connector thread and a worker's chat in it.
-  case bot(id: String, item: Int?, conversation: Conversation?, sessionId: String?)
+  /// A bot's Home, one of its items, or the chat of a connector thread, a worker's chat in it and a row of that chat.
+  case bot(id: String, item: Int?, conversation: Conversation?, sessionId: String?, entry: String? = nil)
   /// "Review in Orca" on a request for access; `token` is good once.
   case accessRequest(token: String)
 
@@ -42,8 +42,9 @@ public enum BotDeepLink: Sendable, Equatable {
     guard Self.sources.contains(source), Self.matches(external, "[\\x21-\\x7e]{1,512}") else { return nil }
     let session = query("session")
     if let session, !Self.matches(session, "[A-Za-z0-9_-]{1,128}") { return nil }
-    if let entry = query("item"), session == nil || !Self.matches(entry, "[\\x21-\\x7e]{1,128}") { return nil }
-    self = .bot(id: id, item: item, conversation: .init(source: source, externalId: external), sessionId: session)
+    let entry = query("item")
+    if let entry, session == nil || !Self.matches(entry, "[\\x21-\\x7e]{1,128}") { return nil }
+    self = .bot(id: id, item: item, conversation: .init(source: source, externalId: external), sessionId: session, entry: entry)
   }
 
   private static func matches(_ text: String, _ pattern: String) -> Bool {
@@ -77,7 +78,8 @@ public enum BotLinkResolution: Sendable, Equatable {
 
 /// The chat a thread link leads to on its bot's desktop.
 public enum BotLinkChat: Sendable, Equatable {
-  case chat(worktreeId: String, sessionId: String, authority: JSONValue)
+  /// `entry`: the row to land on, when that is the chat the link named.
+  case chat(worktreeId: String, sessionId: String, entry: String?, authority: JSONValue)
   /// The desktop has no chat for the thread any more.
   case home
   case tooOld
@@ -95,7 +97,7 @@ extension HostAPI {
 
   /// Finds the chat of the thread `conversation`, or of `sessionId` when it is a worker of that chat.
   public func locateBotLink(
-    bot: Bot, conversation: BotDeepLink.Conversation, sessionId wanted: String?, capabilities: Set<String>
+    bot: Bot, conversation: BotDeepLink.Conversation, sessionId wanted: String?, entry: String? = nil, capabilities: Set<String>
   ) async throws -> BotLinkChat {
     guard capabilities.contains(Self.botSessionLinks) else { return .tooOld }
     let timeout = Duration.seconds(5)
@@ -128,7 +130,9 @@ extension HostAPI {
       "conversation": ["source": .string(conversation.source), "externalId": .string(conversation.externalId)],
     ]
     if let dispatchId { authority["workerDispatchId"] = .string(dispatchId) }
-    return .chat(worktreeId: worktreeId, sessionId: sessionId, authority: .object(authority))
+    let entry = wanted == sessionId ? entry : nil
+    if let entry { authority["itemId"] = .string(entry) }
+    return .chat(worktreeId: worktreeId, sessionId: sessionId, entry: entry, authority: .object(authority))
   }
 
   /// Spends an access request's link on this host (`bots.access.redeem`).

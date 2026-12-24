@@ -474,12 +474,23 @@ final class BotImportViewController: UITableViewController {
 
   override func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
     guard section == 3 else { return nil }
-    var lines: [TextLabel] = []
+    var lines: [UIView] = []
     if case .failed = read {
-      lines.append(
-        TextLabel(
-          String(format: String(localized: "bots.list.updateOrcaOn", defaultValue: "Update Orca on %@"), session.name),
-          size: 13, color: Palette.statusRed, lines: 0))
+      var style = UIButton.Configuration.plain()
+      style.attributedTitle = AttributedString(
+        HostUpdateNotice.title(session), attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 13, weight: .medium)]))
+      style.image = Lucide.circleArrowUp.image(size: 15, strokeWidth: 2)
+      style.imagePadding = 6
+      style.baseForegroundColor = Palette.accentBlue
+      style.contentInsets = .init(top: 6, leading: 0, bottom: 6, trailing: 0)
+      let update = UIButton(configuration: style)
+      update.contentHorizontalAlignment = .leading
+      update.addAction(
+        UIAction { [weak self] _ in
+          guard let self else { return }
+          HostUpdateNotice.open(session, from: self)
+        }, for: .primaryActionTriggered)
+      lines.append(update)
     }
     if let error { lines.append(TextLabel(error, size: 13, color: Palette.statusRed, lines: 0)) }
     if again == nil {

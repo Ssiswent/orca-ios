@@ -133,7 +133,7 @@ private func worktree(_ id: String, agents: [JSONValue] = [], parent: String? = 
   #expect(link("orca://bot/b_1?botItem=012") == nil)
   #expect(
     link("orca://bot/b?conversation=slack:C1:17.5&session=s1&item=x")
-      == .bot(id: "b", item: nil, conversation: .init(source: "slack", externalId: "C1:17.5"), sessionId: "s1"))
+      == .bot(id: "b", item: nil, conversation: .init(source: "slack", externalId: "C1:17.5"), sessionId: "s1", entry: "x"))
   #expect(link("orca://bot/b?conversation=other:C1") == nil)
   #expect(link("orca://bot/b?conversation=slack:C1&item=x") == nil)
   let token = String(repeating: "a", count: 43)

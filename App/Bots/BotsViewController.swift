@@ -432,17 +432,28 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
     var folderOf: [String: FolderKey] = [:]
     var names: [String: Int] = [:]
     var known: [FolderKey: (BotFolder, HostSession)] = [:]
-    for session in sessions {
+    // A desktop files its servers' bots too; where two desktops disagree, neither does.
+    var servers: [String: FolderKey?] = [:]
+    for session in sessions where session.server == nil {
       for folder in session.bots.folders {
         let id = FolderKey(hostId: session.host.id, folderId: folder.id)
         known[id] = (folder, session)
         names[folder.name.lowercased(), default: 0] += 1
-        // A folder's keys are `<computer>/<id>`; only the desktop's own rows are listed here.
-        for key in folder.keys where key.hasPrefix("local/") || !key.contains("/") {
-          folderOf["\(session.host.id)/\(key.split(separator: "/").last ?? "")"] = id
+        // A folder's keys are `<computer>/<id>`.
+        for key in folder.keys {
+          let slash = key.lastIndex(of: "/")
+          let place = slash.map { key[..<$0] } ?? "local"
+          let member = slash.map { key[key.index(after: $0)...] } ?? key[...]
+          if place == "local" {
+            folderOf["\(session.host.id)/\(member)"] = id
+          } else if place.hasPrefix("runtime:"), let server = session.session(forServer: String(place.dropFirst("runtime:".count))) {
+            let key = "\(server.host.id)/\(member)"
+            if let held = servers[key], held != id { servers[key] = .some(nil) } else { servers[key] = id }
+          }
         }
       }
     }
+    for case (let key, let id?) in servers where folderOf[key] == nil { folderOf[key] = id }
     var members: [FolderKey: [RowKey]] = [:]
     for entry in entries {
       if let id = folderOf[Self.memberKey(entry.key)] { members[id, default: []].append(entry.key) }

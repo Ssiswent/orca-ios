@@ -190,6 +190,16 @@ final class BotItemsModel {
     return asks.filter(\.approval) + asks.filter { !$0.approval }
   }
 
+  /// A teammate's waiting chat or worker: listed, but not counted as needing this person.
+  func isOthers(_ ask: BotAsk) -> Bool {
+    let reads = session.botReads
+    switch ask.target {
+    case .chat(let chat): return reads.othersChats[route.botId]?.contains(chat.id) == true
+    case .worker(let worker): return worker.dispatchId.map { reads.othersDispatches[route.botId]?.contains($0) == true } ?? false
+    case nil: return false
+    }
+  }
+
   /// Reads what the asks wait on, while they are on screen.
   func followPrompts() { prompts.follow(updates == nil ? [] : waiting) }
 

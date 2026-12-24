@@ -46,22 +46,17 @@ final class BotLinkRouter {
       sessions = BotDirectory.sessions(model)
     }
     switch link {
-    case .bot(let id, let item, let conversation, let sessionId):
+    case .bot(let id, let item, let conversation, let sessionId, let entry):
       let resolution = BotLinkResolution(botId: id, answers: sessions.map { ($0.host.id, Self.answer($0)) })
       switch resolution {
       case .open(let hostId):
         guard let session = model.session(for: hostId) else { return {} }
-        return await open(id, item: item, conversation: conversation, sessionId: sessionId, on: session)
+        return await open(id, item: item, conversation: conversation, sessionId: sessionId, entry: entry, on: session)
       case .pick(let hosts):
-        return { self.pick(id, item: item, conversation: conversation, sessionId: sessionId, on: hosts.compactMap(model.session)) }
+        return { self.pick(id, item: item, conversation: conversation, sessionId: sessionId, entry: entry, on: hosts.compactMap(model.session)) }
       case .unreachable(let hosts): return { self.sayUnreachable(hosts) }
       case .updateNeeded(let hosts):
-        let names = Self.names(hosts)
-        return {
-          self.say(
-            String(localized: "bots.link.updateOrca", defaultValue: "Update Orca"),
-            String(localized: "bots.link.updateNeeded", defaultValue: "Update Orca on \(names) to open this link."))
-        }
+        return { self.askToUpdate(hosts.compactMap(model.session)) }
       case .missing:
         guard item == nil else {
           return {
@@ -98,7 +93,7 @@ final class BotLinkRouter {
   // MARK: One desktop
 
   private func open(
-    _ botId: String, item: Int?, conversation: BotDeepLink.Conversation?, sessionId: String?, on session: HostSession
+    _ botId: String, item: Int?, conversation: BotDeepLink.Conversation?, sessionId: String?, entry: String?, on session: HostSession
   ) async -> Step {
     guard let bot = session.bot(id: botId) else { return { self.sayMissing() } }
     if let item {
@@ -119,26 +114,25 @@ final class BotLinkRouter {
     guard let conversation else { return { self.show(bot, on: session) } }
     do {
       let place = try await session.api.locateBotLink(
-        bot: bot, conversation: conversation, sessionId: sessionId, capabilities: Set(session.status?.capabilities ?? []))
+        bot: bot, conversation: conversation, sessionId: sessionId, entry: entry, capabilities: Set(session.status?.capabilities ?? []))
       switch place {
-      case .chat(let worktreeId, let chat, let authority):
+      case .chat(let worktreeId, let chat, let row, let authority):
         try await session.api.revealChat(chat, link: authority)
         return {
+          let page: SessionViewController?
           if worktreeId == bot.homeWorktreeId {
-            self.show(bot, on: session, paneKey: ChatPane.key(chat))
+            page = self.show(bot, on: session, paneKey: ChatPane.key(chat))
           } else {
-            self.push(SessionViewController(session: session, worktreeId: worktreeId, sessionId: chat), on: session)
+            let workspace = SessionViewController(session: session, worktreeId: worktreeId, sessionId: chat)
+            self.push(workspace, on: session)
+            page = workspace
           }
+          if let row { page?.land(on: row, in: chat) }
         }
       case .home: return { self.show(bot, on: session) }
       // A thread link still lands on its bot's Home; one that names a chat says why it can't.
       case .tooOld where sessionId == nil: return { self.show(bot, on: session) }
-      case .tooOld:
-        return {
-          self.say(
-            String(localized: "bots.link.updateNeeded", defaultValue: "Update Orca on \(session.name) to open this link."),
-            String(localized: "bots.link.needsNewerOrca", defaultValue: "Opening this link needs a newer version."))
-        }
+      case .tooOld: return { self.askToUpdate([session]) }
       }
     } catch {
       if sessionId == nil, session.connectionState == .connected { return { self.show(bot, on: session) } }
@@ -175,7 +169,7 @@ final class BotLinkRouter {
 
   /// Several desktops list the bot: which one opens it.
   private func pick(
-    _ botId: String, item: Int?, conversation: BotDeepLink.Conversation?, sessionId: String?, on sessions: [HostSession]
+    _ botId: String, item: Int?, conversation: BotDeepLink.Conversation?, sessionId: String?, entry: String?, on sessions: [HostSession]
   ) {
     guard let tabs, let name = sessions.first?.bot(id: botId)?.name else { return }
     let page = SettingsPageViewController()
@@ -187,7 +181,7 @@ final class BotLinkRouter {
             page?.dismiss(animated: true) {
               guard let self else { return }
               self.opening = Task {
-                let step = await self.open(botId, item: item, conversation: conversation, sessionId: sessionId, on: session)
+                let step = await self.open(botId, item: item, conversation: conversation, sessionId: sessionId, entry: entry, on: session)
                 if !Task.isCancelled { step() }
               }
             }
@@ -247,6 +241,26 @@ final class BotLinkRouter {
     let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
     alert.addAction(UIAlertAction(title: String(localized: "common.ok", defaultValue: "OK"), style: .default))
     tabs?.present(alert, animated: true)
+  }
+
+  /// One desktop's update is a tap away; several are named, and updated each on its own.
+  private func askToUpdate(_ sessions: [HostSession]) {
+    guard let tabs else { return }
+    let names = sessions.map(\.name).formatted(.list(type: .and))
+    let alert = UIAlertController(
+      title: String(format: String(localized: "host.updateNotice.title", defaultValue: "Update Orca on %1$@"), names),
+      message: String(localized: "bots.link.needsNewerOrca", defaultValue: "Opening this link needs a newer version."), preferredStyle: .alert)
+    guard sessions.count == 1, let session = sessions.first else {
+      alert.addAction(UIAlertAction(title: String(localized: "common.ok", defaultValue: "OK"), style: .default))
+      return tabs.present(alert, animated: true)
+    }
+    alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
+    let update = UIAlertAction(title: HostUpdateNotice.actionTitle(session), style: .default) { [weak self] _ in
+      HostUpdateNotice.open(session, from: self?.list()?.topViewController)
+    }
+    alert.addAction(update)
+    alert.preferredAction = update
+    tabs.present(alert, animated: true)
   }
 
   private func sayMissing() {

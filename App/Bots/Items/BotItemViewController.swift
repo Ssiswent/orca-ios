@@ -618,10 +618,16 @@ final class BotItemViewController: UIViewController {
 
   // MARK: Activity
 
+  /// Who is looking, on a teammate's shared bot.
+  private var viewer: Bot.Viewer? { item.flatMap { session.bot(id: $0.ownerBotId)?.viewer } }
+
   private func name(of event: BotItemEvent) -> String {
     switch event.actor {
-    case .owner(let person?): return person.name
-    case .owner: return String(localized: "bots.items.activity.you", defaultValue: "You")
+    case .owner(let person):
+      let you = String(localized: "bots.items.activity.you", defaultValue: "You")
+      let viewer = viewer
+      if let person { return person.accountId == viewer?.accountId ? you : person.name }
+      return viewer.map { $0.ownerName ?? String(localized: "bots.items.filter.owner", defaultValue: "Owner") } ?? you
     case .orca: return "Orca"
     case .bot(let id):
       if id == item?.ownerBotId { return botName }

@@ -82,6 +82,24 @@ struct ChatProjection {
     }
   }
 
+  /// The line that shows an item: its own, the run or thoughts it is in, else the folded turn that hides it.
+  func line(of itemId: String) -> ChatLine? {
+    let own = lines.first { line in
+      switch line {
+      case .user(let id), .answer(let id), .notice(let id), .prompt(let id), .workItem(let id), .status(let id), .document(let id),
+        .agentStarted(let id), .agentMail(let id), .card(let id), .viewedImages(let id), .call(let id), .tasks(let id):
+        id == itemId
+      case .edit(let id, _), .subagent(let id, _), .subagentOf(let id, _): id == itemId
+      case .run(let key): runs[key]?.items.contains { $0.id == itemId } == true
+      case .thoughts(let key): thoughts[key]?.items.contains { $0.id == itemId } == true
+      default: false
+      }
+    }
+    return own ?? lines.first { line in
+      if case .work(let key) = line { folded.contains(key) && work[key]?.items.contains { $0.id == itemId } == true } else { false }
+    }
+  }
+
   struct Run {
     var items: [TranscriptItem]
     var running: Bool

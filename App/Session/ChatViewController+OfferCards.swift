@@ -6,7 +6,7 @@ extension ChatViewController {
   private typealias Look = ChatCardLook
 
   /// A bot someone else shares with this person: they can put its cards away, not act on them.
-  private func isShared(_ bot: Bot) -> Bool { bot.raw["shareViewer"].map { !$0.isNull } ?? false }
+  private func isShared(_ bot: Bot) -> Bool { bot.viewer != nil }
 
   private func answered(_ item: TranscriptItem, _ bot: Bot) -> BotOfferAnswer? { BotOfferAnswer.find(item.id, in: bot.raw) }
 
