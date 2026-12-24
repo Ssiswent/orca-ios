@@ -215,6 +215,12 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     /// `allow_once`, `allow_always`, `reject_once`, `reject_always`, when the host classifies the option.
     public var intent: String?
 
+    init(id: String, label: String, description: String?) {
+      self.id = id
+      self.label = label
+      self.description = description
+    }
+
     init?(_ json: JSONValue) {
       guard let id = json["id"]?.stringValue else {
         return nil

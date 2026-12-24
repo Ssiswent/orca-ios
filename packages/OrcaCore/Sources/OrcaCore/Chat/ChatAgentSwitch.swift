@@ -47,6 +47,14 @@ public struct ChatStatus: Sendable, Equatable {
   public var stagedTarget: ChatTargetSelection?
   /// Its agent stopped on a usage limit.
   public var usageLimit: UsageLimitStop?
+  /// The host runs this chat's agent, so its status is the agent's own.
+  public var isOwned: Bool
+  /// `starting`…
+  public var phase: String?
+  public var isCompacting: Bool
+  /// Item events the reply under way was given.
+  public var replyItemEvents: [String]
+  public var statusStartedAt: Double?
 
   init?(_ json: JSONValue) {
     guard let sessionId = json["sessionId"]?.stringValue, let agent = json["agent"]?.stringValue else { return nil }
@@ -56,6 +64,11 @@ public struct ChatStatus: Sendable, Equatable {
     status = json["status"]?.stringValue
     model = json["model"]?.stringValue
     stagedTarget = ChatTargetSelection(json["stagedTargetSelection"])
+    isOwned = json["hostExecutionOwned"]?.boolValue == true
+    phase = json["hostExecutionPhase"]?.stringValue
+    isCompacting = json["compacting"] != nil && json["compacting"] != .null && json["compacting"]?.boolValue != false
+    replyItemEvents = (json["replyItemEvents"]?.arrayValue ?? []).compactMap(\.stringValue)
+    statusStartedAt = json["statusStartedAt"]?.doubleValue
     if let cut = json["usageLimitContinue"], let at = cut["continueAt"]?.doubleValue ?? cut["resetsAt"]?.doubleValue {
       usageLimit = UsageLimitStop(
         sessionId: sessionId, workspaceId: workspaceId, name: json["conversationName"]?.stringValue, at: at,

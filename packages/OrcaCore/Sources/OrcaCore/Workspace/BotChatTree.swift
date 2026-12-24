@@ -23,6 +23,7 @@ public struct BotChatWorker: Sendable, Equatable, Identifiable {
   public var waitsOnBackground: Bool
   public var idle: Bool
   public var agent: String?
+  public var dispatchId: String?
   /// `runtime:<id>` when another paired computer runs it.
   public var hostId: String?
 
@@ -41,6 +42,7 @@ public struct BotChatWorker: Sendable, Equatable, Identifiable {
     waitsOnBackground = json["waitsOnBackground"]?.boolValue == true
     idle = json["idle"]?.boolValue == true
     agent = json["agent"]?.stringValue
+    dispatchId = json["dispatchId"]?.stringValue
     hostId = json["hostId"]?.stringValue
   }
 
@@ -130,6 +132,7 @@ public struct BotChat: Sendable, Equatable, Identifiable {
 /// A bot's chats in the order its lists draw them, group seats folded into Home Chat.
 public struct BotChatTree: Sendable, Equatable {
   public var chats: [BotChat]
+  public var workers: [BotChatWorker] { chats.flatMap { $0.running + $0.finished } }
 
   init(_ json: JSONValue) {
     chats = Self.ordered(Self.own((json["chats"]?.arrayValue ?? []).compactMap(BotChat.init)))
@@ -241,6 +244,17 @@ extension HostAPI {
 
   public func botChatTree(botId: String) async throws -> BotChatTree {
     BotChatTree(try await connection.request("bots.chatTree", ["botId": .string(botId)]))
+  }
+
+  /// Finds a worker by its Dispatch and opens its chat on the host (`orchestration.partyOpen`); nil when it isn't a
+  /// chat, or is gone.
+  public func openWorker(dispatch: String) async throws -> (sessionId: String, worktreeId: String)? {
+    let reply = try await connection.request(
+      "orchestration.partyOpen", ["address": .string("dispatch:\(dispatch)")], timeout: .seconds(15))
+    guard reply["location"]?["kind"]?.stringValue == "chat", let sessionId = reply["location"]?["sessionId"]?.stringValue,
+      let worktreeId = reply["location"]?["worktreeId"]?.stringValue
+    else { return nil }
+    return (sessionId, worktreeId)
   }
 
   /// The chat's finished workers after `last`.

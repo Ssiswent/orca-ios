@@ -300,6 +300,31 @@ public enum BotsAvailability: Sendable, Equatable {
 extension BotAutomationRow {
   /// `skipped_needs_interactive_auth`: the last run stopped at a sign-in.
   public var needsSignIn: Bool { lastRunStatus == "skipped_needs_interactive_auth" }
+  /// Events alone start an automation dated past the year 9999.
+  public var hasSchedule: Bool { dtstart < 253_370_764_800_000 }
+
+  /// The sources of its events the bot has no connector for, so they never start it. A host's list doesn't say
+  /// whether its cloud takes webhooks, so those count as heard.
+  public func unheardSources(_ bot: Bot) -> [String] {
+    var heard = bot.connectorSources.union(["webhook"])
+    if bot.google { heard.formUnion(["gmail", "calendar"]) }
+    return on.map(\.source).reduce(into: []) { if !heard.contains($1), !$0.contains($1) { $0.append($1) } }
+  }
+}
+
+extension HostAPI {
+  public func setBotAutomation(id: String, enabled: Bool) async throws {
+    _ = try await connection.request("automation.update", ["id": .string(id), "updates": ["enabled": .bool(enabled)]])
+  }
+
+  public func runBotAutomation(id: String) async throws {
+    _ = try await connection.request("automation.runNow", ["id": .string(id)])
+  }
+
+  /// Also how a wait is cancelled, which never runs it.
+  public func deleteBotAutomation(id: String) async throws {
+    _ = try await connection.request("automation.delete", ["id": .string(id)])
+  }
 }
 
 /// An automation or a wait of a bot, as `bots.activity` lists it.
