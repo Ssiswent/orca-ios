@@ -134,7 +134,7 @@ final class TextLabel: UILabel {
   private func layout(width: CGFloat, lines: Int) -> TextLayout? {
     guard let text = attributedText, text.length > 0 else { return nil }
     if let cached, cached.width == width, cached.lines == lines, cached.text == text { return cached.layout }
-    let layout = TextLayout(text: text, width: width, lines: lines)
+    let layout = TextLayout(text: text, width: width, lines: lines, truncation: lineBreakMode == .byTruncatingMiddle ? .byTruncatingMiddle : .byTruncatingTail)
     cached = (width, lines, text, layout)
     return layout
   }
@@ -212,12 +212,12 @@ private final class TextLayout {
   private let manager: NSLayoutManager = ChipLayoutManager()
   private let container: NSTextContainer
 
-  init(text: NSAttributedString, width: CGFloat, lines: Int) {
+  init(text: NSAttributedString, width: CGFloat, lines: Int, truncation: NSLineBreakMode) {
     storage = NSTextStorage(attributedString: text)
     container = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
     container.lineFragmentPadding = 0
     container.maximumNumberOfLines = lines
-    container.lineBreakMode = lines > 0 ? .byTruncatingTail : .byClipping
+    container.lineBreakMode = lines > 0 ? truncation : .byClipping
     manager.usesFontLeading = false
     manager.addTextContainer(container)
     storage.addLayoutManager(manager)

@@ -52,6 +52,31 @@ public enum HostEndpoint {
     return octets.count == 4 && octets[0] == 100 && (64...127).contains(octets[1])
   }
 
+  /// 169.254/16 or fe80::/10: an address no phone can keep, which older desktops still advertised.
+  static func isLinkLocal(_ endpoint: String) -> Bool {
+    guard let host = split(endpoint)?.host.lowercased() else { return false }
+    return host.hasPrefix("169.254.")
+      || host.range(of: "^(fe[89ab]|::ffff:(169\\.254\\.|a9fe:))", options: .regularExpression) != nil
+  }
+
+  static func isLoopback(_ endpoint: String) -> Bool {
+    guard let host = split(endpoint)?.host.lowercased() else { return false }
+    return host == "localhost" || host == "::1" || (host.hasPrefix("127.") && host.allSatisfy { $0.isNumber || $0 == "." })
+  }
+
+  /// An address only the desktop's own network can reach.
+  static func isPrivate(_ endpoint: String) -> Bool {
+    guard let host = split(endpoint)?.host.lowercased() else { return false }
+    if host.hasSuffix(".local") || host.hasPrefix("fd") && host.contains(":") { return true }
+    let octets = host.split(separator: ".").compactMap { Int($0) }
+    guard octets.count == 4 else { return false }
+    return octets[0] == 10 || (octets[0] == 192 && octets[1] == 168) || (octets[0] == 172 && (16...31).contains(octets[1]))
+  }
+
+  static func addressSegments(_ endpoint: String) -> [Substring] {
+    split(endpoint)?.host.split(whereSeparator: { $0 == "." || $0 == ":" }) ?? []
+  }
+
   static func normalize(_ input: String, fallbackPort: String, fallbackScheme: String) -> Result<String, EditError> {
     guard !input.isEmpty else { return .failure(.addressRequired) }
     if let schemeEnd = input.range(of: "://") {

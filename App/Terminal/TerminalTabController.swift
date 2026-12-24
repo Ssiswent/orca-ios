@@ -4,44 +4,75 @@ import OrcaCore
 import SwiftUI
 import UIKit
 
-/// One terminal tab, as iGhostVT presents a terminal: the surface fills the tab down to the keyboard, a tap
-/// raises or lowers the keyboard, and the keys a phone lacks ride on the keyboard's own bar. Ghostty draws
-/// and handles touch, keyboard and IME; the host owns the PTY.
+/// One terminal tab: the surface fills the tab down to its toolbar, a tap raises or lowers the keyboard, and the
+/// keys a phone lacks are on the toolbar. Ghostty draws and handles touch, keyboard and IME; the host owns the PTY.
 /// The emulator's grid is always the host PTY's grid: the phone asks for what fits above the keyboard, and
 /// frames the view to whatever the host confirms.
 final class TerminalTabController: UIViewController, WorkspaceContent, TerminalSurfaceGridResizeDelegate,
   TerminalSurfaceOpenURLHandlingDelegate, TerminalSurfaceClipboardConfirmationDelegate, TerminalSurfaceSearchDelegate,
-  TerminalSurfaceLifecycleDelegate
+  TerminalSurfaceLifecycleDelegate, TerminalSurfaceScrollbarDelegate
 {
-  private let api: HostAPI
-  private let handle: String
-  private let sendsQueryReplies: Bool
-  private var model: TerminalSessionModel?
+  let api: HostAPI
+  let handle: String
+  let worktreeId: String
+  private(set) var model: TerminalSessionModel?
+  private let features: TerminalHostFeatures
 
-  private let container = UIView()
-  private let terminal = LockableTerminalView(frame: .zero)
+  /// A path tapped in the terminal, found on the host.
+  var onOpenFile: ((ResolvedPath) -> Void)?
+  var onQuickCommands: (() -> Void)?
+  /// The keyboard came to this terminal.
+  var onFocus: (() -> Void)?
+  /// Beside another terminal: the one with the keys has its toolbar below both, placed by who shows them.
+  var lendsToolbar = false {
+    didSet {
+      guard lendsToolbar != oldValue else { return }
+      closePanels()
+      if lendsToolbar {
+        NSLayoutConstraint.deactivate(toolbarShown + toolbarSides)
+        toolbar.removeFromSuperview()
+      } else {
+        view.addSubview(toolbar)
+        NSLayoutConstraint.activate(toolbarSides)
+      }
+      layoutToolbar()
+    }
+  }
+
+  let container = UIView()
+  let terminal = LockableTerminalView(frame: .zero)
   private let ghostty: GhosttyTerminal.TerminalController
   /// iGhostVT's Find works through the library's state object; this controller stays the surface's delegate
   /// and passes on what the state needs to hear.
   private let state: TerminalViewState
-  private let search: TerminalSearch
+  let search: TerminalSearch
   private lazy var findHost = UIHostingController(rootView: FindDock(search: search, placement: .inset(keyboardOverlap: 0)))
   private var watches: Set<AnyCancellable> = []
   /// The surface holds the session unretained, so this controller keeps it alive for the view's lifetime.
-  private var session: InMemoryTerminalSession!
-  private let statusPill = GlassSurface(interactive: false, visible: false)
-  private let statusLabel = UILabel()
-  private let statusSpinner = UIActivityIndicatorView(style: .medium)
-  private let failureCard = UIView()
-  private let failureLabel = UILabel()
+  private(set) var session: InMemoryTerminalSession!
+  let overlay = TerminalOverlay()
+  let toolbar = TerminalToolbar()
+  let input = TerminalInputState()
+  let links = ChatLinkHandler()
+  /// Sits where a link was tapped, for the browser question to point at.
+  let linkAnchor = UIView()
+  /// What the snapshot's links read where they were drawn, by row and column.
+  var linkLabels: [Int: String] = [:]
+  var resolvingPath = false
+  let echo = TerminalEcho()
+  /// The rows on screen, counted from the top of the scrollback.
+  private(set) var scroll: (top: Int, shown: Int, total: Int)?
+  var scrollTop: Int? { scroll?.top }
+  private var notesLinks = false
+  private var toolbarSides: [NSLayoutConstraint] = []
+  private var toolbarShown: [NSLayoutConstraint] = []
+  private var toolbarHidden: [NSLayoutConstraint] = []
 
   /// Device pixels per cell, from the surface's own metrics.
-  private var cellPixels = CGSize.zero
-  private var scale: CGFloat { view.window?.screen.nativeScale ?? traitCollection.displayScale }
+  private(set) var cellPixels = CGSize.zero
+  var scale: CGFloat { view.window?.screen.nativeScale ?? traitCollection.displayScale }
   /// The grid the host last confirmed.
-  private var hostGrid: (cols: Int, rows: Int)?
-  /// Whether this tab has asked the host, past its first answer, for the phone's grid.
-  private var claimedGrid = false
+  private(set) var hostGrid: (cols: Int, rows: Int)?
   /// The grid the engine has applied, as its IO thread reported it.
   private var appliedGrid: (cols: Int, rows: Int)?
   /// A snapshot waits until the engine has the host's grid, or it would be parsed at the old width and reflowed.
@@ -55,17 +86,21 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
   #endif
 
   /// The desktop's palette for this terminal, so its background also paints the area around the grid.
-  private let colors: [String: String]?
+  private var colors: [String: String]?
+  private var contrast: Double?
+  private(set) var hostSettings = TerminalHostSettings()
 
-  init(api: HostAPI, handle: String, sendsQueryReplies: Bool, colors: [String: String]? = nil) {
+  init(api: HostAPI, worktreeId: String, handle: String, features: TerminalHostFeatures, colors: [String: String]?, contrast: Double?) {
     self.colors = colors
+    self.contrast = contrast
     self.api = api
+    self.worktreeId = worktreeId
     self.handle = handle
-    self.sendsQueryReplies = sendsQueryReplies
+    self.features = features
     let fontSize = TerminalAppearance.fontSize
     ghostty = GhosttyTerminal.TerminalController(
       configSource: .none, theme: TerminalAppearance.theme(colors: colors),
-      terminalConfiguration: TerminalAppearance.configuration(fontSize: fontSize, colors: colors))
+      terminalConfiguration: TerminalAppearance.configuration(fontSize: fontSize, colors: colors, contrast: contrast))
     state = TerminalViewState(controller: ghostty)
     search = TerminalSearch(terminal: state)
     super.init(nibName: nil, bundle: nil)
@@ -80,15 +115,11 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     terminal.delegate = self
     terminal.controller = ghostty
     terminal.configuration = TerminalSurfaceOptions(backend: .inMemory(session), fontSize: fontSize)
-    // The bar is the reader's own arrangement (Settings › Terminal › Accessory Keys), and follows it live.
-    KeyboardBarStore.shared.$entries
-      .sink { [weak self] entries in self?.terminal.inputAccessoryItems = entries.map(\.key.accessoryItem) }
-      .store(in: &watches)
-    // The shell is on the host: a pasted or dropped picture goes there first, and its path there is typed.
-    terminal.uploadDroppedFiles = { [weak self] files in await self?.upload(files) ?? files.map { _ in nil } }
-    terminal.awaitConnection = { [weak self] in self?.model?.phase == .live }
+    // The toolbar carries the keys, whether or not the keyboard is up.
+    terminal.inputAccessoryItems = []
     terminal.terminalColumns = { [weak self] in self?.hostGrid?.cols }
     terminal.onFind = { [weak self] needle in self?.search.present(needle: needle) }
+    wireInput()
     search.view = terminal
     search.isAvailable = { [weak self] in self?.model?.phase == .live }
     search.dismissals
@@ -96,6 +127,43 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
         if terminalTakesFocus { _ = self?.terminal.becomeFirstResponder() }
       }
       .store(in: &watches)
+    search.$isPresented
+      .sink { [weak self] _ in Task { @MainActor in self?.layoutToolbar() } }
+      .store(in: &watches)
+  }
+
+  /// What the tab's row says about it, which can change while it is open.
+  func update(agent: TerminalAgent?, colors: [String: String]?, contrast: Double?) {
+    show(agent: agent)
+    guard colors != self.colors || contrast != self.contrast else { return }
+    self.colors = colors
+    self.contrast = contrast
+    ghostty.setTheme(TerminalAppearance.theme(colors: colors))
+    applyAppearance()
+    updateBackground()
+  }
+
+  /// The computer's own terminal preferences. A longer scrollback starts with the next terminal opened.
+  func adopt(_ settings: TerminalHostSettings) {
+    guard settings != hostSettings else { return }
+    hostSettings = settings
+    applyAppearance()
+  }
+
+  var terminalPalette: (text: UIColor, ground: UIColor, cursor: UIColor) {
+    let ground = TerminalAppearance.background(for: traitCollection, colors: colors)
+    let text = colors?["foreground"].flatMap(UIColor.init(hex:)) ?? TerminalAppearance.dark.flatMap { UIColor(hex: $0.foreground) } ?? .white
+    return (text, ground, colors?["cursor"].flatMap(UIColor.init(hex:)) ?? text)
+  }
+
+  private func applyAppearance() {
+    applyEchoSettings()
+    ghostty.setTerminalConfiguration(TerminalAppearance.configuration(
+      fontSize: TerminalAppearance.fontSize, colors: colors, contrast: contrast, host: hostSettings))
+    // A surface that was pinched keeps its own size through a new configuration.
+    if let size = terminal.fontSize, abs(size - TerminalAppearance.fontSize) >= 1 {
+      terminal.performBindingAction("set_font_size:\(TerminalAppearance.fontSize)")
+    }
   }
 
   /// The terminal's visible rows for picture in picture, trailing blank rows dropped.
@@ -124,6 +192,7 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     terminal.backgroundColor = .clear
     terminal.isOpaque = false
     container.addSubview(terminal)
+    terminal.addSubview(echo.view)
     // Find sits between the terminal and the keyboard, and takes no room while it is closed.
     addChild(findHost)
     findHost.sizingOptions = .intrinsicContentSize
@@ -132,23 +201,56 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     findHost.view.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(findHost.view)
     findHost.didMove(toParent: self)
+    toolbar.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(toolbar)
+    overlay.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(overlay)
+    overlay.onRetry = { [weak self] in self?.restart() }
+    overlay.onLatest = { [weak self] in self?.terminal.performBindingAction("scroll_to_bottom") }
+    overlay.pin(to: container)
+    linkAnchor.isUserInteractionEnabled = false
+    view.addSubview(linkAnchor)
+    toolbarSides = [
+      toolbar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      toolbar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+    ]
+    NSLayoutConstraint.activate(toolbarSides)
+    toolbarShown = [
+      container.bottomAnchor.constraint(equalTo: toolbar.topAnchor, constant: -Spacing.xs),
+      toolbar.bottomAnchor.constraint(equalTo: findHost.view.topAnchor, constant: -Spacing.sm),
+    ]
+    // The terminal's bottom edge follows the keyboard, and the grid with it.
+    toolbarHidden = [container.bottomAnchor.constraint(equalTo: findHost.view.topAnchor)]
     NSLayoutConstraint.activate([
       container.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
       container.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
       container.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-      // The terminal's bottom edge follows the keyboard, and the grid with it.
-      container.bottomAnchor.constraint(equalTo: findHost.view.topAnchor),
       findHost.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       findHost.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       findHost.view.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
     ])
-    buildStatusViews()
+    layoutToolbar()
+    toolbarDidLoad()
 
     let center = NotificationCenter.default
     // A screen that sat in the background is not trusted: a fresh subscription brings a fresh snapshot.
     observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
       MainActor.assumeIsolated { self?.restart() }
     })
+    observers.append(center.addObserver(forName: .orcaSettingsChanged, object: nil, queue: .main) { [weak self] change in
+      guard (change.object as? String)?.hasPrefix("terminal") != false else { return }
+      MainActor.assumeIsolated { self?.applyAppearance() }
+    })
+  }
+
+  /// Find has its own row above the keyboard, and a hardware keyboard may want no toolbar.
+  func layoutToolbar() {
+    let hides = search.isPresented || terminal.barHiddenForHardwareKeyboard
+    toolbar.isHidden = hides
+    let below = !hides && !lendsToolbar
+    NSLayoutConstraint.deactivate(below ? toolbarHidden : toolbarShown)
+    NSLayoutConstraint.activate(below ? toolbarShown : toolbarHidden)
+    if hides { closePanels() }
   }
 
   private func updateBackground() {
@@ -160,6 +262,8 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     for observer in observers {
       NotificationCenter.default.removeObserver(observer)
     }
+    // A model reading its stream holds itself; left alone it would keep the computer's terminal at phone size.
+    if let model { Task { @MainActor in model.stop() } }
   }
 
   override func viewDidLayoutSubviews() {
@@ -170,6 +274,12 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     }
     scheduleRefit()
     layoutTerminal()
+    layoutPanels()
+  }
+
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    resume()
   }
 
   override func viewDidAppear(_ animated: Bool) {
@@ -178,17 +288,37 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     search.setSurfaceActive(true)
   }
 
+  override func viewWillDisappear(_ animated: Bool) {
+    super.viewWillDisappear(animated)
+    finishDictation()
+  }
+
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
     terminal.setSurfaceVisible(false)
     search.setSurfaceActive(false)
   }
 
+  /// Lets go of the stream. The screen stays, and opening the tab again brings only what it missed.
   func close() {
     refit?.cancel()
-    snapshotDeadline?.cancel()
+    // The position kept for next time counts what is held here as shown.
+    replay()
+    closePanels()
     model?.stop()
-    model = nil
+    finishDictation()
+    isClosed = true
+  }
+
+  private var isClosed = false
+
+  /// Opened again after `close()`.
+  private func resume() {
+    guard isClosed, let model else { return }
+    isClosed = false
+    model.markOpened()
+    if let grid = requestedGrid() { model.resize(cols: grid.cols, rows: grid.rows) }
+    model.start()
   }
 
   // MARK: Stream
@@ -197,7 +327,7 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     guard model == nil else {
       return
     }
-    let model = TerminalSessionModel(api: api, handle: handle, cols: cols, rows: rows)
+    let model = TerminalSessionModel(api: api, handle: handle, cols: cols, rows: rows, features: features)
     model.onSnapshot = { [weak self] serialized in
       self?.load(serialized)
     }
@@ -209,15 +339,14 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
       self.hostGrid = (cols, rows)
       self.layoutTerminal()
       self.replayIfReady()
-      // Opened on the phone, the terminal is fitted to the phone: once, so a desktop that takes its size
-      // back afterwards keeps it.
-      if !self.claimedGrid, let wanted = self.requestedGrid(), wanted != (cols, rows) {
-        self.claimedGrid = true
-        self.model?.reassertViewport()
-      }
     }
     model.onPhase = { [weak self] phase in
       self?.show(phase)
+    }
+    model.onInputRefused = { [weak self] in self?.resetEcho() }
+    model.onFitFailed = {
+      Toast.shared.show(String(
+        localized: "session.terminalViewportResubscribe.fitFailed", defaultValue: "Couldn't fit the terminal to this screen"))
     }
     self.model = model
     show(model.phase)
@@ -228,12 +357,13 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     guard view.window != nil, let model else {
       return
     }
-    let grid = model.requestedGrid
-    close()
-    start(cols: grid.cols, rows: grid.rows)
+    model.stop()
+    model.forgetPosition()
+    model.start()
   }
 
   private func load(_ serialized: [UInt8]) {
+    resetEcho()
     pendingSnapshot = serialized
     heldOutput = []
     snapshotDeadline?.cancel()
@@ -268,6 +398,9 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
       session.receive(Data(chunk))
     }
     heldOutput = []
+    // The labels are read once the engine has drawn this and said where the screen is.
+    linkLabels = [:]
+    notesLinks = model?.links.isEmpty == false
   }
 
   private func output(_ bytes: [UInt8]) {
@@ -275,28 +408,13 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
       heldOutput.append(bytes)
     } else {
       session.receive(Data(bytes))
+      checkEcho()
     }
   }
 
   private func emulatorApplied(cols: Int, rows: Int) {
     appliedGrid = (cols, rows)
     replayIfReady()
-  }
-
-  /// Keystrokes, pastes and mouse reports are the user's; the rest are the engine answering a program.
-  private func emulatorWrote(_ data: Data) {
-    // Legacy mouse reports are not valid UTF-8 and cannot travel as text.
-    guard let text = String(data: data, encoding: .utf8), !text.isEmpty else {
-      return
-    }
-    if TerminalQueryReply.isReply(text) {
-      // A host that cannot order replies apart from typing gets none, as the official client does.
-      if sendsQueryReplies {
-        model?.send(text, isQueryReply: true)
-      }
-    } else {
-      model?.send(text)
-    }
   }
 
   // MARK: Sizing
@@ -311,6 +429,7 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     if model == nil, let grid = requestedGrid() {
       start(cols: grid.cols, rows: grid.rows)
     } else if cellChanged {
+      resetEcho()
       // A pinch or Cmd-plus changed the cell: ask for what now fits, and re-frame when the host answers.
       if let size = terminal.fontSize {
         TerminalAppearance.fontSize = size
@@ -383,30 +502,6 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     }
   }
 
-  // MARK: Uploads
-
-  /// Copies pasted or dropped files to the host and answers with where each landed there, nil for one that
-  /// did not get there. The host takes pictures for a terminal; other files are left out.
-  private func upload(_ files: [URL]) async -> [String?] {
-    showStatus(L("Uploading image…"), spinning: true)
-    defer { hideStatus() }
-    var paths: [String?] = []
-    for file in files {
-      guard let data = try? Data(contentsOf: file), UIImage(data: data) != nil,
-        let attachment = AttachmentIntake.image(data, name: file.lastPathComponent),
-        let path = try? await api.uploadImage(attachment.data, fileName: attachment.name, connectionId: nil)
-      else {
-        paths.append(nil)
-        continue
-      }
-      paths.append(path)
-    }
-    if paths.contains(where: { $0 == nil }) {
-      Toast.shared.show(L("The image could not be uploaded"), kind: .error)
-    }
-    return paths
-  }
-
   // MARK: Find
 
   func terminalDidAttachSurface(_ surface: TerminalSurface) { state.terminalDidAttachSurface(surface) }
@@ -416,15 +511,18 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
   func terminalDidUpdateSearchTotal(_ total: Int?) { state.terminalDidUpdateSearchTotal(total) }
   func terminalDidUpdateSearchSelected(_ selected: Int?) { state.terminalDidUpdateSearchSelected(selected) }
 
-  // MARK: Links and clipboard
-
-  func terminalShouldHandleOpenURL(_ url: String, kind: TerminalOpenURLKind) -> Bool {
-    guard let link = URL(string: url), ["http", "https"].contains(link.scheme?.lowercased() ?? "") else {
-      return false
+  func terminalDidUpdateScrollbar(_ scrollbar: TerminalScrollbar) {
+    state.terminalDidUpdateScrollbar(scrollbar)
+    scroll = (Int(scrollbar.offset), Int(scrollbar.len), Int(scrollbar.total))
+    echoScrolled()
+    if notesLinks {
+      notesLinks = false
+      noteLinkLabels()
     }
-    UIApplication.shared.open(link)
-    return true
+    overlay.showsLatest(scrollbar.offset + scrollbar.len < scrollbar.total)
   }
+
+  // MARK: Clipboard
 
   func terminalDidRequestClipboardConfirmation(_ request: TerminalClipboardConfirmationRequest) {
     let title: String
@@ -449,77 +547,21 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     present(alert, animated: true)
   }
 
-  private static func preview(_ contents: String) -> String {
+  static func preview(_ contents: String) -> String {
     let flat = contents.replacingOccurrences(of: "\r\n", with: " ⏎ ").replacingOccurrences(of: "\n", with: " ⏎ ")
     return "“" + (flat.count > 120 ? String(flat.prefix(120)) + "…" : flat) + "”"
   }
 
   // MARK: Status
 
-  private func buildStatusViews() {
-    statusPill.cornerConfiguration = .capsule()
-    statusPill.translatesAutoresizingMaskIntoConstraints = false
-    statusLabel.font = .dynamic(15, weight: .medium)
-    statusSpinner.hidesWhenStopped = true
-    let row = UIStackView(arrangedSubviews: [statusSpinner, statusLabel])
-    row.spacing = 8
-    row.translatesAutoresizingMaskIntoConstraints = false
-    statusPill.contentView.addSubview(row)
-    view.addSubview(statusPill)
-
-    failureCard.backgroundColor = UIColor.black.withAlphaComponent(0.25)
-    failureCard.isHidden = true
-    failureCard.translatesAutoresizingMaskIntoConstraints = false
-    let card = GlassSurface()
-    card.cornerConfiguration = .corners(radius: .fixed(24))
-    card.translatesAutoresizingMaskIntoConstraints = false
-    let title = UILabel()
-    title.text = L("Terminal Unavailable")
-    title.font = .dynamic(17, weight: .semibold)
-    failureLabel.font = .dynamic(15)
-    failureLabel.textColor = .secondaryLabel
-    failureLabel.numberOfLines = 0
-    let retry = UIButton(configuration: .orcaProminent(), primaryAction: UIAction(title: L("Retry")) { [weak self] _ in
-      self?.failureCard.isHidden = true
-      self?.restart()
-    })
-    let stack = UIStackView(arrangedSubviews: [title, failureLabel, retry])
-    stack.axis = .vertical
-    stack.spacing = 12
-    stack.alignment = .leading
-    stack.translatesAutoresizingMaskIntoConstraints = false
-    card.contentView.addSubview(stack)
-    failureCard.addSubview(card)
-    view.addSubview(failureCard)
-
-    NSLayoutConstraint.activate([
-      statusPill.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-      statusPill.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-      row.topAnchor.constraint(equalTo: statusPill.contentView.topAnchor, constant: 12),
-      row.bottomAnchor.constraint(equalTo: statusPill.contentView.bottomAnchor, constant: -12),
-      row.leadingAnchor.constraint(equalTo: statusPill.contentView.leadingAnchor, constant: 16),
-      row.trailingAnchor.constraint(equalTo: statusPill.contentView.trailingAnchor, constant: -16),
-      failureCard.topAnchor.constraint(equalTo: view.topAnchor),
-      failureCard.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-      failureCard.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      failureCard.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      card.centerYAnchor.constraint(equalTo: failureCard.centerYAnchor),
-      card.leadingAnchor.constraint(equalTo: failureCard.leadingAnchor, constant: 24),
-      card.trailingAnchor.constraint(equalTo: failureCard.trailingAnchor, constant: -24),
-      stack.topAnchor.constraint(equalTo: card.contentView.topAnchor, constant: 20),
-      stack.bottomAnchor.constraint(equalTo: card.contentView.bottomAnchor, constant: -20),
-      stack.leadingAnchor.constraint(equalTo: card.contentView.leadingAnchor, constant: 20),
-      stack.trailingAnchor.constraint(equalTo: card.contentView.trailingAnchor, constant: -20),
-    ])
-  }
-
   private func show(_ phase: TerminalSessionModel.Phase) {
+    updateKeys()
+    if phase != .live { resetEcho() }
     switch phase {
     case .connecting:
-      showStatus(L("Connecting…"), spinning: true)
+      overlay.show(.loading)
     case .live:
-      hideStatus()
-      failureCard.isHidden = true
+      overlay.show(.none)
       #if DEBUG
         // Simulator verification: type a line once, as nothing can press keys there.
         if let typed = ProcessInfo.processInfo.environment["ORCA_DEBUG_TYPE"], !debugTyped {
@@ -531,20 +573,8 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
         }
       #endif
     case .failed(let reason):
-      hideStatus()
-      failureLabel.text = reason
-      failureCard.isHidden = false
+      overlay.show(.failed(reason))
       _ = terminal.resignFirstResponder()
     }
-  }
-
-  private func showStatus(_ text: String, spinning: Bool) {
-    statusLabel.text = text
-    spinning ? statusSpinner.startAnimating() : statusSpinner.stopAnimating()
-    statusPill.setVisible(true, animated: true)
-  }
-
-  private func hideStatus() {
-    statusPill.setVisible(false, animated: true)
   }
 }

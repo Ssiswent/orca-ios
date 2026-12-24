@@ -1,13 +1,12 @@
 import UIKit
 
-/// Settings › Chat UI (settings/native-chat-settings-screen.tsx): chat text size, font and line spacing, and
-/// whether agent sessions open as a chat. All kept on this phone; the text rows edit `ChatTextSettings`.
+/// Settings › Chat (settings/native-chat-settings-screen.tsx): chat text size, font and line spacing. All kept on this phone; the text rows edit `ChatTextSettings`.
 final class ChatUISettingsViewController: SettingsPageViewController {
   private let preview = ChatTextPreviewView()
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    title = String(localized: "settings.nativeChatSettingsScreen.title", defaultValue: "Chat UI")
+    title = String(localized: "settings.menuItems.chat", defaultValue: "Chat")
     tableView.tableHeaderView = preview
     preview.onHeightChange = { [weak self] in self?.resizePreview() }
     rebuild()
@@ -46,7 +45,6 @@ final class ChatUISettingsViewController: SettingsPageViewController {
     preview.apply(text)
     resizePreview()
     let spacing = ChatTextSettings.Spacing.allCases
-    let chatDefault = PhoneSettings.openSessionsInChat
     sections = [
       Section(
         header: String(localized: "settings.nativeChatText.heading", defaultValue: "TEXT"),
@@ -92,34 +90,16 @@ final class ChatUISettingsViewController: SettingsPageViewController {
               ChatTextSettings.current = settings
             }),
         ]),
-      Section(
-        header: String(localized: "settings.nativeChatSettingsScreen.defaultViewHeading", defaultValue: "DEFAULT VIEW"),
-        footer: String(
-          localized: "settings.nativeChatSettingsScreen.defaultViewDescription",
-          defaultValue:
-            "Choose how supported agent sessions (Claude, Codex, and other chat-capable agents) open on this device. Terminal shows the raw CLI; Chat UI shows a chat interface like the desktop app. You can still switch any individual session from its long-press menu."
-        ),
-        rows: [
-          .toggle(
-            title: String(localized: "settings.nativeChatSettingsScreen.openInChatUi", defaultValue: "Open sessions in Chat UI"),
-            subtitle: chatDefault
-              ? String(localized: "settings.nativeChatSettingsScreen.on", defaultValue: "On")
-              : String(localized: "settings.nativeChatSettingsScreen.off", defaultValue: "Off"),
-            isOn: chatDefault,
-            onChange: { [weak self] on in
-              PhoneSettings.openSessionsInChat = on
-              self?.rebuild()
-            })
-        ]),
-      Section(rows: [
-        .button(
-          title: String(localized: "settings.nativeChatText.reset", defaultValue: "Reset text settings"),
-          enabled: text != ChatTextSettings()
-        ) {
-          ChatTextSettings.current = ChatTextSettings()
-        }
-      ]),
     ]
+    // Nothing to reset until something was changed.
+    if text != ChatTextSettings() {
+      sections.append(
+        Section(rows: [
+          .button(title: String(localized: "settings.nativeChatText.reset", defaultValue: "Reset text settings")) {
+            ChatTextSettings.current = ChatTextSettings()
+          }
+        ]))
+    }
   }
 
   private static func subtitle(_ font: ChatTextSettings.Font) -> String {

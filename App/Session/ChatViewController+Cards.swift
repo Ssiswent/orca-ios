@@ -665,7 +665,7 @@ extension ChatViewController {
     case .agentMail(let id), .agentStarted(let id):
       guard let item = projection.items[id], let words = activityLook(line) else { return nil }
       let look = Look(mark: .icon(words.icon), title: words.text, preview: words.detail, opens: true)
-      return (look, item.observedAt, { [weak self] in self?.openUpdate(line) })
+      return (look, item.observedAt, { [weak self] in self?.openMail(item) })
     default: return nil
     }
   }
@@ -779,15 +779,5 @@ extension ChatViewController {
       "first", "retry",
       words: { _ in String(localized: "bots.firstScreen.retryFailed", defaultValue: "Could not try again. Try in a moment.") }
     ) { try await store.api.retryBotKickoff(botId: botId) }
-  }
-
-  /// An update that isn't a card of its own opens as it does in any chat.
-  private func openUpdate(_ line: ChatLine) {
-    switch line {
-    case .agentMail(let id): if let item = projection.items[id] { openAgentMail(item) }
-    case .agentStarted(let id):
-      if case .agentStarted(let dispatch, let name, let task)? = projection.items[id]?.body { openWorker(dispatch, name: name, task: task) }
-    default: break
-    }
   }
 }

@@ -128,38 +128,99 @@ final class TimelineRails {
   }
 }
 
+/// What an activity line shows: its mark, its words, and its state or time at the end.
+struct ActivityLook: Equatable {
+  enum Badge: Equatable { case failed, passed, working, idle, asks }
+  enum Value: Equatable {
+    case text(String, failed: Bool)
+    /// Epoch ms.
+    case time(Double)
+    /// Counts from the first; stands still once it has an end.
+    case clock(from: Double, to: Double?)
+  }
+
+  var icon: Lucide
+  /// Another agent's own mark, in the icon's place.
+  var agent: String?
+  var text: String
+  var detail: String?
+  var failure: String?
+  var running: Bool
+  var attention = false
+  var opens = true
+  var expanded = false
+  var badge: Badge?
+  /// How many messages the row stands for.
+  var count = 0
+  var value: Value?
+  /// The person's words with an answer, under the line.
+  var note: String?
+  /// Not taken by the agent yet.
+  var dimmed = false
+  /// One of an opened group's rows.
+  var indented = false
+}
+
 final class ActivityRowView: UIView {
   private var rails: TimelineRails?
   private let icon = LucideView(.wrench, size: 15, strokeWidth: 2, color: Palette.textMuted)
+  private let logo = UIImageView()
+  private let badge = EventBadgeView()
   private let label = TextLabel(size: ChatProse.metaSize, color: Palette.textSecondary, lines: 1)
   private let detail = TextLabel(size: ChatProse.metaSize, color: Palette.textMuted, lines: 1)
   /// What went wrong, in the failure colour.
   private let mark = TextLabel(size: ChatProse.metaSize, color: Palette.statusRed, lines: 1)
+  private let value = TextLabel(size: ChatProse.metaSize - 1, color: Palette.textMuted, lines: 1, tabular: true)
+  private let note = TextLabel(size: ChatProse.metaSize, color: Palette.textPrimary, lines: 0)
+  private let noteBox = UIStackView()
   private let spinner = UIActivityIndicatorView(style: .medium)
   private let chevron = LucideView(.chevronRight, size: 13, strokeWidth: 2, color: Palette.textMuted)
-
-  var wrapsText = false
+  private let endChevron = LucideView(.chevronRight, size: 13, strokeWidth: 2, color: Palette.textMuted)
+  private let row: UIStackView
+  private var leading: NSLayoutConstraint!
+  private var clock: Timer?
+  private var counting: (from: Double, to: Double?)?
 
   init() {
+    row = UIStackView(arrangedSubviews: [spinner, icon, logo, label, detail, mark, chevron, UIView(), value, endChevron])
     super.init(frame: .zero)
     spinner.transform = CGAffineTransform(scaleX: 0.65, y: 0.65)
     spinner.hidesWhenStopped = true
+    logo.contentMode = .scaleAspectFit
+    logo.tintColor = Palette.textSecondary
+    logo.setContentHuggingPriority(.required, for: .horizontal)
     detail.lineBreakMode = .byTruncatingTail
     detail.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    // A long sentence gives way before what went wrong does.
+    // A long sentence gives way before what went wrong or its time does.
     label.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
     mark.setContentCompressionResistancePriority(.required, for: .horizontal)
-    let row = UIStackView(arrangedSubviews: [spinner, icon, label, detail, mark, chevron, UIView()])
+    value.setContentCompressionResistancePriority(.required, for: .horizontal)
+    value.setContentHuggingPriority(.required, for: .horizontal)
     row.spacing = Spacing.sm
     row.alignment = .center
     row.setCustomSpacing(4, after: spinner)
-    row.translatesAutoresizingMaskIntoConstraints = false
-    addSubview(row)
+    row.setCustomSpacing(4, after: value)
+    row.isUserInteractionEnabled = false
+    noteBox.isLayoutMarginsRelativeArrangement = true
+    noteBox.directionalLayoutMargins = .init(top: 0, leading: 23, bottom: 0, trailing: 0)
+    noteBox.addArrangedSubview(note)
+    let column = UIStackView(arrangedSubviews: [row, noteBox])
+    column.axis = .vertical
+    column.spacing = Spacing.xs
+    column.translatesAutoresizingMaskIntoConstraints = false
+    badge.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(column)
+    addSubview(badge)
+    leading = column.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg)
     NSLayoutConstraint.activate([
-      row.topAnchor.constraint(equalTo: topAnchor, constant: 7),
-      row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -7),
-      row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg),
-      row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg),
+      column.topAnchor.constraint(equalTo: topAnchor, constant: 7),
+      column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -7),
+      leading,
+      column.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg),
+      logo.widthAnchor.constraint(equalToConstant: 15),
+      logo.heightAnchor.constraint(equalToConstant: 15),
+      badge.centerXAnchor.constraint(equalTo: column.leadingAnchor, constant: 14),
+      badge.centerYAnchor.constraint(equalTo: row.centerYAnchor, constant: 7),
     ])
     rails = TimelineRails(in: self, iconSize: 15, centeredOn: row.centerYAnchor)
   }
@@ -169,25 +230,160 @@ final class ActivityRowView: UIView {
   /// Joins this row to the activity above and below it.
   func connect(up: Bool, down: Bool) { rails?.show(up: up, down: down) }
 
-  func show(icon glyph: Lucide, text: String, detail extra: String? = nil, failure: String? = nil, running: Bool, attention: Bool = false, opens: Bool = true, expanded: Bool = false) {
-    icon.icon = glyph
-    icon.color = attention ? Palette.statusAmber : failure != nil ? Palette.statusRed : Palette.textMuted
-    mark.text = failure
-    mark.isHidden = failure == nil
+  var wrapsText = false
+
+  func show(icon: Lucide, text: String, running: Bool, opens: Bool = true) {
+    show(ActivityLook(icon: icon, text: text, running: running, opens: opens))
+  }
+
+  func show(_ look: ActivityLook) {
+    // A reused row changes shape at once: a stack that hides a view inside the list's own animation can leave
+    // it drawn where it was.
+    UIView.performWithoutAnimation { draw(look) }
+  }
+
+  private func draw(_ look: ActivityLook) {
     label.numberOfLines = wrapsText ? 0 : 1
-    label.font = .systemFont(ofSize: ChatProse.metaSize)
-    label.text = text
-    label.textColor = attention ? Palette.statusAmber : Palette.textSecondary
-    detail.text = extra
-    detail.isHidden = (extra ?? "").isEmpty
+    leading.constant = look.indented ? Spacing.lg + 23 : Spacing.lg
+    let picture = look.agent.flatMap { AgentMark.icon(for: $0)?.image(size: 15) ?? AgentMark.logo(for: $0, size: 15) }
+    logo.image = picture
+    logo.setHidden(picture == nil || look.running)
+    icon.icon = look.icon
+    icon.color = look.attention ? Palette.statusAmber : look.failure != nil ? Palette.statusRed : Palette.textMuted
     // A running line swaps its icon for the spinner, in the same slot.
-    if running { spinner.startAnimating() } else { spinner.stopAnimating() }
-    icon.isHidden = running
-    chevron.isHidden = !opens
-    chevron.transform = expanded ? CGAffineTransform(rotationAngle: .pi / 2) : .identity
-    accessibilityLabel = [text, extra, failure].compactMap { $0 }.joined(separator: ", ")
-    accessibilityTraits = opens ? .button : .staticText
+    icon.setHidden(look.running || picture != nil)
+    if look.running { spinner.startAnimating() } else { spinner.stopAnimating() }
+    badge.show(look.running ? nil : look.badge, count: look.count)
+    mark.text = look.failure
+    mark.setHidden(look.failure == nil)
+    label.text = look.text
+    label.textColor = look.attention ? Palette.statusAmber : Palette.textSecondary
+    detail.text = look.detail
+    detail.setHidden((look.detail ?? "").isEmpty)
+    note.text = look.note
+    noteBox.setHidden((look.note ?? "").isEmpty)
+    show(look.value)
+    let atEnd = look.value != nil
+    chevron.setHidden(!look.opens || atEnd)
+    endChevron.setHidden(!look.opens || !atEnd)
+    for view in [chevron, endChevron] { view.transform = look.expanded ? CGAffineTransform(rotationAngle: .pi / 2) : .identity }
+    row.alpha = look.dimmed ? 0.55 : 1
+    accessibilityLabel = [look.text, look.detail, look.failure, look.badge?.words, value.isHidden ? nil : value.text, look.note]
+      .compactMap { $0 }.joined(separator: ", ")
+    accessibilityTraits = look.opens ? .button : .staticText
     isAccessibilityElement = true
+  }
+
+  private func show(_ kind: ActivityLook.Value?) {
+    counting = nil
+    value.setHidden(kind == nil)
+    value.textColor = Palette.textMuted
+    switch kind {
+    case .text(let words, let failed):
+      value.text = words
+      value.textColor = failed ? Palette.statusRed : Palette.textMuted
+    case .time(let at): value.text = MessageClock.short(at)
+    case .clock(let from, let to):
+      counting = (from, to)
+      count()
+    case nil: value.text = nil
+    }
+    runClock()
+  }
+
+  private func count() {
+    guard let (from, to) = counting else { return }
+    value.text = WorkSummaryView.duration(max(1, Int(((to ?? Date().timeIntervalSince1970 * 1000) - from) / 1000)))
+  }
+
+  private func runClock() {
+    let runs = window != nil && counting != nil && counting?.to == nil
+    if !runs {
+      clock?.invalidate()
+      clock = nil
+    } else if clock == nil {
+      let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.count() } }
+      RunLoop.main.add(timer, forMode: .common)
+      clock = timer
+    }
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    runClock()
+  }
+}
+
+private extension UIView {
+  /// A stack view counts each change, so the same value set twice inside an animation sticks.
+  func setHidden(_ hidden: Bool) {
+    if isHidden != hidden { isHidden = hidden }
+  }
+}
+
+extension ActivityLook.Badge {
+  var words: String? {
+    switch self {
+    case .failed: String(localized: "chat.eventRow.failed", defaultValue: "Failed")
+    case .working: String(localized: "chat.eventRow.running", defaultValue: "Running")
+    case .idle: String(localized: "components.native-chat.workerDock.idle", defaultValue: "Idle")
+    case .asks: String(localized: "components.native-chat.workerDock.coordinator", defaultValue: "Waiting on coordinator")
+    case .passed: nil
+    }
+  }
+}
+
+/// A state at the corner of a row's mark, or how many messages it stands for.
+private final class EventBadgeView: UIView {
+  private let disc = UIView()
+  private let glyph = LucideView(.x, size: 6, strokeWidth: 4, color: Palette.bgBase)
+  private let number = TextLabel(size: 8, weight: .semibold, color: Palette.bgBase, alignment: .center)
+
+  init() {
+    super.init(frame: .zero)
+    isUserInteractionEnabled = false
+    // A ring of the page's own colour cuts it out of the mark behind it.
+    backgroundColor = Palette.bgBase
+    layer.cornerRadius = 5.5
+    disc.layer.cornerRadius = 4.5
+    for view in [disc, glyph, number] as [UIView] {
+      view.translatesAutoresizingMaskIntoConstraints = false
+      addSubview(view)
+    }
+    NSLayoutConstraint.activate([
+      heightAnchor.constraint(equalToConstant: 11),
+      widthAnchor.constraint(greaterThanOrEqualToConstant: 11),
+      disc.topAnchor.constraint(equalTo: topAnchor, constant: 1),
+      disc.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -1),
+      disc.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 1),
+      disc.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -1),
+      glyph.centerXAnchor.constraint(equalTo: disc.centerXAnchor),
+      glyph.centerYAnchor.constraint(equalTo: disc.centerYAnchor),
+      number.centerYAnchor.constraint(equalTo: disc.centerYAnchor),
+      number.leadingAnchor.constraint(equalTo: disc.leadingAnchor, constant: 2),
+      number.trailingAnchor.constraint(equalTo: disc.trailingAnchor, constant: -2),
+    ])
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func show(_ badge: ActivityLook.Badge?, count: Int) {
+    isHidden = badge == nil && count < 2
+    let counts = count > 1
+    number.isHidden = !counts
+    number.text = counts ? "\(count)" : ""
+    glyph.isHidden = counts || (badge != .failed && badge != .passed)
+    glyph.icon = badge == .passed ? .check : .x
+    disc.layer.borderWidth = !counts && badge == .idle ? 1.5 : 0
+    disc.layer.borderColor = Palette.textMuted.resolvedColor(with: traitCollection).cgColor
+    disc.backgroundColor =
+      switch badge {
+      case _ where counts: Palette.textMuted
+      case .failed: Palette.statusRed
+      case .passed: Palette.statusGreen
+      case .working, .asks: Palette.statusAmber
+      case .idle, nil: .clear
+      }
   }
 }
 

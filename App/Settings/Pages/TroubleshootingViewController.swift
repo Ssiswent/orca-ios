@@ -3,7 +3,7 @@ import UIKit
 import UserNotifications
 
 /// Settings › Troubleshooting (app/troubleshoot.tsx): run the official checks (paired desktops, internet, each
-/// desktop, platform) plus this phone's push state, read the common fixes, and reset pairing.
+/// desktop, platform) plus this phone's push state, open the connection log and the common fixes, and reset pairing.
 final class TroubleshootingViewController: SettingsPageViewController {
   private struct Check {
     enum Status { case pass, warn, fail }
@@ -13,7 +13,6 @@ final class TroubleshootingViewController: SettingsPageViewController {
   }
 
   private struct Issue {
-    let icon: Lucide
     let title: String
     let steps: [String]
   }
@@ -23,14 +22,12 @@ final class TroubleshootingViewController: SettingsPageViewController {
   private let model = AppModel.shared
   private var state = RunState.idle
   private var checks: [Check] = []
-  private var expanded: String?
   private var run: Task<Void, Never>?
-  private let runCell = RunDiagnosticsCell()
 
   override func viewDidLoad() {
     super.viewDidLoad()
     title = String(localized: "diagnostics.troubleshootView.title", defaultValue: "Troubleshooting")
-    runCell.onRun = { [weak self] in self?.runDiagnostics() }
+    NotificationCenter.default.addObserver(self, selector: #selector(rebuild), name: CrashReports.didChange, object: nil)
     rebuild()
   }
 
@@ -39,70 +36,71 @@ final class TroubleshootingViewController: SettingsPageViewController {
     if isMovingFromParent { run?.cancel() }
   }
 
-  private func rebuild() {
-    let runTitle =
-      switch state {
-      case .idle: String(localized: "diagnostics.troubleshootView.runDiagnostics", defaultValue: "Run diagnostics")
-      case .running: String(localized: "diagnostics.troubleshootView.running", defaultValue: "Running…")
-      case .done: String(localized: "diagnostics.troubleshootView.runAgain", defaultValue: "Run again")
-      }
-    runCell.show(title: runTitle, running: state == .running)
-    var sections = [Section(rows: [.custom(runCell)])]
-    if !checks.isEmpty {
-      sections.append(
-        Section(
-          rows: checks.map { check in
-            let (icon, color): (Lucide, UIColor) =
-              switch check.status {
-              case .pass: (.circleCheck, Palette.statusGreen)
-              case .warn: (.triangleAlert, Palette.textMuted)
-              case .fail: (.circleX, Palette.statusRed)
-              }
-            return .status(
-              icon: icon, color: color, title: check.label, detail: check.detail,
-              detailColor: check.status == .fail ? Palette.statusRed : nil)
-          }))
+  @objc private func rebuild() {
+    var rows: [Row] = checks.map { check in
+      let (icon, color): (Lucide, UIColor) =
+        switch check.status {
+        case .pass: (.circleCheck, Palette.statusGreen)
+        case .warn: (.triangleAlert, Palette.textMuted)
+        case .fail: (.circleX, Palette.statusRed)
+        }
+      return .status(
+        icon: icon, color: color, title: check.label, detail: check.detail,
+        detailColor: check.status == .fail ? Palette.statusRed : nil)
     }
-    var issueRows: [Row] = []
-    for issue in Self.commonIssues(ports: ports()) {
-      let open = expanded == issue.title
-      issueRows.append(
-        .value(icon: issue.icon, title: issue.title) { [weak self] in
-          self?.expanded = open ? nil : issue.title
-          self?.rebuild()
+    let again = String(localized: "diagnostics.troubleshootView.checkAgain", defaultValue: "Check again")
+    switch state {
+    case .idle:
+      rows.append(
+        .button(title: String(localized: "diagnostics.troubleshootView.runCheck", defaultValue: "Run check")) { [weak self] in
+          self?.runDiagnostics()
         })
-      if open {
-        issueRows.append(.value(title: issue.steps.map { "•  \($0)" }.joined(separator: "\n")))
-      }
+    case .running: rows.append(.spinner(again))
+    case .done: rows.append(.button(title: again) { [weak self] in self?.runDiagnostics() })
     }
-    sections.append(
-      Section(header: String(localized: "diagnostics.troubleshootView.commonIssues", defaultValue: "Common issues"), rows: issueRows))
-    sections.append(
+    var log: [Row] = [
+      .value(
+        title: String(localized: "diagnostics.troubleshootView.connectionLog", defaultValue: "Connection log"), navigates: true
+      ) { [weak self] in
+        self?.navigationController?.pushViewController(NetworkDiagnosticsViewController(session: nil), animated: true)
+      }
+    ]
+    let crashes = CrashReports.shared.reports.count
+    if crashes > 0 {
+      log.append(
+        .value(
+          title: String(localized: "orcaios.crash.title", defaultValue: "Crash reports"), value: String(crashes), navigates: true
+        ) { [weak self] in
+          self?.navigationController?.pushViewController(CrashReportsViewController(), animated: true)
+        })
+    }
+    sections = [
+      Section(header: summary, rows: rows),
+      Section(rows: log),
+      Section(
+        header: String(localized: "diagnostics.troubleshootView.commonIssues", defaultValue: "Common issues"),
+        rows: Self.commonIssues(ports: ports()).map { issue in
+          .value(title: issue.title, navigates: true) { [weak self] in
+            self?.navigationController?.pushViewController(
+              TroubleshootIssueViewController(title: issue.title, steps: issue.steps), animated: true)
+          }
+        }),
       Section(rows: [
         .button(
           title: String(localized: "orcaios.troubleshoot.resetPairing", defaultValue: "Remove all paired desktops"),
           destructive: true, enabled: !model.hosts.isEmpty
         ) { [weak self] in self?.confirmReset() }
-      ]))
-    self.sections = sections
+      ]),
+    ]
   }
 
-  override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-    let cell = super.tableView(tableView, cellForRowAt: indexPath)
-    guard case .value(_, let title, _, _, _, _, _) = sections[indexPath.section].rows[indexPath.row] else { return cell }
-    if title.hasPrefix("•"), var content = cell.contentConfiguration as? UIListContentConfiguration {
-      // The expanded steps wrap over several lines.
-      content.textProperties.font = .preferredFont(forTextStyle: .subheadline)
-      content.textProperties.color = Palette.textSecondary
-      content.textProperties.numberOfLines = 0
-      cell.contentConfiguration = content
-    } else if indexPath.section == sections.count - 2 {
-      // A common issue: a chevron that says whether its steps are showing.
-      let chevron = UIImageView(image: (expanded == title ? Lucide.chevronUp : Lucide.chevronDown).image(size: 16))
-      chevron.tintColor = Palette.textMuted
-      cell.accessoryView = chevron
-    }
-    return cell
+  private var summary: String? {
+    guard state == .done else { return nil }
+    let problems = checks.count { $0.status == .fail }
+    return problems == 0
+      ? String(localized: "diagnostics.troubleshootView.allGood", defaultValue: "All good")
+      : String.localizedStringWithFormat(
+        String(localized: "diagnostics.troubleshootView.problems", defaultValue: "%1$lld problems"), problems)
   }
 
   // MARK: Checks
@@ -116,7 +114,12 @@ final class TroubleshootingViewController: SettingsPageViewController {
       guard let self else { return }
       let hosts = model.orderedHosts
       append(
-        hosts.isEmpty
+        hosts.isEmpty && model.credentialsUnavailable
+          ? Check(
+            label: String(localized: "diagnostics.useTroubleshootDiagnostics.pairedHosts", defaultValue: "Paired hosts"),
+            status: .warn,
+            detail: String(localized: "diagnostics.useTroubleshootDiagnostics.hostDataFailed", defaultValue: "Could not read host data"))
+          : hosts.isEmpty
           ? Check(
             label: String(localized: "diagnostics.useTroubleshootDiagnostics.pairedHosts", defaultValue: "Paired hosts"),
             status: .fail,
@@ -164,30 +167,31 @@ final class TroubleshootingViewController: SettingsPageViewController {
     }
   }
 
-  /// A connected desktop must also answer `status.get`; otherwise its connection state is the finding.
+  /// A connected desktop must answer `status.get`. One that isn't is dialed on its own, apart from the session,
+  /// which tells an address that is dead from a session that is down for another reason.
   private func hostCheck(_ session: HostSession) async -> Check {
-    let presentation = HostConnectionPresentation(session.connectionState)
-    let endpoint = URL(string: session.host.endpoint).flatMap { url in url.host.map { host in url.port.map { "\(host):\($0)" } ?? host } }
-      ?? session.host.endpoint
-    guard session.connectionState == .connected else {
-      return Check(label: session.name, status: .fail, detail: "\(presentation.label) · \(endpoint)")
+    let endpoint = HostEndpoint.display(session.host.endpoint)
+    let reachable: Bool
+    if session.connectionState == .connected {
+      if session.path == .relay, (try? await session.api.status()) != nil {
+        return Check(label: session.name, status: .pass, detail: HostConnectionPresentation(session).label)
+      }
+      let answered = (try? await session.api.status()) != nil
+      reachable = answered ? true : await HostReachability.probe(session.host.endpoint)
+    } else {
+      reachable = await HostReachability.probe(session.host.endpoint)
     }
-    do {
-      _ = try await session.api.status()
-      return Check(
-        label: session.name, status: .pass,
-        detail: String(
-          format: String(localized: "diagnostics.useTroubleshootDiagnostics.reachable", defaultValue: "Reachable at %1$@"),
-          endpoint))
-    } catch {
-      return Check(
-        label: session.name, status: .warn,
-        detail: String(localized: "common.loadError.unreachable", defaultValue: "Couldn't reach the desktop. Try again."))
-    }
+    let format =
+      reachable
+      ? String(localized: "diagnostics.useTroubleshootDiagnostics.reachable", defaultValue: "Reachable at %1$@")
+      : HostEndpoint.isTailscale(session.host.endpoint)
+        ? String(localized: "diagnostics.hostReachability.cannotReachTailscale", defaultValue: "Cannot reach %1$@ — check Tailscale")
+        : String(localized: "diagnostics.hostReachability.cannotReach", defaultValue: "Cannot reach %1$@")
+    return Check(label: session.name, status: reachable ? .pass : .fail, detail: String(format: format, endpoint))
   }
 
   private func pushCheck() async -> Check {
-    let label = String(localized: "diagnostics.troubleshootCommonIssues.notificationsTitle", defaultValue: "Push Notifications")
+    let label = String(localized: "orcaios.troubleshoot.push", defaultValue: "Push notifications")
     guard PushCenter.Settings.current.enabled else {
       return Check(
         label: label, status: .warn,
@@ -211,7 +215,7 @@ final class TroubleshootingViewController: SettingsPageViewController {
           detail: String(localized: "orcaios.troubleshoot.pushNoToken", defaultValue: "Allowed, no push token yet"))
       }
       // The token alone isn't delivery: a desktop has to take the registration too.
-      guard PushCenter.shared.registeredDesktops > 0 else {
+      guard PushCenter.shared.registeredCount > 0 else {
         return Check(
           label: label, status: .warn,
           detail: String(
@@ -248,7 +252,7 @@ final class TroubleshootingViewController: SettingsPageViewController {
         UINotificationFeedbackGenerator().notificationOccurred(.success)
       } catch {
         showAlert(
-          title: String(localized: "home.screen.removeHostFailed", defaultValue: "Could not remove host"),
+          title: String(localized: "home.screen.removeComputerFailed", defaultValue: "Couldn’t remove computer"),
           message: error.localizedDescription)
       }
       checks = []
@@ -273,20 +277,7 @@ final class TroubleshootingViewController: SettingsPageViewController {
   private static func commonIssues(ports: [String]) -> [Issue] {
     var issues = [
       Issue(
-        icon: .bell,
-        title: String(localized: "diagnostics.troubleshootCommonIssues.notificationsTitle", defaultValue: "Push Notifications"),
-        steps: [
-          String(
-            localized: "diagnostics.troubleshootCommonIssues.allowNotifications",
-            defaultValue: "Check that system settings allow Orca notifications and that Focus or Do Not Disturb is off."),
-          String(
-            localized: "diagnostics.troubleshootCommonIssues.notificationNetwork",
-            defaultValue:
-              "Try cellular or another Wi-Fi network. If alerts arrive after switching, your network may be delaying delivery."),
-        ]),
-      Issue(
-        icon: .wifiOff,
-        title: String(localized: "diagnostics.troubleshootCommonIssues.wifiTitle", defaultValue: "Different WiFi Networks"),
+        title: String(localized: "diagnostics.troubleshootCommonIssues.wifiIssue", defaultValue: "Not on the same Wi-Fi"),
         steps: [
           String(
             localized: "diagnostics.troubleshootCommonIssues.sameNetwork",
@@ -298,9 +289,8 @@ final class TroubleshootingViewController: SettingsPageViewController {
     for port in ports {
       issues.append(
         Issue(
-          icon: .shield,
-          title: String(
-            format: String(localized: "diagnostics.troubleshootCommonIssues.firewallTitle", defaultValue: "Firewall Blocking Port %1$@"),
+            title: String(
+            format: String(localized: "diagnostics.troubleshootCommonIssues.firewallIssue", defaultValue: "Port %1$@ is blocked"),
             port),
           steps: [
             String(
@@ -319,8 +309,7 @@ final class TroubleshootingViewController: SettingsPageViewController {
     }
     issues += [
       Issue(
-        icon: .monitor,
-        title: String(localized: "diagnostics.troubleshootCommonIssues.desktopTitle", defaultValue: "Desktop App Not Running"),
+        title: String(localized: "diagnostics.troubleshootCommonIssues.desktopIssue", defaultValue: "Orca isn’t running on the computer"),
         steps: [
           String(
             localized: "diagnostics.troubleshootCommonIssues.openDesktop",
@@ -333,8 +322,7 @@ final class TroubleshootingViewController: SettingsPageViewController {
             defaultValue: "After an update, you may need to re-pair via QR code."),
         ]),
       Issue(
-        icon: .clock,
-        title: String(localized: "diagnostics.troubleshootCommonIssues.timeoutTitle", defaultValue: "Connection Timeout"),
+        title: String(localized: "diagnostics.troubleshootCommonIssues.timeoutIssue", defaultValue: "The connection times out"),
         steps: [
           String(localized: "diagnostics.troubleshootCommonIssues.wifiSignal", defaultValue: "Check WiFi signal strength on your phone."),
           String(
@@ -342,8 +330,7 @@ final class TroubleshootingViewController: SettingsPageViewController {
           String(localized: "diagnostics.troubleshootCommonIssues.restartBothApps", defaultValue: "Restart both apps if timeouts persist."),
         ]),
       Issue(
-        icon: .globe,
-        title: String(localized: "diagnostics.troubleshootCommonIssues.tailscaleTitle", defaultValue: "Tailscale Host Unreachable"),
+        title: String(localized: "diagnostics.troubleshootCommonIssues.tailscaleIssue", defaultValue: "Tailscale can’t reach it"),
         steps: [
           String(
             localized: "diagnostics.troubleshootCommonIssues.keepTailscaleOn",
@@ -359,8 +346,7 @@ final class TroubleshootingViewController: SettingsPageViewController {
             defaultValue: "Update the Tailscale app — recent releases fix reconnect bugs."),
         ]),
       Issue(
-        icon: .shield,
-        title: String(localized: "diagnostics.troubleshootCommonIssues.vpnTitle", defaultValue: "Other VPN Interference"),
+        title: String(localized: "diagnostics.troubleshootCommonIssues.vpnIssue", defaultValue: "Another VPN is on"),
         steps: [
           String(
             localized: "diagnostics.troubleshootCommonIssues.vpnRouting",
@@ -368,49 +354,58 @@ final class TroubleshootingViewController: SettingsPageViewController {
           String(
             localized: "diagnostics.troubleshootCommonIssues.disableVpn", defaultValue: "Disable that VPN or enable split tunneling / \"Allow LAN\"."),
         ]),
+      Issue(
+        title: String(localized: "diagnostics.troubleshootCommonIssues.notificationsIssue", defaultValue: "Notifications don’t arrive"),
+        steps: [
+          String(
+            localized: "diagnostics.troubleshootCommonIssues.allowNotifications",
+            defaultValue: "Check that system settings allow Orca notifications and that Focus or Do Not Disturb is off."),
+          String(
+            localized: "diagnostics.troubleshootCommonIssues.notificationNetwork",
+            defaultValue:
+              "Try cellular or another Wi-Fi network. If alerts arrive after switching, your network may be delaying delivery."),
+        ]),
     ]
     return issues
   }
 }
 
-/// The official "Run diagnostics" button: centred on the raised fill, the Activity icon or a spinner before
-/// its label, faded while it runs.
-private final class RunDiagnosticsCell: UITableViewCell {
-  var onRun: (() -> Void)?
-  private let button = UIButton(type: .system)
+/// A common issue's own page: what to try, in order (app/troubleshoot-issue.tsx).
+private final class TroubleshootIssueViewController: SettingsPageViewController {
+  private let steps: [String]
 
-  init() {
-    super.init(style: .default, reuseIdentifier: nil)
-    backgroundColor = Palette.bgRaised
-    selectionStyle = .none
-    var configuration = UIButton.Configuration.plain()
-    configuration.image = Lucide.activity.image(size: 16).withRenderingMode(.alwaysTemplate)
-    configuration.imagePadding = Spacing.sm
-    configuration.baseForegroundColor = Palette.textPrimary
-    configuration.contentInsets = NSDirectionalEdgeInsets(top: Spacing.md, leading: Spacing.lg, bottom: Spacing.md, trailing: Spacing.lg)
-    button.configuration = configuration
-    button.addAction(UIAction { [weak self] _ in self?.onRun?() }, for: .primaryActionTriggered)
-    button.translatesAutoresizingMaskIntoConstraints = false
-    contentView.addSubview(button)
-    NSLayoutConstraint.activate([
-      button.topAnchor.constraint(equalTo: contentView.topAnchor),
-      button.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
-      button.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-      button.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-    ])
+  init(title: String, steps: [String]) {
+    self.steps = steps
+    super.init()
+    self.title = title
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  func show(title: String, running: Bool) {
-    guard var configuration = button.configuration else { return }
-    configuration.attributedTitle = AttributedString(
-      title, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: Typography.bodySize, weight: .semibold)]))
-    configuration.showsActivityIndicator = running
-    button.configuration = configuration
-    // Not disabled: a disabled button greys its label, and the official one only fades.
-    button.isUserInteractionEnabled = !running
-    contentView.alpha = running ? Feedback.disabledOpacity : 1
-    button.accessibilityTraits = running ? [.button, .notEnabled] : .button
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    sections = [Section(rows: steps.enumerated().map { .custom(StepCell(number: $0 + 1, text: $1)) })]
+  }
+
+  private final class StepCell: UITableViewCell {
+    init(number: Int, text: String) {
+      super.init(style: .default, reuseIdentifier: nil)
+      backgroundColor = Palette.bgRaised
+      selectionStyle = .none
+      let digit = TextLabel("\(number)", size: 17, weight: .semibold, color: Palette.textSecondary, lineHeight: 22, tabular: true)
+      digit.setContentHuggingPriority(.required, for: .horizontal)
+      digit.setContentCompressionResistancePriority(.required, for: .horizontal)
+      let label = TextLabel(text, size: 17, lineHeight: 22, lines: 0)
+      let row = UIStackView(arrangedSubviews: [digit, label])
+      row.spacing = Spacing.md
+      row.alignment = .firstBaseline
+      row.translatesAutoresizingMaskIntoConstraints = false
+      contentView.addSubview(row)
+      row.pin(to: contentView, insets: UIEdgeInsets(top: Spacing.md, left: Spacing.lg, bottom: Spacing.md, right: Spacing.lg))
+      isAccessibilityElement = true
+      accessibilityLabel = "\(number). \(text)"
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
   }
 }

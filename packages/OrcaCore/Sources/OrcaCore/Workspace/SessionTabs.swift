@@ -22,6 +22,8 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
   /// For terminal tabs running an agent CLI.
   public var launchAgent: String?
   public private(set) var terminalChat: TerminalChatSource?
+  /// The agent running in a terminal tab now, with what it is doing; nil for a shell.
+  public private(set) var terminalAgent: TerminalAgent?
   public private(set) var prefersTerminalChat = false
   private var terminalAgentReported = false
   /// For a terminal tab: the desktop tab its pane sits in. Placing a new tab names this one.
@@ -32,6 +34,8 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
   public private(set) var isFork = false
   /// The desktop's terminal palette (xterm theme keys: background, foreground, cursor, black … brightWhite).
   public var terminalColors: [String: String]?
+  /// How far the desktop pushes dim text apart from its background.
+  public private(set) var terminalMinimumContrast: Double?
   /// For browser tabs: the page's address and navigation state, which change without changing the tab.
   public var browser: BrowserTabState?
 
@@ -46,11 +50,13 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
     if case .object(let colors)? = json["terminalTheme"]?["theme"] {
       terminalColors = colors.compactMapValues(\.stringValue)
     }
+    terminalMinimumContrast = json["terminalTheme"]?["minimumContrastRatio"]?.doubleValue
     let fallbackTitle = json["title"]?.stringValue ?? ""
     switch type {
     case "terminal":
       kind = .terminal(handle: json["terminal"]?.stringValue)
       terminalChat = TerminalChatSource(tab: json)
+      terminalAgent = TerminalAgent(tab: json)
       parentTabId = json["parentTabId"]?.stringValue
       conversation = TerminalConversation(tab: json)
       prefersTerminalChat = json["viewMode"]?.stringValue == "chat"
@@ -149,6 +155,37 @@ public struct SessionTabs: Sendable, Equatable {
   }
 }
 
+/// Whether and how the desktop can update itself (host-descriptors/host-orca-update-support.ts).
+public struct HostUpdateSupport: Sendable, Equatable {
+  public var installMode: String
+  public var automatic: Bool
+  public var reason: String
+  public var manualOnly: Bool
+
+  init?(_ json: JSONValue?) {
+    guard let mode = json?["installMode"]?.stringValue, let automatic = json?["automatic"]?.boolValue,
+      let reason = json?["reason"]?.stringValue
+    else {
+      return nil
+    }
+    installMode = mode
+    self.automatic = automatic
+    self.reason = reason
+    manualOnly = json?["manualOnly"]?.boolValue == true
+  }
+}
+
+/// Whether this app and the desktop understand each other (transport/connection/protocol-compat.ts).
+public enum ProtocolCompatibility: Sendable, Equatable {
+  /// The protocol this client speaks, and the oldest desktop it can talk to.
+  public static let mobileVersion = 3
+  public static let minDesktopVersion = 2
+
+  case compatible
+  case appTooOld
+  case desktopTooOld
+}
+
 /// The parts of `status.get` this client reads. Every field is optional on the wire.
 public struct HostStatus: Sendable, Equatable {
   public var machineName: String?
@@ -161,8 +198,22 @@ public struct HostStatus: Sendable, Equatable {
   public var pairedDeviceId: String?
   /// The desktop has its Floating Workspace turned on (host-status-gates.ts): only an explicit true counts.
   public var floatingWorkspaceEnabled: Bool
+  public var protocolVersion: Int?
+  public var minCompatibleMobileVersion: Int?
+  public var runtimeId: String?
+  /// The desktop's own store identity, the same however the phone reaches it.
+  public var installationId: String?
+  /// This phone was paired with a link for another desktop, so the host leaves every chat out of its tabs.
+  public var agentSessionsHidden: Bool
+  public var updateSupport: HostUpdateSupport?
 
   public init(_ json: JSONValue) {
+    protocolVersion = json["protocolVersion"]?.intValue
+    minCompatibleMobileVersion = json["minCompatibleMobileVersion"]?.intValue
+    runtimeId = json["runtimeId"]?.stringValue
+    installationId = json["hostDescriptor"]?["installationId"]?.stringValue
+    agentSessionsHidden = json["agentSessionsHidden"]?.boolValue == true
+    updateSupport = HostUpdateSupport(json["remoteUpdateSupport"])
     machineName = json["machineName"]?.stringValue
     appVersion = json["appVersion"]?.stringValue
     hostPlatform = json["hostPlatform"]?.stringValue
@@ -175,6 +226,12 @@ public struct HostStatus: Sendable, Equatable {
     let entries = json["capabilities"]?.arrayValue ?? []
     let strings = entries.compactMap(\.stringValue)
     capabilities = strings.count == entries.count ? Set(strings) : []
+  }
+
+  public var compatibility: ProtocolCompatibility {
+    if ProtocolCompatibility.mobileVersion < minCompatibleMobileVersion ?? 0 { return .appTooOld }
+    if protocolVersion ?? 0 < ProtocolCompatibility.minDesktopVersion { return .desktopTooOld }
+    return .compatible
   }
 
   public func supports(_ capability: String) -> Bool {

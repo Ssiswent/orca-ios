@@ -137,6 +137,7 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
       self?.attachmentError = error
       self?.updateControls()
     }
+    composer.dictationHost = { [session] in (session.api, nil) }
     composer.onAttachmentEdit = { [weak self] in
       self?.attachmentError = nil
       self?.updateControls()
@@ -694,4 +695,8 @@ extension BotGroupViewController: PHPickerViewControllerDelegate, UIImagePickerC
       await Task.detached { urls.compactMap { AttachmentIntake.attachment(fromFile: $0) } }.value
     }
   }
+}
+
+extension BotGroupViewController: LaunchPlaceProviding {
+  var launchPlace: URL? { openLink(session, ["group": group.id]) }
 }

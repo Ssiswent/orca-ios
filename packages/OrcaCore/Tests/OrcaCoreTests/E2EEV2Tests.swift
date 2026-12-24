@@ -259,14 +259,14 @@ final class MemoryStorage: SecretStorage, @unchecked Sendable {
     let laptop = PairedHost(name: "Laptop", offer: Self.offer(key: 2))
     try await store.add(studio)
     try await store.add(laptop)
-    // Pairing the same desktop again replaces its old token.
+    // Pairing the same desktop again replaces its old token and keeps its place and identity.
     let again = PairedHost(name: "Studio", offer: Self.offer(key: 1, token: "fresh"))
     try await store.add(again)
 
     let reloaded = try await PairedHostStore(storage: storage).hosts()
-    #expect(reloaded.map(\.name) == ["Laptop", "Studio"])
-    #expect(reloaded.last?.deviceToken == "fresh")
+    #expect(reloaded.map(\.id) == [studio.id, laptop.id])
+    #expect(reloaded.first?.deviceToken == "fresh")
 
-    #expect(try await store.remove(laptop.id).map(\.id) == [again.id])
+    #expect(try await store.remove(laptop.id).map(\.id) == [studio.id])
   }
 }

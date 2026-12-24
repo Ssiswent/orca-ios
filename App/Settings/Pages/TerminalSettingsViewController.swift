@@ -2,8 +2,8 @@ import OrcaCore
 import SwiftUI
 import UIKit
 
-/// Settings › Terminal (app/terminal-settings.tsx): the phone's terminal font, and per desktop whether a
-/// terminal goes back to desktop size when the phone leaves it.
+/// Settings › Terminal (app/terminal-settings.tsx): the way to the font and the key row, how typing shows, and per
+/// desktop whether a terminal goes back to desktop size when the phone leaves it.
 final class TerminalSettingsViewController: SettingsPageViewController {
   /// The official choices for "when you leave the app": nil keeps the phone's size.
   private static let restoreChoices: [Double?] = [nil, 60_000, 5 * 60_000, 30 * 60_000]
@@ -12,43 +12,207 @@ final class TerminalSettingsViewController: SettingsPageViewController {
   /// Each desktop's saved delay: missing while loading, `.some(nil)` for "keep phone size".
   private var restoreMs: [PairedHost.ID: Double?] = [:]
   private var loading: Set<PairedHost.ID> = []
-  private let preview = TerminalPreviewView()
 
   override func viewDidLoad() {
     super.viewDidLoad()
     title = String(localized: "app.terminalSettings.title", defaultValue: "Terminal")
-    preview.frame.size.height = TerminalPreviewView.height + Spacing.sm + Spacing.xs
-    tableView.tableHeaderView = preview
+  }
+
+  // Follows the desktops' connections.
+  override func updateProperties() {
+    super.updateProperties()
+    _ = model.orderedHosts.map { model.session(for: $0.id)?.connectionState }
     rebuild()
     loadRestoreDelays()
   }
 
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    // The font may have changed on the page below.
+    rebuild()
+  }
+
+  private func rebuild() {
+    let hosts = model.orderedHosts
+    sections = [
+      Section(rows: [
+        .value(
+          title: String(localized: "app.terminalSettings.fontAndSize", defaultValue: "Font and size"),
+          value: PhoneSettings.terminalFont.title + ", " + TerminalFontSettingsViewController.points(PhoneSettings.terminalFontSize),
+          navigates: true
+        ) { [weak self] in
+          self?.navigationController?.pushViewController(TerminalFontSettingsViewController(), animated: true)
+        },
+        .value(title: String(localized: "app.terminalSettings.keyRow", defaultValue: "Key row"), navigates: true) { [weak self] in
+          self?.navigationController?.pushViewController(UIHostingController(rootView: KeyboardBarSettingsView()), animated: true)
+        },
+      ]),
+      typingSection(),
+      Section(
+        header: String(localized: "app.terminalSettings.leaveAppHeading", defaultValue: "When you leave the app"),
+        footer: hosts.isEmpty
+          ? nil : String(localized: "app.terminalSettings.leaveAppFooter", defaultValue: "Timers restore desktop size."),
+        rows: hostRows()),
+    ]
+  }
+
+  private func typingSection() -> Section {
+    let mode = PhoneSettings.predictiveEcho
+    let style = PhoneSettings.predictiveEchoStyle
+    return Section(
+      header: String(localized: "app.terminalSettings.typingHeading", defaultValue: "Typing"),
+      footer: String(localized: "app.terminalSettings.predictiveEchoFooter", defaultValue: "Shows typing before the host replies."),
+      rows: [
+        .menu(
+          title: String(localized: "app.terminalSettings.predictiveEcho", defaultValue: "Predictive local echo"), value: Self.name(mode),
+          options: PredictiveEcho.Mode.allCases.map { choice in
+            Option(title: Self.name(choice), subtitle: Self.detail(choice), selected: choice == mode) { [weak self] in
+              PhoneSettings.predictiveEcho = choice
+              self?.rebuild()
+            }
+          }),
+        .menu(
+          title: String(localized: "app.terminalSettings.predictiveEchoStyle", defaultValue: "Predicted text style"), value: Self.name(style),
+          options: PredictiveEcho.Style.allCases.map { choice in
+            Option(title: Self.name(choice), selected: choice == style) { [weak self] in
+              PhoneSettings.predictiveEchoStyle = choice
+              self?.rebuild()
+            }
+          }),
+      ])
+  }
+
+  private static func name(_ mode: PredictiveEcho.Mode) -> String {
+    switch mode {
+    case .off: String(localized: "app.terminalSettings.predictiveEchoOff", defaultValue: "Off")
+    case .auto: String(localized: "app.terminalSettings.predictiveEchoAuto", defaultValue: "Auto")
+    case .always: String(localized: "app.terminalSettings.predictiveEchoAlways", defaultValue: "Always")
+    }
+  }
+
+  private static func detail(_ mode: PredictiveEcho.Mode) -> String {
+    switch mode {
+    case .off:
+      String(localized: "app.terminalSettings.predictiveEchoOffDetail", defaultValue: "Wait for the host to echo every keystroke.")
+    case .auto:
+      String(
+        localized: "app.terminalSettings.predictiveEchoAutoDetail", defaultValue: "Predict typing automatically on high-latency links.")
+    case .always:
+      String(localized: "app.terminalSettings.predictiveEchoAlwaysDetail", defaultValue: "Predict typing once the prompt confirms echo.")
+    }
+  }
+
+  private static func name(_ style: PredictiveEcho.Style) -> String {
+    switch style {
+    case .underline: String(localized: "app.terminalSettings.predictiveEchoStyleUnderline", defaultValue: "Underline")
+    case .dim: String(localized: "app.terminalSettings.predictiveEchoStyleDim", defaultValue: "Dim")
+    case .none: String(localized: "app.terminalSettings.predictiveEchoStyleNone", defaultValue: "None")
+    }
+  }
+
+  private func hostRows() -> [Row] {
+    let hosts = model.orderedHosts
+    guard !hosts.isEmpty else {
+      return [
+        .value(
+          title: String(localized: "app.terminalSettings.noComputers", defaultValue: "No computers paired yet."))
+      ]
+    }
+    return hosts.map { host in
+      let session = model.session(for: host.id)
+      let name = session?.name ?? host.name
+      guard session?.connectionState == .connected else {
+        return .value(
+          icon: .smartphone, title: name, value: String(localized: "app.terminalSettings.offline", defaultValue: "Offline"), enabled: false)
+      }
+      guard let saved = restoreMs[host.id] else {
+        return .value(icon: .smartphone, title: name, value: "…", enabled: false)
+      }
+      let current = Self.nearestChoice(saved)
+      return .menu(
+        icon: .smartphone, title: name, value: Self.summary(saved),
+        options: Self.restoreChoices.map { choice in
+          Option(title: Self.label(choice), selected: choice == current) { [weak self] in
+            self?.saveRestoreDelay(choice, for: host.id)
+          }
+        })
+    }
+  }
+
+  private func loadRestoreDelays() {
+    for host in model.orderedHosts {
+      guard let session = model.session(for: host.id), session.connectionState == .connected,
+        !loading.contains(host.id)
+      else { continue }
+      loading.insert(host.id)
+      Task {
+        let ms = try? await session.api.terminalAutoRestoreFit()
+        loading.remove(host.id)
+        restoreMs[host.id] = .some(ms)
+        rebuild()
+      }
+    }
+  }
+
+  private func saveRestoreDelay(_ ms: Double?, for hostId: PairedHost.ID) {
+    guard let session = model.session(for: hostId) else { return }
+    restoreMs[hostId] = .some(ms)
+    rebuild()
+    Task {
+      do {
+        restoreMs[hostId] = .some(try await session.api.setTerminalAutoRestoreFit(ms: ms))
+      } catch {
+        // Show what the desktop kept; a failed read leaves the choice as tapped until the next visit.
+        if let current = try? await session.api.terminalAutoRestoreFit() { restoreMs[hostId] = .some(current) }
+      }
+      rebuild()
+    }
+  }
+
+  private static func label(_ ms: Double?) -> String {
+    guard let ms else {
+      return String(localized: "app.terminalSettings.phoneSize", defaultValue: "Phone size")
+    }
+    let minutes = Int(ms / 60_000)
+    return String(localized: "app.terminalSettings.restoreAfterMinutes", defaultValue: "After \(minutes) minutes")
+  }
+
+  /// A preset's label, or the seconds of a delay the desktop holds that no preset matches.
+  private static func summary(_ ms: Double?) -> String {
+    guard let ms, !restoreChoices.contains(ms) else { return label(ms) }
+    let seconds = Int((ms / 1000).rounded())
+    return String(localized: "app.terminalSettings.restoreAfterSeconds", defaultValue: "After \(seconds)s")
+  }
+
+  /// A custom delay checks the nearest preset, as the official picker snaps it.
+  private static func nearestChoice(_ ms: Double?) -> Double? {
+    guard let ms else { return nil }
+    return restoreChoices.compactMap { $0 }.min { abs($0 - ms) < abs($1 - ms) }
+  }
+}
+
+/// Settings › Terminal › Font and size (app/terminal-font-settings.tsx), under a preview of the result.
+final class TerminalFontSettingsViewController: SettingsPageViewController {
+  private let preview = TerminalPreviewView()
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    // A sheet over a terminal names it by what it is opened for.
+    if title == nil { title = String(localized: "app.terminalSettings.fontAndSize", defaultValue: "Font and size") }
+    preview.frame.size.height = TerminalPreviewView.height + Spacing.sm + Spacing.xs
+    tableView.tableHeaderView = preview
+    rebuild()
+  }
+
   private func rebuild() {
     preview.apply(size: PhoneSettings.terminalFontSize, columnsWidth: columnsWidth)
-    let font = PhoneSettings.terminalFont
     let lineHeights = PhoneSettings.terminalLineHeights
     let weights = PhoneSettings.terminalWeights
     let size = PhoneSettings.terminalFontSize
     sections = [
       Section(
-        header: String(localized: "app.terminalSettings.fontHeading", defaultValue: "FONT"),
-        footer: String(
-          localized: "app.terminalSettings.fontDescription",
-          defaultValue:
-            "Pinch in a terminal to change the size; it saves here. Only changes this device, not the desktop terminal."),
+        footer: String(localized: "app.terminalSettings.pinchFooter", defaultValue: "Pinch in a terminal to change the size."),
         rows: [
-          .menu(
-            title: String(localized: "app.terminalSettings.font", defaultValue: "Font"), value: font.title,
-            options: PhoneSettings.TerminalFont.allCases.map { choice in
-              Option(
-                title: choice.title,
-                subtitle: choice == .system ? String(localized: "app.terminalSettings.defaultFont", defaultValue: "Default") : nil,
-                selected: choice == font
-              ) { [weak self] in
-                PhoneSettings.terminalFont = choice
-                self?.rebuild()
-              }
-            }),
           .slider(
             title: String(localized: "app.terminalSettings.size", defaultValue: "Size"), value: Self.points(size),
             range: PhoneSettings.terminalFontSizeRange, current: size, stepper: true,
@@ -85,20 +249,9 @@ final class TerminalSettingsViewController: SettingsPageViewController {
               self?.rebuild()
             }),
         ]),
-      Section(rows: [
-        // iGhostVT's editor for the bar above the keyboard.
-        .value(title: String(localized: "Accessory Keys"), navigates: true) { [weak self] in
-          self?.navigationController?.pushViewController(UIHostingController(rootView: KeyboardBarSettingsView()), animated: true)
-        }
-      ]),
-      Section(
-        header: String(localized: "app.terminalSettings.leaveAppHeading", defaultValue: "WHEN YOU LEAVE THE APP"),
-        footer: String(
-          localized: "app.terminalSettings.leaveAppDescription",
-          defaultValue:
-            "While you're using a terminal on your phone, Orca shrinks it to fit your screen. When you close the app or switch away, this controls whether it stays at phone size (so interactive CLI tools don't reflow) or resizes back to your desktop. You can always use Restore on the desktop banner to resize manually."
-        ),
-        rows: hostRows()),
+      fonts(PhoneSettings.TerminalFont.onDevice, header: String(localized: "app.terminalSettings.fontsOnDevice", defaultValue: "On this device")),
+      fonts(
+        PhoneSettings.TerminalFont.included, header: String(localized: "app.terminalSettings.fontsIncluded", defaultValue: "Included with Orca")),
       Section(rows: [
         .button(title: String(localized: "app.terminalSettings.resetFont", defaultValue: "Reset font settings")) {
           [weak self] in
@@ -107,6 +260,25 @@ final class TerminalSettingsViewController: SettingsPageViewController {
         }
       ]),
     ]
+  }
+
+  private func fonts(_ fonts: [PhoneSettings.TerminalFont], header: String) -> Section {
+    Section(
+      header: header,
+      rows: fonts.map { font in
+        .check(
+          title: font.title,
+          subtitle: font == .system ? String(localized: "app.terminalSettings.defaultFont", defaultValue: "Default") : nil,
+          checked: font == PhoneSettings.terminalFont
+        ) { [weak self] in
+          PhoneSettings.terminalFont = font
+          self?.rebuild()
+        }
+      })
+  }
+
+  static func points(_ size: Double) -> String {
+    String(format: String(localized: "app.terminalSettings.sizePoints", defaultValue: "%1$@ pt"), "\(Int(size))")
   }
 
   /// The width a terminal gets on this phone, which the preview counts columns for: the whole window.
@@ -118,90 +290,6 @@ final class TerminalSettingsViewController: SettingsPageViewController {
     super.viewDidAppear(animated)
     // The window is known only now; the first pass counted on the table's width.
     preview.apply(size: PhoneSettings.terminalFontSize, columnsWidth: columnsWidth)
-  }
-
-  private func hostRows() -> [Row] {
-    let hosts = model.orderedHosts
-    guard !hosts.isEmpty else {
-      return [
-        .value(
-          title: String(
-            localized: "app.terminalSettings.noPairedDesktops",
-            defaultValue: "No paired desktops yet. Pair one to control terminal behavior."))
-      ]
-    }
-    return hosts.map { host in
-      let session = model.session(for: host.id)
-      let name = session?.name ?? host.name
-      let connected = session?.connectionState == .connected
-      guard let saved = restoreMs[host.id] else {
-        return .value(icon: .smartphone, title: name, value: "…", enabled: false)
-      }
-      let current = Self.nearestChoice(saved)
-      return .menu(
-        icon: .smartphone, title: name, value: Self.summary(saved),
-        options: Self.restoreChoices.map { choice in
-          Option(title: Self.label(choice), selected: choice == current) { [weak self] in
-            self?.saveRestoreDelay(choice, for: host.id)
-          }
-        },
-        enabled: connected)
-    }
-  }
-
-  private func loadRestoreDelays() {
-    for host in model.orderedHosts {
-      guard let session = model.session(for: host.id), session.connectionState == .connected,
-        !loading.contains(host.id)
-      else { continue }
-      loading.insert(host.id)
-      Task {
-        let ms = try? await session.api.terminalAutoRestoreFit()
-        loading.remove(host.id)
-        restoreMs[host.id] = .some(ms)
-        rebuild()
-      }
-    }
-  }
-
-  private func saveRestoreDelay(_ ms: Double?, for hostId: PairedHost.ID) {
-    guard let session = model.session(for: hostId) else { return }
-    restoreMs[hostId] = .some(ms)
-    rebuild()
-    Task {
-      do {
-        restoreMs[hostId] = .some(try await session.api.setTerminalAutoRestoreFit(ms: ms))
-      } catch {
-        // Show what the desktop kept; a failed read leaves the choice as tapped until the next visit.
-        if let current = try? await session.api.terminalAutoRestoreFit() { restoreMs[hostId] = .some(current) }
-      }
-      rebuild()
-    }
-  }
-
-  private static func points(_ size: Double) -> String {
-    String(format: String(localized: "app.terminalSettings.sizePoints", defaultValue: "%1$@ pt"), "\(Int(size))")
-  }
-
-  private static func label(_ ms: Double?) -> String {
-    guard let ms else {
-      return String(localized: "app.terminalSettings.keepPhoneSize", defaultValue: "Keep at phone size (default)")
-    }
-    let minutes = Int(ms / 60_000)
-    return String(localized: "app.terminalSettings.restoreAfterMinutes", defaultValue: "After \(minutes) minutes")
-  }
-
-  /// A preset's label, or the seconds of a delay the desktop holds that no preset matches.
-  private static func summary(_ ms: Double?) -> String {
-    guard let ms, !restoreChoices.contains(ms) else { return label(ms) }
-    let seconds = Int((ms / 1000).rounded())
-    return String(localized: "app.terminalSettings.restoreAfterSeconds", defaultValue: "After \(seconds)s")
-  }
-
-  /// A custom delay checks the nearest preset, as the official picker snaps it.
-  private static func nearestChoice(_ ms: Double?) -> Double? {
-    guard let ms else { return nil }
-    return restoreChoices.compactMap { $0 }.min { abs($0 - ms) < abs($1 - ms) }
   }
 }
 

@@ -38,10 +38,12 @@ final class SessionViewController: UIViewController, DetailPage {
   private var browserProfileId: String?
   /// The title for a workspace the list doesn't carry, such as the Floating Workspace.
   var fallbackTitle: String?
+  private let terminals: TerminalPanesController
 
   init(session: HostSession, worktreeId: String, sessionId: String? = nil, paneKey: String? = nil) {
     self.session = session
     self.worktreeId = worktreeId
+    terminals = TerminalPanesController(api: session.api)
     focusSessionId = sessionId
     focusPaneKey = paneKey
     super.init(nibName: nil, bundle: nil)
@@ -82,6 +84,7 @@ final class SessionViewController: UIViewController, DetailPage {
       navigationItem.rightBarButtonItems = [more, branch]
     }
 
+    wireTerminals()
     strip.onSelect = { [weak self] tab in
       guard let self else { return }
       self.show(tab)
@@ -135,7 +138,7 @@ final class SessionViewController: UIViewController, DetailPage {
     }
     let worktree = session.worktree(id: worktreeId)
     title = worktree?.displayName ?? fallbackTitle
-    let status = HostConnectionPresentation(session.connectionState)
+    let status = HostConnectionPresentation(session)
     // "● 正在工作 · main": what the agent is doing in words, then the branch; offline, the connection's state.
     let state = shownState(worktree)
     let word: String =
@@ -305,6 +308,7 @@ final class SessionViewController: UIViewController, DetailPage {
     if let tab, tab.id == shownTabId, let state = tab.browser {
       (current as? BrowserTabViewController)?.apply(state)
     }
+    if current === terminals, tab?.id == shownTabId { terminals.refresh(tabs.tabs) }
     // The same tab is shown again when what it holds changed: a new terminal tab gets its terminal a moment
     // after it appears.
     guard
@@ -399,8 +403,13 @@ final class SessionViewController: UIViewController, DetailPage {
       }
     case .terminal(nil):
       // The desktop is still starting this tab's terminal; the tab shows it once it has a handle.
-      next = PendingTerminalViewController()
-    case .terminal(let handle?):
+      let api = session.api
+      let selector = selector
+      let tabId = tab?.id
+      next = PendingTerminalViewController(title: tab?.title) {
+        if let tabId { Task { await api.activateTab(tabId, worktree: selector) } }
+      }
+    case .terminal(.some):
       if let terminalChat {
         let chat = ChatViewController(model: ChatSessionModel(api: session.api, terminal: terminalChat), terminalGround: ground)
         chat.readOnly = true
@@ -410,10 +419,8 @@ final class SessionViewController: UIViewController, DetailPage {
         chat.onActivity = { [weak self] _, _ in self?.setNeedsUpdateProperties() }
         next = chat
       } else {
-        next = TerminalTabController(
-          api: session.api, handle: handle,
-          sendsQueryReplies: session.status?.supports(HostCapability.terminalQueryReply) ?? false,
-          colors: tab?.terminalColors)
+        if let tab { terminals.show(tab, among: tabs.tabs) }
+        next = terminals
       }
     case .markdown(let path), .file(let path, _):
       // A note or file tab reads as its preview: Markdown rendered, code highlighted.
@@ -430,6 +437,10 @@ final class SessionViewController: UIViewController, DetailPage {
       next = NoTabsViewController { [weak self] in self?.run { try await api.createTerminalTab(worktree: selector) } }
     default:
       next = UnsupportedTabViewController(tab: tab)
+    }
+    if next === current {
+      setNeedsUpdateProperties()
+      return
     }
     (current as? WorkspaceContent)?.close()
     if let chat = current as? ChatViewController, chat.model.isTerminalChat { chat.model.stop() }
@@ -454,6 +465,39 @@ final class SessionViewController: UIViewController, DetailPage {
     next.didMove(toParent: self)
     current = next
     setNeedsUpdateProperties()
+  }
+
+  /// The terminal with the keys, when the tab on screen is one.
+  private var shownTerminal: TerminalTabController? { current === terminals ? terminals.focused : nil }
+
+  private func wireTerminals() {
+    terminals.makeTerminal = { [weak self] tab, handle in
+      guard let self else { return nil }
+      let terminal = TerminalTabController(
+        api: self.session.api, worktreeId: self.worktreeId, handle: handle, features: TerminalHostFeatures(self.session.status),
+        colors: tab.terminalColors, contrast: tab.terminalMinimumContrast)
+      terminal.onOpenFile = { [weak self] path in
+        guard let self else { return }
+        path.open(in: self.session, worktreeId: self.worktreeId, from: self)
+      }
+      terminal.onQuickCommands = { [weak self] in self?.openQuickCommands(runsHere: true) }
+      return terminal
+    }
+    terminals.onSelect = { [weak self] id in
+      guard let self, let tab = self.tabs.tabs.first(where: { $0.id == id }) else { return }
+      self.strip.onSelect?(tab)
+    }
+  }
+
+  private func openQuickCommands(runsHere: Bool = false) {
+    let launcher = QuickCommandLauncher(session: session, worktreeId: worktreeId, terminal: shownTerminal) {
+      [weak self] launched in
+      guard let self else { return }
+      self.focusSessionId = launched.sessionId
+      self.focusPaneKey = launched.paneKey
+      self.apply(self.hostTabs)
+    }
+    if let sheet = QuickCommands.sheet(launcher: launcher, runsHere: runsHere) { present(sheet, animated: true) }
   }
 
   private func readableTerminalChat(_ tab: SessionTab) -> TerminalChatSource? {
@@ -940,7 +984,16 @@ final class SessionViewController: UIViewController, DetailPage {
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
     PushCenter.viewing = (hostKey: session.host.id.uuidString, worktreeId: worktreeId, executionHost: nil)
+    Self.visible = self
     PiPCenter.shared.attachTranscript(to: view) { [weak self] in self?.pipFrame() }
+  }
+
+  /// The session on screen, for a tapped alert about the workspace already open.
+  private(set) static weak var visible: SessionViewController?
+
+  func focus(paneKey: String) {
+    focusPaneKey = paneKey
+    apply(hostTabs, cached: !tabsLoaded)
   }
 
   /// The tab on screen as a picture-in-picture frame.
@@ -959,7 +1012,7 @@ final class SessionViewController: UIViewController, DetailPage {
       let working = tail.working || (chat.model.isTerminalChat && workspaceWorking)
       return PiPFrame(title: name, status: word(working), working: working, lines: tail.lines, terminal: false)
     }
-    if let terminal = current as? TerminalTabController {
+    if let terminal = shownTerminal {
       return PiPFrame(
         title: name, status: word(workspaceWorking), working: workspaceWorking,
         lines: terminal.pipLines().map { ($0, .terminal) }, terminal: true)
@@ -977,11 +1030,11 @@ final class SessionViewController: UIViewController, DetailPage {
 
   /// Text size for what is on screen: the terminal's font in a terminal tab, the chat's text otherwise.
   private func openTextSize() {
-    guard current is TerminalTabController else {
+    guard shownTerminal != nil else {
       present(ChatTextSettingsController.sheet(), animated: true)
       return
     }
-    let navigation = UINavigationController(rootViewController: TerminalSettingsViewController())
+    let navigation = UINavigationController(rootViewController: TerminalFontSettingsViewController())
     navigation.topViewController?.title = String(localized: "session.textSizeSheet.terminalTitle", defaultValue: "Terminal text")
     navigation.topViewController?.navigationItem.rightBarButtonItem = UIBarButtonItem(
       systemItem: .done, primaryAction: UIAction { [weak navigation] _ in navigation?.dismiss(animated: true) })
@@ -992,9 +1045,22 @@ final class SessionViewController: UIViewController, DetailPage {
     present(navigation, animated: true)
   }
 
+  private func terminalMenu() -> [UIMenuElement] {
+    let title = tabs.tabs.first { $0.id == shownTabId }?.title ?? ""
+    var items = shownTerminal?.menuItems(title: title) ?? []
+    if shownTerminal != nil, let layout = terminals.layoutMenu() { items.append(layout) }
+    guard QuickCommands.areOffered(session: session, worktreeId: worktreeId) else { return items }
+    return [
+      UIAction(
+        title: String(localized: "session.header.quickCommands", defaultValue: "Quick commands"), image: Lucide.squareChevronRight.image(size: 18)
+      ) { [weak self] _ in self?.openQuickCommands() }
+    ] + items
+  }
+
   private func moreMenu() -> UIMenu {
     UIMenu(children: [
       UIMenu(options: .displayInline, children: moves.menu(for: tabs.tabs.first { $0.id == shownTabId })),
+      UIMenu(options: .displayInline, children: terminalMenu()),
       PiPCenter.shared.isSupported
         ? UIMenu(
           title: String(localized: "orcaios.pip.start", defaultValue: "Picture in Picture"),
@@ -1026,30 +1092,6 @@ final class SessionViewController: UIViewController, DetailPage {
       UIAction(
         title: String(localized: "session.header.textSize", defaultValue: "Text size"),
         image: Lucide.aLargeSmall.image(size: 18)) { [weak self] _ in self?.openTextSize() },
-    ])
-  }
-}
-
-/// A terminal tab before its terminal exists: a spinner and a word, replaced as soon as the handle arrives.
-private final class PendingTerminalViewController: UIViewController {
-  override func viewDidLoad() {
-    super.viewDidLoad()
-    view.backgroundColor = Palette.bgBase
-    let spinner = UIActivityIndicatorView(style: .medium)
-    spinner.startAnimating()
-    let label = TextLabel(
-      String(localized: "orcaios.session.terminalStarting", defaultValue: "Starting terminal…"), size: 15,
-      color: Palette.textMuted, alignment: .center, lines: 0)
-    let stack = UIStackView(arrangedSubviews: [spinner, label])
-    stack.axis = .vertical
-    stack.alignment = .center
-    stack.spacing = Spacing.sm
-    stack.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(stack)
-    NSLayoutConstraint.activate([
-      stack.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-      stack.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-      stack.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -Spacing.xl * 2),
     ])
   }
 }
@@ -1158,4 +1200,8 @@ final class SheetCloser: NSObject, UIAdaptivePresentationControllerDelegate {
   private let closed: () -> Void
   init(_ closed: @escaping () -> Void) { self.closed = closed }
   func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { closed() }
+}
+
+extension SessionViewController: LaunchPlaceProviding {
+  var launchPlace: URL? { openLink(session, ["worktree": worktreeId]) }
 }

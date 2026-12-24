@@ -229,6 +229,7 @@ final class ChatViewController: UIViewController {
       self?.present(ImageViewerController(sources: images.map { .image($0) }, index: index), animated: true)
     }
     composer.onError = { [weak self] message in self?.say(message) }
+    composer.dictationHost = { [weak self] in (uploader.api, self?.worktreeId) }
     dock.onOpen = { [weak self] task in self?.openBackgroundTask(task) }
     dock.onSubagent = { [weak self] agent in self?.openSubagent(agent) }
     dock.onWorker = { [weak self] worker in self?.openWorker(worker.id) }
@@ -334,7 +335,7 @@ final class ChatViewController: UIViewController {
     wasConnected = connected
     projection = ChatProjection(
       rows: model.rows, expanded: expanded, openThoughts: openThoughts, openRuns: openRuns, transcript: model.transcript,
-      showsQuestionCalls: model.isTerminalChat, speaksUp: liveLineSpeaksUp, older: showsOlder, showsChanges: !isBotChat, root: rootPath,
+      showsQuestionCalls: model.isTerminalChat, speaksUp: liveLineSpeaksUp, older: showsOlder, showsChanges: !isBotChat, root: rootPath, workers: model.workers,
       cards: ChatCardScope(isBotChat: isBotChat, answeredMail: answeredMail))
     if model.isTerminalChat { updateTerminalStatus() }
     if let open = retrySheet, !(projection.pending[open.id].map(Self.isStuck) ?? false) {
@@ -717,7 +718,7 @@ final class ChatViewController: UIViewController {
     links.open(url, from: self, onItem: onOpenItem)
   }
 
-  private func currentSubagent(_ entry: ChatSubagent) -> ChatSubagent {
+  func currentSubagent(_ entry: ChatSubagent) -> ChatSubagent {
     var agent = entry
     if let task = model.transcript.backgroundTasks.first(where: { $0.kind == "agent" && $0.id == agent.id }) {
       if agent.label.isEmpty { agent.label = task.label }
@@ -729,73 +730,12 @@ final class ChatViewController: UIViewController {
     return agent
   }
 
-  private func subagent(itemId: String, agentId: String) -> ChatSubagent? {
+  func subagent(itemId: String, agentId: String) -> ChatSubagent? {
     if let current = model.transcript.subagents.first(where: { $0.id == agentId }) {
       return currentSubagent(current)
     }
     guard let item = projection.items[itemId], case .message(let message) = item.body else { return nil }
     return message.subagents.first { $0.id == agentId }.map(currentSubagent)
-  }
-
-  private func openSubagent(_ fallback: ChatSubagent) {
-    let detail = { [weak self] in
-      guard let self else {
-        return TranscriptItem.ToolCall(name: ChatDockView.name(fallback), input: .null, output: fallback.lastMessage)
-      }
-      let agent = self.currentSubagent(self.model.transcript.subagents.first { $0.id == fallback.id } ?? fallback)
-      var facts = [ChatDockView.agentState(agent.state)]
-      let model = [agent.agentType, agent.model, agent.effort].compactMap { $0 }.joined(separator: " · ")
-      if !model.isEmpty { facts.append(model) }
-      if let tokens = agent.tokens, tokens > 0 {
-        facts.append(String(format: String(localized: "chat.subagentGroup.tokens", defaultValue: "%@ tokens"), ChatDockView.compact(tokens)))
-      }
-      if let start = agent.startedAt, let end = agent.settledAt, end > start {
-        facts.append(WorkSummaryView.duration(max(1, Int((end - start) / 1000))))
-      }
-      let transcript = Self.transcriptText(self.model.subagentItems(agent.id))
-      let report = agent.lastMessage?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-      let output = [agent.operation, !report.isEmpty && !transcript.contains(report) ? report : nil, transcript]
-        .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")
-      return TranscriptItem.ToolCall(name: ChatDockView.name(agent), input: .string(facts.joined(separator: " · ")), output: output)
-    }
-    present(ToolOutputViewController.sheet(call: detail(), load: nil, live: detail), animated: true)
-  }
-
-  func openWorker(_ id: String, name: String = "", task: String = "") {
-    let model = self.model
-    let detail = {
-      let worker = model.workers.first { $0.id == id }
-      let title = worker.flatMap { $0.title.isEmpty ? nil : $0.title }
-        ?? (name.isEmpty ? worker?.agent ?? ChatDockView.unnamedAgent : name)
-      let facts = [worker.map { ChatDockView.agentState($0.displayState) }, worker?.agent, task.isEmpty ? nil : task]
-        .compactMap { $0 }.joined(separator: "\n")
-      var call = TranscriptItem.ToolCall(name: title, input: .string(facts), output: worker?.summary)
-      call.outputTruncated = !id.isEmpty && worker?.state != "working" && worker?.state != "unverifiable"
-      return call
-    }
-    present(ToolOutputViewController.sheet(call: detail(), load: {
-      guard let report = await model.workerReport(id), !report.isEmpty else { return nil }
-      var full = detail()
-      full.output = report
-      full.outputTruncated = false
-      return full
-    }, alwaysLoad: true, live: detail), animated: true)
-  }
-
-  private static func senderName(_ message: TranscriptItem.Message) -> String {
-    let names = (message.agentSenders ?? []).filter { !$0.isEmpty }
-    return names.isEmpty ? ChatDockView.unnamedAgent : names.joined(separator: ", ")
-  }
-
-  func openAgentMail(_ item: TranscriptItem) {
-    guard case .message(let message) = item.body else { return }
-    var call = TranscriptItem.ToolCall(name: Self.senderName(message), input: .null, output: message.agentMailText ?? message.text)
-    call.outputTruncated = item.shortened
-    let model = self.model
-    present(ToolOutputViewController.sheet(call: call) {
-      guard let full = await model.fullItem(item.id), case .message(let message) = full.body else { return nil }
-      return TranscriptItem.ToolCall(name: Self.senderName(message), input: .null, output: message.agentMailText ?? message.text)
-    }, animated: true)
   }
 
   /// A background task's row opens the call that started it: a subagent's task and what it returned, or a
@@ -854,7 +794,7 @@ final class ChatViewController: UIViewController {
   }
 
   /// A subagent's rows as plain text: its words, its calls with their arguments, its thoughts marked.
-  private static func transcriptText(_ items: [TranscriptItem]) -> String {
+  static func transcriptText(_ items: [TranscriptItem]) -> String {
     items.compactMap { item -> String? in
       switch item.body {
       case .message(let message) where message.role == "reasoning": return "› " + message.text
@@ -994,7 +934,7 @@ final class ChatViewController: UIViewController {
       return .files(projection.files[key] ?? [], folded: foldedChanges.contains(key), all: allChanges.contains(key))
     case .work(let key):
       return .work(running: projection.work[key]?.running ?? false)
-    case .run, .thoughts, .prompt, .subagent, .agentStarted, .agentMail, .working:
+    case .run, .thoughts, .prompt, .subagent, .subagents, .subagentOf, .agentStarted, .agentMail, .working:
       return activityLook(line).map(RowStamp.activity) ?? .fixed
     case .notice(let id):
       return projection.items[id].flatMap(dividerLook).map(RowStamp.divider) ?? .fixed
@@ -1140,7 +1080,7 @@ final class ChatViewController: UIViewController {
           lines.append((live ? String(localized: "chat.turnStatus.thinking", defaultValue: "Thinking") : "Thought", .muted))
         }
       case .message(let message) where message.agentSenders != nil:
-        lines.append((Self.senderName(message) + " · " + Self.plain(message.agentMailText ?? message.text), .body))
+        lines.append((mailNames(item.mail?.senders ?? []) + " · " + Self.plain(item.mail?.text ?? message.text), .body))
       case .message(let message) where message.isSubagentNotice:
         break
       case .message(let message) where message.role == "user":
@@ -1211,7 +1151,7 @@ final class ChatViewController: UIViewController {
   /// line do; the person's words, the agent's words and cards break it.
   private static func onThread(_ line: ChatLine?) -> Bool {
     switch line {
-    case .run, .thoughts, .thoughtText, .call, .edit, .tasks, .viewedImages, .prompt, .workItem, .status, .subagent, .agentStarted, .working: true
+    case .run, .thoughts, .thoughtText, .call, .edit, .tasks, .viewedImages, .prompt, .workItem, .status, .subagent, .subagents, .agentStarted, .agentMail, .working: true
     default: false
     }
   }
@@ -1226,7 +1166,7 @@ final class ChatViewController: UIViewController {
     )
   }
 
-  private func imageSources(_ paths: [String]) -> [ImageViewerController.Source] {
+  func imageSources(_ paths: [String]) -> [ImageViewerController.Source] {
     guard let loader = imageLoader else { return [] }
     return paths.map { path in
       if let image = loader.cached(path) { return .image(image) }
@@ -1461,18 +1401,6 @@ final class ChatViewController: UIViewController {
     return flow
   }
 
-  /// What an activity line shows.
-  struct ActivityLook: Equatable {
-    var icon: Lucide
-    var text: String
-    var detail: String?
-    var failure: String?
-    var running: Bool
-    var attention = false
-    var opens = true
-    var expanded = false
-  }
-
   func activityLook(_ line: ChatLine) -> ActivityLook? {
     switch line {
     case .run(let key):
@@ -1502,33 +1430,12 @@ final class ChatViewController: UIViewController {
       return ActivityLook(
         icon: .brain, text: text, detail: latest, running: group.live, opens: !group.live,
         expanded: openThoughts.contains(key))
-    case .prompt(let id):
-      guard let item = projection.items[id] else { return nil }
-      let waiting = ChatProjection.isWaiting(item)
-      let approval: Bool = { if case .approval = item.body { true } else { false } }()
-      var text: String
-      if waiting {
-        text = approval
-          ? String(localized: "orcaios.chat.awaitingApproval", defaultValue: "Waiting for your approval")
-          : String(localized: "orcaios.chat.awaitingAnswer", defaultValue: "Waiting for your answer")
-      } else {
-        text = Self.receipt(item)
-      }
-      return ActivityLook(icon: waiting ? .messageSquareMore : .check, text: text, detail: Self.promptTitle(item), running: false, attention: waiting, opens: waiting)
-    case .subagent(let itemId, let agentId):
-      guard let agent = subagent(itemId: itemId, agentId: agentId) else { return nil }
-      let detail = [ChatDockView.agentState(agent.state), agent.operation ?? agent.lastMessage]
-        .compactMap { $0 }.joined(separator: " · ")
-      return ActivityLook(icon: .bot, text: ChatDockView.name(agent), detail: detail, running: agent.state == "working")
-    case .agentStarted(let id):
-      guard let item = projection.items[id], case .agentStarted(let dispatch, let name, let task) = item.body else { return nil }
-      let worker = model.workers.first { $0.id == dispatch }
-      return ActivityLook(
-        icon: .workflow, text: name.isEmpty ? ChatDockView.unnamedAgent : name,
-        detail: worker.map { ChatDockView.agentState($0.displayState) + " · " + task } ?? task, running: worker?.isWorking == true)
-    case .agentMail(let id):
-      guard let item = projection.items[id], case .message(let message) = item.body else { return nil }
-      return ActivityLook(icon: .messageSquareText, text: Self.senderName(message), detail: message.agentMailText ?? message.text, running: false)
+    case .prompt(let id): return projection.items[id].map(promptLook)
+    case .subagent(let itemId, let agentId): return subagent(itemId: itemId, agentId: agentId).map { subagentLook($0, grouped: false) }
+    case .subagents(let key): return projection.subagentGroups[key].map { groupLook(key, $0.map(\.agent)) }
+    case .subagentOf(let itemId, let agentId):
+      return subagent(itemId: itemId, agentId: agentId).map { subagentLook($0, grouped: true) }
+    case .agentStarted(let id), .agentMail(let id): return projection.items[id].flatMap(mailLook)
     case .working:
       let live = liveLine
       return ActivityLook(icon: live.icon, text: live.text, running: live.spins, opens: false)
@@ -1681,9 +1588,7 @@ final class ChatViewController: UIViewController {
       let joins = self.threadJoins(line)
       view.connect(up: joins.up, down: joins.down)
       guard let look = self.activityLook(line) else { return }
-      view.show(
-        icon: look.icon, text: look.text, detail: look.detail, failure: look.failure, running: look.running, attention: look.attention,
-        opens: look.opens, expanded: look.expanded)
+      view.show(look)
     }
     let thoughtText = registration(ThoughtTextView.init) { [weak self] view, line, measuring in
       guard let self, case .thoughtText(let id) = line, let item = self.projection.items[id], case .message(let message) = item.body else { return }
@@ -1758,7 +1663,7 @@ final class ChatViewController: UIViewController {
       case .document: document
       case .older: older
       case .answer: answer
-      case .run, .thoughts, .prompt, .subagent, .agentStarted, .agentMail, .working: activity
+      case .run, .thoughts, .prompt, .subagent, .subagents, .subagentOf, .agentStarted, .agentMail, .working: activity
       case .thoughtText: thoughtText
       case .call, .edit: step
       case .tasks: tasks
@@ -1794,36 +1699,6 @@ final class ChatViewController: UIViewController {
     else { return }
     presentedPrompts.insert(item.id)
     present(sheet, animated: true)
-  }
-
-  /// "1s", "2m 3s": the reasoning row's own short form, unlocalised as the official row writes it.
-  static func promptTitle(_ item: TranscriptItem) -> String? {
-    switch item.body {
-    case .approval(let prompt), .question(let prompt): prompt.title
-    default: nil
-    }
-  }
-
-  /// A settled question's line: what was picked.
-  static func receipt(_ item: TranscriptItem) -> String {
-    switch item.body {
-    case .approval(let prompt), .question(let prompt):
-      if prompt.resolutionState == "cancelled" {
-        return String(localized: "orcaios.chat.cancelled", defaultValue: "Cancelled")
-      }
-      // Structured answers name each question's picks, or the words typed instead.
-      if !prompt.answers.isEmpty {
-        let parts = prompt.answers.map { answer -> String in
-          if let other = answer.other, !other.isEmpty { return other }
-          let options = prompt.questions.first { $0.id == answer.questionId }?.options ?? prompt.options
-          return answer.optionIds.compactMap { id in options.first { $0.id == id }?.label }.joined(separator: "、")
-        }.filter { !$0.isEmpty }
-        if !parts.isEmpty { return parts.joined(separator: "；") }
-      }
-      let picked = prompt.options.first { $0.id == prompt.selectedOptionId }?.label
-      return picked ?? String(localized: "chat.receipt.emptyAnswer", defaultValue: "Empty answer")
-    default: return ""
-    }
   }
 
   // MARK: Pin a sent message
@@ -2227,10 +2102,10 @@ extension ChatViewController: UICollectionViewDelegateFlowLayout {
 
   func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
     switch dataSource.itemIdentifier(for: indexPath) {
-    case .work, .run, .call, .subagent, .agentStarted, .agentMail: return true
+    case .work, .run, .call, .subagents, .subagent, .subagentOf, .agentStarted, .agentMail: return true
     // A live thought opens too, and its words stream in under it.
     case .thoughts: return true
-    case .prompt(let id): return projection.items[id].map(ChatProjection.isWaiting) ?? false
+    case .prompt(let id): return projection.items[id].map { promptLook($0).opens } ?? false
     case .pending(let id): return projection.pending[id].map(Self.isStuck) ?? false
     case .status(let id): return projection.items[id].map { noticeLook($0).opens } ?? false
     case .notice(let id): return projection.items[id].map(dividerOpens) ?? false
@@ -2268,21 +2143,24 @@ extension ChatViewController: UICollectionViewDelegateFlowLayout {
     case .backgroundRun(let id):
       if let run = projection.backgroundRuns[id] { openBackgroundRun(run) }
     case .prompt(let id):
-      if let item = projection.items[id] { presentPrompt(item) }
+      guard let item = projection.items[id] else { return }
+      if ChatProjection.isWaiting(item) { presentPrompt(item) } else { openReceipt(item) }
     case .pending(let id):
       if let send = projection.pending[id] { offerRetry(send) }
     case .status(let id):
       if let item = projection.items[id] { openNotice(item) }
     case .notice(let id):
       if let item = projection.items[id] { openDivider(item) }
-    case .subagent(let itemId, let agentId):
+    case .subagents(let key):
+      followsBottom = false
+      UISelectionFeedbackGenerator().selectionChanged()
+      openRuns[key] = !projection.opened.contains(key)
+      animatesNextChange = true
+      setNeedsUpdateProperties()
+    case .subagent(let itemId, let agentId), .subagentOf(let itemId, let agentId):
       if let agent = subagent(itemId: itemId, agentId: agentId) { openSubagent(agent) }
-    case .agentStarted(let id):
-      if let item = projection.items[id], case .agentStarted(let dispatch, let name, let task) = item.body {
-        openWorker(dispatch, name: name, task: task)
-      }
-    case .agentMail(let id):
-      if let item = projection.items[id] { openAgentMail(item) }
+    case .agentStarted(let id), .agentMail(let id):
+      if let item = projection.items[id] { openMail(item) }
     default:
       break
     }

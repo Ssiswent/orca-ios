@@ -4,7 +4,7 @@
 //
 
 import Foundation
-import GhosttyTerminal
+import OrcaCore
 import UIKit
 
 /// How a custom key is drawn on the bar, apart from what it sends: a label of
@@ -16,10 +16,26 @@ enum KeyboardBarKeyLook: Hashable {
     case picture(String)
 }
 
-/// One key of the keyboard accessory bar, as the settings editor sees it.
-/// Mirrors `TerminalInputAccessoryItem` with a stable string code per case so
-/// the user's arrangement survives in `UserDefaults`.
+/// One key of the terminal's toolbar, as the settings editor sees it, with a
+/// stable string code per case so the user's arrangement survives in
+/// `UserDefaults`.
 enum KeyboardBarKey: Hashable {
+    /// Items that open or do something rather than send a key.
+    enum Action: String, CaseIterable {
+        case dpad, shortcuts, history, commands, photo, file
+    }
+
+    /// What the key shows.
+    enum Glyph {
+        case text(String)
+        case image(UIImage)
+        /// Fills the button.
+        case picture(UIImage)
+    }
+
+    case action(Action)
+    /// A key with its modifiers, such as Ctrl+C or ⇧Tab.
+    case combo(TerminalKeyBytes)
     case esc
     case tab
     case ctrl
@@ -57,6 +73,8 @@ enum KeyboardBarKey: Hashable {
         case .arrowRight: "right"
         case .paste: "paste"
         case .divider: "divider"
+        case let .action(action): "act:\(action.rawValue)"
+        case let .combo(key): "combo:" + Self.encode(key)
         case let .symbol(symbol): "sym:\(symbol)"
         case let .custom(text, .label(label)):
             "custom:" + Self.encode(CustomCode(text: text, label: label))
@@ -67,7 +85,7 @@ enum KeyboardBarKey: Hashable {
         }
     }
 
-    private static func encode(_ custom: CustomCode) -> String {
+    private static func encode(_ custom: some Encodable) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         let data = (try? encoder.encode(custom)) ?? Data()
@@ -102,6 +120,16 @@ enum KeyboardBarKey: Hashable {
         case "paste": self = .paste
         case "divider": self = .divider
         default:
+            if code.hasPrefix("act:") {
+                guard let action = Action(rawValue: String(code.dropFirst(4))) else { return nil }
+                self = .action(action)
+                return
+            }
+            if code.hasPrefix("combo:") {
+                guard let key = try? JSONDecoder().decode(TerminalKeyBytes.self, from: Data(code.dropFirst(6).utf8)) else { return nil }
+                self = .combo(key)
+                return
+            }
             if code.hasPrefix("custom:") {
                 let data = Data(code.dropFirst(7).utf8)
                 guard let custom = try? JSONDecoder().decode(CustomCode.self, from: data),
@@ -125,56 +153,63 @@ enum KeyboardBarKey: Hashable {
         }
     }
 
-    // The accessory bar itself is a software-keyboard fixture, and the
-    // library only defines it off Catalyst; the arrangement store above
-    // still compiles everywhere so settings stay portable.
-    #if !targetEnvironment(macCatalyst)
-        @MainActor
-        var accessoryItem: TerminalInputAccessoryItem {
-            switch self {
-            case .esc: .esc
-            case .tab: .tab
-            case .ctrl: .ctrl
-            case .alt: .alt
-            case .command: .command
-            case .arrowLeft: .arrowLeft
-            case .arrowUp: .arrowUp
-            case .arrowDown: .arrowDown
-            case .arrowRight: .arrowRight
-            case .paste: .paste
-            case .divider: .divider
-            case let .symbol(symbol): .symbol(symbol)
-            case let .custom(text, .label(label)):
-                .symbol(text, presentation: .text(label))
-            case let .custom(text, .systemImage(name)):
-                // A name no SF Symbol answers to (one from a newer system)
-                // shows the text instead of an empty button.
-                if let image = UIImage(systemName: name) {
-                    .symbol(text, presentation: .image(image))
-                } else {
-                    .symbol(text)
-                }
-            case let .custom(text, .picture(name)):
-                if let image = KeyboardBarPictures.image(named: name) {
-                    .symbol(text, presentation: .image(image))
-                } else {
-                    .symbol(text)
-                }
-            }
+    /// The named key this stands for, when it is one: held modifiers join it.
+    var bytes: TerminalKeyBytes? {
+        switch self {
+        case .esc: TerminalKeyBytes(.escape)
+        case .tab: TerminalKeyBytes(.tab)
+        case .arrowLeft: TerminalKeyBytes(.arrowLeft)
+        case .arrowUp: TerminalKeyBytes(.arrowUp)
+        case .arrowDown: TerminalKeyBytes(.arrowDown)
+        case .arrowRight: TerminalKeyBytes(.arrowRight)
+        case let .combo(key): key
+        case let .symbol(text): TerminalKeyBytes(.character(text))
+        case let .custom(text, _): TerminalKeyBytes(.character(text))
+        default: nil
         }
+    }
 
-        /// SF Symbol shown on the bar button, straight from the library's own
-        /// mapping so the editor can never drift from what the bar renders;
-        /// `nil` means the button shows the symbol text itself. A custom key's
-        /// own symbol counts, when this system has it.
-        @MainActor
-        var systemImage: String? {
-            if case let .custom(_, .systemImage(name)) = self {
-                return UIImage(systemName: name) == nil ? nil : name
-            }
-            return accessoryItem.systemImage
+    /// One the reader made, rather than one of the catalog's.
+    var isCustom: Bool {
+        switch self {
+        case .custom: true
+        case .symbol, .combo: !KeyboardBarStore.isInCatalog(self)
+        default: false
         }
-    #endif
+    }
+
+    @MainActor
+    var glyph: Glyph {
+        switch self {
+        case .esc: .text("Esc")
+        case .tab: .text("Tab")
+        case .ctrl: .text("Ctrl")
+        case .alt: .text("Alt")
+        case .command: .text("⌘")
+        case .arrowLeft: .text("←")
+        case .arrowUp: .text("↑")
+        case .arrowDown: .text("↓")
+        case .arrowRight: .text("→")
+        case .paste: .image(Lucide.clipboard.image(size: 20))
+        case .divider: .text("")
+        case .action(.dpad): .image(Lucide.gamepadDirectional.image(size: 20))
+        case .action(.shortcuts): .image(Lucide.listTree.image(size: 20))
+        case .action(.history): .image(Lucide.history.image(size: 20))
+        case .action(.commands): .image(Lucide.squareChevronRight.image(size: 20))
+        case .action(.photo): .image(Lucide.image.image(size: 20))
+        case .action(.file): .image(Lucide.paperclip.image(size: 20))
+        case .combo(TerminalKeyBytes(.backspace)): .image(Lucide.delete.image(size: 20))
+        case let .combo(key): .text(key.barLabel)
+        case let .symbol(text): .text(text)
+        case let .custom(_, .label(label)): .text(label)
+        case let .custom(text, .systemImage(name)):
+            // A name no SF Symbol answers to (one from a newer system)
+            // shows the text instead of an empty button.
+            UIImage(systemName: name).map(Glyph.image) ?? .text(text)
+        case let .custom(text, .picture(name)):
+            KeyboardBarPictures.image(named: name).map(Glyph.picture) ?? .text(text)
+        }
+    }
 
     var displayName: String {
         switch self {
@@ -189,6 +224,13 @@ enum KeyboardBarKey: Hashable {
         case .arrowRight: String(localized: "Right Arrow")
         case .paste: String(localized: "Paste")
         case .divider: String(localized: "Divider")
+        case .action(.dpad): String(localized: "session.terminalToolbar.directionPad", defaultValue: "D-pad")
+        case .action(.shortcuts): String(localized: "session.terminalToolbar.shortcuts", defaultValue: "Shortcuts")
+        case .action(.history): String(localized: "session.terminalToolbar.history", defaultValue: "History")
+        case .action(.commands): String(localized: "session.quickCommandsSheet.title", defaultValue: "Quick Commands")
+        case .action(.photo): String(localized: "session.terminalMoreKeys.photo", defaultValue: "Photo")
+        case .action(.file): String(localized: "session.terminalMoreKeys.file", defaultValue: "File")
+        case let .combo(key): key.barLabel
         case let .symbol(symbol), let .custom(_, .label(symbol)), let .custom(symbol, .systemImage), let .custom(symbol, .picture):
             String(
                 format: NSLocalizedString("Key “%@”", comment: "A symbol key of the accessory bar"),
@@ -225,49 +267,72 @@ final class KeyboardBarStore: ObservableObject {
 
     private static let defaultsKey = "KeyboardBar.enabledKeys"
 
-    /// The library's `TerminalInputAccessoryItem.defaultItems`, spelled in
-    /// codes. Kept in this vocabulary so a persisted arrangement and the
-    /// default one load through the same path.
-    private static let defaultCodes = [
-        "esc", "tab", "ctrl", "alt", "command", "divider",
-        "left", "up", "down", "right", "divider",
-        "sym:|", "sym:/", "sym:~", "sym:-", "sym:_",
-        "sym:`", "sym:'", "sym:\"", "paste",
+    private static let customKey = "KeyboardBar.customKeys"
+
+    private static let defaultCodes = ["ctrl", "esc", "tab", "act:dpad", "act:shortcuts", "paste", "act:history"]
+
+    private nonisolated static let namedKeys: [TerminalKeyBytes.Name] = [
+        .enter, .space, .backspace, .delete, .insert, .home, .end, .pageUp, .pageDown,
     ]
 
     /// Every non-divider key the editor offers, in the order the "more keys"
     /// list presents them. Keys already on the bar are filtered out.
-    private static let catalog: [KeyboardBarKey] = [
-        .esc, .tab, .ctrl, .alt, .command,
-        .arrowLeft, .arrowUp, .arrowDown, .arrowRight, .paste,
-    ] + [
-        "|", "/", "~", "-", "_", "`", "'", "\"",
-        ";", ":", ",", ".", "=", "+", "*", "&",
-        "[", "]", "{", "}", "(", ")", "<", ">",
-        "?", "!", "@", "#", "$", "%", "^", "\\",
-    ].map(KeyboardBarKey.symbol)
+    private nonisolated static let catalog: [KeyboardBarKey] =
+        [.ctrl, .esc, .tab, .action(.dpad), .action(.shortcuts), .paste, .action(.history), .action(.commands),
+         .action(.photo), .action(.file), .alt, .command,
+         .arrowLeft, .arrowUp, .arrowDown, .arrowRight, .combo(TerminalKeyBytes(.tab, .shift))]
+        + namedKeys.map { .combo(TerminalKeyBytes($0)) }
+        + ["c", "d", "l", "z", "r", "a", "e", "w", "u"].compactMap {
+            TerminalKeyBytes(.character($0), .control).map(KeyboardBarKey.combo)
+        }
+        + TerminalKeyBytes.Name.function.map { .combo(TerminalKeyBytes($0)) }
+        + [
+            "|", "/", "~", "-", "_", "`", "'", "\"",
+            ";", ":", ",", ".", "=", "+", "*", "&",
+            "[", "]", "{", "}", "(", ")", "<", ">",
+            "?", "!", "@", "#", "$", "%", "^", "\\",
+        ].map(KeyboardBarKey.symbol)
+
+    nonisolated static func isInCatalog(_ key: KeyboardBarKey) -> Bool {
+        catalog.contains(key)
+    }
+
+    /// The keys the reader made, on the bar or not.
+    @Published private(set) var customKeys: [KeyboardBarKey]
 
     private init() {
         let codes = UserDefaults.standard.stringArray(forKey: Self.defaultsKey)
             ?? Self.defaultCodes
-        entries = codes.compactMap(KeyboardBarKey.init(code:)).map(Entry.init(key:))
+        let bar = codes.compactMap(KeyboardBarKey.init(code:))
+        entries = bar.map(Entry.init(key:))
+        var custom = (UserDefaults.standard.stringArray(forKey: Self.customKey) ?? []).compactMap(KeyboardBarKey.init(code:))
+        for key in bar where key.isCustom && !custom.contains(key) { custom.append(key) }
+        customKeys = custom
     }
 
-    /// Puts the arrangement on a terminal, if it changed. The bar is a
-    /// software-keyboard fixture: a Mac has nothing to hang it on, and the
-    /// library defines none there, so this is the one place that knows.
-    func apply(to terminal: TerminalViewState) {
-        #if !targetEnvironment(macCatalyst)
-            let items = entries.map(\.key.accessoryItem)
-            if terminal.inputAccessoryItems != items {
-                terminal.inputAccessoryItems = items
-            }
-        #endif
+    /// Whether the agent's keys for what it is doing join the toolbar.
+    static let smartRailKey = "KeyboardBar.agentKeys"
+
+    static var showsAgentKeys: Bool {
+        UserDefaults.standard.object(forKey: smartRailKey) as? Bool ?? true
     }
 
-    /// Catalog keys not currently on the bar. Dividers and free-form custom
-    /// keys are not listed — they are added through their own controls and
-    /// simply disappear when removed.
+    /// Keeps a key the reader made, off the bar until it is added there.
+    func addCustom(_ key: KeyboardBarKey) {
+        guard !customKeys.contains(key) else { return }
+        customKeys.append(key)
+        persist()
+    }
+
+    /// Deletes a key the reader made, from the bar too.
+    func deleteCustom(_ key: KeyboardBarKey) {
+        customKeys.removeAll { $0 == key }
+        entries.removeAll { $0.key == key }
+        persist()
+    }
+
+    /// Catalog keys not currently on the bar. Dividers are added through
+    /// their own control and simply disappear when removed.
     var availableKeys: [KeyboardBarKey] {
         let enabled = Set(entries.map(\.key))
         return Self.catalog.filter { !enabled.contains($0) }
@@ -290,6 +355,7 @@ final class KeyboardBarStore: ObservableObject {
     func add(_ key: KeyboardBarKey) {
         guard key == .divider || !entries.contains(where: { $0.key == key }) else { return }
         entries.append(Entry(key: key))
+        if key.isCustom, !customKeys.contains(key) { customKeys.append(key) }
         persist()
     }
 
@@ -298,6 +364,18 @@ final class KeyboardBarStore: ObservableObject {
     func replace(_ entry: Entry, with key: KeyboardBarKey) {
         guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { return }
         entries[index] = Entry(key: key)
+        if let old = customKeys.firstIndex(of: entry.key) {
+            if key.isCustom { customKeys[old] = key } else { customKeys.remove(at: old) }
+        } else if key.isCustom {
+            customKeys.append(key)
+        }
+        persist()
+    }
+
+    /// The same for a key that is not on the bar.
+    func replaceCustom(_ key: KeyboardBarKey, with next: KeyboardBarKey) {
+        guard let index = customKeys.firstIndex(of: key) else { return }
+        customKeys[index] = next
         persist()
     }
 
@@ -310,8 +388,18 @@ final class KeyboardBarStore: ObservableObject {
 
     private func persist() {
         UserDefaults.standard.set(entries.map(\.key.code), forKey: Self.defaultsKey)
-        KeyboardBarPictures.removeAll(except: Set(entries.compactMap { entry in
-            if case let .custom(_, .picture(name)) = entry.key { name } else { nil }
+        UserDefaults.standard.set(customKeys.map(\.code), forKey: Self.customKey)
+        KeyboardBarPictures.removeAll(except: Set((entries.map(\.key) + customKeys).compactMap { key in
+            if case let .custom(_, .picture(name)) = key { name } else { nil }
         }))
+    }
+}
+
+extension TerminalKeyBytes {
+    /// The label a narrow key has room for: `⌃C`, `⇧Tab`.
+    var barLabel: String {
+        if modifiers == .control, case .character = key { return "⌃" + String(label.dropFirst(5)) }
+        if modifiers == .shift { return "⇧" + String(label.dropFirst(6)) }
+        return label
     }
 }

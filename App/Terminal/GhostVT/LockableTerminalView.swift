@@ -59,20 +59,22 @@ final class LockableTerminalView: TerminalView {
         }
     }
 
-    /// Set on a tab whose shell runs on another device: a dropped file is
-    /// copied there and its path on that device is what gets pasted
-    /// (`TerminalDropDelegate`), since no path on this one means anything
-    /// to that shell. Answers in order, nil for a file that did not get
-    /// there.
-    var uploadDroppedFiles: (@MainActor ([URL]) async -> [String?])?
+    /// Takes what a drop carries: the shell is on another device, so files
+    /// are copied there first and their paths there are what gets pasted.
+    var onDrop: (@MainActor ([NSItemProvider]) -> Void)?
 
-    /// Told the paths a drop pasted (`TerminalDropDelegate`), in drop
-    /// order, so the tab can offer them again (`TabAttributes.droppedFiles`).
-    var onDroppedPaths: (@MainActor ([String]) -> Void)?
+    /// Takes a paste, from the menu, the edit action or ⌘V.
+    var onPaste: (@MainActor () -> Void)?
 
-    /// Waits for the tab's connection before a drop pastes, since a paste
-    /// sent while it connects goes nowhere. False when the wait is given up.
-    var awaitConnection: (@MainActor () async -> Bool)?
+    /// The keyboard came to this view, or left it.
+    var onFocusChange: (@MainActor () -> Void)?
+
+    var onBarVisibilityChange: (@MainActor () -> Void)?
+
+    var onOpenURL: (@MainActor (URL) -> Void)?
+
+    /// Whether a tap was for something other than the keyboard.
+    var onTap: (@MainActor (CGPoint) -> Bool)?
 
     /// The terminal's width in columns, nil before the surface reported
     /// one. Copy as One Line reads where a row ends against it.
@@ -96,8 +98,16 @@ final class LockableTerminalView: TerminalView {
             if became {
                 installCursorAccessories()
                 updateCursorAccessories()
+                onFocusChange?()
             }
             return became
+        }
+
+        @discardableResult
+        override func resignFirstResponder() -> Bool {
+            let resigned = super.resignFirstResponder()
+            if resigned { onFocusChange?() }
+            return resigned
         }
     #endif
 
@@ -155,7 +165,7 @@ final class LockableTerminalView: TerminalView {
     /// them. When each of those recomputed the answer, a stale reading of
     /// the keys took the bar out from under the onscreen keyboard
     /// mid-sentence, at the moment some unrelated default was written.
-    private var barHiddenForHardwareKeyboard = false
+    private(set) var barHiddenForHardwareKeyboard = false
 
     private var observesHardwareKeyboard = false
 
@@ -288,6 +298,7 @@ final class LockableTerminalView: TerminalView {
             && !Self.softwareKeysOnScreen
         guard hides != barHiddenForHardwareKeyboard else { return }
         barHiddenForHardwareKeyboard = hides
+        onBarVisibilityChange?()
         guard isFirstResponder else { return }
         AppLog.info(.keyboard, "accessory bar \(hides ? "hidden" : "shown") (\(reason))")
         reloadInputViews()
@@ -330,7 +341,7 @@ final class LockableTerminalView: TerminalView {
     /// the pane's lock capsule still announces that state beside it.
     private func updateAccessibility() {
         isAccessibilityElement = !isInteractionLocked
-        accessibilityLabel = String(localized: "Terminal")
+        accessibilityLabel = String(localized: "session.terminal.inputLabel", defaultValue: "Terminal input")
         // Only the keyboard lock can be read here — the interaction lock
         // removes the element above. `TabLock` owns the wording the badge
         // and the capsule already speak.
@@ -365,10 +376,10 @@ final class LockableTerminalView: TerminalView {
                     continue
                 }
             #endif
-            if let key = press.key, isRemotePaste(key) {
+            if let key = press.key, isPaste(key) {
                 remaining.remove(press)
                 interceptedPresses.insert(press)
-                pasteThroughUpload()
+                onPaste?()
                 continue
             }
         }
@@ -479,42 +490,42 @@ final class LockableTerminalView: TerminalView {
         }
     #endif
 
-    // MARK: - Paste on a remote tab
+    // MARK: - Paste
 
-    /// A paste whose pasteboard holds a file — a screenshot, a photo, a
-    /// file copied in Finder or Files — goes the way a drop does on a remote
-    /// tab: copied to that device on the transfer pill, its path there
-    /// pasted when it lands. The library would stage it here and paste a
-    /// path on this device, which the shell over there cannot open. Text
-    /// stays the library's paste.
-    override func paste(_ sender: Any?) {
-        guard uploadDroppedFiles != nil, TerminalDropDelegate.pasteNeedsUpload() else {
-            super.paste(sender)
-            return
+    /// What a copied selection is put on the pasteboard as.
+    var copies: (@MainActor (String) -> String)?
+
+    /// The library copies; what it wrote is then put right, and the reader told.
+    override func copySelectedTextToPasteboard() -> Bool {
+        guard super.copySelectedTextToPasteboard(), let text = UIPasteboard.general.string else {
+            Toast.shared.show(
+                String(localized: "session.useAccessorySelection.copyFailed", defaultValue: "Couldn't copy"), kind: .error)
+            return false
         }
-        pasteThroughUpload()
+        if let copied = copies?(text), copied != text { UIPasteboard.general.string = copied }
+        Toast.shared.show(String(localized: "common.copied", defaultValue: "Copied"))
+        return true
     }
 
-    private func pasteThroughUpload() {
-        AppLog.info(.drop, "paste on a remote tab: copying the pasteboard's files over")
-        TerminalDropDelegate.deliver(UIPasteboard.general.itemProviders, to: self)
+    /// The library would stage a copied file here and paste a path on this
+    /// device, which the shell over there cannot open.
+    override func paste(_ sender: Any?) {
+        guard let onPaste else { return super.paste(sender) }
+        onPaste()
     }
 
-    /// ⌘V reaches ghostty's paste binding, which reads text only — an image
-    /// on the pasteboard pasted nothing, a copied file pasted its path here.
-    private func isRemotePaste(_ key: UIKey) -> Bool {
-        uploadDroppedFiles != nil
+    private func isPaste(_ key: UIKey) -> Bool {
+        onPaste != nil
             && key.modifierFlags.intersection([.command, .control, .alternate, .shift]) == .command
             && key.charactersIgnoringModifiers.lowercased() == "v"
-            && TerminalDropDelegate.pasteNeedsUpload()
     }
 
     #if !targetEnvironment(macCatalyst)
-        /// The touch menu's Paste calls the library's paste directly, past
-        /// `paste(_:)`; on a remote tab it is swapped for one that goes
-        /// through the override.
+        /// The touch menu's Copy and Paste call the library's own directly;
+        /// on a remote tab they are swapped for ones that go through the
+        /// overrides.
         override func touchMenuItems(for context: TerminalTouchMenuContext) -> [UIMenuElement] {
-            var items = routingPaste(super.touchMenuItems(for: context))
+            var items = routingClipboard(super.touchMenuItems(for: context))
             let find = UIAction(
                 title: String(localized: "Find…"),
                 image: UIImage(systemName: "magnifyingglass"),
@@ -532,7 +543,7 @@ final class LockableTerminalView: TerminalView {
         /// after Copy, and one that is a web link, and nothing else, gets
         /// Open Link after that.
         override func touchSelectionMenuItems(for context: TerminalTouchSelectionMenuContext) -> [UIMenuElement] {
-            var items = routingPaste(super.touchSelectionMenuItems(for: context))
+            var items = routingClipboard(super.touchSelectionMenuItems(for: context))
             var extras: [UIMenuElement] = []
             if let line = OneLineText.join(context.selectedText, columns: terminalColumns?()) {
                 extras.append(UIAction(
@@ -548,8 +559,8 @@ final class LockableTerminalView: TerminalView {
                     title: String(localized: "Open Link"),
                     image: UIImage(systemName: "safari"),
                     identifier: UIAction.Identifier("ighostvt.openLink"),
-                ) { _ in
-                    UIApplication.shared.open(url)
+                ) { [weak self] _ in
+                    self?.onOpenURL?(url)
                 })
             }
             let selection = context.selectedText
@@ -595,27 +606,39 @@ final class LockableTerminalView: TerminalView {
             return url
         }
 
-        private func routingPaste(_ items: [UIMenuElement]) -> [UIMenuElement] {
-            guard uploadDroppedFiles != nil else { return items }
+        private func routingClipboard(_ items: [UIMenuElement]) -> [UIMenuElement] {
+            guard onPaste != nil else { return items }
             return items.map { element in
                 if let menu = element as? UIMenu {
-                    return menu.replacingChildren(routingPaste(menu.children))
+                    return menu.replacingChildren(routingClipboard(menu.children))
                 }
                 guard let action = element as? UIAction,
-                      action.identifier.rawValue == "terminal.paste"
+                      ["terminal.paste", "terminal.copy"].contains(action.identifier.rawValue)
                 else { return element }
+                let copies = action.identifier.rawValue == "terminal.copy"
                 return UIAction(
                     title: action.title,
                     image: action.image,
                     identifier: action.identifier,
                 ) { [weak self] _ in
-                    self?.paste(nil)
+                    if copies { _ = self?.copySelectedTextToPasteboard() } else { self?.paste(nil) }
                 }
             }
         }
     #endif
 
     #if !targetEnvironment(macCatalyst)
+        /// A tap on a link opens it, and is not a click or a tap for the
+        /// keyboard. Asked as the tap is recognised, before the library acts.
+        override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            if let tap = gestureRecognizer as? UITapGestureRecognizer, tap.numberOfTapsRequired == 1, tap.view === self,
+               surface?.hasSelection() != true, onTap?(tap.location(in: self)) == true
+            {
+                return false
+            }
+            return super.gestureRecognizerShouldBegin(gestureRecognizer)
+        }
+
         /// The library's tap path calls this after the tap's click has been
         /// sent; only the keyboard raise/dismiss is ours to swallow. On
         /// Catalyst there is no software keyboard and no such member.
