@@ -611,7 +611,16 @@ extension HostAPI {
   public func accounts() async throws -> AccountsSnapshot {
     let result = try await connection.request("accounts.list", [:])
     // Some hosts wrap the snapshot; older ones return it bare.
-    return AccountsSnapshot(result["snapshot"] ?? result)
+    let snapshot = result["snapshot"] ?? result
+    answers?.save(snapshot, as: Self.accountsAnswer)
+    return AccountsSnapshot(snapshot)
+  }
+
+  private static let accountsAnswer = "accounts"
+
+  /// The accounts as last read, without the numbers: those belong to the moment they were read.
+  public func savedAccounts() -> AccountsSnapshot? {
+    answers?.saved(Self.accountsAnswer).map { AccountsSnapshot($0).withoutUsage }
   }
 
   /// Accounts and limits as they change, starting with where they stand. Resumes by itself over a reconnect.
@@ -622,7 +631,11 @@ extension HostAPI {
         var reader = AccountsStream()
         do {
           for try await payload in subscription.events {
-            if let update = reader.read(payload) { continuation.yield(update) }
+            guard let update = reader.read(payload) else { continue }
+            if case .snapshot = update, payload["type"]?.stringValue != "usageDelta", let snapshot = payload["snapshot"] {
+              answers?.save(snapshot, as: Self.accountsAnswer)
+            }
+            continuation.yield(update)
           }
           continuation.finish()
         } catch {

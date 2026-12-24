@@ -66,8 +66,12 @@ public final class HostSession {
   public private(set) var verdict = ConnectionVerdict.dialing(.connecting)
   /// The device id this connection signed in with, once the desktop has taken this phone's own key.
   public private(set) var signedInDeviceId: String?
-  /// The user hung up on this desktop; it stays down until they connect again.
+  /// The user hung up on this desktop, or it waits its turn; it stays down until they connect again or open it.
   public private(set) var isHeldByUser = false
+  /// Down only because others were used more recently (`AutoConnect`).
+  public private(set) var isWaiting = false
+  /// The state or the count of failed dials changed.
+  @ObservationIgnored public var onConnectionChange: (() -> Void)?
 
   /// The desktop's own Orca update, and its agent CLIs', as this phone follows them.
   @ObservationIgnored public private(set) lazy var orcaUpdate = HostOrcaUpdate(connection: api.connection)
@@ -117,7 +121,7 @@ public final class HostSession {
     let key = host.deviceKey
     api = HostAPI(
       connection: OrcaConnection(configuration: configuration, dialer: dialer),
-      clientId: key?.state == .active ? key?.deviceId ?? clientId : clientId)
+      clientId: key?.state == .active ? key?.deviceId ?? clientId : clientId, answers: HostAnswers(hostId: host.id.uuidString))
     if let persist {
       keeper = HostPathKeeper(
         connection: api.connection, dialer: dialer, host: { [weak self] in self?.host ?? host }, save: { _ = await persist($0) })
@@ -183,7 +187,7 @@ public final class HostSession {
       }
     })
     tasks.append(Task { [weak self] in
-      await connection.start()
+      if self?.isHeldByUser != true { await connection.start() }
       for await state in await connection.states() {
         guard let self else {
           return
@@ -296,13 +300,39 @@ public final class HostSession {
   public func connect() {
     guard isHeldByUser else { return }
     isHeldByUser = false
-    keeper?.setForeground(true)
+    isWaiting = false
+    keeper?.setForeground(botGroupsForeground)
     let connection = api.connection
-    Task { await connection.connect() }
+    Task {
+      await connection.connect()
+      // One that waited its turn was never started.
+      await connection.start()
+    }
     updateVerdict()
   }
 
+  /// Leaves the desktop undialed until its turn comes or a page of it opens. Only before `start()`.
+  public func waitForTurn() {
+    guard tasks.isEmpty else { return }
+    isHeldByUser = true
+    isWaiting = true
+    updateVerdict()
+  }
+
+  /// How the desktop stands for `AutoConnect`; nil once the user hung up on it.
+  public var turn: AutoConnect.Host? {
+    guard !isHeldByUser || isWaiting else { return nil }
+    let refused = connectionState == .authFailed || [.hostOffline, .signedOut, .credentialRefused].contains(health.relay)
+    return AutoConnect.Host(
+      id: host.id, lastUsed: max(host.lastConnectedAt ?? host.pairedAt, host.pairedAt), connected: connectionState == .connected,
+      dialing: connectionState == .connecting || connectionState == .handshaking, refused: refused,
+      attempts: health.reconnectAttempts,
+      patience: host.relay != nil
+        ? ReconnectSchedule.attemptLimit : lastConnectedAt == nil ? AutoConnect.coldPatience : AutoConnect.knownPatience)
+  }
+
   private func updateVerdict() {
+    defer { onConnectionChange?() }
     let actual = isHeldByUser
       ? ConnectionVerdict.disconnected
       : .classify(state: connectionState, health: health, endpoint: host.endpoint, lastConnectedAt: lastConnectedAt)
@@ -333,6 +363,7 @@ public final class HostSession {
     savedBots = nil
     chatStatuses = [:]
     cache.remove()
+    api.answers?.removeAll()
   }
 
   /// Whether this app and the desktop can work together; compatible until the desktop has said otherwise.

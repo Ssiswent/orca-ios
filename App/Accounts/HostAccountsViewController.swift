@@ -41,6 +41,7 @@ final class HostAccountsViewController: UIViewController {
   override func viewDidLoad() {
     super.viewDidLoad()
     view.backgroundColor = Palette.bgBase
+    snapshot = session.api.savedAccounts()
     title = String(localized: "accounts.screen.title", defaultValue: "Accounts")
     navigationItem.largeTitleDisplayMode = .never
     refreshItem = UIBarButtonItem(

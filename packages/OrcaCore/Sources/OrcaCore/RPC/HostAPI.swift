@@ -125,10 +125,13 @@ public struct HostAPI: Sendable {
   /// Names the phone as a terminal viewer and input driver: this install's id, or the id the host gave
   /// this device when it signs in with its own key, by which the host names that socket.
   public let clientId: String
+  /// Where answers worth showing again are kept; nil keeps none.
+  public let answers: HostAnswers?
 
-  public init(connection: OrcaConnection, clientId: String) {
+  public init(connection: OrcaConnection, clientId: String, answers: HostAnswers? = nil) {
     self.connection = connection
     self.clientId = clientId
+    self.answers = answers
   }
 
   var client: JSONValue {

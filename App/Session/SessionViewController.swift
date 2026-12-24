@@ -100,6 +100,7 @@ final class SessionViewController: UIViewController, DetailPage {
 
   override func viewDidLoad() {
     super.viewDidLoad()
+    session.connect()
     view.backgroundColor = Palette.bgBase
     navigationItem.largeTitleDisplayMode = .never
     // Built as it opens: its toggles read their current state.

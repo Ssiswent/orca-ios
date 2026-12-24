@@ -48,11 +48,18 @@ final class AppModel {
       credentialsUnavailable = true
     }
     loaded = true
-    for host in hosts { startSession(for: host) }
+    let fresh = hosts.filter { sessions[$0.id] == nil }.map(makeSession)
+    let turns = Set(admitted())
+    for session in fresh {
+      if !turns.contains(session.host.id) { session.waitForTurn() }
+      session.start()
+    }
     network.start { [weak self] in
       guard let self, foreground else { return }
       for session in sessions.values { session.revive(.networkChange) }
     }
+    // Two weeks without a write means nothing here has been opened in as long.
+    Task.detached(priority: .background) { FrameCache.removeStale() }
   }
 
   /// Hosts in the official Desktops order: the most recently paired first.
@@ -88,6 +95,7 @@ final class AppModel {
     await PushCenter.shared.unregister(removed: id)
     hosts = try await store.remove(id)
     sessions.removeValue(forKey: id)?.stop()
+    takeTurns()
     // A removed host's history goes with it, as the official discardConnectionLogs.
     PersistedConnectionLog.shared.discard(hostId: id.uuidString)
     FrameCache.removeAll(containing: id.uuidString)
@@ -136,8 +144,31 @@ final class AppModel {
     DeviceLabel.resolve(deviceName: UIDevice.current.name, isPad: UIDevice.current.userInterfaceIdiom == .pad)
   }
 
+  // MARK: Whose turn it is to be dialed
+
+  @ObservationIgnored private var autoConnect = AutoConnect()
+  @ObservationIgnored private var turnsQueued = false
+
+  private func admitted() -> [PairedHost.ID] {
+    autoConnect.admit(sessions.values.compactMap(\.turn), online: network.online)
+  }
+
+  /// Dials the next desktop when one in front of it isn't answering. One already dialed stays so.
+  private func takeTurns() {
+    guard !turnsQueued else { return }
+    turnsQueued = true
+    Task {
+      turnsQueued = false
+      for id in admitted() where sessions[id]?.isWaiting == true { sessions[id]?.connect() }
+    }
+  }
+
   private func startSession(for host: PairedHost) {
     guard sessions[host.id] == nil else { return }
+    makeSession(for: host).start()
+  }
+
+  private func makeSession(for host: PairedHost) -> HostSession {
     let (id, pairedAt, store) = (host.id, host.pairedAt, store)
     let session = HostSession(host: host, clientId: clientId, deviceLabel: Self.deviceLabel) { [weak self] edit in
       guard let updated = try? await store.change(id, pairedAt: pairedAt, edit) else { return false }
@@ -146,7 +177,8 @@ final class AppModel {
     }
     sessions[host.id] = session
     session.setForeground(foreground)
-    session.start()
+    session.onConnectionChange = { [weak self] in self?.takeTurns() }
+    return session
   }
 
   private func adopt(_ updated: [PairedHost], for id: PairedHost.ID) {
@@ -162,6 +194,8 @@ final class NetworkWatcher {
   private let monitor = NWPathMonitor()
   private var last: State?
   private var started = false
+  /// True until the system says otherwise.
+  var online: Bool { last?.online ?? true }
 
   private struct State: Equatable {
     var online: Bool

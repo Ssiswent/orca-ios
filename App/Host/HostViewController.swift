@@ -44,6 +44,7 @@ final class HostViewController: UIViewController {
 
   override func viewDidLoad() {
     super.viewDidLoad()
+    session.connect()
     view.backgroundColor = Palette.bgBase
     navigationItem.largeTitleDisplayMode = .always
     navigationItem.rightBarButtonItem = UIBarButtonItem(

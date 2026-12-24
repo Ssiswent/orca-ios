@@ -25,6 +25,20 @@ public final class FrameCache: @unchecked Sendable {
     }
   }
 
+  /// Stored answers of any younger age still paint; this bounds what a forgotten one leaves.
+  static let keptFor: TimeInterval = 14 * 24 * 60 * 60
+
+  /// Drops what hasn't been written for two weeks.
+  public static func removeStale(now: Date = Date()) {
+    let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+    for file in files {
+      guard let written = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+        now.timeIntervalSince(written) > keptFor
+      else { continue }
+      try? FileManager.default.removeItem(at: file)
+    }
+  }
+
   public init(name: String, maxBytes: Int = 3 * 1024 * 1024) {
     let folder = Self.folder
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
