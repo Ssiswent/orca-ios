@@ -102,7 +102,10 @@ final class TasksViewController: UIViewController {
   /// The search as typed: For you filters by it, the other tabs send it.
   private var typed = ""
   private var hiddenSources = Set((UserDefaults.standard.stringArray(forKey: hiddenSourcesKey) ?? []).compactMap(TaskProvider.init))
-  private var repos: [TaskRepo] = []
+  private var desktopRepos: [TaskRepo] = []
+  /// Those of the servers behind the desktop.
+  private var serverRepos: [TaskRepo] = []
+  private var repos: [TaskRepo] { TaskRepo.onePerProject(desktopRepos + serverRepos) }
   /// Empty: every repository.
   private var selectedRepoIds: Set<String> = []
 
@@ -285,6 +288,7 @@ final class TasksViewController: UIViewController {
       string: "● ", attributes: [.foregroundColor: status.dot, .font: UIFont.systemFont(ofSize: 11)])
     subtitle.append(NSAttributedString(string: session.name, attributes: [.foregroundColor: Palette.textSecondary]))
     navigationItem.attributedSubtitle = AttributedString(subtitle)
+    readServerRepos()
     if isConnected, isSupported {
       if !hydrationTried {
         hydrate()
@@ -311,7 +315,7 @@ final class TasksViewController: UIViewController {
   private func hydrate() {
     hydrationTried = true
     hydrating = true
-    let api = session.api.keeping(TaskFeed.view)
+    let api = feed.api.keeping(TaskFeed.view)
     Task {
       async let settings = try? api.taskHydration()
       async let linear = try? api.linearAccount()
@@ -329,13 +333,13 @@ final class TasksViewController: UIViewController {
 
   /// Shows the lists as they were last read, until the computer answers or while it is away.
   private func restore() {
-    guard hydration == nil, let kept = session.api.kept(TaskFeed.view) else { return }
+    guard hydration == nil, let kept = feed.api.kept(TaskFeed.view) else { return }
     Task {
       guard let saved = try? await kept.taskHydration(), hydration == nil else { return }
       apply(saved)
       linearAccount = try? await kept.linearAccount()
       setJira(try? await kept.jiraAccount())
-      if repos.isEmpty { repos = (try? await kept.taskRepos()) ?? [] }
+      if desktopRepos.isEmpty { desktopRepos = (try? await kept.taskRepos()) ?? [] }
       if feed.query != taskQuery { feed.show(taskQuery) }
       updateChrome()
       rebuildSections()
@@ -369,7 +373,7 @@ final class TasksViewController: UIViewController {
   private func loadLinearTeams(force: Bool = false) async {
     guard let account = linearAccount, account.connected, force || teamsWorkspace != .some(account.selectedWorkspaceId) else { return }
     let workspace = account.selectedWorkspaceId
-    let teams = (try? await session.api.linearTeams(workspaceId: workspace)) ?? []
+    let teams = (try? await feed.api.linearTeams(workspaceId: workspace)) ?? []
     guard workspace == linearAccount?.selectedWorkspaceId else { return }
     linearTeams = teams
     teamsWorkspace = .some(workspace)
@@ -392,14 +396,14 @@ final class TasksViewController: UIViewController {
     }
     guard next != resume else { return }
     resume = next
-    let api = session.api
+    let api = feed.api
     Task { try? await api.setTaskResumeState(next) }
   }
 
   /// Saves a task preference on the desktop (`settings.update`); the local view has already changed.
   private func persistSetting(_ key: String, _ value: JSONValue) {
     guard hydration != nil else { return }
-    let api = session.api
+    let api = feed.api
     Task { try? await api.updateTaskSettings([key: value]) }
   }
 
@@ -917,7 +921,7 @@ final class TasksViewController: UIViewController {
               "", String(localized: "tasks.filterSheet.gitlabInboxDefault", defaultValue: "Default checkout"),
               repos.first?.displayName
             )
-          ] + repos.map { ($0.id, $0.displayName, $0.connectionId == nil ? nil : "SSH") }
+          ] + repos.map { ($0.id, $0.displayName, self.place(of: $0)) }
         return [
           TaskSheetSection(
             header: String(localized: "tasks.filterSheet.gitlabInboxScope", defaultValue: "All todos for the selected account"),
@@ -963,7 +967,7 @@ final class TasksViewController: UIViewController {
   }
 
   private func checkJira() {
-    let api = session.api
+    let api = feed.api
     Task {
       do {
         setJira(try await api.jiraAccount())
@@ -977,7 +981,7 @@ final class TasksViewController: UIViewController {
   }
 
   private func connect(_ source: TaskProvider) {
-    let api = session.api
+    let api = feed.api
     let sheet = TaskConnectViewController.sheet(provider: source) { values in
       if source == .jira {
         try await api.connectJira(siteUrl: values[0], email: values[1], apiToken: values[2])
@@ -1020,7 +1024,7 @@ final class TasksViewController: UIViewController {
       ) { [weak self] in self?.setRepoSelection([]) }
       let each = self.repos.map { repo in
         TaskSheetRow(
-          title: repo.displayName, subtitle: repo.connectionId == nil ? nil : "SSH",
+          title: repo.displayName, subtitle: self.place(of: repo),
           selected: self.selectedRepoIds.contains(repo.id), dot: Self.repoColor(repo)
         ) { [weak self] in
           guard let self else { return }
@@ -1113,7 +1117,7 @@ final class TasksViewController: UIViewController {
   private func selectLinearWorkspace(_ id: String) {
     linearAccount?.selectedWorkspaceId = id
     selectedTeamIds = []
-    let api = session.api
+    let api = feed.api
     Task {
       do {
         try await api.selectLinearWorkspace(id)
@@ -1224,11 +1228,11 @@ final class TasksViewController: UIViewController {
 
   /// The host owns the preference: write it, reread the repositories, then the list.
   private func setIssueSource(repoId: String, origin: Bool) {
-    let api = session.api
+    let api = feed.api
     Task {
       do {
         try await api.setIssueSourcePreference(repoId: repoId, origin ? "origin" : "upstream")
-        repos = (try? await api.taskRepos()) ?? repos
+        await rereadRepos(repoId)
         reloadSheets()
         reload(force: true)
       } catch {
@@ -1254,7 +1258,7 @@ final class TasksViewController: UIViewController {
     guard !projectsLoading else { return }
     projectsLoading = true
     projectSheet?.reload()
-    let api = session.api
+    let api = feed.api
     Task {
       do {
         let (projects, failures) = try await api.githubProjects()
@@ -1398,7 +1402,7 @@ final class TasksViewController: UIViewController {
       (projectSheet ?? self as UIViewController).alert("Expected a project URL or owner/number.")
       return
     }
-    let api = session.api
+    let api = feed.api
     Task {
       do {
         let resolved = try await api.resolveGitHubProject(trimmed, host: parsed.host)
@@ -1411,7 +1415,7 @@ final class TasksViewController: UIViewController {
 
   /// Opens a project on its remembered table view, or the view a URL named; else asks which view, as desktop does.
   private func selectProject(_ ref: GitHubProjectRef, viewNumber: Int? = nil) {
-    let api = session.api
+    let api = feed.api
     loading = true
     projectError = nil
     showState()
@@ -1559,7 +1563,7 @@ final class TasksViewController: UIViewController {
   // MARK: New issue
 
   private func newIssue() {
-    let api = session.api
+    let api = feed.api
     let sources = createSources
     // The list may not have read the projects yet (or the read failed); read them now rather than ignore the tap.
     if sources.contains(where: { $0 != .linear }), repos.isEmpty {
@@ -1578,7 +1582,7 @@ final class TasksViewController: UIViewController {
           selected: teams.first { selectedTeamIds.contains($0.id) }?.id)
       }
       return .init(
-        provider: source, targets: repos.map { .init(id: $0.id, label: $0.displayName, detail: nil) },
+        provider: source, targets: repos.map { .init(id: $0.id, label: $0.displayName, detail: self.place(of: $0)) },
         selected: repos.first { selectedRepoIds.contains($0.id) }?.id)
     }
     guard !choices.isEmpty else { return }
@@ -1592,7 +1596,7 @@ final class TasksViewController: UIViewController {
       },
       setIssueSource: { [weak self] repoId, origin in
         try await api.setIssueSourcePreference(repoId: repoId, origin ? "origin" : "upstream")
-        if let repos = try? await api.taskRepos() { self?.repos = repos }
+        await self?.rereadRepos(repoId)
       }
     ) { [weak self] provider, target, title, body in
       if provider == .linear {
@@ -1637,7 +1641,7 @@ final class TasksViewController: UIViewController {
   }
 
   private func refresh() {
-    let api = session.api
+    let api = feed.api
     repoSlugs = nil
     reload(force: true)
     Task {
@@ -1709,13 +1713,61 @@ final class TasksViewController: UIViewController {
     return picked.isEmpty ? repos : picked
   }
 
+  private var servers: [HostSession] {
+    guard session.server == nil, isConnected else { return [] }
+    return HostServers.shown(session).compactMap { $0.relay == .ready ? session.session(forServer: $0.id) : nil }
+  }
+
+  private var serversAnswered: Bool { servers.allSatisfy { !$0.repos.isEmpty || $0.hasLiveWorktrees } }
+
+  /// A server's projects join the lists once it has named them, which reads the lists again.
+  private func readServerRepos() {
+    // While the desktop is away the rows stay as they are.
+    guard isConnected else { return }
+    let servers = servers
+    for server in servers { Task { server.start() } }
+    let next = servers.flatMap(\.taskRepos)
+    guard next != serverRepos else { return }
+    let before = queriedRepos.map(\.id)
+    serverRepos = next
+    feed.routes.set(Dictionary(next.compactMap { repo in repo.server.map { (repo.id, $0) } }, uniquingKeysWith: { first, _ in first }))
+    repoSlugs = nil
+    guard loadedKey != nil, openBoard == nil, queriedRepos.map(\.id) != before else { return }
+    Task { reload() }
+  }
+
+  /// The machine a project is on, named once the lists hold more than the desktop's.
+  private func place(of repo: TaskRepo) -> String? {
+    if repo.connectionId != nil { return "SSH" }
+    guard !serverRepos.isEmpty else { return nil }
+    return session.servers.first { $0.id == repo.server }?.label ?? HostServers.desktopLabel(session)
+  }
+
+  /// Whose project it is: its page, and a workspace started from it, belong there.
+  private func owner(of item: TaskItem) -> HostSession {
+    let repoId: String? =
+      switch item {
+      case .github(let work), .gitlab(let work): work.repoId
+      default: nil
+      }
+    return serverRepos.first { $0.id == repoId }?.server.flatMap(session.session(forServer:)) ?? session
+  }
+
+  private func rereadRepos(_ repoId: String) async {
+    if let server = serverRepos.first(where: { $0.id == repoId })?.server {
+      await session.session(forServer: server)?.refresh()
+    } else if let repos = try? await feed.api.taskRepos() {
+      desktopRepos = repos
+    }
+  }
+
   private func loadRepos(force: Bool) async throws -> [TaskRepo] {
-    let loaded = force || repos.isEmpty ? try await session.api.keeping(TaskFeed.view).taskRepos() : repos
-    if repos != loaded {
-      repos = loaded
-      // Picked repositories that are gone widen the filter rather than hide every row.
-      let ids = Set(loaded.map(\.id))
-      let kept = selectedRepoIds.filter(ids.contains)
+    let loaded = force || desktopRepos.isEmpty ? try await feed.api.keeping(TaskFeed.view).taskRepos() : desktopRepos
+    if desktopRepos != loaded {
+      desktopRepos = loaded
+      // Picked repositories that are gone widen the filter rather than hide every row; a server's may still arrive.
+      let ids = Set(repos.map(\.id))
+      let kept = serversAnswered ? selectedRepoIds.filter(ids.contains) : selectedRepoIds
       if kept.count != selectedRepoIds.count { selectedRepoIds = kept }
       updateChrome()
     }
@@ -1724,7 +1776,7 @@ final class TasksViewController: UIViewController {
 
   private func loadLinear() {
     let key = loadedKey
-    let api = session.api
+    let api = feed.api
     let (filter, query, workspace) = (linearFilter, linearQuery, linearAccount?.selectedWorkspaceId)
     loadTask = Task {
       do {
@@ -1744,7 +1796,7 @@ final class TasksViewController: UIViewController {
   /// The active project's remembered view, read with the search in place of its filter.
   private func loadProject(force: Bool) {
     let key = loadedKey
-    let api = session.api
+    let api = feed.api
     guard let project = projectSettings.activeProject else {
       loading = false
       persistResume()
@@ -1819,7 +1871,7 @@ final class TasksViewController: UIViewController {
   private func taskSections() -> [ListSection] {
     let query = taskQuery
     guard feed.query == query, let snapshot = feed.snapshot else { return [] }
-    let worktrees = session.worktrees.filter { !$0.links.isEmpty }
+    let worktrees = ([session] + servers).flatMap(\.worktrees).filter { !$0.links.isEmpty }
     return snapshot.sections(query, search: typed, teams: teamsNarrowed ? selectedTeamIds : []).flatMap { section, items in
       let rows = items.map { item in
         (item: item, row: (id: item.id, row: Row.task(TaskRowContent(item, section: section, workspace: item.workspace(in: worktrees)))))
@@ -2255,7 +2307,7 @@ final class TasksViewController: UIViewController {
       if let url = URL(string: todo.targetUrl) { UIApplication.shared.open(url) }
       return
     }
-    let detail = TaskDetailViewController(session: session, item: item)
+    let detail = TaskDetailViewController(session: owner(of: item), item: item)
     detail.onOpenWorkspace = onOpenWorkspace
     detail.onChanged = { [weak self] item, left in self?.taskChanged(item, left: left) }
     detail.onAddedRepository = { [weak self] in
@@ -2273,7 +2325,7 @@ final class TasksViewController: UIViewController {
       fallback()
       return
     }
-    let api = session.api
+    let api = feed.api
     Task {
       if repoSlugs == nil {
         let repos = (try? await loadRepos(force: false)) ?? []
@@ -2303,7 +2355,7 @@ final class TasksViewController: UIViewController {
   }
 
   private func changeStatus(_ issue: TrackerIssue) {
-    let api = session.api
+    let api = feed.api
     TaskActions.pickLinearState(issue, api: api, from: self) { [weak self] state in
       guard state.name != issue.state || state.type != issue.stateType else { return }
       Task {

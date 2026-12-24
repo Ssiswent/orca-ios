@@ -10,15 +10,18 @@ public final class HostLink: Sendable {
   public let executionHost: String?
   private let route: [String: JSONValue]
   private let tape: ReplyTape?
+  /// Sends a call about a server's project to that server; nil sends every call the same way.
+  private let routes: RepoRoutes?
   /// Answers come off the tape alone, and nothing is sent.
   let replays: Bool
 
   public convenience init(_ base: OrcaConnection, executionHost: String? = nil) {
-    self.init(base, executionHost: executionHost, tape: nil, replays: false)
+    self.init(base, executionHost: executionHost, tape: nil, routes: nil, replays: false)
   }
 
-  private init(_ base: OrcaConnection, executionHost: String?, tape: ReplyTape?, replays: Bool) {
+  private init(_ base: OrcaConnection, executionHost: String?, tape: ReplyTape?, routes: RepoRoutes?, replays: Bool) {
     self.tape = tape
+    self.routes = routes
     self.replays = replays
     self.base = base
     self.executionHost = executionHost
@@ -26,7 +29,16 @@ public final class HostLink: Sendable {
   }
 
   func taped(on tape: ReplyTape, replays: Bool = false) -> HostLink {
-    HostLink(base, executionHost: executionHost, tape: tape, replays: replays)
+    HostLink(base, executionHost: executionHost, tape: tape, routes: routes, replays: replays)
+  }
+
+  func routed(by routes: RepoRoutes) -> HostLink {
+    HostLink(base, executionHost: executionHost, tape: tape, routes: routes, replays: replays)
+  }
+
+  private func route(of params: JSONValue?) -> [String: JSONValue] {
+    guard executionHost == nil, let server = routes?.server(for: params) else { return route }
+    return ["executionHost": .string(server)]
   }
 
   public var state: ConnectionState {
@@ -42,13 +54,13 @@ public final class HostLink: Sendable {
       guard let reply = tape?.reply(to: method, params) else { throw ConnectionError.notSent }
       return reply
     }
-    let reply = try await base.request(method, params, timeout: timeout, envelope: envelope.merging(route) { $1 })
+    let reply = try await base.request(method, params, timeout: timeout, envelope: envelope.merging(route(of: params)) { $1 })
     tape?.keep(reply, to: method, params)
     return reply
   }
 
   public func requestIfConnected(_ method: String, _ params: JSONValue? = nil, timeout: Duration? = nil) async throws -> JSONValue {
-    try await base.requestIfConnected(method, params, timeout: timeout, envelope: route)
+    try await base.requestIfConnected(method, params, timeout: timeout, envelope: route(of: params))
   }
 
   public func subscribe(_ method: String, _ params: JSONValue? = nil, release: StreamRelease = .none) async -> RPCSubscription {
@@ -76,4 +88,24 @@ public final class HostLink: Sendable {
   public func close() async {
     if executionHost == nil { await base.close() }
   }
+}
+
+/// Which server behind the desktop each project is on, for lists that hold several machines' projects
+/// (mobile/src/tasks/repositories/task-repo-host-routing.ts). One it doesn't know is the desktop's.
+public final class RepoRoutes: Sendable {
+  private let servers = LockedValue<[String: String]>([:])
+
+  public init() {}
+
+  /// Project ids with their `runtime:<id>`.
+  public func set(_ servers: [String: String]) { self.servers.withLock { $0 = servers } }
+
+  func server(for params: JSONValue?) -> String? {
+    guard let repo = params?["repo"]?.stringValue, repo.hasPrefix("id:") else { return nil }
+    return servers.withLock { $0[String(repo.dropFirst(3))] }
+  }
+}
+
+extension HostAPI {
+  func routed(by routes: RepoRoutes) -> HostAPI { HostAPI(link: connection.routed(by: routes), clientId: clientId, answers: answers) }
 }

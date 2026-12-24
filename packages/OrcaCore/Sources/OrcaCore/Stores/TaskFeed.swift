@@ -149,7 +149,9 @@ public struct TaskSnapshot: Sendable {
   /// Why nothing could be read, when no source answered.
   public private(set) var failure: String?
 
-  @ObservationIgnored private let api: HostAPI
+  /// Calls about a project go where `routes` says it is.
+  @ObservationIgnored public let api: HostAPI
+  @ObservationIgnored public let routes = RepoRoutes()
   @ObservationIgnored private var kept: [TaskQuery: TaskSnapshot] = [:]
   @ObservationIgnored private var recent: [TaskQuery] = []
   @ObservationIgnored private var generation = 0
@@ -157,7 +159,7 @@ public struct TaskSnapshot: Sendable {
   @ObservationIgnored private var reading: Task<Void, Never>?
   @ObservationIgnored private var batchUnsupported = false
 
-  public init(api: HostAPI) { self.api = api }
+  public init(api: HostAPI) { self.api = api.routed(by: routes) }
 
   /// Shows what was last read for `query`, if anything, without reading.
   public func show(_ query: TaskQuery) {

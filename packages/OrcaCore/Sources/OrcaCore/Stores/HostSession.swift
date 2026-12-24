@@ -323,6 +323,15 @@ public final class HostSession {
   }
 
   @ObservationIgnored private var savedRepos: JSONValue?
+  /// The projects issues and pull requests can be read for, as last listed.
+  public var taskRepos: [TaskRepo] {
+    guard !repos.isEmpty else { return [] }
+    return (savedRepos?["repos"]?.arrayValue ?? []).compactMap(TaskRepo.init).map { repo in
+      var repo = repo
+      repo.server = server?.id
+      return repo
+    }
+  }
   /// Projects' linked pictures by icon id, nil for one the desktop couldn't read; asked for once each.
   @ObservationIgnored private var repoPictures: [String: String?] = [:]
   @ObservationIgnored private var savedBots: JSONValue?

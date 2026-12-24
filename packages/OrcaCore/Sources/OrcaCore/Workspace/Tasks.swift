@@ -8,12 +8,34 @@ public struct TaskRepo: Sendable, Equatable, Identifiable {
   public var projectKey: String
   /// The SSH connection of a remote project; nil for a local one.
   public var connectionId: String?
+  /// `runtime:<id>` of the server behind the desktop it is on.
+  public var server: String?
   public var addedAt: Double
   /// Where GitHub issues are read and filed for a fork: `upstream`, `origin` or `auto` (nil reads as upstream).
   public var issueSourcePreference: String?
 
   /// Stands for a repository the host doesn't have, named `owner/repo`.
   static func elsewhere(_ slug: String) -> TaskRepo { TaskRepo(["id": "", "displayName": .string(slug)])! }
+
+  private var isLocal: Bool { connectionId == nil && server == nil }
+
+  /// Each project once, on the desktop itself where it is there.
+  public static func onePerProject(_ repos: [TaskRepo]) -> [TaskRepo] {
+    var byProject: [String: TaskRepo] = [:]
+    var order: [String] = []
+    for repo in repos {
+      guard let current = byProject[repo.projectKey] else {
+        byProject[repo.projectKey] = repo
+        order.append(repo.projectKey)
+        continue
+      }
+      let local = repo.isLocal, currentLocal = current.isLocal
+      if (local && !currentLocal) || (local == currentLocal && repo.addedAt < current.addedAt) {
+        byProject[repo.projectKey] = repo
+      }
+    }
+    return order.compactMap { byProject[$0] }
+  }
 
   init?(_ json: JSONValue) {
     guard let id = json["id"]?.stringValue, let displayName = json["displayName"]?.stringValue,
@@ -157,20 +179,7 @@ extension HostAPI {
   /// The projects Tasks reads, one per project: a local checkout is preferred over its SSH twin.
   public func taskRepos() async throws -> [TaskRepo] {
     let reply = try await connection.request("repo.list", [:])
-    var byProject: [String: TaskRepo] = [:]
-    var order: [String] = []
-    for repo in (reply["repos"]?.arrayValue ?? []).compactMap(TaskRepo.init) {
-      guard let current = byProject[repo.projectKey] else {
-        byProject[repo.projectKey] = repo
-        order.append(repo.projectKey)
-        continue
-      }
-      let local = repo.connectionId == nil, currentLocal = current.connectionId == nil
-      if (local && !currentLocal) || (local == currentLocal && repo.addedAt < current.addedAt) {
-        byProject[repo.projectKey] = repo
-      }
-    }
-    return order.compactMap { byProject[$0] }
+    return TaskRepo.onePerProject((reply["repos"]?.arrayValue ?? []).compactMap(TaskRepo.init))
   }
 
   /// One repository's issues or pull requests matching a GitHub search (`github.listWorkItems`). `page` starts at 1.

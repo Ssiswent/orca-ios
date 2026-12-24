@@ -264,3 +264,29 @@ import Testing
     #expect(AgentListHost.place("Mac", behind: nil, namingComputer: true) == "Mac")
   }
 }
+
+@Suite struct ServerProjectsInTasksTests {
+  private func repo(_ id: String, key: String? = nil, server: String? = nil, addedAt: Double = 0) throws -> TaskRepo {
+    var json: [String: JSONValue] = ["id": .string(id), "displayName": .string(id), "addedAt": .number(addedAt)]
+    json["gitRemoteIdentity"] = key.map { .object(["canonicalKey": .string($0)]) }
+    var repo = try #require(TaskRepo(.object(json)))
+    repo.server = server
+    return repo
+  }
+
+  @Test func aProjectOnTwoMachinesIsReadOnTheDesktop() throws {
+    let repos = TaskRepo.onePerProject([
+      try repo("there", key: "k", server: "runtime:s"), try repo("here", key: "k", addedAt: 9), try repo("alone", server: "runtime:s"),
+    ])
+    #expect(repos.map(\.id) == ["here", "alone"])
+  }
+
+  @Test func onlyCallsAboutAServersProjectGoToIt() {
+    let routes = RepoRoutes()
+    routes.set(["there": "runtime:s"])
+    #expect(routes.server(for: ["repo": "id:there"]) == "runtime:s")
+    #expect(routes.server(for: ["repo": "id:here"]) == nil)
+    #expect(routes.server(for: ["repo": "there"]) == nil)
+    #expect(routes.server(for: nil) == nil)
+  }
+}
