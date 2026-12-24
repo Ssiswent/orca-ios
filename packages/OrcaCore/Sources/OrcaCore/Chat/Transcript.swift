@@ -22,8 +22,10 @@ public struct TranscriptCursor: Sendable, Equatable {
 /// this build has never seen, and those must degrade to something drawable, never fail the page.
 public struct TranscriptItem: Sendable, Equatable, Identifiable {
   public struct ToolCall: Sendable, Equatable {
-    public var name: String
-    public var input: JSONValue
+    public var name: String { didSet { category = kind } }
+    public var input: JSONValue { didSet { category = kind } }
+    /// What kind of step it is. Read for every call on each update, so it is worked out once.
+    public private(set) var category = ToolLine.Category.other
     public var callId: String?
     /// `running`, `completed`, `failed`.
     public var state: String
@@ -35,7 +37,7 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     public var outputBytes: Int?
     /// How a call that never finished ended: `interrupted` when a stop cut it short.
     public var endedAs: String?
-    public var mcpServer: String?
+    public var mcpServer: String? { didSet { category = kind } }
     public var mcpTool: String?
     public var searchResults: [SearchResult] = []
     /// Images the call returned to the agent (stored on the host).
@@ -51,6 +53,7 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
       state = "completed"
       self.output = output
       outputTruncated = false
+      category = kind
     }
 
     init(_ json: JSONValue) {
@@ -69,6 +72,7 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
       searchResults = SearchResult.list(json["webSearchResults"])
       outputImagePaths = (json["outputImagePaths"]?.arrayValue ?? []).compactMap(\.stringValue)
       readImagePaths = (json["readImagePaths"]?.arrayValue ?? []).compactMap(\.stringValue)
+      category = kind
     }
 
     /// A page a web search found.
@@ -1100,7 +1104,18 @@ public struct ChatTranscript: Sendable, Equatable {
 
   private mutating func rebuild() {
     // Journal order, never arrival or clock order.
-    items = byId.values.sorted { ($0.sequence, $0.sequenceIndex, $0.id) < ($1.sequence, $1.sequenceIndex, $1.id) }
+    func isBefore(_ a: TranscriptItem, _ b: TranscriptItem) -> Bool {
+      if a.sequence != b.sequence { return a.sequence < b.sequence }
+      return (a.sequenceIndex, a.id) < (b.sequenceIndex, b.id)
+    }
+    // Most frames change a row or add one at the end, which keeps the order there was.
+    var ordered = items.compactMap { byId[$0.id] }
+    if ordered.count < byId.count {
+      let held = Set(ordered.map(\.id))
+      ordered += byId.values.filter { !held.contains($0.id) }.sorted(by: isBefore)
+    }
+    if !zip(ordered, ordered.dropFirst()).allSatisfy(isBefore) { ordered.sort(by: isBefore) }
+    items = ordered
     clearSequence = items.last { $0.agentId == nil && $0.clearsContext }?.sequence ?? 0
     // Nothing before a clear shows, so nothing older is read.
     if clearSequence > 0 { hasOlder = false }
@@ -1121,11 +1136,11 @@ public struct ChatTranscript: Sendable, Equatable {
         roster[item.id] = .init(sequence: item.sequence, sequenceIndex: item.sequenceIndex, revision: item.revision, agents: agents)
       }
     }
-    let ordered = roster.sorted {
+    let named = roster.sorted {
       ($0.value.sequence, $0.value.sequenceIndex, $0.key) < ($1.value.sequence, $1.value.sequenceIndex, $1.key)
     }
     var seen = Set<String>()
-    let newestFirst = ordered.reversed().flatMap { $0.value.agents.reversed() }
+    let newestFirst = named.reversed().flatMap { $0.value.agents.reversed() }
     subagents = Array(newestFirst.filter { seen.insert($0.id).inserted }.reversed())
     for item in items {
       if let id = item.agentId, item.producerKind != "background", seen.insert(id).inserted {

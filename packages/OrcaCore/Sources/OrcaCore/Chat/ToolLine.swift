@@ -44,7 +44,7 @@ extension TranscriptItem.ToolCall {
     }
   }
 
-  public var category: ToolLine.Category {
+  var kind: ToolLine.Category {
     let word = name.trimmingCharacters(in: .whitespaces).lowercased()
     if word.hasPrefix("mcp__") || mcpServer != nil { return .integration }
     switch word {
