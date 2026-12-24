@@ -256,6 +256,8 @@ public struct BotsListing: Sendable, Equatable {
   public var folders: [BotFolder]
   /// The host's link to Orca's cloud for connectors; nil from an older host.
   public var connectorStatus: String?
+  /// Its Orca Cloud answers an event in the event's own thread.
+  public var threadReplies = false
 
   public init() {
     enabled = false
@@ -282,6 +284,7 @@ public struct BotsListing: Sendable, Equatable {
     view = BotSidebarView(json["botSidebarView"])
     folders = BotFolder.list(json["botSidebarFolders"])
     connectorStatus = json["connectorStatus"]?.stringValue
+    threadReplies = json["threadReplies"]?.boolValue ?? false
   }
 }
 
@@ -301,7 +304,7 @@ extension BotAutomationRow {
   /// `skipped_needs_interactive_auth`: the last run stopped at a sign-in.
   public var needsSignIn: Bool { lastRunStatus == "skipped_needs_interactive_auth" }
   /// Events alone start an automation dated past the year 9999.
-  public var hasSchedule: Bool { dtstart < 253_370_764_800_000 }
+  public var hasSchedule: Bool { dtstart < AutomationSchedule.eventOnlyStart }
 
   /// The sources of its events the bot has no connector for, so they never start it. A host's list doesn't say
   /// whether its cloud takes webhooks, so those count as heard.

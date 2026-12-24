@@ -23,6 +23,19 @@ public struct Automation: Sendable, Equatable, Identifiable {
   public var workspaceId: String?
   /// Where it runs (`runContext`); nil for one saved before run contexts.
   public var runContext: RunContext?
+  /// A bot's automation, even when `bot` is a target this build can't read.
+  public var isBot: Bool
+  public var bot: AutomationBotTarget?
+  /// The events that start it.
+  public var on: [BotAutomationRow.Event]
+  /// A wait, which runs at most once; `onceBy` is its deadline.
+  public var once: Bool
+  public var onceBy: Double?
+  var createdAt: Double?
+  var dtstart: Double
+
+  /// False when only its events or its deadline start it.
+  public var hasSchedule: Bool { dtstart < AutomationSchedule.eventOnlyStart }
 
   /// An automation's saved run target: the project setup on one execution host.
   public struct RunContext: Sendable, Equatable {
@@ -53,6 +66,15 @@ public struct Automation: Sendable, Equatable, Identifiable {
     projectId = json["projectId"]?.stringValue ?? ""
     workspaceMode = json["workspaceMode"]?.stringValue ?? "new_per_run"
     workspaceId = json["workspaceId"]?.stringValue
+    isBot = json["bot"]?.objectValue != nil
+    bot = AutomationBotTarget(json["bot"])
+    on = (json["on"]?.arrayValue ?? []).compactMap { trigger in
+      trigger["source"]?.stringValue.map { .init(source: $0, event: trigger["event"]?.stringValue) }
+    }
+    once = json["once"]?.objectValue != nil
+    onceBy = json["once"]?["by"]?.doubleValue
+    createdAt = json["createdAt"]?.doubleValue
+    dtstart = json["dtstart"]?.doubleValue ?? 0
     if let context = json["runContext"], let hostId = context["hostId"]?.stringValue,
       let setupId = context["projectHostSetupId"]?.stringValue, let path = context["path"]?.stringValue
     {

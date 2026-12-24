@@ -89,6 +89,11 @@ final class AutomationsViewController: UIViewController {
   /// New (nil) or existing, on the host's Automations page as the official + opens it; a save reloads the list.
   private func edit(_ automation: Automation?) {
     guard let hostId, let session = model.session(for: hostId) else { return }
+    if let automation, automation.isBot {
+      return present(
+        BotAutomationEditorViewController.sheet(session: session, automation: automation, from: self) { [weak self] in self?.load() },
+        animated: true)
+    }
     let editor = AutomationEditorViewController(session: session, automation: automation) { [weak self] _ in self?.load() }
     navigationController?.pushViewController(editor, animated: true)
   }

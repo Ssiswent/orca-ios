@@ -923,11 +923,10 @@ final class BotItemsViewController: UITableViewController {
         guard let automation = try await session.api.automations().first(where: { $0.id == row.id }) else {
           return Toast.shared.show(BotRoute.saveError(HostAPI.invalidBotReply, session: session), kind: .error)
         }
-        let editor = AutomationEditorViewController(session: session, automation: automation) { [weak self] _ in
-          self?.navigationController?.popViewController(animated: true)
-          self?.route.read()
-        }
-        push(editor)
+        present(
+          BotAutomationEditorViewController.sheet(session: session, automation: automation, from: self) { [weak self] in
+            self?.route.read()
+          }, animated: true)
       } catch {
         Toast.shared.show(BotRoute.saveError(error, session: session), kind: .error)
       }

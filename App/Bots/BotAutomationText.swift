@@ -2,6 +2,7 @@ import OrcaCore
 import UIKit
 
 /// When a bot's automation runs, in words (bots/mobile-bot-sheet-copy.ts).
+@MainActor
 enum BotAutomationText {
   static func event(source: String, event: String?) -> String {
     switch (source, event ?? "") {
@@ -42,7 +43,7 @@ enum BotAutomationText {
 
   /// Its schedule, then each event that starts it, and Paused while it is off.
   static func when(_ row: BotAutomationRow) -> String {
-    var parts = row.hasSchedule ? [AutomationEditorViewController.scheduleLabel(row.rrule)] : []
+    var parts = row.hasSchedule ? [AutomationWhenRows.label(row.rrule)] : []
     parts += row.on.map { event(source: $0.source, event: $0.event) }
     if !row.enabled { parts.append(String(localized: "bots.automations.paused", defaultValue: "Paused")) }
     return parts.joined(separator: " · ")
