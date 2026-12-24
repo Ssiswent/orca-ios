@@ -45,6 +45,8 @@ public struct ChatStatus: Sendable, Equatable {
   public var model: String?
   /// The agent its next message goes to, when another is picked.
   public var stagedTarget: ChatTargetSelection?
+  /// Its agent stopped on a usage limit.
+  public var usageLimit: UsageLimitStop?
 
   init?(_ json: JSONValue) {
     guard let sessionId = json["sessionId"]?.stringValue, let agent = json["agent"]?.stringValue else { return nil }
@@ -54,6 +56,11 @@ public struct ChatStatus: Sendable, Equatable {
     status = json["status"]?.stringValue
     model = json["model"]?.stringValue
     stagedTarget = ChatTargetSelection(json["stagedTargetSelection"])
+    if let cut = json["usageLimitContinue"], let at = cut["continueAt"]?.doubleValue ?? cut["resetsAt"]?.doubleValue {
+      usageLimit = UsageLimitStop(
+        sessionId: sessionId, workspaceId: workspaceId, name: json["conversationName"]?.stringValue, at: at,
+        continues: cut["state"]?.stringValue == "scheduled")
+    }
   }
 
   /// One frame of the feed over what is held: `snapshot` replaces it, `status` sets a chat, `removed` drops some.

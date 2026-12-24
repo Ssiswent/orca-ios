@@ -22,6 +22,12 @@ public struct Worktree: Sendable, Equatable, Identifiable {
     public var conversationName: String?
     public var lastAssistantMessage: String?
     public var toolName: String?
+    public var toolInput: String?
+    /// When it entered its state, epoch milliseconds.
+    public var stateStartedAt: Double?
+    var isStopping = false
+    private var evidenceAt: Double?
+    private var hostOwned = false
     public var orcaSessionId: String?
     var structuredSessionId: String?
     public var parentPaneKey: String?
@@ -39,6 +45,14 @@ public struct Worktree: Sendable, Equatable, Identifiable {
 
     public var id: String { paneKey }
     public var listParentPaneKey: String? { listed == true ? childOf : parentPaneKey }
+    var isMonitoring: Bool { workingMode == "monitoring" }
+
+    /// Heard from in the last 30 minutes; a chat the host owns is always current.
+    func isFresh(now: Double) -> Bool {
+      guard !restoredUnconfirmed else { return false }
+      return hostOwned || now - (evidenceAt ?? updatedAt ?? now) <= 30 * 60_000
+    }
+
     var isActivelyWorking: Bool {
       guard !restoredUnconfirmed, listState != "unconfirmed", listState != "unverifiable" else { return false }
       if let mainState { return mainState == "working" }
@@ -80,6 +94,11 @@ public struct Worktree: Sendable, Equatable, Identifiable {
       conversationName = json["conversationName"]?.stringValue
       lastAssistantMessage = json["lastAssistantMessage"]?.stringValue
       toolName = json["toolName"]?.stringValue
+      toolInput = json["toolInput"]?.stringValue
+      stateStartedAt = json["stateStartedAt"]?.doubleValue
+      isStopping = json["mainAgent"]?["stopping"]?.boolValue == true
+      evidenceAt = json["evidenceObservedAt"]?.doubleValue
+      hostOwned = json["structuredHostOwned"]?.boolValue == true
       orcaSessionId = json["orcaSessionId"]?.stringValue
       let address = json["address"]?.stringValue
       let prefix = "orca_session_id:"

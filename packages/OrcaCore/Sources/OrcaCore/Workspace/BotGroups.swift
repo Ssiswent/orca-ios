@@ -5,11 +5,43 @@ public struct BotGroup: Decodable, Sendable, Equatable, Identifiable {
   public struct Member: Decodable, Sendable, Equatable {
     public let botId: String
     let sessionId: String?
+
+    /// Its own session in the room, once it has taken a turn there.
+    public var seat: String? { sessionId?.hasPrefix("bot-group-member-") == true ? sessionId : nil }
   }
 
   public struct RemoteMember: Decodable, Sendable, Equatable {
     public let name: String
     public let computer: String
+    public let environmentId: String?
+    public let botId: String?
+    public let avatar: String?
+    public let avatarColor: String?
+    public let avatarOutfit: String?
+  }
+
+  /// Who answers a post that names nobody.
+  public enum ReplyMode: Sendable, Equatable, Decodable {
+    case bot(String)
+    case all
+    case mentions
+
+    public init(from decoder: Decoder) throws {
+      let mode = try JSONValue(from: decoder)
+      switch mode["kind"]?.stringValue {
+      case "bot": self = mode["botId"]?.stringValue.map(ReplyMode.bot) ?? .mentions
+      case "all": self = .all
+      default: self = .mentions
+      }
+    }
+
+    var json: JSONValue {
+      switch self {
+      case .bot(let id): ["kind": "bot", "botId": .string(id)]
+      case .all: ["kind": "all"]
+      case .mentions: ["kind": "mentions"]
+      }
+    }
   }
 
   public struct Thread: Decodable, Sendable, Equatable, Identifiable {
@@ -18,6 +50,8 @@ public struct BotGroup: Decodable, Sendable, Equatable, Identifiable {
   }
 
   public struct Latest: Decodable, Sendable, Equatable {
+    /// The bot that posted it; nil for the owner.
+    public let authorName: String?
     public let text: String
     public let at: Double
   }
@@ -32,6 +66,27 @@ public struct BotGroup: Decodable, Sendable, Equatable, Identifiable {
   public let remoteMembers: [RemoteMember]?
   public let threads: [Thread]?
   public let latest: Latest?
+  public let replyMode: ReplyMode?
+  public let sidebarOrder: Double?
+}
+
+/// The words a new group's sheet offers (bot-group-name-suggestion.ts).
+public enum BotGroupDraft {
+  public static let nameLimit = 64
+
+  public enum Missing: Sendable, Equatable { case pickTwo, pickOne, nameIt }
+
+  /// What stops a save; a group already made may be down to one.
+  public static func missing(picked: Int, name: String, existing: Bool) -> Missing? {
+    if !existing, picked < 2 { return .pickTwo }
+    if picked < 1 { return .pickOne }
+    return name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .nameIt : nil
+  }
+
+  /// Members keep the group's order; new ones follow in the order they were picked.
+  public static func order(saved: [String], selected: [String]) -> [String] {
+    saved.filter(selected.contains) + selected.filter { !saved.contains($0) }
+  }
 }
 
 public enum BotGroupListingState: Equatable, Sendable {
@@ -332,6 +387,48 @@ extension HostAPI {
     let page: BotGroupPage = try await connection.request("bots.groups.read", .object(params)).decode()
     try page.validate(room: room, before: before)
     return page
+  }
+
+  private func group(_ reply: JSONValue) throws -> BotGroup {
+    guard let group = try? reply["group"]?.decode(BotGroup.self) else { throw BotGroupReadError.inconsistentPage }
+    return group
+  }
+
+  public func createBotGroup(name: String, botIds: [String]) async throws -> BotGroup {
+    try group(
+      await connection.request("bots.groups.create", ["name": .string(name), "botIds": .array(botIds.map(JSONValue.string))]))
+  }
+
+  /// A change made elsewhere since `group` was read is refused.
+  public func updateBotGroup(
+    _ group: BotGroup, name: String? = nil, botIds: [String]? = nil, replyMode: BotGroup.ReplyMode? = nil
+  ) async throws -> BotGroup {
+    var params: [String: JSONValue] = ["groupId": .string(group.id), "revision": .number(Double(group.revision))]
+    if let name { params["name"] = .string(name) }
+    if let botIds { params["botIds"] = .array(botIds.map(JSONValue.string)) }
+    if let replyMode { params["replyMode"] = replyMode.json }
+    return try self.group(await connection.request("bots.groups.update", .object(params)))
+  }
+
+  /// Its bots are not deleted.
+  public func deleteBotGroup(id: String) async throws {
+    _ = try await connection.request("bots.groups.delete", ["groupId": .string(id)])
+  }
+
+  /// A thread that starts fresh with the same bots; the group and the thread's id.
+  public func newBotGroupThread(groupId: String) async throws -> (group: BotGroup, threadId: String) {
+    let reply = try await connection.request("bots.groups.newThread", ["groupId": .string(groupId)])
+    guard let threadId = reply["threadId"]?.stringValue else { throw BotGroupReadError.inconsistentPage }
+    return (try group(reply), threadId)
+  }
+
+  /// Stops the room, or one bot in it; the first refusal's words, nil when everything stopped.
+  public func stopBotGroup(_ room: BotGroupRoom, botId: String? = nil) async throws -> String? {
+    var params = room.params
+    if let botId { params["botId"] = .string(botId) }
+    let reply = try await connection.request("bots.groups.stop", .object(params))
+    let refused = (reply["results"]?.arrayValue ?? []).first { $0["ok"]?.boolValue == false }
+    return refused.map { $0["refusal"]?["message"]?.stringValue ?? "" }
   }
 
   public func sendToBotGroup(

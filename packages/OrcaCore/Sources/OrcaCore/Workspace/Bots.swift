@@ -17,6 +17,21 @@ public struct Bot: Sendable, Equatable, Identifiable {
   /// The bot's Home Chat session, when it has one.
   public var chatSessionId: String?
   public var createdAt: Double?
+  /// Its place in the desktop's Bots list, once dragged.
+  public var sidebarOrder: Double?
+  /// When its Home Chat began, so its row leaves out what finished before.
+  public var chatStartedAt: Double?
+  /// What its mascot wears, as the host stored it.
+  public var avatarOutfit: String?
+  /// The owner's override (`ask`, `accept-edits`, `auto`, `full-access`); nil starts chats like any other.
+  public var permissionMode: String?
+  public var launchModel: String?
+  public var launchOptions: [String: String]
+  public var notifications: BotNotifications
+  /// People let to ask it, on the connectors it is in.
+  public var members: [BotMember]
+  /// The record as the host sent it, for the connector fields each connector page reads itself.
+  public var raw: JSONValue
 
   init?(_ json: JSONValue) {
     guard let id = json["id"]?.stringValue, !id.isEmpty, let workspace = json["folderWorkspaceId"]?.stringValue else {
@@ -32,6 +47,15 @@ public struct Bot: Sendable, Equatable, Identifiable {
     agent = json["agent"]?.stringValue ?? ""
     chatSessionId = json["chatSessionId"]?.stringValue
     createdAt = json["createdAt"]?.doubleValue
+    sidebarOrder = json["sidebarOrder"]?.doubleValue
+    chatStartedAt = json["chatStartedAt"]?.doubleValue
+    avatarOutfit = json["avatarOutfit"]?.stringValue
+    permissionMode = json["permissionMode"]?.stringValue
+    launchModel = json["launch"]?["model"]?.stringValue
+    launchOptions = (json["launch"]?["options"]?.objectValue ?? [:]).compactMapValues(\.stringValue)
+    notifications = BotNotifications(json["notifications"])
+    members = (json["members"]?.arrayValue ?? []).compactMap(BotMember.init)
+    raw = json
   }
 
   /// The bot's home as the workspace list names it: folder workspaces are listed as `folder:<id>`.
@@ -41,32 +65,6 @@ public struct Bot: Sendable, Equatable, Identifiable {
   public var mascotId: String? {
     guard let avatar, avatar.hasPrefix("mascot:") else { return nil }
     return String(avatar.dropFirst("mascot:".count))
-  }
-}
-
-/// The host's bots and their open asks.
-public struct BotsListing: Sendable, Equatable {
-  /// False when the host has bots turned off; its bot homes then list as ordinary folders.
-  public var enabled: Bool
-  public var bots: [Bot]
-  /// Each bot's Needs you items that are not stale.
-  public var needsYou: [String: Int]
-
-  public init() {
-    enabled = false
-    bots = []
-    needsYou = [:]
-  }
-
-  init(_ json: JSONValue) {
-    enabled = json["botsEnabled"]?.boolValue ?? false
-    // One malformed bot is dropped, not the rest.
-    bots = enabled ? (json["bots"]?.arrayValue ?? []).compactMap(Bot.init) : []
-    var counts: [String: Int] = [:]
-    if case .object(let entries)? = json["needsYou"] {
-      for (key, value) in entries { if let count = value.intValue, count >= 0 { counts[key] = count } }
-    }
-    needsYou = counts
   }
 }
 
@@ -85,7 +83,7 @@ extension HostAPI {
 
 extension HostAPI {
   /// Makes a bot (`bots.create`); the host speaks first in its Home Chat.
-  /// `extra` carries a template's fields (`seed`, `fromTemplate`, `templateNameShown`).
+  /// `extra` carries a typed purpose (`seed`) or a template's fields (`seed`, `fromTemplate`, `templateNameShown`).
   public func createBot(name: String, agent: String, mascotId: String?, extra: [String: JSONValue] = [:]) async throws -> Bot? {
     var params: [String: JSONValue] = extra.merging(["name": .string(name), "agent": .string(agent)]) { $1 }
     if let mascotId { params["avatar"] = .string("mascot:\(mascotId)") }
