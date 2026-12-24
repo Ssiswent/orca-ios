@@ -62,6 +62,8 @@ final class NewWorkspaceViewController: UITableViewController {
   private let session: HostSession
   private let onCreated: (String) -> Void
   private var repo: Repo?
+  /// A project group with a folder, picked in place of a project: the workspace opens that folder.
+  private var group: ProjectGroup?
   private var sshLabels: [String: String] = [:]
   /// Until the host says which agents it has, the form offers the first one, as the official form does.
   private var agent = NewWorkspaceViewController.agentChoice("claude")
@@ -233,12 +235,14 @@ final class NewWorkspaceViewController: UITableViewController {
   private var isGit: Bool { repo.map { !$0.isFolder } ?? true }
 
   /// An SSH project that isn't connected can't make a workspace or search its sources yet.
-  private var sshGated: Bool { repo?.connectionId != nil && ssh?.isConnected != true }
+  private var sshGated: Bool { group == nil && repo?.connectionId != nil && ssh?.isConnected != true }
 
   /// The picked branch, when a workspace can open it itself.
   private var reusableBranch: BranchRef? {
     if isGit, case .branch(let ref) = start, ref.canReuse { ref } else { nil }
   }
+
+  private var groupTakesAgent: Bool { session.status?.supports("agent.launch.create-folder-workspace.v1") == true }
 
   private var createSupport: WorkspaceCreateSupport { WorkspaceCreateSupport(session.status) }
 
@@ -253,6 +257,9 @@ final class NewWorkspaceViewController: UITableViewController {
     if repo == nil {
       return AddProjectViewController.isOffered(by: session) && session.hasLiveWorktrees
         ? [(.addProject, AddProjectViewController.Choice.allCases.map(Row.addProject))] : []
+    }
+    if group != nil {
+      return [(.location, [.project, .runOn]), (.start, [.name])] + (groupTakesAgent ? [(.agent, [.agent])] : [])
     }
     var options: [Row] = []
     var setupRows: [Row] = []
@@ -290,7 +297,7 @@ final class NewWorkspaceViewController: UITableViewController {
       : String(localized: "components.newWorktreeFormSheet.create", defaultValue: "Create")
     configuration?.showsActivityIndicator = creating
     createButton.configuration = configuration
-    createButton.isEnabled = repo != nil && !creating && !sshGated && agentCheck != .pending
+    createButton.isEnabled = repo != nil && !creating && !sshGated && (group != nil || agentCheck != .pending)
     navigationItem.leftBarButtonItem?.isEnabled = !creating
     if repo != nil || !sections.isEmpty {
       contentUnavailableConfiguration = nil
@@ -550,7 +557,45 @@ final class NewWorkspaceViewController: UITableViewController {
 
   /// use-new-workspace-create-submit.ts: connect first, resolve a pull or merge request's head, settle the setup
   /// script (asking when it isn't trusted), then create with retries for a taken name.
+  /// The group's folder as a workspace: no branch, note or setup to choose.
+  private func create(in group: ProjectGroup) {
+    guard !creating else { return }
+    view.endEditing(true)
+    creating = true
+    errorText = nil
+    refresh()
+    let api = session.api
+    let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    let agent = groupTakesAgent ? agent.id : nil
+    Task {
+      do {
+        let result = try await api.createGroupWorkspace(groupId: group.id, name: name, agent: agent)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        var notices = [result.warning].compactMap { $0 }
+        if result.setupMismatch != nil {
+          notices.append(
+            String(
+              localized: "newWorkspace.groupSetupSkipped",
+              defaultValue: "Setup didn’t run because this group’s setup isn’t approved on that computer yet."))
+        }
+        await finishCreated(result.worktreeId, sent: note, notice: notices.isEmpty ? nil : notices.joined(separator: " "))
+      } catch {
+        UINotificationFeedbackGenerator().notificationOccurred(.error)
+        creating = false
+        errorText =
+          error as? WorkspaceCreateFailure == .refused("")
+          ? String(
+            localized: "newWorkspace.groupCreateUnconfirmed",
+            defaultValue: "The computer didn’t say which workspace it made. Check your workspaces before creating another.")
+          : Self.createFailure(error)
+        refresh()
+        if error as? WorkspaceCreateFailure == .uncertain { await session.refresh() }
+      }
+    }
+  }
+
   private func create(approval: SetupApproval? = nil) {
+    if let group { return create(in: group) }
     guard let repo, !creating else { return }
     view.endEditing(true)
     if sshGated {
@@ -824,8 +869,8 @@ final class NewWorkspaceViewController: UITableViewController {
   }
 
   /// Named like the host list's badge: the desktop itself by its platform, an SSH target by its name.
-  private func runTargetLabel(_ repo: Repo) -> String {
-    if let connectionId = repo.connectionId { return sshLabels[connectionId] ?? connectionId }
+  private func runTargetLabel(_ repo: Repo?) -> String {
+    if let connectionId = repo?.connectionId { return sshLabels[connectionId] ?? connectionId }
     switch session.status?.hostPlatform {
     case "darwin": return "Local Mac"
     case "win32": return "Local Windows"
@@ -834,8 +879,16 @@ final class NewWorkspaceViewController: UITableViewController {
     }
   }
 
+  private func select(_ next: ProjectGroup) {
+    group = next
+    errorText = nil
+    clearSource()
+  }
+
   private func select(_ next: Repo) {
-    guard next.id != repo?.id else { return }
+    let leavesGroup = group != nil
+    group = nil
+    guard next.id != repo?.id else { return leavesGroup ? refresh() : () }
     repo = next
     // A source belongs to its project; a new project starts from a name again.
     clearSource(reload: false)
@@ -869,11 +922,24 @@ final class NewWorkspaceViewController: UITableViewController {
   private var emptyState: (Bool, Int?) = (false, nil)
 
   private func openProjects() {
-    let choices = projects.map { project in
-      ChoiceListViewController.Choice(
-        title: project.displayName, subtitle: project.slug, image: Self.dot(project.badgeColor), selected: project.projectKey == repo?.projectKey)
-    }
     let projects = projects
+    let groups =
+      AddProjectViewController.isOffered(by: session) && parentWorkspace == nil && initialStart == nil
+      ? session.projectGroups.filter { $0.parentPath?.isEmpty == false } : []
+    let choices =
+      projects.map { project in
+        ChoiceListViewController.Choice(
+          title: project.displayName, subtitle: project.slug, image: Self.dot(project.badgeColor),
+          selected: group == nil && project.projectKey == repo?.projectKey)
+      }
+      + groups.map { group in
+        ChoiceListViewController.Choice(
+          title: group.name,
+          subtitle: String.localizedStringWithFormat(
+            String(localized: "newWorkspace.groupProjects", defaultValue: "Group · %lld projects"),
+            session.repos.count { $0.groupId == group.id && !$0.isHidden }),
+          image: Lucide.folders.image(size: 18), selected: group.id == self.group?.id)
+      }
     push(
       ChoiceListViewController(
         title: String(localized: "components.newWorktreeModalDrawers.project", defaultValue: "Project"),
@@ -883,7 +949,9 @@ final class NewWorkspaceViewController: UITableViewController {
             String(localized: "components.newWorktreeModalDrawers.addProject", defaultValue: "Add project…"),
             { [weak self] in self?.openAddProject() }
           ) : nil
-      ) { [weak self] index in self?.select(projects[index]) })
+      ) { [weak self] index in
+        if index < projects.count { self?.select(projects[index]) } else { self?.select(groups[index - projects.count]) }
+      })
   }
 
   private func openRunTargets() {
@@ -1051,7 +1119,7 @@ final class NewWorkspaceViewController: UITableViewController {
       header?.show(String(localized: "components.newWorkspaceSshConnectionField.label", defaultValue: "SSH Connection"))
     case .start:
       header?.show(
-        isGit
+        isGit && group == nil
           ? String(localized: "components.newWorktreeFormSheet.startFrom", defaultValue: "Start from")
           : String(localized: "components.newWorktreeFormSheet.workspaceName", defaultValue: "Workspace name"),
         trailing: String(localized: "components.smartWorkspaceSourceField.optionalLabel", defaultValue: "Optional"))
@@ -1170,18 +1238,18 @@ final class NewWorkspaceViewController: UITableViewController {
     case .project:
       content.text = String(localized: "components.newWorktreeProjectTargetFields.project", defaultValue: "Project")
       content.secondaryText =
-        repo?.displayName
+        group?.name ?? repo?.displayName
         ?? String(localized: "components.newWorktreeProjectTargetFields.selectProject", defaultValue: "Select a project")
-      content.image = repo.map { Self.dot($0.badgeColor) }
+      content.image = group != nil ? Lucide.folders.image(size: 18) : repo.map { Self.dot($0.badgeColor) }
     case .runOn:
       content.text = String(localized: "components.newWorktreeProjectTargetFields.runOn", defaultValue: "Run on")
       content.secondaryText =
-        repo.map(runTargetLabel)
+        group.map { $0.connectionId.map { sshLabels[$0] ?? $0 } ?? runTargetLabel(nil) } ?? repo.map(runTargetLabel)
         ?? String(
           localized: "components.newWorktreeProjectTargetFields.selectRunTarget", defaultValue: "Select a run target")
-      content.image = Self.hostIcon(repo)
-      // A run target belongs to a project; until one is picked there is nothing to choose.
-      enabled = repo != nil
+      content.image = Self.hostIcon(group == nil ? repo : nil)
+      // A run target belongs to a project; until one is picked there is nothing to choose. A group has the one.
+      enabled = repo != nil && group == nil
     case .ssh:
       // NewWorkspaceSshConnectionField.tsx: a status dot, the project and its state, and Connect until connected.
       content = .subtitleCell()
@@ -1308,7 +1376,7 @@ final class NewWorkspaceViewController: UITableViewController {
         retry.sizeToFit()
         cell.accessoryView = retry
       }
-      enabled = !sshGated && agentCheck != .pending
+      enabled = !sshGated && (group != nil || agentCheck != .pending)
       cell.accessibilityLabel =
         "\(String(localized: "components.newWorktreeFormSheet.agent", defaultValue: "Agent")), \(content.text ?? "")"
     }

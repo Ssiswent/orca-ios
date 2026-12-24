@@ -117898,6 +117898,111 @@
         }
       }
     },
+    "newWorkspace.groupCreateUnconfirmed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The computer didn’t say which workspace it made. Check your workspaces before creating another."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电脑未告知创建了哪个工作区。再创建一个之前，请先查看你的工作区。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "電腦未回報建立了哪個工作區。建立另一個之前，請先查看你的工作區。"
+          }
+        }
+      }
+    },
+    "newWorkspace.groupProjects": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Group · %1$lld project"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Group · %1$lld projects"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "分组 · %1$lld 个项目"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "分组 · %1$lld 个项目"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "群組 · %1$lld 個專案"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "群組 · %1$lld 個專案"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "newWorkspace.groupSetupSkipped": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setup didn’t run because this group’s setup isn’t approved on that computer yet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该分组的设置尚未在那台电脑上批准，因此未运行设置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此群組的設定尚未在該電腦上核准，因此未執行設定。"
+          }
+        }
+      }
+    },
     "newWorkspace.hostPicker.newWorkspaceOn": {
       "extractionState": "manual",
       "localizations": {

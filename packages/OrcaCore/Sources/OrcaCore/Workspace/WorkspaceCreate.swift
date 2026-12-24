@@ -134,6 +134,32 @@ extension HostAPI {
       setupMismatch: mismatch)
   }
 
+  /// A workspace on a project group's folder, with an agent or a plain terminal (group-workspace-create.ts). Never sent
+  /// again: each create makes another one. No name lets the host name it after the group.
+  public func createGroupWorkspace(groupId: String, name: String, agent: String?) async throws -> WorkspaceCreateResult {
+    var create: [String: JSONValue] = ["projectGroupId": .string(groupId)]
+    if !name.isEmpty { create["name"] = .string(name) }
+    let reply: JSONValue
+    do {
+      if let agent {
+        reply = try await connection.request(
+          "agent.launch", ["agent": .string(agent), "target": ["kind": "create-folder-workspace", "create": .object(create)]],
+          timeout: Self.createTimeout)
+      } else {
+        reply = try await connection.request("folderWorkspace.create", .object(create), timeout: Self.createTimeout)
+      }
+    } catch let refusal as RPCError {
+      throw WorkspaceCreateFailure.refused(refusal.message)
+    } catch let error as ConnectionError where error.leavesOutcomeUnknown {
+      throw WorkspaceCreateFailure.uncertain
+    }
+    if let agent { return try Self.createResult(reply, launched: .launch(agent: agent, replay: false, draft: nil), fallbackName: name) }
+    guard let id = reply["folderWorkspace"]?["id"]?.stringValue, !id.isEmpty else { throw WorkspaceCreateFailure.refused("") }
+    return WorkspaceCreateResult(
+      worktreeId: "folder:" + id, name: reply["folderWorkspace"]?["name"]?.stringValue ?? name,
+      warning: reply["warning"]?.stringValue, setupMismatch: SetupHookScript(reply["setupTrustMismatch"]))
+  }
+
   private static func createMutationId() -> String {
     let stamp = String(Int(Date().timeIntervalSince1970 * 1000), radix: 36)
     return "worktree-create:\(stamp):\(UUID().uuidString.lowercased().prefix(8))"
