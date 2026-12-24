@@ -218,7 +218,7 @@ extension HostAPI {
   }
 
   /// The branch's merge request (`hostedReview.forBranch`).
-  public func mergeRequestForBranch(worktreeId: String, branch: String, linkedMR: Int?, headSha: String?, refresh: Bool) async throws
+  public func mergeRequestForBranch(worktreeId: String, branch: String, linkedMR: Int?, headSha: String?, intent: ReviewReadIntent) async throws
     -> PullRequestLookup
   {
     var params: [String: JSONValue] = [
@@ -226,23 +226,22 @@ extension HostAPI {
       "active": true,
     ]
     if let headSha { params["currentHeadOid"] = .string(headSha) }
-    if refresh {
-      params["force"] = true
-      params["userRefresh"] = true
-    }
+    if intent == .refresh { params.merge(["force": true, "userRefresh": true, "wakeWslDistro": true]) { $1 } }
     let reply = try await connection.request("hostedReview.forBranch", prParams(worktreeId, params), timeout: .seconds(60))
     return PullRequestInfo(gitLab: reply).map(PullRequestLookup.found) ?? .none(retryAfter: nil)
   }
 
-  private func gitLabItem(worktreeId: String, pr: PullRequestInfo) async throws -> JSONValue {
-    try await connection.request(
-      "gitlab.workItemDetails",
-      gitLabParams(worktreeId, pr, ["type": "mr", "includeReviewDetails": true, "markViewerComments": false]), timeout: .seconds(60))
+  private func gitLabItem(worktreeId: String, pr: PullRequestInfo, wake: Bool = false) async throws -> JSONValue {
+    var params: [String: JSONValue] = ["type": "mr", "includeReviewDetails": true, "markViewerComments": false]
+    if wake { params["wakeWslDistro"] = true }
+    return try await connection.request("gitlab.workItemDetails", gitLabParams(worktreeId, pr, params), timeout: .seconds(60))
   }
 
   /// A merge request's details and its pipeline's jobs, which GitLab answers together.
-  public func mergeRequestDetails(worktreeId: String, pr: PullRequestInfo) async throws -> (PullRequestDetails?, [PullRequestCheck]) {
-    let reply = try await gitLabItem(worktreeId: worktreeId, pr: pr)
+  public func mergeRequestDetails(worktreeId: String, pr: PullRequestInfo, intent: ReviewReadIntent = .open) async throws
+    -> (PullRequestDetails?, [PullRequestCheck])
+  {
+    let reply = try await gitLabItem(worktreeId: worktreeId, pr: pr, wake: intent == .refresh)
     return (PullRequestDetails(gitLab: reply), PullRequestDetails.gitLabChecks(reply))
   }
 

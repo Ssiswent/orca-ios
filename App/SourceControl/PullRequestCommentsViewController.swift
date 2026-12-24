@@ -93,6 +93,16 @@ final class PullRequestCommentsViewController: UIViewController {
     rebuild()
   }
 
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    controller.setLive(true, for: self)
+  }
+
+  override func viewWillDisappear(_ animated: Bool) {
+    super.viewWillDisappear(animated)
+    controller.setLive(false, for: self)
+  }
+
   private func rebuild() {
     scroll.refreshControl?.endRefreshing()
     stack.arrangedSubviews.forEach { $0.removeFromSuperview() }

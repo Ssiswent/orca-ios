@@ -213,6 +213,8 @@ public struct SourceControlSettings: Sendable, Equatable {
   public var writesWithAI = true
   /// Logins the user marked as bots on the desktop, lowercased.
   public var botAuthors: Set<String> = []
+  /// How often open reviews are read again: `default`, `reduced`, `minimal` or `off`.
+  public var prAutoRefresh = "default"
 
   public init() {}
 
@@ -221,6 +223,7 @@ public struct SourceControlSettings: Sendable, Equatable {
     comparesUpstream = settings?["sourceControlCompareAgainstUpstream"]?.boolValue == true
     showsWhitespace = settings?["diffShowWhitespace"]?.boolValue == true
     botAuthors = Set((settings?["prBotAuthorOverrides"]?.arrayValue ?? []).compactMap { $0.stringValue?.lowercased() })
+    prAutoRefresh = settings?["prAutoRefresh"]?.stringValue ?? "default"
     writesWithAI = settings?["sourceControlAi"]?["enabled"]?.boolValue ?? true
   }
 }

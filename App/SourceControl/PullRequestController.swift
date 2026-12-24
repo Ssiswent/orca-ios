@@ -62,6 +62,11 @@ final class PullRequestController {
   private var loadTask: Task<Void, Never>?
   private var retryTask: Task<Void, Never>?
   private var eligibilityTask: Task<Void, Never>?
+  private var liveTask: Task<Void, Never>?
+  /// The pages on screen that show the PR; it is read again on a timer while there are any.
+  private var livePages = Set<ObjectIdentifier>()
+  private var polling = ReviewPolling()
+  private var settingsRead = false
   private var observers: [UUID: () -> Void] = [:]
 
   init(session: HostSession, worktreeId: String) {
@@ -88,10 +93,16 @@ final class PullRequestController {
 
   /// Reads the branch's PR, then its details and checks. `refresh` asks the host past its caches, as Refresh does.
   func load(branch: String?, headSha: String?, gitStatus: GitStatus?, refresh: Bool = false) {
+    load(branch: branch, headSha: headSha, gitStatus: gitStatus, intent: refresh ? .refresh : .open)
+  }
+
+  private func load(branch: String?, headSha: String?, gitStatus: GitStatus?, intent: ReviewReadIntent) {
     let moved = branch != self.branch
     self.branch = branch
     self.headSha = headSha
     retryTask?.cancel()
+    liveTask?.cancel()
+    if moved { polling = ReviewPolling() }
     guard let branch else {
       state = .none(orphanLinkedPR: nil)
       eligibility = nil
@@ -124,10 +135,10 @@ final class PullRequestController {
           switch provider {
           case "gitlab":
             try await api.mergeRequestForBranch(
-              worktreeId: worktreeId, branch: branch, linkedMR: linked, headSha: headSha, refresh: refresh)
+              worktreeId: worktreeId, branch: branch, linkedMR: linked, headSha: headSha, intent: intent)
           case "github", "unsupported", nil:
             try await api.pullRequestForBranch(
-              worktreeId: worktreeId, branch: branch, linkedPR: linked, headSha: headSha, refresh: refresh)
+              worktreeId: worktreeId, branch: branch, linkedPR: linked, headSha: headSha, intent: intent)
           default: .none(retryAfter: nil)
           }
         guard !Task.isCancelled, let self else { return }
@@ -144,7 +155,8 @@ final class PullRequestController {
             checkDetails = [:]
           }
           changed()
-          await readDetails(pr, refresh: refresh)
+          await readDetails(pr, intent: intent)
+          if !Task.isCancelled { scheduleLiveRead() }
         case .none(let retry):
           state = .none(orphanLinkedPR: linked)
           details = nil
@@ -156,13 +168,17 @@ final class PullRequestController {
           retryLater(retry)
         case .upstreamError(let message):
           if pr == nil { state = Self.failure(message) } else { refreshFailed = true }
+          polling.fail()
           changed()
+          scheduleLiveRead()
         }
       } catch {
         guard !Task.isCancelled, let self else { return }
         // A failed refresh keeps the accepted PR.
         if pr == nil { state = Self.failure(Self.message(error)) } else { refreshFailed = true }
+        polling.fail()
         changed()
+        scheduleLiveRead()
       }
       guard !Task.isCancelled, let self else { return }
       eligibility = try? await api.hostedReviewEligibility(
@@ -210,12 +226,40 @@ final class PullRequestController {
     }
   }
 
-  private func readDetails(_ pr: PullRequestInfo, refresh: Bool) async {
+  /// Whether the PR is being read on a timer, so the page can say Live.
+  var isLive: Bool { !livePages.isEmpty && session.connectionState == .connected && pr.flatMap(polling.delay(for:)) != nil }
+
+  /// `page` shows the PR, or stopped showing it.
+  func setLive(_ live: Bool, for page: UIViewController) {
+    let id = ObjectIdentifier(page)
+    let was = !livePages.isEmpty
+    if live { livePages.insert(id) } else { livePages.remove(id) }
+    guard was == livePages.isEmpty else { return }
+    livePages.isEmpty ? liveTask?.cancel() : scheduleLiveRead()
+  }
+
+  private func scheduleLiveRead() {
+    liveTask?.cancel()
+    guard !livePages.isEmpty, let delay = pr.flatMap(polling.delay(for:)) else { return }
+    liveTask = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(delay))
+      guard !Task.isCancelled, let self else { return }
+      guard session.connectionState == .connected, busy.isEmpty else { return scheduleLiveRead() }
+      load(branch: branch, headSha: headSha, gitStatus: nil, intent: .background)
+    }
+  }
+
+  private func readDetails(_ pr: PullRequestInfo, intent: ReviewReadIntent) async {
     let api = api
     let worktreeId = worktreeId
     let head = pr.headSha ?? headSha
+    if !settingsRead, let settings = await api.sourceControlSettings() {
+      settingsRead = true
+      botAuthors = settings.botAuthors
+      polling.cadence = settings.prAutoRefresh
+    }
     if pr.isGitLab {
-      let read = await Self.capture { try await api.mergeRequestDetails(worktreeId: worktreeId, pr: pr) }
+      let read = await Self.capture { try await api.mergeRequestDetails(worktreeId: worktreeId, pr: pr, intent: intent) }
       guard !Task.isCancelled, self.pr?.number == pr.number else { return }
       switch read {
       case .success(let (value, jobs)):
@@ -223,20 +267,21 @@ final class PullRequestController {
         detailsFailed = value == nil
         checks = jobs
         checksError = nil
+        polling.accept(jobs)
       case .failure(let error):
         detailsFailed = true
+        polling.fail()
         checksError = Self.message(error)
       }
       changed()
       return
     }
-    if botAuthors.isEmpty { botAuthors = await api.sourceControlSettings()?.botAuthors ?? [] }
     async let detailsRead = Self.capture {
       try await api.pullRequestDetails(worktreeId: worktreeId, pr: pr)
     }
     async let checksRead = Self.capture {
       try await api.pullRequestChecks(
-        worktreeId: worktreeId, number: pr.number, headSha: head, prRepo: pr.prRepo, refresh: refresh)
+        worktreeId: worktreeId, number: pr.number, headSha: head, prRepo: pr.prRepo, intent: intent)
     }
     let (detailsResult, checksResult) = await (detailsRead, checksRead)
     guard !Task.isCancelled, self.pr?.number == pr.number else { return }
@@ -254,13 +299,15 @@ final class PullRequestController {
     case .success(let value):
       checks = value
       checksError = nil
+      polling.accept(value)
     case .failure(let error):
       checksError = Self.message(error)
+      polling.fail()
     }
     changed()
   }
 
-  /// Rereads the shown PR after a write, or on the checks screen's timer.
+  /// Rereads the shown PR after a write or a pull to refresh.
   func reread() {
     load(branch: branch, headSha: headSha, gitStatus: nil, refresh: true)
   }

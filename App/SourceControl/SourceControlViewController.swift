@@ -297,7 +297,13 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     navigationController?.setToolbarHidden(true, animated: animated)
     // Coming back is a fresh look: what failed before leaving is over.
     if !busy { notice = nil }
+    prController.setLive(hubTab == .pr, for: self)
     reload()
+  }
+
+  override func viewWillDisappear(_ animated: Bool) {
+    super.viewWillDisappear(animated)
+    prController.setLive(false, for: self)
   }
 
   override func viewDidLayoutSubviews() {
@@ -1383,6 +1389,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   private func selectTab(_ tab: Tab) {
     hubTab = tab
     segments.selectedSegmentIndex = tab.rawValue
+    prController.setLive(tab == .pr, for: self)
     rebuild()
   }
 

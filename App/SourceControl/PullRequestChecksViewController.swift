@@ -8,7 +8,6 @@ final class PullRequestChecksViewController: UIViewController {
   private let scroll = UIScrollView()
   private let stack = UIStackView()
   private var observation: PRObservation?
-  private var pollTask: Task<Void, Never>?
   private var showPassed = false
   private var opened = Set<String>()
   private var logs = Set<String>()
@@ -20,8 +19,6 @@ final class PullRequestChecksViewController: UIViewController {
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  deinit { pollTask?.cancel() }
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -52,18 +49,13 @@ final class PullRequestChecksViewController: UIViewController {
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
     // Live while open, as the official screen polls instead of offering a refresh button.
-    pollTask = Task { [weak self] in
-      while !Task.isCancelled {
-        try? await Task.sleep(for: .seconds(15))
-        guard !Task.isCancelled else { return }
-        self?.controller.reread()
-      }
-    }
+    controller.setLive(true, for: self)
+    rebuild()
   }
 
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
-    pollTask?.cancel()
+    controller.setLive(false, for: self)
   }
 
   private func rebuild() {
@@ -500,6 +492,7 @@ final class PullRequestChecksViewController: UIViewController {
     ])
     live.spacing = Spacing.xs
     live.alignment = .center
+    live.isHidden = !controller.isLive
     live.setContentHuggingPriority(.required, for: .horizontal)
     let row = UIStackView(arrangedSubviews: [counts, live])
     row.spacing = Spacing.sm

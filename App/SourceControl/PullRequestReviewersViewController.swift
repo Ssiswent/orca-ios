@@ -45,11 +45,15 @@ final class PullRequestReviewersViewController: UITableViewController, UISearchR
     tableView.reloadData()
   }
 
-  private var searching: Bool { !query.isEmpty }
+  private var searchActive = false
+  /// A lone "@" already lists everyone.
+  private var searching: Bool { searchActive }
 
   func updateSearchResults(for searchController: UISearchController) {
-    query = searchController.searchBar.text?.trimmingCharacters(in: .whitespaces).lowercased() ?? ""
-    if searching, people == nil, peopleTask == nil { loadPeople() }
+    let text = searchController.searchBar.text?.trimmingCharacters(in: .whitespaces) ?? ""
+    query = text.hasPrefix("@") ? String(text.dropFirst()) : text
+    searchActive = !text.isEmpty
+    if searching, people == nil, peopleTask == nil, peopleError == nil { loadPeople() }
     tableView.reloadData()
   }
 
@@ -58,6 +62,7 @@ final class PullRequestReviewersViewController: UITableViewController, UISearchR
     let api = controller.session.api
     let worktreeId = controller.worktreeId
     let pr = controller.pr
+    peopleError = nil
     peopleTask = Task { [weak self] in
       do {
         let users = try await api.pullRequestAssignableUsers(worktreeId: worktreeId, pr: pr)
@@ -107,7 +112,11 @@ final class PullRequestReviewersViewController: UITableViewController, UISearchR
   private var matches: [PullRequestUser] {
     let author = controller.details?.author?.lowercased()
     return (people ?? []).filter { $0.login.lowercased() != author }
-      .filter { $0.login.lowercased().contains(query) || ($0.name ?? "").lowercased().contains(query) }
+      .filter { user in
+        // Swift compares by canonical equivalence, so a decomposed name still matches.
+        query.isEmpty || user.login.range(of: query, options: .caseInsensitive) != nil
+          || user.name?.range(of: query, options: .caseInsensitive) != nil
+      }
       .prefix(20).map { $0 }
   }
 
@@ -118,7 +127,9 @@ final class PullRequestReviewersViewController: UITableViewController, UISearchR
   /// One row standing in for a list: still loading, failed, or empty.
   private var note: String? {
     if searching {
-      if let peopleError, people == nil { return peopleError }
+      if peopleError != nil, people == nil {
+        return String(localized: "pullRequest.reviewerPickerDrawer.loadFailed", defaultValue: "Failed to load people")
+      }
       if people == nil { return nil }
       return matches.isEmpty
         ? String(localized: "pullRequest.reviewerPickerDrawer.noMatches", defaultValue: "No matching people") : nil
@@ -160,6 +171,20 @@ final class PullRequestReviewersViewController: UITableViewController, UISearchR
       content.text = note
       content.textProperties.color = Palette.textSecondary
       cell.selectionStyle = .none
+      if searching, people == nil, let peopleError {
+        content.secondaryText = peopleError
+        content.secondaryTextProperties.color = Palette.textSecondary
+        content.prefersSideBySideTextAndSecondaryText = false
+        var configuration = UIButton.Configuration.glass()
+        configuration.title = String(localized: "common.retry", defaultValue: "Retry")
+        configuration.buttonSize = .small
+        let retry = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in
+          self?.loadPeople()
+          self?.tableView.reloadData()
+        })
+        retry.sizeToFit()
+        cell.accessoryView = retry
+      }
     } else if searching {
       let user = matches[indexPath.row]
       content.text = user.name.map { "\($0) (\(user.login))" } ?? user.login
@@ -181,6 +206,18 @@ final class PullRequestReviewersViewController: UITableViewController, UISearchR
         let spinner = UIActivityIndicatorView(style: .medium)
         spinner.startAnimating()
         cell.accessoryView = spinner
+      } else if controller.pr?.isOpen == true {
+        var configuration = UIButton.Configuration.plain()
+        configuration.image = Lucide.x.image(size: 16)
+        configuration.baseForegroundColor = Palette.textSecondary
+        let remove = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in
+          Haptics.select()
+          self?.controller.setReviewer(reviewer.login, requested: false)
+        })
+        remove.accessibilityLabel = String(
+          format: String(localized: "pullRequest.reviewersSection.removeReviewer", defaultValue: "Remove %1$@"), reviewer.login)
+        remove.frame.size = CGSize(width: 44, height: 44)
+        cell.accessoryView = remove
       }
     }
     SettingsList.size(&content)

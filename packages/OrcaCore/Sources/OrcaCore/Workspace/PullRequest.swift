@@ -753,15 +753,17 @@ extension HostAPI {
 
   /// `github.prForBranch`: the PR the workspace links, else the branch's own.
   public func pullRequestForBranch(
-    worktreeId: String, branch: String, linkedPR: Int?, headSha: String?, refresh: Bool = false
+    worktreeId: String, branch: String, linkedPR: Int?, headSha: String?, intent: ReviewReadIntent = .open
   ) async throws -> PullRequestLookup {
     var params: [String: JSONValue] = [
       "branch": .string(branch), "linkedPRNumber": linkedPR.map { .number(Double($0)) } ?? .null,
       "currentHeadOid": headSha.map(JSONValue.string) ?? .null,
     ]
-    if refresh {
-      params["userRefresh"] = true
-      params["reason"] = "manual"
+    switch intent {
+    case .open: break
+    case .refresh: params.merge(["userRefresh": true, "reason": "manual", "wakeWslDistro": true]) { $1 }
+    // The host may answer from its last read and say when to ask again.
+    case .background: params.merge(["reason": "swr", "acceptRevalidationOnly": true]) { $1 }
     }
     return try PullRequestLookup(try await connection.request("github.prForBranch", prParams(worktreeId, params)))
   }
@@ -775,14 +777,11 @@ extension HostAPI {
 
   /// `github.prChecks` on the PR's head.
   public func pullRequestChecks(
-    worktreeId: String, number: Int, headSha: String?, prRepo: GitHubRepoSlug?, refresh: Bool = false
+    worktreeId: String, number: Int, headSha: String?, prRepo: GitHubRepoSlug?, intent: ReviewReadIntent = .open
   ) async throws -> [PullRequestCheck] {
     var params: [String: JSONValue] = ["prNumber": .number(Double(number))]
     if let headSha { params["headSha"] = .string(headSha) }
-    if refresh {
-      params["noCache"] = true
-      params["userRefresh"] = true
-    }
+    if intent == .refresh { params.merge(["noCache": true, "userRefresh": true, "wakeWslDistro": true]) { $1 } }
     let reply = try await connection.request("github.prChecks", prParams(worktreeId, params, prRepo: prRepo))
     return (reply.arrayValue ?? []).compactMap { PullRequestCheck($0) }
   }
@@ -796,6 +795,7 @@ extension HostAPI {
     if let id = check.checkRunId { params["checkRunId"] = .number(Double(id)) }
     if let id = check.workflowRunId { params["workflowRunId"] = .number(Double(id)) }
     if let url = check.url { params["url"] = .string(url) }
+    params["wakeWslDistro"] = true
     let reply = try await connection.request(
       "github.prCheckDetails", prParams(worktreeId, params, prRepo: pr.prRepo), timeout: .seconds(60))
     return reply.isNull ? nil : PullRequestCheckRunDetails(reply)
