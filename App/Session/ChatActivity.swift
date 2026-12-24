@@ -139,9 +139,12 @@ struct ActivityLook: Equatable {
     case clock(from: Double, to: Double?)
   }
 
-  var icon: Lucide
+  /// None starts the words at the row's edge; the row then says its state at its end.
+  var icon: Lucide?
   /// Another agent's own mark, in the icon's place.
   var agent: String?
+  /// What the row is, muted before its words.
+  var kind: String?
   var text: String
   var detail: String?
   var failure: String?
@@ -153,6 +156,8 @@ struct ActivityLook: Equatable {
   /// How many messages the row stands for.
   var count = 0
   var value: Value?
+  /// Said before a clock.
+  var valueWord: String?
   /// The person's words with an answer, under the line.
   var note: String?
   /// Not taken by the agent yet.
@@ -182,6 +187,7 @@ final class ActivityRowView: UIView {
   private var leading: NSLayoutConstraint!
   private var clock: Timer?
   private var counting: (from: Double, to: Double?)?
+  private var valueWord: String?
 
   init() {
     row = UIStackView(arrangedSubviews: [spinner, icon, logo, label, detail, mark, chevron, UIView(), value, endChevron])
@@ -249,27 +255,31 @@ final class ActivityRowView: UIView {
     let picture = look.agent.flatMap { AgentMark.icon(for: $0)?.image(size: 15) ?? AgentMark.logo(for: $0, size: 15) }
     logo.image = picture
     logo.setHidden(picture == nil || look.running)
-    icon.icon = look.icon
+    if let glyph = look.icon { icon.icon = glyph }
     icon.color = look.attention ? Palette.statusAmber : look.failure != nil ? Palette.statusRed : Palette.textMuted
     // A running line swaps its icon for the spinner, in the same slot.
-    icon.setHidden(look.running || picture != nil)
+    icon.setHidden(look.running || picture != nil || look.icon == nil)
     if look.running { spinner.startAnimating() } else { spinner.stopAnimating() }
     badge.show(look.running ? nil : look.badge, count: look.count)
     mark.text = look.failure
     mark.setHidden(look.failure == nil)
     label.text = look.text
     label.textColor = look.attention ? Palette.statusAmber : Palette.textSecondary
+    if let kind = look.kind {
+      label.runs = [(look.text.isEmpty ? kind : kind + " ", Palette.textMuted), (look.text, Palette.textSecondary)]
+    }
     detail.text = look.detail
     detail.setHidden((look.detail ?? "").isEmpty)
     note.text = look.note
     noteBox.setHidden((look.note ?? "").isEmpty)
+    valueWord = look.valueWord
     show(look.value)
     let atEnd = look.value != nil
     chevron.setHidden(!look.opens || atEnd)
     endChevron.setHidden(!look.opens || !atEnd)
     for view in [chevron, endChevron] { view.transform = look.expanded ? CGAffineTransform(rotationAngle: .pi / 2) : .identity }
     row.alpha = look.dimmed ? 0.55 : 1
-    accessibilityLabel = [look.text, look.detail, look.failure, look.badge?.words, value.isHidden ? nil : value.text, look.note]
+    accessibilityLabel = [look.kind, look.text.isEmpty ? nil : look.text, look.detail, look.failure, look.badge?.words, value.isHidden ? nil : value.text, look.note]
       .compactMap { $0 }.joined(separator: ", ")
     accessibilityTraits = look.opens ? .button : .staticText
     isAccessibilityElement = true
@@ -294,7 +304,8 @@ final class ActivityRowView: UIView {
 
   private func count() {
     guard let (from, to) = counting else { return }
-    value.text = WorkSummaryView.duration(max(1, Int(((to ?? Date().timeIntervalSince1970 * 1000) - from) / 1000)))
+    let time = WorkSummaryView.duration(max(1, Int(((to ?? Date().timeIntervalSince1970 * 1000) - from) / 1000)))
+    value.text = valueWord.map { "\($0) · \(time)" } ?? time
   }
 
   private func runClock() {

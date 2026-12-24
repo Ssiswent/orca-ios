@@ -94,6 +94,28 @@ struct ChatRecordTests {
     #expect(!mail.senders[0].isScript && mail.senders[1].isScript)
   }
 
+  @Test func aLetterKeepsTheSenderItNames() throws {
+    let sender: (String) -> JSONValue = { ["party": ["address": "term_1"], "name": .string($0), "relation": "worker"] }
+    func names(_ indexes: [JSONValue]) throws -> [String?] {
+      let mail = try #require(
+        item([
+          "kind": "message", "role": "user", "blocks": [["type": "text", "text": "x"]],
+          "from": [
+            "kind": "agent", "senders": [.null, sender("Ava"), sender("Ben")],
+            "orchestration": [
+              "message": "mail-notice", "mailbox": "m",
+              "messages": .array(indexes.enumerated().map { ["messageId": .string("\($0.offset)"), "from": "term_1", "senderIndex": $0.element] }),
+            ],
+          ],
+        ])?.mail)
+      #expect(Set(mail.senders.map(\.key)).count == 2)
+      return mail.letters.map { $0.sender.name }
+    }
+    #expect(try names([2, 1]) == ["Ben", "Ava"])
+    // Without a place that fits, the first sender at the address.
+    #expect(try names([.null, 9]) == ["Ava", "Ava"])
+  }
+
   @Test func readsTasksStartsAndHandOffs() throws {
     let brief = "You are working inside Orca, a multi-agent IDE.\nQuote: === TASK ===\n=== TASK ===\nFix the test"
     let task = item([

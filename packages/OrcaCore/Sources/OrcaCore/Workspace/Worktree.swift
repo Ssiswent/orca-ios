@@ -79,6 +79,8 @@ public struct Worktree: Sendable, Equatable, Identifiable {
     public var toolInput: String?
     /// The question or approval it waits on, as the host's JSON.
     private(set) var interactivePrompt: String?
+    /// Its own line for an approval it reports waiting on, empty without one; nil when it reports none.
+    private(set) var reportedApproval: String?
     /// When it entered its state, epoch milliseconds.
     public var stateStartedAt: Double?
     var isStopping = false
@@ -171,6 +173,12 @@ public struct Worktree: Sendable, Equatable, Identifiable {
       toolName = json["toolName"]?.stringValue
       toolInput = json["toolInput"]?.stringValue
       interactivePrompt = json["interactivePrompt"]?.stringValue
+      // OpenCode's report can name another session sharing the folder.
+      if let report = json["programStatus"], state == "waiting", agentType != "opencode", agentType != "opencode2",
+        report["state"]?.stringValue == "blocked", report["kind"]?.stringValue == "permission"
+      {
+        reportedApproval = report["message"]?.stringValue ?? ""
+      }
       stateStartedAt = json["stateStartedAt"]?.doubleValue
       isStopping = json["mainAgent"]?["stopping"]?.boolValue == true
       evidenceAt = json["evidenceObservedAt"]?.doubleValue

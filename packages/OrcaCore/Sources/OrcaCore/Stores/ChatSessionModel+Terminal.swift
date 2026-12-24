@@ -44,6 +44,7 @@ extension ChatSessionModel {
   public var terminalPrompt: TerminalChatPrompt? {
     guard let terminalSource, let status = terminalStatus, takesTerminalInput else { return nil }
     let live = TerminalChatPrompt(json: status.interactivePrompt, tool: status.toolName, agent: terminalSource.agent)
+      ?? status.reportedApproval.map(TerminalChatPrompt.init(reportedApproval:))
     let prompt = live ?? (phase == .ready ? transcript.openTerminalAsk(agent: terminalSource.agent).map(TerminalChatPrompt.questions) : nil)
     guard let prompt else { return nil }
     if let answered = answeredTerminalPrompt, answered.key == prompt.key,

@@ -716,7 +716,7 @@ extension ChatViewController {
       return (look, projection.items[id]?.observedAt ?? 0, open)
     case .agentMail(let id), .agentStarted(let id):
       guard let item = projection.items[id], let words = activityLook(line) else { return nil }
-      let look = Look(mark: .icon(words.icon), title: words.text, preview: words.detail, opens: true)
+      let look = Look(mark: .icon(words.icon ?? .bot), title: words.text, preview: words.detail, opens: true)
       return (look, item.observedAt, { [weak self] in self?.openMail(item) })
     default: return nil
     }

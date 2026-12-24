@@ -249,7 +249,7 @@ extension ChatViewController {
 
   private static func state(_ agent: ChatSubagent) -> String {
     switch agent.knownState {
-    case "working": String(localized: "chat.subagentGroup.stateWorking", defaultValue: "working")
+    case "working": String(localized: "chat.liveRail.working", defaultValue: "Working")
     case "idle": String(localized: "chat.subagentGroup.stateIdle", defaultValue: "idle")
     case "failed": String(localized: "chat.eventRow.failedValue", defaultValue: "failed")
     case "stopped": String(localized: "chat.subagentGroup.stateStopped", defaultValue: "stopped")
@@ -265,11 +265,15 @@ extension ChatViewController {
     }
     let said = AgentMail.firstLine(agent.lastMessage ?? "")
     let sentence = said.firstRange(of: /[.!?。！？](?=\s|$)/).map { String(said[..<$0.upperBound]) } ?? said
+    let name = agent.givenName
+    // A group's own line already says these are subagents.
+    let kind = grouped && !name.isEmpty && name == agent.label.trimmingCharacters(in: .whitespacesAndNewlines)
+      ? nil : String(localized: "chat.nativeChatToolLine.subagent", defaultValue: "Subagent")
     return ActivityLook(
-      icon: .bot, text: ChatDockView.name(agent), detail: agent.isWorking ? agent.operation : sentence, running: false,
+      kind: kind, text: name, detail: agent.isWorking ? agent.operation : sentence, running: false,
       opens: agent.lastMessage != nil || agent.tokens != nil || agent.operation != nil || agent.agentType != nil || agent.model != nil
         || !model.subagentItems(agent.id).isEmpty,
-      badge: agent.isWorking ? .working : agent.state == "failed" ? .failed : nil, value: value, indented: grouped)
+      value: value, valueWord: agent.isWorking ? Self.state(agent) : nil, indented: grouped)
   }
 
   func groupLook(_ key: String, _ members: [ChatSubagent]) -> ActivityLook {
@@ -279,11 +283,13 @@ extension ChatViewController {
       ? String.localizedStringWithFormat(
         String(localized: "chat.subagentGroup.started", defaultValue: "Kicked off %1$lld subagents"), summary.total)
       : String.localizedStringWithFormat(String(localized: "chat.subagentGroup.ran", defaultValue: "Ran %1$lld subagents"), summary.total)
-    var verdict = Self.count(summary.verdict, summary.verdictCount)
-    if let alert = summary.alert { verdict += " +\(Self.count(alert, summary.alertCount))" }
+    let verdict = Self.count(summary.verdict, summary.verdictCount)
+    let alert = summary.alert.map { "+" + Self.count($0, summary.alertCount) }
+    // Only what failed is red.
+    let failure = summary.alert == "failed" ? alert : summary.alert == nil && summary.verdict == "failed" ? verdict : nil
+    let detail = failure == nil ? [verdict, alert].compactMap { $0 }.joined(separator: " ") : alert == nil ? nil : verdict
     return ActivityLook(
-      icon: .bot, text: words, detail: verdict, running: false, expanded: projection.opened.contains(key),
-      badge: (summary.alert ?? summary.verdict) == "failed" ? .failed : summary.working > 0 ? .working : nil,
+      text: words, detail: detail, failure: failure, running: false, expanded: projection.opened.contains(key),
       value: summary.startedAt.map { .clock(from: $0, to: summary.working > 0 ? nil : summary.settledAt) })
   }
 
@@ -390,7 +396,7 @@ extension ChatViewController {
   /// "Ava, Ben and 1 more".
   func mailNames(_ senders: [AgentMail.Sender], heading: AgentMail.Heading = .message, limit: Int = 3) -> String {
     var seen = Set<String>()
-    let distinct = senders.filter { $0.address.isEmpty || seen.insert($0.address).inserted }
+    let distinct = senders.filter { $0.address.isEmpty || seen.insert($0.key).inserted }
     let names = distinct.prefix(limit).map { $0.shownName ?? Self.unnamed(heading) }.joined(separator: ", ")
     if names.isEmpty { return Self.unnamed(heading) }
     guard distinct.count > limit else { return names }
@@ -456,7 +462,7 @@ extension ChatViewController {
           ?? String(localized: "bots.items.chat.itemUpdate", defaultValue: "Item update"),
         detail: mail.preview, running: false, value: .time(item.observedAt))
     }
-    let single = Set(mail.senders.map(\.address)).count <= 1
+    let single = Set(mail.senders.map(\.key)).count <= 1
     let last = mail.letters.last?.sender ?? mail.senders.first
     let worker = ChatWorker.about(mail, at: item.observedAt, in: model.workers)
     var badge: ActivityLook.Badge?
@@ -531,12 +537,12 @@ extension ChatViewController {
     let paths: [String] = { if case .message(let message) = item.body { message.imagePaths } else { [] } }()
     let worker = ChatWorker.about(mail, at: item.observedAt, in: model.workers)
     let opened = mail.senders.first?.sessionId ?? worker?.sessionId
-    let several = Set(mail.senders.map(\.address)).count > 1
+    let several = Set(mail.senders.map(\.key)).count > 1
     var links = detailLinks
     let person = mail.senders.first.flatMap { canOpen($0) ? $0 : nil }
-    links.follow = { [weak self] address in
-      if let sender = address.flatMap({ address in mail.senders.first { $0.address == address } }) ?? person {
-        self?.onOpenSender?(sender, mail.letters.filter { $0.sender.address == sender.address }.map(\.id))
+    links.follow = { [weak self] key in
+      if let sender = key.flatMap({ key in mail.senders.first { $0.key == key } }) ?? person {
+        self?.onOpenSender?(sender, mail.letters.filter { $0.sender.key == sender.key }.map(\.id))
       } else if let opened {
         self?.onOpenChat?(opened)
       }
@@ -559,7 +565,7 @@ extension ChatViewController {
             .link(
               String(
                 format: String(localized: "chat.agentMessage.open", defaultValue: "Open %1$@"), sender.shownName ?? Self.unnamed(shown.heading)),
-              id: sender.address))
+              id: sender.key))
         }
       }
       if !paths.isEmpty { parts.append(.images(paths)) }

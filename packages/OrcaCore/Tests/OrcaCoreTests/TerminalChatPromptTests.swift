@@ -39,6 +39,20 @@ import Testing
     #expect(plan.keys == ["0": "\u{1b}]7503;orca-plan-review;r-1;execute\u{7}", "1": "\u{1b}]7503;orca-plan-review;r-1;dismiss\u{7}"])
   }
 
+  @Test func readsAnApprovalTheAgentReports() throws {
+    func reported(_ agent: String, state: String = "waiting", kind: String = "permission") -> String? {
+      Worktree.Agent([
+        "paneKey": "p", "state": .string(state), "agentType": .string(agent),
+        "programStatus": ["state": "blocked", "kind": .string(kind), "message": "Allow it?"],
+      ])?.reportedApproval
+    }
+    #expect(reported("claude") == "Allow it?")
+    #expect(reported("opencode") == nil && reported("claude", state: "working") == nil && reported("claude", kind: "input") == nil)
+    guard case .approval(let card) = TerminalChatPrompt(reportedApproval: "Allow it?") else { return }
+    #expect(card.prompt.explanation == "Allow it?" && card.prompt.options.isEmpty && card.holdsComposer)
+    #expect(approval(#"{"approval":{"tool":"Bash"}}"#)?.holdsComposer == false)
+  }
+
   @Test func worksClaudesList() throws {
     let two = try ask(#"{"questions":[{"question":"Color?","options":["Red","Blue"]},{"question":"Sizes?","multiSelect":true,"options":["S","M"]}]}"#)
     #expect(two.steps([], agent: .claude).isEmpty)

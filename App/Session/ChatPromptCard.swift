@@ -34,6 +34,8 @@ struct ChatPrompt: Equatable {
   /// It can only be answered on the agent's own screen; `explained` says why.
   enum InTerminal { case no, only, explained }
   var inTerminal = InTerminal.no
+  /// It can be put aside for the composer.
+  var folds = true
 }
 
 final class ChatPromptCard: ChatTrayCard {
@@ -164,6 +166,7 @@ final class ChatPromptCard: ChatTrayCard {
   @objc private func headerTapped() { toggleFold() }
 
   private func toggleFold() {
+    guard prompt?.folds != false else { return }
     Haptics.select()
     isFolded.toggle()
     if isFolded { endEditing(true) }
@@ -184,6 +187,7 @@ final class ChatPromptCard: ChatTrayCard {
       ? String(format: String(localized: "chat.promptCard.queue", defaultValue: "%1$@ of %2$@"), "\(prompt.position)", "\(prompt.total)") : nil
     place.isHidden = prompt.total < 2
     fold.configuration?.image = (isFolded ? Lucide.chevronUp : .chevronDown).image(size: 18, strokeWidth: 2)
+    fold.isHidden = !prompt.folds
     fold.accessibilityLabel =
       isFolded ? String(localized: "chat.promptStrip.expand", defaultValue: "Expand") : String(localized: "chat.promptCard.collapse", defaultValue: "Collapse")
     scroll.isHidden = isFolded

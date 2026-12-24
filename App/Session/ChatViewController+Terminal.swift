@@ -27,7 +27,7 @@ extension ChatViewController {
       }
       return ChatPrompt(
         id: Self.terminalCardId, kind: .approval(asked), title: ChatPromptCard.title(of: asked), agentName: agentLabel, takesWords: false,
-        note: note, inTerminal: asked.options.isEmpty ? .only : .no)
+        note: note, inTerminal: asked.options.isEmpty ? .only : .no, folds: !approval.holdsComposer)
     case .questions(let ask):
       let only = model.terminalAsksInTerminal
       return ChatPrompt(

@@ -56,6 +56,15 @@ extension ChatSubagent {
   public var workStartedAt: Double? { startedAt.map { $0 - earlierRunsMs } }
 }
 
+extension ChatSubagent {
+  /// The task's own name: empty when the host had none and wrote its `subagent` placeholder, whose number stays.
+  public var givenName: String {
+    label.trimmingCharacters(in: .whitespacesAndNewlines)
+      .replacingOccurrences(of: #"(?i)^subagent(?=\s+\d+$|$)"#, with: "", options: .regularExpression)
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+}
+
 /// What one line says about a turn's subagents (native-chat-subagent-summary.ts).
 public struct SubagentSummary: Sendable, Equatable {
   public var total: Int

@@ -1207,14 +1207,15 @@ final class ChatViewController: UIViewController {
   /// line do; the person's words, the agent's words and cards break it.
   private static func onThread(_ line: ChatLine?) -> Bool {
     switch line {
-    case .run, .thoughts, .thoughtText, .call, .edit, .tasks, .viewedImages, .prompt, .workItem, .status, .subagent, .subagents, .agentStarted, .agentMail, .workerReceipt, .working: true
+    case .run, .thoughts, .thoughtText, .call, .edit, .tasks, .viewedImages, .prompt, .workItem, .status, .agentStarted, .agentMail, .workerReceipt, .working: true
     default: false
     }
   }
 
   /// Which neighbours a line joins on the thread.
   private func threadJoins(_ line: ChatLine) -> (up: Bool, down: Bool) {
-    guard let index = lineIndex[line] else { return (false, false) }
+    // A row with no mark has nothing for the thread to run through.
+    guard Self.onThread(line), let index = lineIndex[line] else { return (false, false) }
     let lines = projection.lines
     return (
       index > 0 && Self.onThread(lines[index - 1]),

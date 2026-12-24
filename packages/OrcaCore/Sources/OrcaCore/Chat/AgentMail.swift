@@ -50,6 +50,11 @@ public struct AgentMail: Sendable, Equatable {
       return address
     }
 
+    /// Equal for senders a card draws alike: a terminal's address alone can stand for the agents that used it in turn.
+    public var key: String {
+      [address, terminal, sessionId, name, agent, isBot ? "bot" : nil, computer].map { $0 ?? "" }.joined(separator: "\u{0}")
+    }
+
     /// The dispatch its address names.
     public var dispatchId: String? { address.hasPrefix("dispatch:") ? String(address.dropFirst("dispatch:".count)) : nil }
 
@@ -120,7 +125,9 @@ public struct AgentMail: Sendable, Equatable {
       heading = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .startedAgent : .handedOff
     case "message":
       guard let from = body["from"], from["kind"]?.stringValue == "agent" else { return nil }
-      senders = (from["senders"]?.arrayValue ?? []).compactMap(Sender.init)
+      // A letter names its sender by place, so an unreadable one keeps its own.
+      let listed = (from["senders"]?.arrayValue ?? []).map(Sender.init)
+      senders = listed.compactMap { $0 }
       let texts = (body["blocks"]?.arrayValue ?? []).filter { $0["type"]?.stringValue == "text" }.compactMap { $0["text"]?.stringValue }
       let whole = texts.joined(separator: "\n\n")
       let source = from["orchestration"]
@@ -140,17 +147,19 @@ public struct AgentMail: Sendable, Equatable {
         } else if !senders.isEmpty, senders.allSatisfy({ $0.relation == "worker" }) {
           heading = .worker
         }
-        let known = Dictionary(senders.map { ($0.address, $0) }, uniquingKeysWith: { first, _ in first })
         let read = mail.map { member -> Letter in
           let from = member["from"]?.stringValue ?? ""
           let fields = texts.count == 1 ? Self.fields(member["content"], in: texts[0]) : nil
+          // The place counts only while a sender at the letter's own address is there; older mail has none.
+          let placed = member["senderIndex"]?.intValue.flatMap { listed.indices.contains($0) ? listed[$0] : nil }
+          let sender = placed?.address == from ? placed : senders.first { $0.address == from }
           return Letter(
-            id: member["messageId"]?.stringValue ?? UUID().uuidString, sender: known[from] ?? Sender(address: from),
+            id: member["messageId"]?.stringValue ?? UUID().uuidString, sender: sender ?? Sender(address: from),
             type: fields?.type, subject: fields?.subject ?? "", body: fields?.body ?? "")
         }
         let parts = read.map { [$0.subject, $0.body].filter { !$0.isEmpty }.joined(separator: "\n\n") }
         if !parts.contains("") {
-          let named = Set(read.map(\.sender.address)).count > 1
+          let named = Set(read.map(\.sender.key)).count > 1
           text = zip(read, parts).map { letter, part in
             named ? "**\(letter.sender.shownName ?? letter.sender.address)**\n\n\(part)" : part
           }.joined(separator: "\n\n---\n\n")

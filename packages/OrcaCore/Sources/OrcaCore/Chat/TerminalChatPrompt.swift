@@ -15,6 +15,8 @@ public enum TerminalChatPrompt: Sendable, Equatable {
     var keys: [String: String]
     /// The dialog on the agent's screen this answers: the host writes a choice only while it still shows.
     var startupDialog: String?
+    /// Its card stays open: a freed composer's Return would answer the prompt on the agent's screen.
+    public var holdsComposer: Bool { startupDialog != nil || prompt.options.isEmpty }
   }
 
   public struct Ask: Sendable, Equatable {
@@ -36,6 +38,11 @@ public enum TerminalChatPrompt: Sendable, Equatable {
     } else {
       return nil
     }
+  }
+
+  /// An approval the agent reports with no choices: its card only opens the terminal.
+  init(reportedApproval words: String) {
+    self = .approval(.init(reported: words))
   }
 
   /// The same words twice are the same prompt.
@@ -103,6 +110,11 @@ extension TerminalChatPrompt.Approval {
     self.kind = kind
     prompt = .asked(title, options: choices.enumerated().map { .init(id: String($0.offset), label: $0.element.label) })
     keys = Dictionary(uniqueKeysWithValues: choices.enumerated().map { (String($0.offset), $0.element.keys) })
+  }
+
+  init(reported words: String) {
+    self.init(.startupMenu, "", [])
+    if !words.isEmpty { prompt.explanation = words }
   }
 
   /// Arrow keys, then Return: nothing else is a menu's keystroke.
