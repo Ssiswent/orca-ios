@@ -541,8 +541,8 @@ public final class HostAgentCLIUpdates {
     /// Waiting for one of the few updates a desktop runs at once.
     case queued
     case running
-    /// `output` is nil when the desktop never answered.
-    case failed(output: String?, command: String?)
+    /// `output` is nil when the desktop never answered; `target` is the release it tried to reach, when it said.
+    case failed(output: String?, command: String?, target: String? = nil)
   }
 
   public struct Row: Sendable, Equatable {
@@ -574,11 +574,19 @@ public final class HostAgentCLIUpdates {
   public var rows: [Row] {
     Self.products.compactMap { product in
       let update = updates.first { $0.agent == product.agent }
-      let run = runs[product.agent]
+      let run = offered(runs[product.agent], update)
       let updatedTo = update == nil && run == nil ? done[product.agent] : nil
       guard update != nil || run != nil || updatedTo != nil else { return nil }
       return Row(agent: product.agent, name: product.name, update: update, run: run, updatedTo: updatedTo)
     }
+  }
+
+  /// A failure to reach an older release says nothing about the one offered now.
+  private func offered(_ run: Run?, _ update: AgentCLIUpdate?) -> Run? {
+    guard case .failed(_, _, let target?) = run, let latest = update?.latestVersion, AppVersion.reached(latest, target),
+      !AppVersion.reached(target, latest)
+    else { return run }
+    return nil
   }
 
   /// Updated rows leave the list the next time the page opens.
@@ -640,7 +648,9 @@ public final class HostAgentCLIUpdates {
         done[agent] = target
         return false
       }
-      runs[agent] = .failed(output: reply["output"]?.stringValue ?? "", command: reply["command"]?.stringValue)
+      runs[agent] = .failed(
+        output: reply["output"]?.stringValue ?? "", command: reply["command"]?.stringValue,
+        target: reply["latestVersion"]?.stringValue)
     } catch let error as RPCError {
       runs[agent] = .failed(output: error.message, command: nil)
     } catch {

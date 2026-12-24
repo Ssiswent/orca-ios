@@ -194,7 +194,7 @@ extension ChatViewController {
     switch row?.run {
     case .running: title = String(localized: "host.updates.updating", defaultValue: "Updating…")
     case .queued: title = String(localized: "host.updates.queued", defaultValue: "Queued")
-    case .failed(let output, _):
+    case .failed(let output, _, _):
       title = String(localized: "host.updates.tryAgain", defaultValue: "Try again")
       let failed = String(localized: "host.updates.updateFailed", defaultValue: "Update failed")
       look.note = look.note ?? [failed, output.map(AgentMail.firstLine) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")

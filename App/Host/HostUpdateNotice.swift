@@ -432,7 +432,7 @@ final class HostUpdatesSection {
     case .queued:
       detail.subtitle = String(localized: "host.updates.queued", defaultValue: "Queued")
       return .detail(detail)
-    case .failed(let output, let command):
+    case .failed(let output, let command, _):
       detail.subtitle = String(localized: "host.updates.updateFailed", defaultValue: "Update failed")
       detail.subtitleColor = Palette.statusRed
       detail.accessory =

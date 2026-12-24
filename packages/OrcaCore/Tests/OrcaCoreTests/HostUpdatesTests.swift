@@ -125,6 +125,30 @@ private final class Script: @unchecked Sendable {
     #expect(updates.rows.isEmpty)
   }
 
+  @Test func anOlderFailureLeavesTheReleaseOfferedNow() async {
+    let host = FakeHost { request, socket in
+      if request["method"] == "agentCliUpdate.run" {
+        return socket.succeed(request, ["ok": false, "output": "no", "latestVersion": "1.1.0"])
+      }
+      socket.succeed(request, [:])
+    }
+    let connection = OrcaConnection(configuration: host.configuration(), dialer: host)
+    await connection.start()
+    await waitFor(.connected, on: connection)
+    let updates = HostAgentCLIUpdates(connection: connection)
+    func offer(_ version: String) {
+      updates.take([
+        "updates": [["agent": "codex", "installedVersion": "1.0.0", "latestVersion": .string(version), "command": "x", "runnable": true]]
+      ])
+    }
+    offer("1.1.0")
+    #expect(await updates.run("codex"))
+    #expect(updates.rows[0].run == .failed(output: "no", command: nil, target: "1.1.0"))
+    offer("1.2.0")
+    #expect(updates.rows[0].run == nil && updates.runs["codex"] != nil)
+    await connection.close()
+  }
+
   @Test func offersOnlyALaterRelease() {
     #expect(AppVersion.isNewer("0.1.11", than: "0.1.10"))
     #expect(AppVersion.isNewer("v0.2.0", than: "0.1.10"))
