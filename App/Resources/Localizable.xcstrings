@@ -41888,6 +41888,29 @@
         }
       }
     },
+    "bots.share.error.newerSchema": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update Orca to open this shared bot."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请更新 Orca 以打开这个共享 bot。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請更新 Orca 以開啟這個分享的 bot。"
+          }
+        }
+      }
+    },
     "bots.share.error.noteSecret": {
       "extractionState": "manual",
       "localizations": {
@@ -41901,6 +41924,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "设置说明中似乎包含密钥。请移除后重试"
+          }
+        }
+      }
+    },
+    "bots.share.error.packageInvalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This shared bot couldn't be opened. Ask the person who shared it for a new link."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开这个共享 bot。请向分享者索取新链接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法開啟這個分享的 bot。請向分享者索取新連結。"
           }
         }
       }
@@ -41969,6 +42015,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "Orca Cloud 暂不支持分享 bot"
+          }
+        }
+      }
+    },
+    "bots.share.error.unreachable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't reach Orca Cloud. Check your connection and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接到 Orca Cloud。请检查网络连接后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。"
           }
         }
       }
@@ -42466,6 +42535,75 @@
         }
       }
     },
+    "bots.share.original.originalGone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No longer available"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已不可用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已不可用"
+          }
+        }
+      }
+    },
+    "bots.share.original.sharedBy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared by %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由 %1$@ 分享"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由 %1$@ 分享"
+          }
+        }
+      }
+    },
+    "bots.share.original.viewOriginal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View original"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看原始版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檢視原始版本"
+          }
+        }
+      }
+    },
     "bots.share.outsideSkill": {
       "extractionState": "manual",
       "localizations": {
@@ -42806,6 +42944,29 @@
         }
       }
     },
+    "bots.share.receive.invalidLink": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste a valid bot link."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请粘贴有效的 bot 链接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請貼上有效的 bot 連結。"
+          }
+        }
+      }
+    },
     "bots.share.receive.link": {
       "extractionState": "manual",
       "localizations": {
@@ -43112,6 +43273,29 @@
         }
       }
     },
+    "bots.share.review.flagIn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ in %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@ 中：%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@ 中：%1$@"
+          }
+        }
+      }
+    },
     "bots.share.review.flagLine": {
       "extractionState": "manual",
       "localizations": {
@@ -43380,6 +43564,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "仍发布到同一链接。已创建的副本保持不变"
+          }
+        }
+      }
+    },
+    "bots.share.sameLinkShort": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copies already made stay as they are."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已制作的副本保持不变"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已建立的副本保持不變。"
           }
         }
       }
@@ -96185,6 +96392,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "Orca 無法在這部電腦上儲存 Google 帳戶。請再試一次。"
+          }
+        }
+      }
+    },
+    "hostCopy.orcaAccountOrgNotApproved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device is managed by your organization. Sign in with an account belonging to an approved organization."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此设备由你的组织管理。请使用属于已批准组织的账号登录。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此裝置由你的組織管理。請使用屬於已核准組織的帳戶登入。"
           }
         }
       }

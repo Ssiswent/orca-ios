@@ -34,7 +34,7 @@ final class NewBotViewController: SettingsPageViewController {
   private var template: BotTemplate?
   /// What other apps keep on this desktop; Import from another app shows once the desktop answered.
   private var importRead = BotImportViewController.Read.loading
-  private let avatar = BotAvatarView(size: 72)
+  private let header = BotPictureHeader()
   private let nameField = UITextField()
   private let purposeView = UITextView()
   private let purposePlaceholder = TextLabel(size: 15, color: Palette.textMuted)
@@ -78,7 +78,9 @@ final class NewBotViewController: SettingsPageViewController {
         self?.create()
       })
     navigationItem.rightBarButtonItem?.style = .prominent
-    tableView.tableHeaderView = makeHeader()
+    if let mascotId { header.avatar.show(mascot: mascotId) }
+    header.onShuffle = { [weak self] in self?.shuffle() }
+    tableView.tableHeaderView = header
     tableView.keyboardDismissMode = .interactive
     nameField.text = seed?.name
     read()
@@ -325,39 +327,10 @@ final class NewBotViewController: SettingsPageViewController {
     return cell
   }
 
-  /// The mascot, which draws another on a tap, as does the small button on it.
-  private func makeHeader() -> UIView {
-    let header = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: 104))
-    if let mascotId { avatar.show(mascot: mascotId) }
-    header.addSubview(avatar)
-    avatar.isUserInteractionEnabled = true
-    avatar.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(shuffle)))
-    var configuration = UIButton.Configuration.glass()
-    configuration.cornerStyle = .capsule
-    configuration.image = Lucide.shuffle.image(size: 14, strokeWidth: 2)
-    configuration.baseForegroundColor = Palette.textPrimary
-    configuration.contentInsets = .init(top: 6, leading: 6, bottom: 6, trailing: 6)
-    let button = UIButton(configuration: configuration)
-    button.accessibilityLabel = String(localized: "bots.new.shuffle", defaultValue: "Another picture")
-    button.translatesAutoresizingMaskIntoConstraints = false
-    button.addTarget(self, action: #selector(shuffle), for: .primaryActionTriggered)
-    header.addSubview(button)
-    NSLayoutConstraint.activate([
-      avatar.centerXAnchor.constraint(equalTo: header.centerXAnchor),
-      avatar.topAnchor.constraint(equalTo: header.topAnchor, constant: Spacing.md),
-      button.centerXAnchor.constraint(equalTo: avatar.trailingAnchor, constant: -4),
-      button.centerYAnchor.constraint(equalTo: avatar.bottomAnchor, constant: -4),
-    ])
-    return header
-  }
-
-  @objc private func shuffle() {
+  private func shuffle() {
     guard !creating, let next = BotAvatarView.mascotIds.filter({ $0 != mascotId }).randomElement() else { return }
     mascotId = next
-    UISelectionFeedbackGenerator().selectionChanged()
-    UIView.transition(with: avatar, duration: 0.2, options: .transitionCrossDissolve) {
-      self.avatar.show(mascot: next)
-    }
+    header.avatar.show(mascot: next)
   }
 
   // MARK: Actions
@@ -389,10 +362,9 @@ final class NewBotViewController: SettingsPageViewController {
   }
 
   private func fromLink() {
-    let session = session
     let onCreated = onCreated
-    navigationController?.pushViewController(
-      BotShareLinkViewController(session: session, agent: agent) { bot in onCreated(bot, session, nil) }, animated: true)
+    let receive = BotShareReceive(session: session, sessions: sessions, agent: agent, choices: choices) { onCreated($0, $1, nil) }
+    navigationController?.pushViewController(BotShareLinkViewController(receive: receive), animated: true)
   }
 
   private func use(_ picked: BotTemplate?) {
@@ -402,7 +374,7 @@ final class NewBotViewController: SettingsPageViewController {
     if let picked {
       nameField.text = BotDraft.freeName(picked.shownName, among: session.bots.bots.map(\.name))
       mascotId = picked.mascot
-      avatar.show(mascot: picked.mascot)
+      header.avatar.show(mascot: picked.mascot)
     }
     rebuild()
   }

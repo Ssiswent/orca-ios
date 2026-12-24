@@ -37,7 +37,6 @@ final class HostFollower {
 
 /// A connector's page: its rows with their marks, its people, its ⋯ menu and the way off it.
 class BotConnectorPageController: BotPeoplePageController {
-  typealias Styled = (row: Row, decor: Decor?)
   private lazy var menuItem = UIBarButtonItem(image: Lucide.moreHorizontal.image(size: 22), menu: nil)
   private var menuActions: [UIAction] = []
   var busy = false
@@ -47,14 +46,6 @@ class BotConnectorPageController: BotPeoplePageController {
     menuItem.menu = UIMenu(children: [
       UIDeferredMenuElement.uncached { [weak self] done in done(self?.menuActions ?? []) }
     ])
-  }
-
-  /// Rows with what each wears.
-  func add(_ rows: [Styled], header: String? = nil, footer: String? = nil, to sections: inout [Section]) {
-    for (row, styled) in rows.enumerated() where styled.decor != nil {
-      decor[IndexPath(row: row, section: firstSection + sections.count)] = styled.decor
-    }
-    sections.append(Section(header: header, footer: footer, rows: rows.map(\.row)))
   }
 
   func note(_ text: String) -> Section { Section(footer: text, rows: []) }

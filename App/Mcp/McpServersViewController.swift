@@ -34,7 +34,7 @@ class McpPageController: SettingsActionPageController {
 
   func build() -> [Section] { [] }
 
-  var firstSection: Int { model.online || model.list == nil ? 0 : 1 }
+  override var firstSection: Int { model.online || model.list == nil ? 0 : 1 }
 
   private var offlineSection: Section {
     Section(rows: [

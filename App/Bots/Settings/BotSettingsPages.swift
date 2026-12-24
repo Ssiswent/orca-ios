@@ -3,7 +3,7 @@ import UIKit
 
 /// A page of a bot's Settings that something outside opens straight away.
 enum BotSettingsPage {
-  case root, identity, agent, permissions, computer, lookAround, tidyUp, stale, connectors, whoCanAsk, soul, memory, skills, tools
+  case root, identity, agent, permissions, computer, lookAround, tidyUp, stale, connectors, whoCanAsk, soul, memory, skills, tools, sharing, original
 
   @MainActor func controller(_ route: BotRoute) -> UIViewController {
     switch self {
@@ -21,6 +21,8 @@ enum BotSettingsPage {
     case .memory: BotMemoryViewController(route: route)
     case .skills: BotSkillsViewController(route: route)
     case .tools: BotToolsViewController(route: route)
+    case .sharing: BotSharingViewController(route: route)
+    case .original: BotOriginalViewController(route: route)
     }
   }
 }
@@ -66,8 +68,7 @@ class BotSettingsPageController: SettingsActionPageController {
 
   func build(_ bot: Bot) -> [Section] { [] }
 
-  /// The table section `build`'s first one becomes.
-  var firstSection: Int { route.online ? 0 : 1 }
+  override var firstSection: Int { route.online ? 0 : 1 }
 
   private var offlineSection: Section {
     Section(rows: [
@@ -290,7 +291,7 @@ final class BotSettingsViewController: BotSettingsPageController {
         subtitle: connectors.isEmpty ? nil : connectors.joined(separator: ", "), navigates: true
       ) { [weak self] in self?.open(.connectors) }, at: 0)
 
-    var sections = [Section(rows: [.custom(identityCell)])]
+    var sections = [Section(rows: [.custom(identityCell)] + originalRows(bot))]
     sections.append(Section(header: String(localized: "bots.settings.agent", defaultValue: "Agent"), rows: agentRows))
     if !schedule.isEmpty {
       sections.append(Section(header: String(localized: "bots.settings.schedule", defaultValue: "Schedule"), rows: schedule))

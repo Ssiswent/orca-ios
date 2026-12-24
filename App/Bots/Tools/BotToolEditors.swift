@@ -38,7 +38,7 @@ final class BotAddToolViewController: SettingsActionPageController {
     navigationItem.leftBarButtonItem = UIBarButtonItem(
       systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
     navigationItem.rightBarButtonItem = UIBarButtonItem(
-      title: String(localized: "bots.tools.addButton", defaultValue: "Add"), style: .prominent, target: self, action: #selector(add))
+      title: String(localized: "bots.tools.addButton", defaultValue: "Add"), style: .prominent, target: self, action: #selector(add as () -> Void))
     field.onChange = { [weak self] _ in
       self?.error = nil
       self?.update()
