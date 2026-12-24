@@ -48,12 +48,23 @@ final class ChatViewController: UIViewController {
     didSet { lineIndex = Dictionary(projection.lines.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first }) }
   }
   private var lineIndex: [ChatLine: Int] = [:]
-  /// Every row's height, measured before the row shows and kept until what it draws changes. Nothing is
-  /// estimated, so nothing moves when a row comes on screen.
+  /// Every row's height, measured before the row shows and kept until what it draws changes.
   private var heights: [ChatLine: (stamp: RowStamp, height: CGFloat)] = [:]
+  /// What a row off screen stands at until it is measured: its height at the last width, fitted to this one.
+  private var guesses: [ChatLine: CGFloat] = [:]
+  /// Many rows want measuring at once (a long chat opened, a new width): those near the reader first, the
+  /// others a few a frame, so the page shows without waiting for all of them.
+  private var measureLink: CADisplayLink?
   private var measuredWidth: CGFloat = 0
   /// When that width last changed: the list puts its old offset back as the columns come to rest.
-  private var widthChangedAt = ContinuousClock.now
+  private var widthChangedAt = ContinuousClock.now - .seconds(10)
+  private var resizeAnchor: (line: ChatLine, y: CGFloat)?
+  private var isResizing: Bool { widthChangedAt.duration(to: .now) < .seconds(1) }
+  /// Where the reader is, to hold them there: before the width began to change, if it still does.
+  private var heldAnchor: (line: ChatLine, y: CGFloat)? {
+    if isResizing, let resizeAnchor, lineIndex[resizeAnchor.line] != nil { return resizeAnchor }
+    return visibleAnchor()
+  }
   /// Measures a row on a copy of its view that never shows.
   private var measureRow: (ChatLine, CGFloat) -> CGFloat = { _, _ in 1 }
   /// Rows on screen whose words type out or stream: these report their own height as it grows.
@@ -364,8 +375,13 @@ final class ChatViewController: UIViewController {
       + (creaseLayout.band.map { max(0, $0.minY - top) } ?? view.bounds.height - top - view.safeAreaInsets.bottom)
     // Rows wrap at the list's width: a new width measures them all again.
     if collection.bounds.width != measuredWidth {
+      // Unfolding changes the width a few times over: the row read before the first is the one to come back to.
+      if !isResizing { resizeAnchor = followsBottom ? nil : visibleAnchor() }
+      let scale = measuredWidth / max(1, collection.bounds.width)
       measuredWidth = collection.bounds.width
       widthChangedAt = .now
+      // One line stays one line; words over several take more or fewer.
+      for (line, known) in heights { guesses[line] = known.height > 48 ? max(48, known.height * scale) : known.height }
       heights.removeAll()
       relayout()
       // As the columns beside it move, the list skips that pass; asked again after the layout, it takes the new width.
@@ -385,9 +401,29 @@ final class ChatViewController: UIViewController {
   }
 
   private var wasConnected = true
+  private var updatedAt = ContinuousClock.now
+  private var updateWaits = false
+
+  /// While the list scrolls, what streams in is drawn a few times a second: the scroll gets the frames.
+  private func waitsForScroll() -> Bool {
+    guard collection.isDragging || collection.isDecelerating, !animatesNextChange, pinExpected == nil else { return false }
+    let left = .milliseconds(250) - updatedAt.duration(to: .now)
+    guard left > .zero else { return false }
+    if !updateWaits {
+      updateWaits = true
+      Task { [weak self] in
+        try? await Task.sleep(for: left)
+        self?.updateWaits = false
+        self?.setNeedsUpdateProperties()
+      }
+    }
+    return true
+  }
 
   override func updateProperties() {
     super.updateProperties()
+    guard !waitsForScroll() else { return }
+    defer { updatedAt = .now }
     let connected = model.host.map { $0.connectionState == .connected } ?? true
     if connected, !wasConnected {
       imageLoader?.retryFailed()
@@ -417,6 +453,7 @@ final class ChatViewController: UIViewController {
     animatesNextChange = false
     let firstLine = dataSource.snapshot().itemIdentifiers.first
     let stale = dropStaleHeights()
+    measureNear()
     if animated {
       dataSource.apply(snapshot, animatingDifferences: true) { [weak self] in
         guard let self else { return }
@@ -426,7 +463,7 @@ final class ChatViewController: UIViewController {
       if stale { collection.performBatchUpdates(nil) }
     } else {
       // Whatever changes above the reader (an older page read in, a row resized), the row they are on stays put.
-      let anchor = followsBottom ? nil : visibleAnchor()
+      let anchor = followsBottom ? nil : heldAnchor
       dataSource.apply(snapshot, animatingDifferences: false)
       collection.layoutIfNeeded()
       if readLiveHeights() || stale {
@@ -1045,7 +1082,13 @@ final class ChatViewController: UIViewController {
 
   /// The first row on screen that is still in the list, and how far below the top of the screen it sits.
   private func visibleAnchor() -> (line: ChatLine, y: CGFloat)? {
-    for indexPath in collection.indexPathsForVisibleItems.sorted() {
+    var paths = collection.indexPathsForVisibleItems
+    if paths.isEmpty {
+      // Between two columns, it has rows but no cells.
+      let shown = CGRect(origin: collection.contentOffset, size: collection.bounds.size)
+      paths = collection.collectionViewLayout.layoutAttributesForElements(in: shown)?.map(\.indexPath) ?? []
+    }
+    for indexPath in paths.sorted() {
       guard let line = dataSource.itemIdentifier(for: indexPath), lineIndex[line] != nil,
         let frame = collection.layoutAttributesForItem(at: indexPath)?.frame
       else { continue }
@@ -1080,11 +1123,108 @@ final class ChatViewController: UIViewController {
 
   private func relayout() {
     guard isViewLoaded, dataSource != nil else { return }
-    let anchor = followsBottom ? nil : visibleAnchor()
+    measureNear()
+    let anchor = followsBottom ? nil : heldAnchor
     collection.collectionViewLayout.invalidateLayout()
     collection.layoutIfNeeded()
     hold(anchor)
   }
+
+  // MARK: Measuring a long chat
+
+  private func measure(_ line: ChatLine, _ width: CGFloat) -> CGFloat {
+    let height = measureRow(line, width)
+    heights[line] = (stamp(line), height)
+    guesses[line] = nil
+    return height
+  }
+
+  /// The row the reader is at: the pinned message, the end they follow, else the first on screen.
+  private var readerIndex: Int? {
+    let end = projection.lines.indices.last
+    if followsBottom { return (isPinned ? newestOwnLine.flatMap { lineIndex[$0] } : nil) ?? end }
+    return heldAnchor.flatMap { lineIndex[$0.line] } ?? end
+  }
+
+  /// With many rows to measure, measures the screens around the reader now and leaves the rest for later.
+  private func measureNear(_ index: Int? = nil) {
+    let width = collection.bounds.width
+    let lines = projection.lines
+    guard width > 0, measureLink != nil || lines.lazy.filter({ self.heights[$0] == nil }).prefix(40).count == 40,
+      let start = index ?? readerIndex
+    else { return }
+    let reach = collection.bounds.height * 1.5
+    for side in [Array(lines[...start].reversed()), Array(lines[(start + 1)...])] {
+      var covered: CGFloat = 0
+      for line in side {
+        guard covered < reach else { break }
+        covered += heights[line]?.height ?? measure(line, width)
+      }
+    }
+    guard measureLink == nil else { return }
+    let link = CADisplayLink(target: self, selector: #selector(measureSome))
+    link.add(to: .main, forMode: .common)
+    measureLink = link
+  }
+
+  @objc private func measureSome() {
+    guard view.window != nil else { return stopMeasuring() }
+    // The columns are still moving: their frames come first.
+    guard widthChangedAt.duration(to: .now) > .milliseconds(600), presentedViewController?.isBeingPresented != true else { return }
+    let width = collection.bounds.width
+    let lines = projection.lines
+    guard width > 0, !lines.isEmpty else { return stopMeasuring() }
+    let anchor = visibleAnchor()
+    let start = anchor.flatMap { lineIndex[$0.line] } ?? lines.count - 1
+    let until = CACurrentMediaTime() + 0.004
+    var above: CGFloat = 0
+    var changed = false
+    // Outwards from the reader, one row each way.
+    var up = start - 1
+    var down = start
+    while up >= 0 || down < lines.count, CACurrentMediaTime() < until {
+      if down < lines.count {
+        if heights[lines[down]] == nil {
+          _ = measure(lines[down], width)
+          changed = true
+        }
+        down += 1
+      }
+      if up >= 0 {
+        let line = lines[up]
+        if heights[line] == nil {
+          let guess = guesses[line] ?? Self.guess
+          above += measure(line, width) - guess
+          changed = true
+        }
+        up -= 1
+      }
+    }
+    let done = up < 0 && down >= lines.count
+    if changed {
+      let context = UICollectionViewFlowLayoutInvalidationContext()
+      context.invalidateFlowLayoutDelegateMetrics = true
+      // Moves with the rows above the reader, so nothing on screen does.
+      context.contentOffsetAdjustment = CGPoint(x: 0, y: above)
+      collection.collectionViewLayout.invalidateLayout(with: context)
+      collection.layoutIfNeeded()
+      if let anchor, let indexPath = dataSource.indexPath(for: anchor.line),
+        let frame = collection.layoutAttributesForItem(at: indexPath)?.frame
+      {
+        let target = frame.minY - anchor.y
+        if abs(target - collection.contentOffset.y) > 0.5 { collection.contentOffset.y = target }
+      }
+      fitPinRoom()
+    }
+    if done { stopMeasuring() }
+  }
+
+  private func stopMeasuring() {
+    measureLink?.invalidate()
+    measureLink = nil
+  }
+
+  private static let guess: CGFloat = 44
 
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
@@ -1094,6 +1234,7 @@ final class ChatViewController: UIViewController {
 
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
+    stopMeasuring()
     liveClock?.invalidate()
     liveClock = nil
     model.stopWatchingWorkers()
@@ -1901,6 +2042,10 @@ final class ChatViewController: UIViewController {
     followsBottom = false
     unpin()
     stopFollowing()
+    if measureLink != nil {
+      measureNear(lineIndex[line])
+      collection.collectionViewLayout.invalidateLayout()
+    }
     collection.layoutIfNeeded()
     guard let frame = collection.layoutAttributesForItem(at: indexPath)?.frame else { return }
     let top = -collection.adjustedContentInset.top
@@ -1969,6 +2114,8 @@ final class ChatViewController: UIViewController {
 
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
+    // Rows left unmeasured when the page went away.
+    if projection.lines.contains(where: { heights[$0] == nil }) { relayout() }
     composer.resumeDictation()
     updateLiveClock()
     model.watchWorkers()
@@ -2155,19 +2302,19 @@ extension ChatViewController: UICollectionViewDelegateFlowLayout {
     let width = collectionView.bounds.width
     guard width > 0, let line = dataSource.itemIdentifier(for: indexPath) else { return CGSize(width: max(width, 1), height: 1) }
     if let known = heights[line] { return CGSize(width: width, height: known.height) }
-    let height = measureRow(line, width)
-    heights[line] = (stamp(line), height)
-    return CGSize(width: width, height: height)
+    if measureLink != nil { return CGSize(width: width, height: guesses[line] ?? Self.guess) }
+    return CGSize(width: width, height: measure(line, width))
   }
 
   func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+    resizeAnchor = nil
     followsBottom = false
     isPinning = false
     stopFollowing()
   }
 
   func scrollViewDidScroll(_ scrollView: UIScrollView) {
-    if followsBottom, !isPinning, !collection.isTracking, widthChangedAt.duration(to: .now) < .seconds(1),
+    if followsBottom, !isPinning, !collection.isTracking, isResizing,
       abs(bottomOffset - collection.contentOffset.y) > 0.5
     {
       collection.contentOffset.y = bottomOffset
@@ -2196,17 +2343,22 @@ extension ChatViewController: UICollectionViewDelegateFlowLayout {
   /// The transcript got shorter under a reader scrolled past its new end (a fresh snapshot, rows folding):
   /// back to the end, rather than a screen of nothing.
   private func clampOffset() {
+    // Pulled past the end by hand, it springs back by itself.
+    guard !collection.isTracking, !collection.isDragging, !collection.isDecelerating else { return }
     let end = max(plainEnd, pinOffset ?? -.greatestFiniteMagnitude)
     if collection.contentOffset.y > end + 1 { collection.contentOffset.y = end }
   }
 
   func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+    clampOffset()
     if resumesFollowing { followsBottom = true }
     updateToBottomButton()
   }
 
   func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
-    if !decelerate, resumesFollowing { followsBottom = true }
+    guard !decelerate else { return }
+    clampOffset()
+    if resumesFollowing { followsBottom = true }
   }
 
   func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
