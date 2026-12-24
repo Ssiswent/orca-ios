@@ -804,6 +804,25 @@ extension HostAPI {
       try await connection.request("hostedReview.getCreationEligibility", .object(params)))
   }
 
+  /// Whether the repo's reviews are on a service this app has a page for; nil when the host didn't answer.
+  public func hasReviewPage(worktreeId: String) async -> Bool? {
+    let repo = Self.repoSelector(worktreeId: worktreeId)
+    var provider: String?
+    do {
+      let reply = try await connection.request("hostedReview.detectProvider", ["repo": repo])
+      provider = reply.stringValue ?? reply["provider"]?.stringValue
+    } catch let error as RPCError where error.code == "method_not_found" || error.code == "forbidden" {
+      // Hosts before detectProvider name it in the answer to whether a review can be opened.
+      let eligibility = try? await connection.request(
+        "hostedReview.getCreationEligibility",
+        ["repo": repo, "worktree": .string("id:\(worktreeId)"), "branch": "refs/heads/", "base": .null])
+      provider = eligibility?["provider"]?.stringValue
+    } catch {
+      return nil
+    }
+    return provider == "github" || provider == "gitlab"
+  }
+
   /// `hostedReview.create`; answers the new review's number and URL, or throws the host's reason.
   public func createHostedReview(
     worktreeId: String, provider: String, base: String, title: String, body: String, draft: Bool

@@ -62,7 +62,8 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   private let bar = NextStepBar()
   private let stateView = UIView()
 
-  init(session: HostSession, worktreeId: String) {
+  init(session: HostSession, worktreeId: String, showsPullRequest: Bool = false) {
+    if showsPullRequest { hubTab = .pr }
     self.session = session
     self.worktreeId = worktreeId
     super.init(nibName: nil, bundle: nil)
@@ -99,7 +100,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     segments.insertSegment(withTitle: String(localized: "sourceControl.hubTab.changes", defaultValue: "Changes"), at: 0, animated: false)
     segments.insertSegment(
       withTitle: String(localized: "sourceControl.hubTab.pullRequest", defaultValue: "Pull request"), at: 1, animated: false)
-    segments.selectedSegmentIndex = 0
+    segments.selectedSegmentIndex = hubTab.rawValue
     segments.addAction(
       UIAction { [weak self] _ in
         guard let self else { return }

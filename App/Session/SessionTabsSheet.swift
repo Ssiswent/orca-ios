@@ -17,6 +17,7 @@ final class SessionTabsSheet: UITableViewController {
     var shownId: String?
     /// A tab that can't be closed: a bot's Home chat.
     var homeId: String?
+    var marks: [String: UIImage] = [:]
   }
 
   private enum Row: Equatable {
@@ -145,7 +146,7 @@ final class SessionTabsSheet: UITableViewController {
     if case .tab(let tab, let pane) = row {
       let cell = tableView.dequeueReusableCell(withIdentifier: "tab", for: indexPath) as! SessionTabCell
       let content = content()
-      cell.show(tab, pane: pane, shown: tab.id == content.shownId, closable: tab.id != content.homeId, now: now)
+      cell.show(tab, pane: pane, shown: tab.id == content.shownId, closable: tab.id != content.homeId, mark: content.marks[tab.id], now: now)
       cell.onClose = { [weak self] source in self?.onClose?(tab, source) }
       return cell
     }
@@ -277,7 +278,7 @@ private final class SessionTabCell: UITableViewCell {
     return box
   }
 
-  func show(_ tab: SessionTab, pane: Bool, shown: Bool, closable: Bool, now: Double) {
+  func show(_ tab: SessionTab, pane: Bool, shown: Bool, closable: Bool, mark picture: UIImage?, now: Double) {
     var content = UIListContentConfiguration.subtitleCell()
     let state = tab.state(now: now)
     content.text = tab.label
@@ -290,7 +291,7 @@ private final class SessionTabCell: UITableViewCell {
       content.secondaryTextProperties.color = Palette.textSecondary
       content.secondaryTextProperties.numberOfLines = 2
     }
-    content.image = tab.image(size: 18)
+    content.image = picture ?? tab.image(size: 18)
     content.imageProperties.tintColor = Palette.textSecondary
     content.imageProperties.reservedLayoutSize = CGSize(width: 24, height: 24)
     if pane { content.directionalLayoutMargins.leading += Spacing.lg }

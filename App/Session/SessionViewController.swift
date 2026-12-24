@@ -514,12 +514,34 @@ final class SessionViewController: UIViewController, DetailPage {
     tabs.tabs.filter { tab in tab.chatSessionId.map(sideSessions.contains) != true }
   }
 
+  /// Whether the repo's pull requests have checks to show; asked once per page, again after a lost answer.
+  private(set) var hasChecks = false
+  private var checksRead: Task<Void, Never>?
+
+  private func readHasChecks() {
+    guard checksRead == nil, session.connectionState == .connected, worktreeId != Worktree.floatingId,
+      !worktreeId.hasPrefix("folder:"), session.worktree(id: worktreeId)?.isFolderWorkspace != true
+    else { return }
+    checksRead = Task { [weak self, api = session.api, worktreeId] in
+      let has = await api.hasReviewPage(worktreeId: worktreeId)
+      self?.hasChecks = has == true
+      if has == nil, self?.session.connectionState != .connected { self?.checksRead = nil }
+    }
+  }
+
+  private(set) lazy var marks: TabMarks = {
+    let marks = TabMarks()
+    marks.onLoad = { [weak self] in self?.updateStrip() }
+    return marks
+  }()
+
   private func updateStrip() {
+    readHasChecks()
     let listed = listedTabs
     let now = Date().timeIntervalSince1970 * 1000
     strip.show(
       tabs: listed, shownId: shownTabId, agentState: shownState(session.worktree(id: worktreeId)),
-      states: listed.reduce(into: [:]) { $0[$1.id] = $1.state(now: now) }, homeId: homeTabId)
+      states: listed.reduce(into: [:]) { $0[$1.id] = $1.state(now: now) }, homeId: homeTabId, marks: tabMarks)
     updateTabsButton(listed, now: now)
     tabsSheet?.reload()
     let shown = listed.first { $0.id == shownTabId }
@@ -966,6 +988,11 @@ final class SessionViewController: UIViewController, DetailPage {
 
   func openSourceControl() {
     navigationController?.pushViewController(SourceControlViewController(session: session, worktreeId: worktreeId), animated: true)
+  }
+
+  func openChecks() {
+    navigationController?.pushViewController(
+      SourceControlViewController(session: session, worktreeId: worktreeId, showsPullRequest: true), animated: true)
   }
 
   func openFiles() {
