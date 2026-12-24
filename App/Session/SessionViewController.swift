@@ -8,6 +8,9 @@ final class SessionViewController: UIViewController, DetailPage {
   let worktreeId: String
   private let strip = SessionTabStrip()
   let content = UIView()
+  /// Over the picture in picture window's source, which lies at the very back and spans the screen: `content` stops
+  /// at the column the system keeps at the side of a folded phone, and the source would show there.
+  private let backdrop = UIView()
   private let stripEdge = UIScrollEdgeElementContainerInteraction()
   private(set) var tabs = SessionTabs()
   /// The desktop's own list, before the tabs being closed here are left out of it.
@@ -118,6 +121,10 @@ final class SessionViewController: UIViewController, DetailPage {
     session.connect()
     LastVisitedWorkspace.record(worktreeId, on: session)
     view.backgroundColor = Palette.bgBase
+    backdrop.backgroundColor = Palette.bgBase
+    backdrop.frame = view.bounds
+    backdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    view.addSubview(backdrop)
     navigationItem.largeTitleDisplayMode = .never
     // Built as it opens: its toggles read their current state.
     moreButton.image = Lucide.ellipsis.image(size: 20, strokeWidth: 2)
@@ -886,6 +893,7 @@ final class SessionViewController: UIViewController, DetailPage {
     guard ground != terminalGround else { return }
     terminalGround = ground
     view.backgroundColor = ground ?? Palette.bgBase
+    backdrop.backgroundColor = view.backgroundColor
     let style = ground.map(TerminalAppearance.interfaceStyle(for:)) ?? .unspecified
     overrideUserInterfaceStyle = style
     strip.useTerminalAppearance(style)
