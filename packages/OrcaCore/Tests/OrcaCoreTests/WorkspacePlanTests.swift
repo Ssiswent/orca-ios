@@ -73,4 +73,45 @@ import Testing
     #expect(home.shown(of: ["b", "c"]) == ["b", "c"])
     #expect(HomeWorkspaceView(stored: home.stored) == home)
   }
+
+  private func repo(_ id: String, group: String? = nil, hidden: Bool = false) -> Repo {
+    var json: [String: JSONValue] = ["id": .string(id), "displayName": .string(id)]
+    if let group { json["projectGroupId"] = .string(group) }
+    if hidden { json["hiddenAt"] = 5 }
+    return Repo(.object(json))!
+  }
+
+  private func group(_ id: String, in parent: String? = nil, order: Double = 0) -> ProjectGroup {
+    ProjectGroup(["id": .string(id), "name": .string("Group \(id)"), "parentGroupId": parent.map(JSONValue.string) ?? .null, "tabOrder": .number(order)])!
+  }
+
+  @Test func projectsNestUnderTheirGroupsAndAFoldTakesAllBelow() {
+    let folder = row("f", repo: "folder-workspace:g1", ["workspaceKind": "folder-workspace"])
+    let source = WorkspacePlan.Source(
+      rows: [row("1", repo: "a"), row("2", repo: "b"), row("3", repo: "c"), folder],
+      repos: [repo("a"), repo("b", group: "g1"), repo("c", group: "g2")],
+      groups: [group("g2", in: "g1"), group("g1"), group("empty", order: 1)])
+    func sections(_ view: WorkspaceView, _ source: WorkspacePlan.Source, searching: Bool = false) -> [String] {
+      WorkspacePlan([source], view: view, searching: searching, now: now).sections
+        .map { "\($0.depth) \($0.id) \($0.group?.count ?? -1) \($0.rows.map(\.id).joined())" }
+    }
+    let all = [
+      "0 project-group:g1 3 f", "1 repo:b -1 2", "1 project-group:g2 1 ", "2 repo:c -1 3", "0 project-group:empty 0 ", "0 repo:a -1 1",
+    ]
+    #expect(sections(view, source) == all)
+    var folded = view
+    folded.collapsedGroups = ["project-group:g1"]
+    #expect(sections(folded, source) == ["0 project-group:g1 3 ", all[4], all[5]])
+    // A search opens folds and drops what it left empty.
+    #expect(sections(folded, source, searching: true) == all.filter { !$0.contains("empty") })
+    #expect(source.matching("group g2").map(\.id) == ["3"])
+    #expect(Set(source.matching("Group g1").map(\.id)) == ["2", "3", "f"])
+  }
+
+  @Test func hiddenProjectsAndGroupsOfThemStayOff() {
+    let source = WorkspacePlan.Source(
+      rows: [row("1", repo: "a"), row("2", repo: "b", ["isPinned": true])], repos: [repo("a"), repo("b", group: "g", hidden: true)],
+      groups: [group("g")])
+    #expect(plan([source], view).map(\.0) == ["repo:a"])
+  }
 }

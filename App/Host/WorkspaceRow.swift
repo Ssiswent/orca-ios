@@ -315,6 +315,7 @@ final class WorkspaceSectionHeader: UICollectionReusableView {
   private let add = UIButton(configuration: .plain())
   private var onTap: (() -> Void)?
   private var onAdd: (() -> Void)?
+  private var leading: NSLayoutConstraint!
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -333,8 +334,9 @@ final class WorkspaceSectionHeader: UICollectionReusableView {
     addSubview(chevron)
     addSubview(add)
     title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    leading = row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg)
     NSLayoutConstraint.activate([
-      row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg),
+      leading,
       row.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.lg),
       row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Spacing.xs),
       row.trailingAnchor.constraint(lessThanOrEqualTo: chevron.leadingAnchor, constant: -Spacing.sm),
@@ -353,6 +355,7 @@ final class WorkspaceSectionHeader: UICollectionReusableView {
   func configureBots(count botCount: Int, onAdd: @escaping () -> Void) {
     self.onAdd = onAdd
     title.text = String(localized: "bots.section.title", defaultValue: "Bots")
+    leading.constant = Spacing.lg
     count.text = "\(botCount)"
     count.isHidden = false
     chevron.isHidden = true
@@ -361,9 +364,12 @@ final class WorkspaceSectionHeader: UICollectionReusableView {
     accessibilityTraits = .header
   }
 
-  func configure(title text: String, collapsed: Bool, onTap: @escaping () -> Void) {
+  /// `depth`: how many project groups it sits in.
+  func configure(title text: String, count total: Int? = nil, collapsed: Bool, depth: Int = 0, onTap: @escaping () -> Void) {
     title.text = text
-    count.isHidden = true
+    leading.constant = Spacing.lg + CGFloat(min(depth, 4)) * 14
+    count.text = total.map(String.init)
+    count.isHidden = total == nil
     chevron.isHidden = false
     chevron.transform = collapsed ? CGAffineTransform(rotationAngle: -.pi / 2) : .identity
     add.isHidden = true

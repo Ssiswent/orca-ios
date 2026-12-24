@@ -469,6 +469,9 @@ public struct Repo: Sendable, Equatable, Identifiable {
   public var slug: String?
   /// The project's choice of starting an agent only once setup has finished.
   public var agentWaitsForSetup: Bool
+  /// The project group it is filed under, and its place there.
+  public var groupId: String?
+  public var groupOrder: Double?
 
   public init?(_ json: JSONValue) {
     guard let id = json["id"]?.stringValue, let displayName = json["displayName"]?.stringValue else {
@@ -488,6 +491,8 @@ public struct Repo: Sendable, Equatable, Identifiable {
     if let owner = json["upstream"]?["owner"]?.stringValue, let name = json["upstream"]?["repo"]?.stringValue {
       slug = "\(owner)/\(name)"
     }
+    groupId = json["projectGroupId"]?.stringValue
+    groupOrder = json["projectGroupOrder"]?.doubleValue
     agentWaitsForSetup = json["hookSettings"]?["setupAgentStartupPolicy"]?.stringValue == "wait-for-setup"
   }
 }

@@ -7,7 +7,7 @@ final class HostViewController: UIViewController {
   private enum Section: Hashable {
     case bots
     case project(String)
-    /// A lane that isn't a project: `pinned`, `all`, `status:<id>` or `pr:<state>`.
+    /// A lane that isn't a project: `pinned`, `all`, `status:<id>`, `pr:<state>` or `project-group:<id>`.
     case lane(String)
   }
 
@@ -29,6 +29,7 @@ final class HostViewController: UIViewController {
   private var foldedCounts: [Section: Int] = [:]
   private var foldedBots: Set<String> = []
   private var placements: [String: WorkspacePlan.Row] = [:]
+  private var planned: [Section: WorkspacePlan.Section] = [:]
   private var query = ""
   private var workspaceView: WorkspaceView { session.workspaceView }
   private var create: UIBarButtonItem!
@@ -175,7 +176,7 @@ final class HostViewController: UIViewController {
       !botHomes.contains($0.id) && workspaceView.keeps($0, knownRepoIds: repoIds)
     }
     guard !query.isEmpty else { return all }
-    return all.filter { WorkspacePlan.matches($0, query) }
+    return WorkspacePlan.Source(rows: all, repos: session.repos, groups: session.projectGroups).matching(query)
   }
 
   private static let searchOptions: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
@@ -185,7 +186,8 @@ final class HostViewController: UIViewController {
     // A search narrows the bots to the ones it names, and drops the section when none match.
     let needle = query
     let bots = session.bots.bots.filter { needle.isEmpty || $0.name.range(of: needle, options: Self.searchOptions) != nil }
-    let plan = WorkspacePlan([.init(rows: visibleWorktrees)], view: workspaceView, searching: !needle.isEmpty)
+    let plan = WorkspacePlan(
+      [.init(rows: visibleWorktrees, repos: session.repos, groups: session.projectGroups)], view: workspaceView, searching: !needle.isEmpty)
     if needle.isEmpty || !bots.isEmpty {
       snapshot.appendSections([.bots])
       snapshot.appendItems(
@@ -195,10 +197,12 @@ final class HostViewController: UIViewController {
         toSection: .bots)
     }
     placements.removeAll(keepingCapacity: true)
+    planned = [:]
     foldedCounts.removeAll(keepingCapacity: true)
     for section in plan.sections {
       let id: Section = section.id.hasPrefix("repo:") ? .project(String(section.id.dropFirst(5))) : .lane(section.id)
       snapshot.appendSections([id])
+      planned[id] = section
       let rows = section.rows + (unfoldedSections.contains(id) ? section.folded : [])
       for row in rows { placements[row.id] = row }
       snapshot.appendItems(rows.map { .worktree($0.id) }, toSection: id)
@@ -391,10 +395,17 @@ final class HostViewController: UIViewController {
         header.configureBots(count: self.session.bots.bots.count) { [weak self] in self?.newBot() }
       case .project(let repoId):
         let name = self.session.repo(id: repoId)?.displayName ?? self.session.worktrees.first { $0.repoId == repoId }?.repo ?? repoId
-        header.configure(title: name, collapsed: self.workspaceView.collapsedGroups.contains(Self.foldKey(section))) {
-          [weak self] in self?.toggle(section)
-        }
+        header.configure(
+          title: name, collapsed: self.workspaceView.collapsedGroups.contains(Self.foldKey(section)),
+          depth: self.planned[section]?.depth ?? 0
+        ) { [weak self] in self?.toggle(section) }
       case .lane(let key):
+        if let planned = self.planned[section], let group = planned.group {
+          header.configure(title: group.name, count: group.count, collapsed: planned.collapsed, depth: planned.depth) {
+            [weak self] in self?.toggle(section)
+          }
+          return
+        }
         header.configure(
           title: WorkspaceSectionHeader.laneTitle(key, statuses: self.workspaceView.statuses), collapsed: self.workspaceView.collapsedGroups.contains(Self.foldKey(section))
         ) { [weak self] in self?.toggle(section) }

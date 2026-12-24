@@ -16,6 +16,7 @@ public final class HostSession {
   /// A catalog read succeeded on the current connection. Disk and previous connection data don't qualify.
   public private(set) var hasLiveWorktrees = false
   public private(set) var repos: [Repo] = []
+  public private(set) var projectGroups: [ProjectGroup] = []
   /// The desktop's Workspace options, as last read or as changed here.
   public private(set) var workspaceView = WorkspaceView()
   /// When a connection that had come up was lost; nil while connected or never connected.
@@ -144,6 +145,7 @@ public final class HostSession {
     if let repos = saved["repos"] {
       savedRepos = repos
       self.repos = (repos["repos"]?.arrayValue ?? []).compactMap(Repo.init)
+      projectGroups = (repos["groups"]?.arrayValue ?? []).compactMap(ProjectGroup.init)
     }
     if let view = saved["view"] {
       savedView = view
@@ -338,6 +340,7 @@ public final class HostSession {
     catalog = WorktreeCatalog()
     worktrees = []
     repos = []
+    projectGroups = []
     bots = BotsListing()
     savedRepos = nil
     savedBots = nil
@@ -775,6 +778,9 @@ public final class HostSession {
       if let repos = repoReply {
         savedRepos = repos.raw
         if repos.repos != self.repos { self.repos = repos.repos }
+        // A failed read of the groups alone keeps the ones on show.
+        let groups = repos.raw["groups"]?.arrayValue?.compactMap(ProjectGroup.init)
+        if let groups, groups != projectGroups { projectGroups = groups }
       }
       // A host from before bots answers with an unknown method; it simply has none.
       if let bots = botReply {

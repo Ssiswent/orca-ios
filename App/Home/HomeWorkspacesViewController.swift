@@ -87,11 +87,12 @@ final class HomeWorkspacesViewController: UIViewController {
     sources = options.shown(of: computers).compactMap { id in
       guard let session = session(id), session.connectionState == .connected, session.hasLiveWorktrees else { return nil }
       let homes = Set(session.bots.bots.map(\.homeWorktreeId))
-      return WorkspacePlan.Source(id: id, rows: session.worktrees.filter { !$0.isArchived && !homes.contains($0.id) })
+      return WorkspacePlan.Source(id: id, rows: session.worktrees.filter { !$0.isArchived && !homes.contains($0.id) }, repos: session.repos,
+        groups: session.projectGroups)
     }
     var kept = options.kept(sources)
     if !query.isEmpty {
-      for index in kept.indices { kept[index].rows.removeAll { !WorkspacePlan.matches($0, query) } }
+      for index in kept.indices { kept[index].rows = kept[index].matching(query) }
     }
     // One computer's name on every row tells nothing.
     namesComputer = kept.count { !$0.rows.isEmpty } > 1 && !options.groupByComputer

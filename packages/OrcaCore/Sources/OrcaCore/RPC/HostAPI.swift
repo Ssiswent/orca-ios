@@ -108,10 +108,13 @@ public struct HostAPI: Sendable {
     try await reposReply().repos
   }
 
-  /// The repos and the reply they came from, for caching.
+  /// The repos, and what they and their groups came from, for caching. An older host has no groups.
   public func reposReply() async throws -> (repos: [Repo], raw: JSONValue) {
+    async let groups = connection.request("projectGroup.list", [:])
     let reply = try await connection.request("repo.list", [:])
-    return ((reply["repos"]?.arrayValue ?? []).compactMap(Repo.init), reply)
+    var raw = reply.objectValue ?? [:]
+    raw["groups"] = try? await groups["groups"]
+    return ((reply["repos"]?.arrayValue ?? []).compactMap(Repo.init), .object(raw))
   }
 
   public func setPinned(_ pinned: Bool, worktree selector: String) async throws {

@@ -7,10 +7,23 @@ public struct WorkspacePlan: Sendable {
   public struct Source: Sendable {
     public var id: String
     public var rows: [Worktree]
+    /// Its projects, for the ones hidden on the desktop, and the groups they are filed under.
+    public var repos: [Repo]
+    public var groups: [ProjectGroup]
 
-    public init(id: String = "", rows: [Worktree]) {
+    public init(id: String = "", rows: [Worktree], repos: [Repo] = [], groups: [ProjectGroup] = []) {
       self.id = id
       self.rows = rows
+      self.repos = repos
+      self.groups = groups
+    }
+
+    /// Rows that `query` finds by their own names or by a group above their project.
+    public func matching(_ query: String) -> [Worktree] {
+      let named = ProjectGroupTree.named(query, in: groups)
+      let projects = Set(repos.filter { $0.groupId.map(named.contains) == true }.map(\.id))
+        .union(groups.filter { named.contains($0.id) }.map(\.folderRepoId))
+      return rows.filter { projects.contains($0.repoId) || WorkspacePlan.matches($0, query) }
     }
   }
 
@@ -27,9 +40,13 @@ public struct WorkspacePlan: Sendable {
   }
 
   public struct Section: Sendable, Identifiable {
-    /// `pinned`, `all`, `status:<id>`, `pr:<state>`, `repo:<id>` or `computer:<id>`.
+    /// `pinned`, `all`, `status:<id>`, `pr:<state>`, `repo:<id>`, `project-group:<id>` or `computer:<id>`.
     public var id: String
     public var collapsed: Bool
+    /// How many project groups it sits in.
+    public var depth = 0
+    /// A project group's name and what is under it; its rows are its folder workspaces.
+    public var group: (name: String, count: Int)?
     public var rows: [Row] = []
     /// The quiet ones behind "N more", and how many that is with their children.
     public var folded: [Row] = []
@@ -69,11 +86,15 @@ public struct WorkspacePlan: Sendable {
     var rank: [String: Int] = [:]
     for (index, item) in sorted.enumerated() { rank[Self.key(item.1.id, in: item.0)] = index }
     let roots = sources.flatMap { source in
-      Worktree.lineage(sorted.filter { $0.0 == source.id }.map(\.1)).map { Root(source: source.id, branch: $0) }
+      let hidden = Set(source.repos.filter(\.isHidden).map(\.id))
+      let folders = Set(source.repos.filter { $0.isFolder && !$0.isHidden }.map(\.id))
+      return Worktree.lineage(sorted.filter { $0.0 == source.id }.map(\.1))
+        .compactMap { Self.shown($0, hidden: hidden, folders: folders) }.map { Root(source: source.id, branch: $0) }
     }.sorted { (rank[Self.key($0.row.id, in: $0.source)] ?? 0) < (rank[Self.key($1.row.id, in: $1.source)] ?? 0) }
 
-    func append(_ id: String, _ roots: [Root]) {
-      var section = Section(id: id, collapsed: !searching && view.collapsedGroups.contains(Self.foldKey(id)))
+    func append(_ id: String, _ roots: [Root], depth: Int = 0, group: (name: String, count: Int)? = nil) {
+      var section = Section(
+        id: id, collapsed: !searching && view.collapsedGroups.contains(Self.foldKey(id)), depth: depth, group: group)
       if !section.collapsed {
         let quiet = searching ? [] : WorkspaceFold.folded(roots.map(\.branch), now: now)
         for (index, root) in roots.enumerated() {
@@ -102,11 +123,34 @@ public struct WorkspacePlan: Sendable {
     switch view.groupBy {
     case "repo":
       let projects = Dictionary(grouping: rest) { Self.key($0.row.repoId, in: $0.source) }
-      for id in Self.projectOrder(rest, sources: sources, recent: view.projectOrderBy == "recent") {
+      let recent = view.projectOrderBy == "recent"
+      func project(_ id: String, depth: Int = 0) {
         var roots = projects[id] ?? []
         // A project's own checkout leads its group unless the order is manual (section-order.ts).
         if view.sortBy != "manual" { roots = roots.filter(\.row.isMainWorktree) + roots.filter { !$0.row.isMainWorktree } }
-        append("repo:\(id)", roots)
+        append("repo:\(id)", roots, depth: depth)
+      }
+      let order = Self.projectOrder(rest, sources: sources, recent: recent)
+      guard sources.count == 1, let source = sources.first, source.id.isEmpty, !source.groups.isEmpty else {
+        for id in order { project(id) }
+        return
+      }
+      let folderIds = Dictionary(source.groups.map { ($0.folderRepoId, $0.id) }, uniquingKeysWith: { first, _ in first })
+      let tree = ProjectGroupTree(
+        groups: source.groups, repos: source.repos, listed: order.filter { folderIds[$0] == nil },
+        folderCounts: folderIds.reduce(into: [:]) { $0[$1.value] = projects[$1.key]?.count }, recent: recent)
+      // Everything under a folded group goes with it.
+      var foldedAt: Int?
+      for entry in tree.entries(narrowed: searching || !view.filterRepoIds.isEmpty) {
+        switch entry {
+        case .group(let group, let depth, let count):
+          if let folded = foldedAt, depth > folded { continue }
+          append("project-group:\(group.id)", projects[group.folderRepoId] ?? [], depth: depth, group: (group.name, count))
+          foldedAt = sections.last?.collapsed == true ? depth : nil
+        case .project(let id, let depth):
+          if let folded = foldedAt, depth > folded { continue }
+          project(id, depth: depth)
+        }
       }
     case "workspace-status":
       for status in view.statuses { lane("status:\(status.id)", rest.filter { view.status(of: $0.row) == status.id }) }
@@ -141,6 +185,14 @@ public struct WorkspacePlan: Sendable {
       let (a, b) = (latest[$0.element] ?? 0, latest[$1.element] ?? 0)
       return a == b ? $0.offset < $1.offset : a > b
     }.map(\.element)
+  }
+
+  /// A project hidden on the desktop lists nowhere but under a folder's own row (hidden-projects.ts).
+  private static func shown(_ branch: LineageBranch<Worktree>, hidden: Set<String>, folders: Set<String>) -> LineageBranch<Worktree>? {
+    guard !hidden.isEmpty, !branch.entry.isFolderWorkspace, !folders.contains(branch.entry.repoId) else { return branch }
+    guard !hidden.contains(branch.entry.repoId) else { return nil }
+    return LineageBranch(
+      entry: branch.entry, children: branch.children.compactMap { shown($0, hidden: hidden, folders: folders) })
   }
 
   private static func size(_ branch: LineageBranch<Worktree>) -> Int { 1 + branch.children.reduce(0) { $0 + size($1) } }
@@ -202,7 +254,7 @@ public struct HomeWorkspaceView: Sendable, Equatable {
         rows: source.rows.filter {
           rest.keeps($0, knownRepoIds: [])
             && ($0.isFolderWorkspace || projects.isEmpty || projects.contains(WorkspacePlan.key($0.repoId, in: source.id)))
-        })
+        }, repos: source.repos, groups: source.groups)
     }
   }
 
