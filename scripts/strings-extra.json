@@ -189,6 +189,14 @@
         "legal": "License (MIT) and privacy policy follow upstream Orca.",
         "license": "License (MIT)",
         "continue": "Continue"
+      },
+      "terminalKeys": {
+        "previewFooter": "The toolbar shows these keys in this order.\nMic and keyboard stay at the end.",
+        "barFooter": "Drag to reorder.\nTap a key you made, or a character key, to edit it."
+      },
+      "quickCommands": {
+        "runHere": "Run in this terminal",
+        "runInNewTab": "Run in a new tab"
       }
     },
     "chat": {
@@ -423,6 +431,14 @@
         "legal": "许可证（MIT）与隐私政策继承上游 Orca。",
         "license": "许可证（MIT）",
         "continue": "开始使用"
+      },
+      "terminalKeys": {
+        "previewFooter": "工具条按这里的顺序显示。\n麦克风和键盘固定在末尾。",
+        "barFooter": "拖动可调整顺序。\n点自定义按键或字符键可以编辑。"
+      },
+      "quickCommands": {
+        "runHere": "在当前终端运行",
+        "runInNewTab": "在新标签页运行"
       }
     },
     "overrides": {
@@ -679,6 +695,14 @@
         "legal": "授權（MIT）與隱私權政策沿用上游 Orca。",
         "license": "授權條款（MIT）",
         "continue": "開始使用"
+      },
+      "terminalKeys": {
+        "previewFooter": "工具列依這裡的順序顯示。\n麥克風和鍵盤固定在末尾。",
+        "barFooter": "拖移可調整順序。\n點自訂按鍵或字元鍵可以編輯。"
+      },
+      "quickCommands": {
+        "runHere": "在目前的終端機執行",
+        "runInNewTab": "在新分頁執行"
       }
     },
     "chat": {
