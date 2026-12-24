@@ -591,13 +591,14 @@ final class SessionViewController: UIViewController, DetailPage {
     // A browser tab's address and back/forward change under the same page; the pane on screen takes them.
     if let tab, tab.id == shownTabId, let state = tab.browser {
       (current as? BrowserTabViewController)?.apply(state, capabilities: session.status?.capabilities)
+      (current as? BrowserElsewhereViewController)?.apply(state)
     }
     if current === terminals, tab?.id == shownTabId { terminals.refresh(tabs.tabs) }
     // The same tab is shown again when what it holds changed: a new terminal tab gets its terminal a moment
     // after it appears.
     guard
       tab?.id != shownTabId || tab?.kind != shownTabKind || terminalChat != shownTerminalChat || appearanceChanged
-        || current == nil
+        || current == nil || (tab?.browser).map { (current is BrowserElsewhereViewController) != ($0.elsewhere != nil) } == true
     else {
       refreshBodyState()
       return
@@ -734,9 +735,13 @@ final class SessionViewController: UIViewController, DetailPage {
       }
     case .browser:
       // The desktop's page, streamed; nil support means the host's capabilities haven't been read yet.
-      next = BrowserTabViewController(
-        api: session.api, worktreeId: worktreeId, tab: tab?.browser ?? BrowserTabState([:]),
-        capabilities: session.status?.capabilities, hostPlatform: session.status?.hostPlatform)
+      if let page = tab?.browser, page.elsewhere != nil {
+        next = BrowserElsewhereViewController(page)
+      } else {
+        next = BrowserTabViewController(
+          api: session.api, worktreeId: worktreeId, tab: tab?.browser ?? BrowserTabState([:]),
+          capabilities: session.status?.capabilities, hostPlatform: session.status?.hostPlatform)
+      }
     default:
       next = SessionStateViewController(bodyState) { [weak self] _ in self?.bodyAction() }
     }

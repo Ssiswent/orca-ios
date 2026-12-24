@@ -238,10 +238,10 @@ extension ChatProjection {
     lines.removeSubrange((head + 1)...)
     let key = "\(id)#first"
     cards[key] = .firstScreen(id)
-    // What it reads as it looks around stays under the card, and what the provider reported.
+    // The card says what it reads as it looks around; what the provider reported stays under it.
     lines += [.card(key: key)] + rest.filter { line in
       switch line {
-      case .work, .working: false
+      case .work, .working, .run, .thoughts: false
       default: true
       }
     }

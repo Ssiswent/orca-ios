@@ -14,6 +14,13 @@ public struct BrowserTabState: Sendable, Equatable {
   public var profileId: String?
   /// The page's icon, an image in the address itself or one the phone can fetch.
   public var faviconUrl: String?
+  /// The paired computer whose own browser draws the page, which nothing can stream from here.
+  public var elsewhere: Elsewhere?
+
+  public struct Elsewhere: Sendable, Equatable {
+    public var device: String?
+    public var isOffline: Bool
+  }
 
   public init(_ json: JSONValue) {
     pageId = json["browserPageId"]?.stringValue
@@ -24,6 +31,9 @@ public struct BrowserTabState: Sendable, Equatable {
     loadError = json["loadError"].flatMap(BrowserLoadError.init)
     certificateFailure = json["certificateFailure"].flatMap(BrowserCertificateFailure.init)
     profileId = json["browserProfileId"]?.stringValue
+    if let host = json["clientHost"], host != .null {
+      elsewhere = Elsewhere(device: host["deviceName"]?.stringValue, isOffline: host["offline"]?.boolValue ?? false)
+    }
     faviconUrl = json["faviconUrl"]?.stringValue.flatMap { address in
       ["data:image/", "http://", "https://"].contains { address.hasPrefix($0) } ? address : nil
     }

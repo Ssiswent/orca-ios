@@ -72,6 +72,7 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
   private var content: UIView?
   private var imageView: UIImageView?
   private weak var editor: UITextView?
+  private weak var formatBar: MarkdownFormatBar?
   private var isUnavailable = false
   private var itemsKey: [String] = []
   private let bar = DocumentBar()
@@ -374,6 +375,29 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
   }
 
   func textViewDidChange(_ textView: UITextView) { edit?.draft = textView.text }
+
+  func textViewDidChangeSelection(_ textView: UITextView) { formatBar?.refresh() }
+
+  private func askAddress(_ format: MarkdownFormat, then: @escaping (String) -> Void) {
+    let title =
+      format == .link
+      ? String(localized: "components.richMarkdownEditor.linkUrl", defaultValue: "Link URL")
+      : String(localized: "components.richMarkdownEditor.imageUrl", defaultValue: "Image URL")
+    let alert = UIAlertController(title: title, message: nil, preferredStyle: .alert)
+    alert.addTextField { field in
+      field.placeholder = "https://"
+      field.keyboardType = .URL
+      field.autocapitalizationType = .none
+      field.autocorrectionType = .no
+    }
+    alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
+    alert.addAction(
+      UIAlertAction(title: String(localized: "components.richMarkdownEditor.insert", defaultValue: "Insert"), style: .default) { [weak alert] _ in
+        let address = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !address.isEmpty { then(address) }
+      })
+    present(alert, animated: true)
+  }
 
   private func save(overwrite: Bool = false) {
     guard let edit else { return }
@@ -784,6 +808,12 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
     textView.delegate = self
     textView.accessibilityLabel = String(
       format: String(localized: "files.filePreviewEditableSource.editorLabel", defaultValue: "%1$@ editor"), title ?? "")
+    if FileMarkdownView.isMarkdown(path) {
+      let bar = MarkdownFormatBar(textView)
+      bar.askAddress = { [weak self] in self?.askAddress($0, then: $1) }
+      textView.inputAccessoryView = bar
+      formatBar = bar
+    }
     editor = textView
     replaceContent(with: textView)
     goToTarget(in: textView, original: text)

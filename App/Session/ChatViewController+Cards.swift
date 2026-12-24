@@ -782,12 +782,8 @@ extension ChatViewController {
     let name = mine?.name ?? ""
     let agent = mine.map { Self.agentName($0.agent) } ?? ""
     let failed = !model.isWorking && model.phase == .ready
-    let started = model.isWorking && projection.lines.contains { line in
-      switch line {
-      case .run, .thoughts, .status: true
-      default: false
-      }
-    }
+    let first = FirstLook(model.transcript.items, ended: failed)
+    let started = first.started
     var look = Look(
       mark: failed ? .icon(.circleAlert) : .spinner, tone: failed ? .red : .muted, isCard: true,
       title: String(localized: "bots.firstScreen.settingUp", defaultValue: "Setting up \(name)"))
@@ -796,11 +792,20 @@ extension ChatViewController {
     look.entries = [
       .init(mark: .icon(.check), title: String(localized: "bots.firstScreen.stepCreate", defaultValue: "Create bot")),
       .init(
-        mark: started ? .icon(.check) : failed ? .icon(.x) : .spinner, tone: failed ? .red : .muted,
-        title: String(localized: "bots.firstScreen.startAgent", defaultValue: "Start \(agent)"), detail: problem),
+        mark: started ? .icon(.check) : failed ? .icon(.x) : .spinner, tone: failed && !started ? .red : .muted,
+        title: String(localized: "bots.firstScreen.startAgent", defaultValue: "Start \(agent)"), detail: started ? nil : problem),
       .init(
-        mark: started ? .spinner : .icon(.circle), title: String(localized: "bots.firstScreen.stepReply", defaultValue: "First message")),
+        mark: !started ? .icon(.circle) : failed ? .icon(.x) : .spinner, tone: failed && started ? .red : .muted,
+        title: String(localized: "bots.firstScreen.stepReply", defaultValue: "First message"), detail: started ? problem : nil),
     ]
+    if !first.rows.isEmpty {
+      let heading =
+        failed
+        ? String(localized: "bots.firstScreen.read", defaultValue: "Getting to know your setup")
+        : String(localized: "bots.firstScreen.reading", defaultValue: "Getting to know your setup…")
+      look.entries.append(.init(mark: .icon(.check), title: heading, isHeader: true))
+      look.entries += first.rows.map(\.entry)
+    }
     look.problem = cards.problems["first"]
     if failed, !readOnly {
       look.buttons = [
