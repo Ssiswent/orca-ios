@@ -51,8 +51,8 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     preferredPrimaryColumnWidthFraction = listShare
     grip.isHidden = true
     grip.showsLine = false
-    grip.onMove = { [weak self] in self?.dragList(to: $0) }
-    grip.onEnd = { [weak self] in self?.dropList() }
+    resize.stage = { [weak self] in self?.stage }
+    resize.onDrop = { [weak self] in self?.dropList($0) }
     grip.onReset = { [weak self] in self?.resetList() }
     setViewController(list, for: .primary)
     setViewController(EmptyDetailViewController(), for: .secondary)
@@ -83,11 +83,9 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
   /// The line between the columns, dragged by this rather than the system's own, which keeps the width of an earlier
   /// drag over any asked for later.
   private let grip = SplitDivider()
+  private lazy var resize = SplitResize(grip)
   /// The screen's width the list was last placed for.
   private var placedWidth: CGFloat = 0
-  private var stop: CGFloat?
-  /// Dragged past the narrowest, the list goes away on letting go.
-  private var putsAway = false
   private static let stops: [CGFloat] = [1 / 3, flatListFraction, 0.5]
 
   /// Held at exactly this width, or the system would put the one it remembers over it.
@@ -113,6 +111,7 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
   }
 
   fileprivate func placeGrip() {
+    guard !resize.isDragging else { return }
     grip.isHidden = isCollapsed || displayMode != .oneBesideSecondary || crease != nil || detailPage == nil
     guard !grip.isHidden else { return }
     if grip.superview !== view { view.addSubview(grip) }
@@ -122,45 +121,46 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     grip.frame = CGRect(x: edge - SplitDivider.width / 2, y: top, width: SplitDivider.width, height: view.bounds.height - top)
   }
 
-  private func dragList(to x: CGFloat) {
-    let whole = view.bounds.width
-    let away = x < Self.narrowest - 70
-    if away != putsAway {
-      putsAway = away
-      UIImpactFeedbackGenerator(style: away ? .heavy : .light).impactOccurred()
-      UIView.animate(withDuration: 0.15) { self.list.view.alpha = away ? 0.35 : 1 }
-    }
-    let near = Self.stops.first { abs($0 * whole - x) < 9 }
-    if near != stop {
-      stop = near
-      if near != nil { Haptics.select() }
-    }
-    let wanted = near.map { $0 * whole } ?? x
-    let width = fitting(wanted)
-    guard width != primaryColumnWidth else { return }
-    if width != wanted.rounded(), !away { UIImpactFeedbackGenerator(style: .rigid).impactOccurred() }
-    setList(width)
-    view.layoutIfNeeded()
+  private var stage: SplitResize.Stage? {
+    guard !grip.isHidden else { return nil }
+    let edge = grip.center.x
+    // The rail at the side stays as it is.
+    let area = CGRect(x: 0, y: 0, width: view.bounds.width - view.safeAreaInsets.right, height: view.bounds.height)
+    return SplitResize.Stage(
+      host: view, below: grip, area: area, end: edge, start: edge, narrowest: Self.narrowest,
+      stops: Self.stops.map { $0 * view.bounds.width }, keepsTrailing: true)
   }
 
-  private func dropList() {
-    stop = nil
-    if putsAway {
-      putsAway = false
-      hidesList = true
-      UINotificationFeedbackGenerator().notificationOccurred(.success)
-      UIView.animate(withDuration: 0.3) { [self] in
-        showList(false)
+  private func dropList(_ drop: SplitResize.Drop) {
+    switch drop {
+    case .at(let x):
+      let width = fitting(x)
+      listShare = width / view.bounds.width
+      UserDefaults.standard.set(Double(listShare), forKey: Self.widthKey)
+      UIView.performWithoutAnimation {
+        setList(width)
+        view.setNeedsLayout()
         view.layoutIfNeeded()
-      } completion: { [self] _ in
-        list.view.alpha = 1
-        setList(fitting(listShare * view.bounds.width))
       }
-      return
+    case .away:
+      hidesList = true
+      fadeOver { showList(false) }
     }
-    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-    listShare = primaryColumnWidth / view.bounds.width
-    UserDefaults.standard.set(Double(listShare), forKey: Self.widthKey)
+  }
+
+  /// The columns change at once, under a picture of how they were that fades.
+  private func fadeOver(_ change: () -> Void) {
+    let before = view.snapshotView(afterScreenUpdates: false)
+    if let before {
+      before.isUserInteractionEnabled = false
+      view.addSubview(before)
+    }
+    UIView.performWithoutAnimation {
+      change()
+      view.layoutIfNeeded()
+      if let before { view.bringSubviewToFront(before) }
+    }
+    UIView.animate(withDuration: 0.3) { before?.alpha = 0 } completion: { _ in before?.removeFromSuperview() }
   }
 
   private func resetList() {

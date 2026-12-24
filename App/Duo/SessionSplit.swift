@@ -16,8 +16,8 @@ final class SessionSplit: NSObject {
   private var secondTrailing: NSLayoutConstraint?
   private let edge = UIScrollEdgeElementContainerInteraction()
   private let divider = SplitDivider()
+  private lazy var resize = SplitResize(divider)
   private let slot = SplitSlot()
-  private let shade = UIView()
   private var restored = false
 
   private static let gap: CGFloat = 12
@@ -53,14 +53,10 @@ final class SessionSplit: NSObject {
     let touches = TouchWatcher { [weak self] point in self?.touched(at: point) }
     page.view.addGestureRecognizer(touches)
     divider.isHidden = true
-    divider.onMove = { [weak self] in self?.moveDivider(to: $0) }
-    divider.onEnd = { [weak self] in self?.dropDivider() }
+    resize.stage = { [weak self] in self?.stage }
+    resize.onDrop = { [weak self] in self?.dropDivider($0) }
     divider.onReset = { [weak self] in self?.change { $0.share = 0.5; $0.leftCrease = false } }
-    shade.backgroundColor = Palette.bgBase.withAlphaComponent(0.7)
-    shade.isUserInteractionEnabled = false
-    shade.alpha = 0
     slot.alpha = 0
-    page.view.insertSubview(shade, belowSubview: page.strip)
     [divider, slot].forEach(page.view.addSubview)
   }
 
@@ -120,7 +116,7 @@ final class SessionSplit: NSObject {
     pane.fallbackTitle = page.fallbackTitle
     page.addChild(pane)
     pane.view.translatesAutoresizingMaskIntoConstraints = false
-    page.view.insertSubview(pane.view, belowSubview: shade)
+    page.view.insertSubview(pane.view, belowSubview: page.strip)
     let safe = page.view.safeAreaLayoutGuide
     let start = pane.view.leadingAnchor.constraint(equalTo: safe.leadingAnchor)
     let end = pane.view.trailingAnchor.constraint(equalTo: safe.trailingAnchor)
@@ -256,7 +252,8 @@ final class SessionSplit: NSObject {
 
   /// Call as the page lays out.
   func arrange() {
-    guard let first = page.contentSides else { return }
+    // Nothing moves under the pictures being dragged.
+    guard let first = page.contentSides, !resize.isDragging else { return }
     if page.columns?.bookCrease == nil { leftCrease = false }
     let split = second != nil && isWide
     let area = area
@@ -297,67 +294,37 @@ final class SessionSplit: NSObject {
 
   // MARK: The divider
 
-  /// Dragged past the narrowest a pane gets, letting go closes that side.
-  private enum Side { case leading, trailing }
-  private var letsGo: Side?
-  private var stop: CGFloat?
+  private var stage: SplitResize.Stage? {
+    guard second != nil, isWide else { return nil }
+    let seam = seam
+    let top = divider.frame.minY
+    let height = page.view.bounds.maxY - top
+    let area = area
+    let free = area.width - Self.gap
+    return SplitResize.Stage(
+      host: page.view, below: divider, area: CGRect(x: area.minX, y: top, width: area.width, height: height),
+      end: seam.end, start: seam.start, narrowest: Self.narrowest, stops: Self.stops.map { $0 * free + Self.gap / 2 })
+  }
 
-  private func moveDivider(to x: CGFloat) {
-    let width = area.width
-    let free = width - Self.gap
-    let raw = x - area.minX - Self.gap / 2
-    leftCrease = page.columns?.bookCrease != nil
-    let limit = Self.narrowest - 70
-    let side: Side? = raw < limit ? .leading : raw > free - limit ? .trailing : nil
-    if side != letsGo {
-      letsGo = side
-      UIImpactFeedbackGenerator(style: side == nil ? .light : .heavy).impactOccurred()
-      showShade(side)
-    }
-    var next = raw / free
-    let near = Self.stops.first { abs($0 * free - raw) < 9 }
-    if let near { next = near }
-    if near != stop {
-      stop = near
-      if near != nil { Haptics.select() }
-    }
-    let clamped = min(max(next, Self.narrowest / free), 1 - Self.narrowest / free)
-    if clamped != share {
-      if clamped != next, letsGo == nil, share != Self.narrowest / free, share != 1 - Self.narrowest / free {
-        UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+  /// The panes are laid out once, where the line was let go.
+  private func dropDivider(_ drop: SplitResize.Drop) {
+    switch drop {
+    case .at(let x):
+      leftCrease = page.columns?.bookCrease != nil
+      share = (x - Self.gap / 2) / (area.width - Self.gap)
+      UIView.performWithoutAnimation {
+        changed()
+        page.view.layoutIfNeeded()
       }
-      share = clamped
-      arrange()
-    }
-    if side != nil { showShade(side) }
-  }
-
-  private func dropDivider() {
-    let side = letsGo
-    letsGo = nil
-    stop = nil
-    showShade(nil)
-    if let side, let second {
+    case .away(let leading):
       share = 0.5
-      close((side == .leading) == secondLeads ? second : page)
-      UINotificationFeedbackGenerator().notificationOccurred(.success)
-    } else {
-      UIImpactFeedbackGenerator(style: .light).impactOccurred()
-      changed()
+      close(leading == secondLeads ? second : page)
     }
-  }
-
-  /// The pane about to go is dimmed.
-  private func showShade(_ side: Side?) {
-    if let side, let second {
-      let pane = (side == .leading) == secondLeads ? second.view! : page.content
-      shade.frame = pane.frame
-    }
-    UIView.animate(withDuration: 0.15) { self.shade.alpha = side == nil ? 0 : 1 }
   }
 
   // MARK: Dropping a tab
 
+  private enum Side { case leading, trailing }
   private var landing: Side?
 
   private func frame(of side: Side) -> CGRect {
@@ -438,98 +405,6 @@ extension SessionSplit: UIDropInteractionDelegate {
 struct SessionTabDrag {
   weak var strip: SessionTabStrip?
   let id: String
-}
-
-/// The line between two panes, with a grip to drag it by.
-final class SplitDivider: UIView {
-  static let width: CGFloat = 28
-  /// Where the finger has it, in the view around it.
-  var onMove: ((CGFloat) -> Void)?
-  var onEnd: (() -> Void)?
-  var onReset: (() -> Void)?
-  private let line = UIView()
-  /// Off where the system draws one.
-  var showsLine = true { didSet { line.isHidden = !showsLine } }
-  private let grip = UIView()
-  private var offset: CGFloat = 0
-
-  init() {
-    super.init(frame: .zero)
-    line.backgroundColor = Palette.borderSubtle
-    line.isUserInteractionEnabled = false
-    grip.backgroundColor = Palette.textMuted.withAlphaComponent(0.55)
-    grip.isUserInteractionEnabled = false
-    grip.layer.cornerCurve = .continuous
-    addSubview(line)
-    addSubview(grip)
-    let pan = UILongPressGestureRecognizer(target: self, action: #selector(dragged(_:)))
-    pan.minimumPressDuration = 0
-    pan.allowableMovement = .greatestFiniteMagnitude
-    addGestureRecognizer(pan)
-    let double = UITapGestureRecognizer(target: self, action: #selector(doubleTapped))
-    double.numberOfTapsRequired = 2
-    double.delegate = self
-    addGestureRecognizer(double)
-    isAccessibilityElement = true
-    accessibilityTraits = .adjustable
-    accessibilityLabel = String(localized: "orcaios.split.divider", defaultValue: "Split divider")
-  }
-
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  private var isHeld = false
-
-  override func layoutSubviews() {
-    super.layoutSubviews()
-    let scale = 1 / max(traitCollection.displayScale, 1)
-    line.frame = CGRect(x: bounds.midX - scale / 2, y: 0, width: scale, height: bounds.height)
-    let size = isHeld ? CGSize(width: 7, height: 64) : CGSize(width: 5, height: 44)
-    grip.bounds.size = size
-    grip.center = CGPoint(x: bounds.midX, y: min(bounds.midY, window.map { convert(CGPoint(x: 0, y: $0.bounds.midY), from: nil).y } ?? bounds.midY))
-    grip.layer.cornerRadius = size.width / 2
-  }
-
-  private func hold(_ held: Bool) {
-    isHeld = held
-    UIView.animate(springDuration: 0.25, bounce: 0.3) {
-      grip.backgroundColor = held ? Palette.accentBlue : Palette.textMuted.withAlphaComponent(0.55)
-      setNeedsLayout()
-      layoutIfNeeded()
-    }
-  }
-
-  @objc private func dragged(_ gesture: UILongPressGestureRecognizer) {
-    let x = gesture.location(in: superview).x
-    switch gesture.state {
-    case .began:
-      offset = x - center.x
-      hold(true)
-      UIImpactFeedbackGenerator(style: .light).impactOccurred()
-    case .changed: onMove?(x - offset)
-    case .ended, .cancelled, .failed:
-      hold(false)
-      onEnd?()
-    default: break
-    }
-  }
-
-  @objc private func doubleTapped() {
-    Haptics.select()
-    onReset?()
-  }
-
-  override func accessibilityIncrement() { step(1) }
-  override func accessibilityDecrement() { step(-1) }
-  private func step(_ by: CGFloat) {
-    onMove?(center.x + by * 60)
-    onEnd?()
-  }
-}
-
-extension SplitDivider: UIGestureRecognizerDelegate {
-  func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-    other.view === self
-  }
 }
 
 /// Where a dragged tab would open: the half it would take, said in words.
