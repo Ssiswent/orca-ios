@@ -62,7 +62,7 @@ public final class ChatSessionModel {
   public private(set) var olderFailure: OlderFailure?
   public enum OlderFailure: Sendable { case retryable, permanent }
 
-  @ObservationIgnored let api: HostAPI
+  @ObservationIgnored public let api: HostAPI
   /// What each send wrote, kept while it is unsettled so it can be written again.
   @ObservationIgnored private var writes: [String: (body: JSONValue, queue: Bool, target: ChatTargetSelection?, continuing: String?)] = [:]
   @ObservationIgnored private var writing: Set<String> = []
@@ -70,7 +70,7 @@ public final class ChatSessionModel {
   /// An image this phone sent, with the host path its message will name: the chat keeps it as the
   /// message's preview (imagePreviewsByMessageId), since the host may refuse to send a large one back.
   @ObservationIgnored public var onImageUploaded: ((String, Data) -> Void)?
-  @ObservationIgnored let capabilities: Set<String>
+  @ObservationIgnored public let capabilities: Set<String>
   /// The SSH connection of the workspace's project, which image uploads name.
   @ObservationIgnored private let connectionId: String?
   @ObservationIgnored private let terminalSource: TerminalChatSource?
@@ -580,7 +580,7 @@ public final class ChatSessionModel {
     let earliest = send.createdAt - 5_000
     return transcript.items.contains { item in
       guard item.agentId == nil, item.observedAt >= earliest, case .message(let message) = item.body,
-        message.role == "user", message.agentSenders == nil else {
+        message.role == "user", message.agentSenders == nil, item.card == nil else {
         return false
       }
       let words = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -893,6 +893,7 @@ public final class ChatSessionModel {
   }
 
   private static func isDrawable(_ item: TranscriptItem) -> Bool {
+    if let card = item.card { return card != .hidden }
     switch item.body {
     case .message(let message):
       return !message.blocks.isEmpty || message.commandName != nil || message.tookOver != nil

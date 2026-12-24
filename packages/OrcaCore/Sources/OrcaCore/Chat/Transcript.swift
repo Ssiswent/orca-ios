@@ -463,6 +463,10 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
   public var goalChange: GoalChange?
   /// What a status row says beyond its text.
   public var notice: ChatNotice?
+  /// A row or card of Orca's own about a bot, an automation or a connector.
+  public var card: ChatCard?
+  /// The orchestration messages a mail row brought.
+  public var mailIds: [String]
   /// The turn this row belongs to; nil on the message that opens one.
   public var turnItemId: String?
   /// On a status row that marks a change of agent or model.
@@ -489,6 +493,8 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     producerKind = json["producerKind"]?.stringValue
     let rawBody = json["body"]
     notice = ChatNotice(itemId: id, body)
+    card = ChatCard(body)
+    mailIds = ChatCard.mailIds(body["from"])
     turnItemId = json["turnScope"]?["kind"]?.stringValue == "turn" ? json["turnScope"]?["turnItemId"]?.stringValue : nil
     harnessSwitch = HarnessSwitch(rawBody?["harnessSwitch"])
     clearsContext = rawBody?["contextClear"] != nil && rawBody?["contextClear"] != .null
