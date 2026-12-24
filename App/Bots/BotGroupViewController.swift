@@ -233,7 +233,7 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
   override func viewWillLayoutSubviews() {
     super.viewWillLayoutSubviews()
     creaseLayout.update(view) { band, keys in
-      view.split(at: band, keys: keys, typing: input, lift: -Spacing.xs, reading: toBottom.bottomAnchor, gap: Spacing.sm) + [
+      view.split(at: band, keys: keys, typing: input, reading: toBottom.bottomAnchor, gap: Spacing.sm) + [
         table.bottomAnchor.constraint(equalTo: view.topAnchor, constant: band.minY),
         suggestions.bottomAnchor.constraint(equalTo: composer.topAnchor),
       ]

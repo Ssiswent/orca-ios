@@ -213,14 +213,12 @@ final class ChatViewController: UIViewController {
       toBottom.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Spacing.lg),
       toBottom.bottomAnchor.constraint(equalTo: dock.topAnchor, constant: -Spacing.sm),
       suggestions.bottomAnchor.constraint(equalTo: deck.bottomAnchor),
-      dock.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       dock.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       quoteBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Spacing.lg),
       quoteBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Spacing.lg),
       quoteBar.bottomAnchor.constraint(equalTo: deck.bottomAnchor, constant: -Spacing.xs),
       trays.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       trays.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      dock.bottomAnchor.constraint(equalTo: trays.topAnchor),
       {
         // With the keyboard up on a wide screen there is little room: the queue scrolls in what is left.
         let room = dock.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor)
@@ -237,6 +235,8 @@ final class ChatViewController: UIViewController {
     ])
     dockAboveQuote = trays.bottomAnchor.constraint(equalTo: deck.bottomAnchor)
     dockAboveQuote?.isActive = true
+    dockStacked = [dock.leadingAnchor.constraint(equalTo: view.leadingAnchor), dock.bottomAnchor.constraint(equalTo: trays.topAnchor)]
+    NSLayoutConstraint.activate(dockStacked)
     view.keyboardLayoutGuide.usesBottomSafeArea = true
     creaseLayout.rest = [
       collection.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -350,14 +350,45 @@ final class ChatViewController: UIViewController {
     // Read above, typed below: scrolling what is read leaves the keyboard be.
     collection.keyboardDismissMode = view.crease == nil ? .interactive : .none
     creaseLayout.update(view) { band, keys in
-      // The composer keeps room under itself; half of it is enough here.
-      view.split(at: band, keys: keys, typing: composer, lift: -Spacing.xs, reading: deck.bottomAnchor)
-        + [collection.bottomAnchor.constraint(equalTo: view.topAnchor, constant: band.minY)]
+      let end = deck.bottomAnchor.constraint(equalTo: view.topAnchor, constant: band.minY)
+      end.priority = .defaultHigh
+      deckEnd = end
+      return [
+        composer.bottomAnchor.constraint(equalTo: view.topAnchor, constant: keys), end,
+        deck.bottomAnchor.constraint(lessThanOrEqualTo: composer.topAnchor),
+        collection.bottomAnchor.constraint(equalTo: view.topAnchor, constant: band.minY),
+      ]
     }
+    settleDeck()
     let keys = creaseLayout.band != nil ? creaseLayout.keys : view.keyboardLayoutGuide.layoutFrame.minY
     composer.isSlim = creaseLayout.band != nil || view.isTightForTyping
     // Never so tall that nothing is left of the chat, nor past the keys.
     composer.room = keys >= view.bounds.maxY - view.safeAreaInsets.bottom - 1 ? .infinity : (keys - view.safeAreaInsets.top) * 0.65
+  }
+
+  /// The dock on a line of its own over the cards, or on the pills' line.
+  private var dockStacked: [NSLayoutConstraint] = []
+  private var dockBeside: [NSLayoutConstraint] = []
+  /// Where what sits over the composer ends in the laptop posture.
+  private var deckEnd: NSLayoutConstraint?
+
+  /// Standing like a laptop, the pills take the crease itself, in one line, where nothing is read; a card's words
+  /// stay above it.
+  private func settleDeck() {
+    let pills = composerParts.pills
+    let last = trays.arrangedSubviews.last { !$0.isHidden }
+    let onCrease = creaseLayout.band != nil && quoteBar.isHidden && (last == nil || last === pills)
+    if let band = creaseLayout.band {
+      let end = onCrease ? band.maxY + Spacing.sm : band.minY
+      if deckEnd?.constant != end { deckEnd?.constant = end }
+    }
+    let beside = onCrease && last != nil
+    guard beside == dockBeside.isEmpty else { return }
+    NSLayoutConstraint.deactivate(beside ? dockStacked : dockBeside)
+    // The dock keeps a margin before its glass.
+    dockBeside = beside
+      ? [dock.leadingAnchor.constraint(equalTo: pills.end, constant: Spacing.sm - Spacing.lg), dock.bottomAnchor.constraint(equalTo: pills.bottomAnchor)] : []
+    NSLayoutConstraint.activate(beside ? dockBeside : dockStacked)
   }
 
   override func viewDidLayoutSubviews() {
@@ -368,7 +399,8 @@ final class ChatViewController: UIViewController {
     if readOnly {
       top = view.bounds.height - view.safeAreaInsets.bottom
     } else {
-      top = !dock.isHidden ? dock.frame.minY : min(trays.frame.minY, quoteBar.isHidden ? composer.frame.minY : quoteBar.frame.minY)
+      top = min(
+        dock.isHidden ? .infinity : dock.frame.minY, trays.frame.minY, quoteBar.isHidden ? composer.frame.minY : quoteBar.frame.minY)
     }
     // The list ends at a crease; its controls reach over it only when the keyboard has the lower half.
     let bottom =
@@ -1555,10 +1587,12 @@ final class ChatViewController: UIViewController {
   private func presentPhotoPicker(preselected: [String] = []) {
     let picker = PHPickerViewController(configuration: ChatPhotoPanel.configuration(preselected: preselected))
     picker.delegate = self
+    picker.preferredTransition = .zoom { [weak self] _ in self?.composer.attachButton }
     present(picker, animated: true)
   }
 
-  private var photoPanel: ChatPhotoPanel?
+  /// The open photos, in a card that grows out of the composer's + and goes back into it.
+  private var photoPanel: (page: ChatPhotoPanel, card: UIView, open: [NSLayoutConstraint])?
   /// Around the open photos: a touch there puts them away.
   private lazy var photoBackdrop: UIControl = {
     let backdrop = UIControl()
@@ -1580,57 +1614,84 @@ final class ChatViewController: UIViewController {
       self?.hidePhotoPanel()
       self?.presentPhotoPicker(preselected: chosen)
     }
-    photoPanel = panel
+    let card = UIView()
+    card.backgroundColor = Palette.bgRaised
+    card.layer.cornerCurve = .continuous
+    card.clipsToBounds = true
+    card.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(photoBackdrop)
     photoBackdrop.pin(to: view)
+    view.addSubview(card)
     addChild(panel)
+    panel.view.layer.cornerRadius = 0
     panel.view.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(panel.view)
+    card.addSubview(panel.view)
+    let open = [
+      card.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Spacing.sm),
+      card.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Spacing.sm),
+      card.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+      card.heightAnchor.constraint(equalTo: view.heightAnchor, multiplier: 0.5),
+    ]
+    // Its full size throughout: the card uncovers it rather than squeezing it.
     NSLayoutConstraint.activate([
-      panel.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Spacing.sm),
-      panel.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Spacing.sm),
-      panel.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+      panel.view.leadingAnchor.constraint(equalTo: card.leadingAnchor),
+      panel.view.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+      panel.view.widthAnchor.constraint(equalTo: view.widthAnchor, constant: -Spacing.sm * 2),
       panel.view.heightAnchor.constraint(equalTo: view.heightAnchor, multiplier: 0.5),
     ])
     panel.didMove(toParent: self)
+    photoPanel = (panel, card, open)
+    let closed = onAttach(card)
+    NSLayoutConstraint.activate(closed)
+    card.layer.cornerRadius = 22
+    panel.view.alpha = 0
     view.layoutIfNeeded()
-    // Grows out of the + card when chosen there (ChatGPT's), else up out of the composer.
-    if let start = ChatAttachMenu.lastFrame {
-      ChatAttachMenu.lastFrame = nil
-      let origin = view.convert(start, from: nil)
-      let target = panel.view.frame
-      panel.view.alpha = 0.4
-      panel.view.transform = CGAffineTransform(translationX: origin.midX - target.midX, y: origin.midY - target.midY)
-        .scaledBy(x: origin.width / target.width, y: origin.height / target.height)
-    } else {
-      panel.view.alpha = 0
-      panel.view.transform = CGAffineTransform(translationX: 0, y: 60).scaledBy(x: 0.96, y: 0.96)
-    }
-    UIView.animate(withDuration: 0.42, delay: 0, usingSpringWithDamping: 0.86, initialSpringVelocity: 0.4) {
-      panel.view.alpha = 1
-      panel.view.transform = .identity
-      self.composer.alpha = 0
-      self.dock.alpha = 0
-      self.quoteBar.alpha = 0
-      self.trays.alpha = 0
+    UIView.animate(withDuration: 0.16) { panel.view.alpha = 1 }
+    UIView.animate(springDuration: 0.42, bounce: 0.12) {
+      NSLayoutConstraint.deactivate(closed)
+      NSLayoutConstraint.activate(open)
+      card.layer.cornerRadius = 34
+      self.view.layoutIfNeeded()
+      self.showComposer(false)
     }
   }
 
+  /// The composer's + as the place of `card`.
+  private func onAttach(_ card: UIView) -> [NSLayoutConstraint] {
+    let place = composer.attachButton.convert(composer.attachButton.bounds, to: view)
+    return [
+      card.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: place.minX),
+      card.topAnchor.constraint(equalTo: view.topAnchor, constant: place.minY),
+      card.widthAnchor.constraint(equalToConstant: place.width),
+      card.heightAnchor.constraint(equalToConstant: place.height),
+    ]
+  }
+
+  private func showComposer(_ shown: Bool) {
+    for part in [composer, dock, quoteBar, trays] as [UIView] { part.alpha = shown ? 1 : 0 }
+  }
+
   private func hidePhotoPanel() {
-    guard let panel = photoPanel else { return }
+    guard let (panel, card, open) = photoPanel else { return }
     photoPanel = nil
     photoBackdrop.removeFromSuperview()
-    UIView.animate(withDuration: 0.3, delay: 0, options: .curveEaseIn) {
-      panel.view.alpha = 0
-      panel.view.transform = CGAffineTransform(translationX: 0, y: 60).scaledBy(x: 0.96, y: 0.96)
-      self.composer.alpha = 1
-      self.dock.alpha = 1
-      self.quoteBar.alpha = 1
-      self.trays.alpha = 1
+    card.isUserInteractionEnabled = false
+    view.layoutIfNeeded()
+    let closed = onAttach(card)
+    UIView.animate(springDuration: 0.38, bounce: 0) {
+      NSLayoutConstraint.deactivate(open)
+      NSLayoutConstraint.activate(closed)
+      card.layer.cornerRadius = 22
+      self.view.layoutIfNeeded()
     } completion: { _ in
       panel.willMove(toParent: nil)
-      panel.view.removeFromSuperview()
+      card.removeFromSuperview()
       panel.removeFromParent()
+    }
+    // The + comes back as the card reaches it.
+    UIView.animate(withDuration: 0.18, delay: 0.14) {
+      self.showComposer(true)
+      card.alpha = 0
     }
   }
 
@@ -2378,6 +2439,14 @@ extension ChatViewController: UICollectionViewDelegateFlowLayout {
     }
     updateToBottomButton()
     loadOlderNearTop()
+  }
+
+  /// As the bars over it go or come back, the system moves the list by their height: someone reading its end stays there.
+  func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) {
+    guard followsBottom, !isPinning, !collection.isTracking, view.window != nil,
+      abs(bottomOffset - collection.contentOffset.y) > 0.5
+    else { return }
+    collection.contentOffset.y = bottomOffset
   }
 
   /// Nearing the top of what is loaded reads the page before it, well ahead of the top (a few screens), so

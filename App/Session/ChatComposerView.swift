@@ -78,6 +78,8 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   private let container = UIVisualEffectView(effect: UIGlassContainerEffect())
   private let surface = UIVisualEffectView()
   private let attach = UIButton(configuration: .glass())
+  /// The +: what it opens grows out of it.
+  var attachButton: UIView { attach }
   private let mention = UIButton(configuration: .glass())
   let modelChip = MenuHoldingButton(configuration: .glass())
   /// Where hints about sending point.
@@ -100,6 +102,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   /// One line between + and the mic, on the keyboard of a phone standing like a laptop: what is read keeps its half.
   private var slimSet: [NSLayoutConstraint] = []
   private var rowBottom: NSLayoutConstraint!
+  private var chipHeight: NSLayoutConstraint!
   private enum Shape { case rest, slim, card }
   private var shape: Shape?
   var isCollapsed: Bool { shape == .rest }
@@ -171,10 +174,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
           return completion([UIAction(title: groupAttachmentNotice, attributes: .disabled) { _ in }])
         }
         let sources: [UIMenuElement] = self.attachChoices().map { choice in
-          UIAction(title: choice.title, image: choice.image) { [weak self] _ in
-            if choice.morphs, let self { ChatAttachMenu.lastFrame = self.attach.convert(self.attach.bounds, to: nil) }
-            choice.run()
-          }
+          UIAction(title: choice.title, image: choice.image) { _ in choice.run() }
         }
         let more = isEditingMessage ? [] : moreAttachChoices?() ?? []
         completion(sources + (more.isEmpty ? [] : [UIMenu(options: .displayInline, children: more)]))
@@ -270,6 +270,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     textUnderChips = textView.topAnchor.constraint(equalTo: attachmentStrip.bottomAnchor, constant: Spacing.sm)
 
     textHeight = textView.heightAnchor.constraint(equalToConstant: 32)
+    chipHeight = modelChip.heightAnchor.constraint(equalToConstant: 44)
     rowBottom = row.bottomAnchor.constraint(equalTo: surface.contentView.bottomAnchor, constant: -Spacing.md)
     NSLayoutConstraint.activate([
       container.topAnchor.constraint(equalTo: topAnchor),
@@ -301,7 +302,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       row.leadingAnchor.constraint(equalTo: surface.contentView.leadingAnchor),
       row.trailingAnchor.constraint(equalTo: surface.contentView.trailingAnchor),
       rowSpacer.widthAnchor.constraint(greaterThanOrEqualToConstant: 0),
-      modelChip.heightAnchor.constraint(equalToConstant: 44),
+      chipHeight,
       rowBottom,
       mic.widthAnchor.constraint(equalToConstant: 44),
       attach.widthAnchor.constraint(equalToConstant: 44),
@@ -336,7 +337,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       textView.leadingAnchor.constraint(equalTo: rowSpacer.leadingAnchor, constant: Spacing.xs),
       textView.trailingAnchor.constraint(equalTo: rowSpacer.trailingAnchor, constant: -Spacing.xs),
       textView.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -6),
-      textView.topAnchor.constraint(equalTo: surface.contentView.topAnchor, constant: Spacing.xs + 6),
+      textView.topAnchor.constraint(equalTo: surface.contentView.topAnchor, constant: 6),
       room,
     ]
     NSLayoutConstraint.activate(expandedSet)
@@ -395,7 +396,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
 
   /// What the composer adds to its field, from its constraints: sizes read back during a layout would chase it round.
   private var heightAroundText: CGFloat {
-    if shape == .slim { return Spacing.xs * 2 + 12 + Spacing.sm }
+    if shape == .slim { return 12 + Spacing.sm }
     let above = attachments.isEmpty && reading == 0 ? Spacing.md + 2 : Spacing.md + 56 + Spacing.sm
     return above + Spacing.sm + 44 + Spacing.md + Spacing.sm
   }
@@ -414,6 +415,17 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   /// On one line of a narrow screen the words have the chip's room too.
   private var hidesModel: Bool { isCollapsed || shape == .slim && bounds.width < 600 }
 
+  /// In or out of the row at once, so the field never slides under its words. A stack view told the same thing twice
+  /// during an animation loses count and draws it over the field.
+  private func placeModel() {
+    let hidden = hidesModel || modelChip.menu == nil
+    guard modelChip.isHidden != hidden else { return }
+    UIView.performWithoutAnimation {
+      modelChip.isHidden = hidden
+      row.layoutIfNeeded()
+    }
+  }
+
   private func updateShape(animated: Bool) {
     let next = fittingShape
     guard next != shape else { return }
@@ -423,19 +435,19 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     let change = {
       NSLayoutConstraint.deactivate(self.expandedSet + self.collapsedSet + self.slimSet + [self.textTop, self.textUnderChips])
       NSLayoutConstraint.activate(collapse ? self.collapsedSet : next == .slim ? self.slimSet : self.expandedSet)
-      self.rowBottom.constant = next == .slim ? -Spacing.xs : -Spacing.md
+      self.rowBottom.constant = next == .slim ? 0 : -Spacing.md
+      // Room around it inside the one line.
+      self.chipHeight.constant = next == .slim ? 32 : 44
       if next == .card {
         let chips = !self.attachments.isEmpty || self.reading > 0
         self.textTop.isActive = !chips
         self.textUnderChips.isActive = chips
       }
-      self.modelChip.alpha = collapse ? 0 : 1
       self.grabberArea.alpha = next == .card ? 1 : 0
       self.layoutIfNeeded()
       self.superview?.layoutIfNeeded()
     }
-    // The chip leaves the row in the one-line state, so the field has the room.
-    modelChip.isHidden = hidesModel || modelChip.menu == nil
+    placeModel()
     refresh()
     if animated { UIView.animate(withDuration: 0.24, delay: 0, options: .curveEaseOut, animations: change) } else { change() }
     refresh()
@@ -505,7 +517,6 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       modelChip.whenClosed = { [weak self] in self?.setModel(title: title, detail: detail, fullAccess: fullAccess, waits: waits, menu: menu) }
       return
     }
-    modelChip.isHidden = title == nil || hidesModel
     var configuration = modelChip.configuration
     configuration?.attributedTitle = title.map {
       var text = AttributedString($0, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 15, weight: .medium), .foregroundColor: Palette.textPrimary]))
@@ -526,6 +537,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
           : String(localized: "chat.sessionOptionPickers.modelLabel", defaultValue: "Model, %1$@"), value)
     }
     modelChip.menu = menu
+    placeModel()
   }
 
   func setWorking(_ working: Bool) {
@@ -732,6 +744,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
 
   override func layoutSubviews() {
     super.layoutSubviews()
+    placeModel()
     // Preserve the tap targets and the context meter. Reclaim padding first on a zoomed phone.
     let compact = bounds.width > 0 && bounds.width < 390
     if compact != compactControls {
@@ -1046,7 +1059,6 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     let title: String
     let image: UIImage?
     /// Opens in place (the photo panel grows out of the +).
-    var morphs = false
     let run: () -> Void
   }
 
@@ -1063,7 +1075,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     rows.append(
       AttachChoice(
         title: String(localized: "session.nativeChatAttachActions.photos", defaultValue: "Photos"),
-        image: UIImage(systemName: "photo.on.rectangle"), morphs: groupPlaceholder == nil && isCollapsed
+        image: UIImage(systemName: "photo.on.rectangle")
       ) { [weak self] in self?.onPickPhotos?() })
     rows.append(
       AttachChoice(

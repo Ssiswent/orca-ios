@@ -44,6 +44,9 @@ final class ChatPillRow: UIView {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+  /// Where the pills end, for what follows them on the same line.
+  var end: NSLayoutXAxisAnchor { row.trailingAnchor }
+
   /// Call once the pills are up to date.
   func update() {
     let empty = row.arrangedSubviews.allSatisfy(\.isHidden)
