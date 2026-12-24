@@ -48,12 +48,14 @@ final class BotPanelViewController: UIViewController {
       image: Lucide.settings.image(size: 20, strokeWidth: 2),
       primaryAction: UIAction(image: Lucide.settings.image(size: 20, strokeWidth: 2)) { [weak self] _ in self?.openSettings() })
     gear.accessibilityLabel = String(localized: "bots.sheet.settings", defaultValue: "Settings")
-    for tab in Tab.allCases {
+    // A desktop without bot items refuses to read them.
+    let hasItems = session.status?.supports(HostCapability.botItems) != false
+    for tab in Tab.allCases where hasItems || tab != .items {
       tabs.insertSegment(
         action: UIAction(title: title(tab)) { [weak self] _ in
           UISelectionFeedbackGenerator().selectionChanged()
           self?.show(tab)
-        }, at: tab.rawValue, animated: false)
+        }, at: tabs.numberOfSegments, animated: false)
     }
     tabs.selectedSegmentIndex = 0
     tabs.translatesAutoresizingMaskIntoConstraints = false
@@ -64,10 +66,10 @@ final class BotPanelViewController: UIViewController {
       tabs.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
       tabs.heightAnchor.constraint(equalToConstant: 34),
     ])
-    show(.items)
+    show(hasItems ? .items : .chats)
     // The page under it fades out below the control as it does below the bar.
     let edge = UIScrollEdgeElementContainerInteraction()
-    edge.scrollView = (items as UITableViewController).tableView
+    edge.scrollView = (shown as? UITableViewController)?.tableView
     edge.edge = .top
     tabs.addInteraction(edge)
     edgeInteraction = edge
@@ -95,6 +97,7 @@ final class BotPanelViewController: UIViewController {
     }
     title = bot.name
     navigationItem.subtitle = "\(BotRowText.agentName(bot.agent)) · \(session.name)"
+    guard tabs.numberOfSegments == Tab.allCases.count else { return }
     let needsYou = session.bots.needsYou[botId] ?? 0
     tabs.setTitle(needsYou > 0 ? "\(title(.items)) \(needsYou)" : title(.items), forSegmentAt: Tab.items.rawValue)
   }
@@ -117,6 +120,11 @@ final class BotPanelViewController: UIViewController {
     let items = BotItemsViewController(route: route)
     items.onOpenChat = { [weak self] in self?.openChat($0) }
     items.onDraft = { [weak self] in self?.draft($0) }
+    items.onOpenHome = { [weak self] in self?.openHome() }
+    items.onBarItems = { [weak self, weak items] in
+      guard let self, let items, self.shown === items else { return }
+      self.navigationItem.rightBarButtonItems = [self.gear] + (items.navigationItem.rightBarButtonItems ?? [])
+    }
     return items
   }
 
@@ -171,6 +179,16 @@ final class BotPanelViewController: UIViewController {
     if let home, navigationController?.viewControllers.contains(home) == true { return home.showChat(sessionId) }
     guard let bot else { return }
     BotDirectory.open(bot, in: session, from: navigationController, paneKey: ChatPane.key(sessionId))
+  }
+
+  private func openHome() {
+    guard let bot else { return }
+    if let home, navigationController?.viewControllers.contains(home) == true {
+      navigationController?.popToViewController(home, animated: true)
+      home.startHomeChat(of: bot, draft: nil)
+    } else {
+      BotDirectory.open(bot, in: session, from: navigationController)
+    }
   }
 
   /// Puts words in the Home Chat's composer, unsent, and shows it.

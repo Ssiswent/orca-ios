@@ -191,6 +191,9 @@
         "continue": "Continue"
       },
       "bots": {
+        "items": {
+          "moveFailedOne": "Couldn’t move it: {{why}}"
+        },
         "accessLink": {
           "notOwner": "This request is for another Orca account. Sign in as the bot’s owner to review it.",
           "expired": "This request was already opened or has expired. Open the bot’s settings to see what is waiting.",
@@ -416,6 +419,9 @@
         "continue": "开始使用"
       },
       "bots": {
+        "items": {
+          "moveFailedOne": "无法移动：{{why}}"
+        },
         "accessLink": {
           "notOwner": "这个申请属于另一个 Orca 账号。请用机器人所有者的账号登录后再处理。",
           "expired": "这个申请已经打开过或已过期。可以到机器人的设置里查看等待处理的申请。",
@@ -663,6 +669,9 @@
         "continue": "開始使用"
       },
       "bots": {
+        "items": {
+          "moveFailedOne": "無法移動：{{why}}"
+        },
         "accessLink": {
           "notOwner": "這個申請屬於另一個 Orca 帳號。請用機器人擁有者的帳號登入後再處理。",
           "expired": "這個申請已經開啟過或已過期。可以到機器人的設定裡查看等待處理的申請。",

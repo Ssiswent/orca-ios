@@ -49,8 +49,10 @@ final class HostAutomationsViewController: UIViewController {
   private var fullFailed: String?
   private var openError: String?
 
-  init(session: HostSession) {
+  /// `focus`: the automation it opens on.
+  init(session: HostSession, focus: String? = nil) {
     self.session = session
+    if let focus { page = .detail(id: focus) }
     super.init(nibName: nil, bundle: nil)
     hidesBottomBarWhenPushed = true
   }

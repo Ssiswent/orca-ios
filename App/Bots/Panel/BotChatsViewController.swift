@@ -312,10 +312,7 @@ enum BotChatOpener {
         openChat(chat.liveSessionId ?? chat.id)
       }
     case .worker(let chat, let key):
-      guard let worker = drawn.worker(chat, key), let worktreeId = worker.worktreeId,
-        let session = session(running: worker, near: model.session)
-      else { return }
-      push(session, worktreeId, worker.paneKey, from: navigation)
+      if let worker = drawn.worker(chat, key) { open(worker, near: model.session, from: navigation) }
     case .runs(let id):
       UISelectionFeedbackGenerator().selectionChanged()
       model.toggleRuns(id)
@@ -323,6 +320,11 @@ enum BotChatOpener {
       UISelectionFeedbackGenerator().selectionChanged()
       model.step(line)
     }
+  }
+
+  static func open(_ worker: BotChatWorker, near session: HostSession, from navigation: UINavigationController?) {
+    guard let worktreeId = worker.worktreeId, let session = self.session(running: worker, near: session) else { return }
+    push(session, worktreeId, worker.paneKey, from: navigation)
   }
 
   private static func push(_ session: HostSession, _ worktreeId: String, _ paneKey: String?, from navigation: UINavigationController?) {
