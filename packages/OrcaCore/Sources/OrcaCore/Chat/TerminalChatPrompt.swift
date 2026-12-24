@@ -135,7 +135,10 @@ extension TerminalChatPrompt.Ask {
     guard let rows = input["questions"]?.arrayValue else { return nil }
     questions = []
     for row in rows where row.objectValue != nil {
-      let multiple = (row["multiSelect"] ?? row["multiple"] ?? row["multi"])?.boolValue == true
+      // Muse names it a selection's mode.
+      let multiple =
+        row["multiSelect"].map { $0.boolValue == true }
+        ?? (row["multiple"]?.boolValue == true || row["multi"]?.boolValue == true || row["selection"]?["mode"]?.stringValue == "multiple")
       let options = (row["options"]?.arrayValue ?? []).compactMap { option -> (TranscriptItem.PromptOption, Bool)? in
         guard let label = option.stringValue ?? option["label"]?.stringValue else { return nil }
         let recommended = option["recommended"]?.boolValue == true && !label.lowercased().hasSuffix("(recommended)")
@@ -175,7 +178,7 @@ extension TerminalChatPrompt.Ask {
 
 /// Agents whose terminals take the same keys (native-chat-agent-support.ts).
 enum TerminalChatAgent {
-  case claude, codex, opencode, omp, other
+  case claude, codex, opencode, muse, omp, other
 
   init(_ agent: String) {
     self =
@@ -183,13 +186,14 @@ enum TerminalChatAgent {
       case "claude", "openclaude": .claude
       case "codex": .codex
       case "opencode", "opencode2", "zcode": .opencode
+      case "muse": .muse
       case "omp": .omp
       default: .other
       }
   }
 
   /// Its questions are a list worked with keys; the others read a pasted answer.
-  var stepsThroughQuestions: Bool { self == .claude || self == .codex || self == .opencode }
+  var stepsThroughQuestions: Bool { [.claude, .codex, .opencode, .muse].contains(self) }
 }
 
 /// Keys typed as they are, or words that go in as a paste.
@@ -230,7 +234,11 @@ extension TerminalChatPrompt.Ask {
   func steps(_ answers: [TranscriptItem.Answer], agent: TerminalChatAgent) -> [TerminalAnswerStep] {
     let replies = replies(answers)
     guard replies.contains(where: { !$0.isEmpty }) else { return [] }
-    return agent == .codex ? codexSteps(replies) : claudeSteps(replies)
+    return switch agent {
+    case .codex: codexSteps(replies)
+    case .muse: museSteps(replies)
+    default: claudeSteps(replies)
+    }
   }
 
   private func claudeSteps(_ replies: [Reply]) -> [TerminalAnswerStep] {
@@ -259,6 +267,36 @@ extension TerminalChatPrompt.Ask {
     }
     // Several questions, or one that takes many answers, end on a Submit tab.
     if questions.count > 1 || questions.first?.multiSelect == true { steps.append(.keys(Self.enter)) }
+    return steps
+  }
+
+  /// A number only moves the highlight; Return picks the row, or ticks it where several can be. "None of the above"
+  /// follows the options, then Submit where several can be (muse-ask-answer-keys.ts).
+  private func museSteps(_ replies: [Reply]) -> [TerminalAnswerStep] {
+    var steps: [TerminalAnswerStep] = []
+    var reviews = questions.count > 1
+    func press(_ row: Int) { steps += [.keys(String(row + 1)), .keys(Self.enter)] }
+    for (question, reply) in zip(questions, replies) {
+      let none = question.options.count
+      // One left out would be answered with its first option.
+      let rows = reply.picks.isEmpty ? [none] : reply.picks
+      if question.multiSelect {
+        reviews = true
+        // A note ticks the row it is on.
+        if !reply.picks.isEmpty || reply.words.isEmpty { rows.forEach(press) }
+        if reply.words.isEmpty {
+          press(none + 1)
+          continue
+        }
+      }
+      if reply.words.isEmpty {
+        press(rows[0])
+      } else {
+        reviews = true
+        steps += [.keys(String(rows[rows.count - 1] + 1)), .keys("\t"), .words(reply.words), .keys(Self.enter)]
+      }
+    }
+    if reviews { steps.append(.keys(Self.enter)) }
     return steps
   }
 

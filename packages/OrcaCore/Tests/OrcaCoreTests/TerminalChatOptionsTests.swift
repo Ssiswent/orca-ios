@@ -107,6 +107,23 @@ import Testing
     #expect(omp.command(for: "model", "a/b") == "/orca-model a/b")
   }
 
+  @Test func museKeepsItsEffortWithoutAModel() throws {
+    var muse = try #require(TerminalChatOptions(agent: "muse"))
+    #expect(muse.models.isEmpty && muse.efforts.count == 7)
+    #expect(muse.modelChange == .atStart && muse.effortChange == .command && !muse.canList)
+    muse.heard(model: nil, effort: "high", session: "s")
+    #expect(muse.effort == "high" && muse.source(of: "effort") == .reported)
+    muse.took("effort", "low", from: muse.ground(for: "effort", "low"))
+    muse.heard(model: nil, effort: "high", session: "s")
+    #expect(muse.effort == "low")
+    // Naming its model keeps the level.
+    muse.heard(model: "muse-spark", effort: nil, session: "s")
+    #expect(muse.model != nil && muse.effort == "low" && muse.efforts.count == 7)
+    var claude = try claude()
+    claude.heard(model: nil, effort: "high", session: "s")
+    #expect(claude.effort == nil)
+  }
+
   @Test func theComputersListReplacesTheSeeds() throws {
     let reply: JSONValue = [
       "success": true, "catalogOrigin": "probe",

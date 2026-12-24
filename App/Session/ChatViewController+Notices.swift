@@ -833,7 +833,7 @@ enum AgentSignIn {
     "kiro": "kiro-cli login --use-device-flow", "goose": "goose configure", "aug": "auggie auth login --headless --json",
     "kilo": "kilo auth login", "mimo-code": "mimo auth login", "gemini": "gemini", "droid": "droid", "qwen-code": "qwen",
     "cline": "cline auth", "devin": "devin auth login --force-manual-token-flow", "codebuddy": "codebuddy", "dsh": "dsh web",
-    "qoder-cn": "qoderclicn",
+    "qoder-cn": "qoderclicn", "muse": "muse login",
   ]
 
   static func command(_ agent: String, account: String?) -> String? {

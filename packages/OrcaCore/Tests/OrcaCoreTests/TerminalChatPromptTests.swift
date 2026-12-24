@@ -84,6 +84,28 @@ import Testing
     #expect(two.text([.init(questionId: "0", optionIds: ["0"], other: "note")]) == "1, note\n")
   }
 
+  @Test func worksMusesList() throws {
+    let one = try ask(#"{"questions":[{"question":"Color?","options":["Red","Blue"]}]}"#, agent: "muse")
+    #expect(one.steps([.init(questionId: "0", optionIds: ["1"])], agent: .muse) == [.keys("2"), .keys("\r")])
+    #expect(
+      one.steps([.init(questionId: "0", optionIds: [], other: "Green")], agent: .muse)
+        == [.keys("3"), .keys("\t"), .words("Green"), .keys("\r"), .keys("\r")])
+
+    let two = try ask(
+      #"{"questions":[{"question":"Color?","options":["Red","Blue"]},{"question":"Size?","options":["S","M"],"selection":{"mode":"multiple"}}]}"#,
+      agent: "muse")
+    #expect(two.questions.map(\.multiSelect) == [false, true])
+    // A question left out takes "None of the above", and Submit is the row after it.
+    #expect(
+      two.steps([.init(questionId: "1", optionIds: ["0", "1"])], agent: .muse)
+        == ["3", "\r", "1", "\r", "2", "\r", "4", "\r", "\r"].map { .keys($0) })
+    #expect(
+      two.steps([.init(questionId: "0", optionIds: ["0"]), .init(questionId: "1", optionIds: ["1"], other: "wide")], agent: .muse)
+        == [
+          .keys("1"), .keys("\r"), .keys("2"), .keys("\r"), .keys("2"), .keys("\t"), .words("wide"), .keys("\r"), .keys("\r"),
+        ])
+  }
+
   @Test func findsAnOpenQuestionInTheTranscript() {
     func transcript(_ blocks: [JSONValue]) -> ChatTranscript {
       var terminal = TerminalChatTranscript()

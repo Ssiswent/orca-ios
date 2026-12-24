@@ -80,15 +80,25 @@ public struct TerminalChatOptions: Sendable, Equatable {
 
   /// The levels to pick from. With the model unknown, they show only beside a known level.
   public var efforts: [ChatOptions.Choice] {
-    var levels = model?.efforts ?? []
-    if modelId == nil { levels = effort == nil ? [] : Self.unknownModelEfforts[agent] ?? [] }
+    var levels = offeredEfforts(modelId)
+    if modelId == nil, effort == nil, !hasOwnEfforts { levels = [] }
     if let effort, !levels.isEmpty, !levels.contains(where: { $0.id == effort }) { levels.append(.init(id: effort, label: effort)) }
     return levels.count > 1 ? levels : []
   }
 
+  /// Its effort doesn't depend on its model, which the computer can't list.
+  private var hasOwnEfforts: Bool { agent == "muse" }
+
+  private func offeredEfforts(_ id: String?) -> [ChatOptions.Choice] {
+    guard let id, !hasOwnEfforts else { return Self.unknownModelEfforts[agent] ?? [] }
+    return (models.first { $0.id == id } ?? Self.seeds[agent]?.first { $0.id == id })?.efforts ?? []
+  }
+
   public var offersFastMode: Bool { modelId == nil ? fastMode != nil : model?.supportsFastMode == true }
 
-  public var modelChange: Change { agent == "codex" ? .agentList : agent == "omp" && !switchesModels ? .atStart : .command }
+  public var modelChange: Change {
+    agent == "codex" ? .agentList : agent == "muse" || agent == "omp" && !switchesModels ? .atStart : .command
+  }
 
   public var effortChange: Change { agent == "codex" ? .agentList : agent == "omp" ? .atStart : .command }
 
@@ -181,8 +191,7 @@ public struct TerminalChatOptions: Sendable, Equatable {
       else { return }
       took("model", id, from: ground(for: "model", id))
     case "/effort" where effortChange == .command:
-      let levels = modelId == nil ? Self.unknownModelEfforts[agent] ?? [] : model?.efforts ?? []
-      guard levels.contains(where: { $0.id == value }) else { return }
+      guard offeredEfforts(modelId).contains(where: { $0.id == value }) else { return }
       set("effort", value, .sent)
     default: break
     }
@@ -224,7 +233,9 @@ public struct TerminalChatOptions: Sendable, Equatable {
   /// What the agent's status says it runs. The same words again are no news, and must not undo a newer pick: the model
   /// is named as a session starts, the level with every tool.
   mutating func heard(model raw: String?, effort: String?, session: String?, isPending: (String) -> Bool = { _ in false }) {
-    guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return }
+    guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+      return heard(effort: effort, session: session)
+    }
     let sameSession = report.map { $0.session == session || ($0.session == nil && session != nil) } ?? true
     func resolve(selected: String?) -> String? {
       agent == "omp" ? raw : Self.match(raw, in: listed, unlisted: agent == "codex", unlistedRoute: agent == "claude", selected: selected)
@@ -256,8 +267,17 @@ public struct TerminalChatOptions: Sendable, Equatable {
     if modelIsNew { adoptWithoutModel() }
   }
 
+  /// An effort that needs no model comes on its own.
+  private mutating func heard(effort: String?, session: String?) {
+    guard hasOwnEfforts, let effort, offeredEfforts(nil).contains(where: { $0.id == effort }),
+      report?.effort != effort || report?.session != session
+    else { return }
+    report = Report(session: session, raw: "", model: "", effort: effort, effortApplied: true)
+    set("effort", effort, .reported)
+  }
+
   private func offers(_ option: String, _ value: String, on id: String) -> Bool {
-    models.first { $0.id == id }?.efforts.contains { $0.id == value } ?? (Self.seeds[agent]?.first { $0.id == id }?.efforts.contains { $0.id == value } ?? false)
+    offeredEfforts(id).contains { $0.id == value }
   }
 
   /// Values known before the model was move onto it.
@@ -265,7 +285,7 @@ public struct TerminalChatOptions: Sendable, Equatable {
     guard let id = modelHeld?.value, !heldWithoutModel.isEmpty else { return }
     let model = models.first { $0.id == id }
     for (option, value) in heldWithoutModel where held[id]?[option] == nil {
-      let offered = option == "fastMode" ? model?.supportsFastMode == true : model?.efforts.contains { $0.id == value.value } == true
+      let offered = option == "fastMode" ? model?.supportsFastMode == true : offers(option, value.value, on: id)
       if offered { held[id, default: [:]][option] = value }
     }
     heldWithoutModel = [:]
@@ -378,14 +398,15 @@ extension TerminalChatOptions {
       model("grok-4.6", "Grok 4.6", "xAI's previous frontier model", efforts: levels(from: "low", to: "xhigh")),
       model("grok-4.5", "Grok 4.5", "An earlier xAI frontier model", efforts: levels(from: "low", to: "high")),
     ],
-    // Its models depend on the keys it has.
-    "omp": [],
+    // Their models depend on the keys they have.
+    "muse": [], "omp": [],
   ]
 
   private static let unknownModelEfforts: [String: [ChatOptions.Choice]] = [
     "claude": levels(from: "low", to: "max"),
     "codex": levels(from: "minimal", to: "persistent"),
     "grok": levels(from: "low", to: "xhigh"),
+    "muse": levels(from: "minimal", to: "ultra"),
     "omp": [.init(id: "off", label: "Off")] + levels(from: "minimal", to: "max") + [.init(id: "auto", label: "Auto")],
   ]
 
@@ -404,7 +425,7 @@ extension TerminalChatOptions {
     return models.isEmpty ? nil : models
   }
 
-  /// Codex offers no list; Claude's is asked for as its menu opens, since listing runs the agent; the others are wrong without it.
+  /// Codex and Muse offer no list; Claude's is asked for as its menu opens, since listing runs the agent; the others are wrong without it.
   public var listsUpFront: Bool { agent == "grok" || agent == "omp" }
-  public var canList: Bool { agent != "codex" }
+  public var canList: Bool { agent != "codex" && agent != "muse" }
 }

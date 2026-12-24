@@ -7,7 +7,13 @@ extension ChatViewController {
   func showTerminalOptions(_ settings: TerminalChatSettings) {
     if settings.state.listsUpFront { Task { await settings.list(from: model.api, worktreeId: worktreeId) } }
     let state = settings.state
-    guard !state.models.isEmpty else { return composer.setModel(title: nil, menu: nil) }
+    let knowsModels = !state.models.isEmpty
+    guard knowsModels || !state.efforts.isEmpty else { return composer.setModel(title: nil, menu: nil) }
+    guard knowsModels else {
+      // Muse names no model until it runs one.
+      let effort = state.efforts.first { $0.id == state.effort }
+      return composer.setModel(title: effort.map(Self.effortLabel) ?? Self.effortWord, menu: terminalMenu(settings))
+    }
     composer.setModel(
       title: state.model?.label ?? Self.modelWord, detail: Self.chipEffort(state.options), menu: terminalMenu(settings))
   }
@@ -24,13 +30,15 @@ extension ChatViewController {
     return menu
   }
 
+  private static var effortWord: String { String(localized: "chat.sessionOptionCopy.effort", defaultValue: "Effort") }
+
   private static var modelWord: String { String(localized: "chat.sessionOptionCopy.model", defaultValue: "Model") }
 
   private func terminalOptionRows(_ settings: TerminalChatSettings) -> [UIMenuElement] {
     let state = settings.state
     let locked = model.isWorking || settings.pending != nil || !model.takesTerminalInput
     let attributes: UIMenuElement.Attributes = locked ? .disabled : []
-    let effortTitle = String(localized: "chat.sessionOptionCopy.effort", defaultValue: "Effort")
+    let effortTitle = Self.effortWord
     let effortImage = UIImage(systemName: "gauge.with.dots.needle.50percent")
     let modelImage = UIImage(systemName: "cpu")
     let effort = state.efforts.first { $0.id == state.effort }
@@ -56,6 +64,7 @@ extension ChatViewController {
           title: String(localized: "chat.sessionOptionCopy.chooseInAgentPicker", defaultValue: "Choose in agent picker…"),
           image: Lucide.squareTerminal.image(size: 18), attributes: attributes
         ) { [weak self] _ in self?.openAgentModelList() })
+    case .atStart where state.models.isEmpty: break
     case .atStart:
       children.append(fixed(Self.modelWord, modelImage, state.model?.label))
     case .command:

@@ -309,6 +309,6 @@ enum AgentSetupCommand {
     "goose": ("goose configure", nil), "aug": ("auggie auth login --headless", nil), "kilo": ("kilo auth login", nil),
     "mimo-code": ("mimo auth login", nil), "gemini": ("gemini", "/auth"), "droid": ("droid", "/login"),
     "qwen-code": ("qwen", "/auth"), "cline": ("cline auth", nil), "devin": ("devin auth login", nil),
-    "codebuddy": ("codebuddy", "/login"), "dsh": ("dsh web", nil), "qoder-cn": ("qoderclicn", "/login"),
+    "codebuddy": ("codebuddy", "/login"), "muse": ("muse login", nil), "dsh": ("dsh web", nil), "qoder-cn": ("qoderclicn", "/login"),
   ]
 }

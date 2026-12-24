@@ -13,7 +13,7 @@ public enum ChatPermissionMode: String, Sendable, CaseIterable {
     case "claude", "antigravity", "qwen-code", "devin", "codebuddy": allCases
     case "codex", "copilot", "kimi", "goose", "droid": [.ask, .auto, .fullAccess]
     case "hermes": [.ask, .acceptEdits, .fullAccess]
-    case "grok", "opencode", "opencode2", "omp", "cursor", "kiro", "kilo", "mimo-code", "gemini", "cline", "dsh", "qoder-cn":
+    case "grok", "opencode", "opencode2", "omp", "cursor", "kiro", "kilo", "mimo-code", "gemini", "cline", "dsh", "qoder-cn", "muse":
       [.ask, .fullAccess]
     default: nil
     }

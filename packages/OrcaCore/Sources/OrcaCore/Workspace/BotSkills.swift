@@ -44,7 +44,7 @@ public struct BotSkillScan: Sendable, Equatable {
   /// Agents that skip linked skill folders, so their bots get a list instead.
   public static let listingAgents: Set<String> = [
     "grok", "antigravity", "cursor", "hermes", "kimi", "kiro", "goose", "kilo", "mimo-code", "gemini", "droid", "qwen-code",
-    "cline", "devin", "codebuddy", "dsh", "qoder-cn",
+    "cline", "devin", "codebuddy", "muse", "dsh", "qoder-cn",
   ]
 
   init(projects: [BotSkillProject], own: [BotSkill]? = nil) {

@@ -25,7 +25,7 @@ public struct BotAgentChoices: Sendable, Equatable {
   /// In the order pickers list them (src/shared/bots/bot-agents.ts).
   public static let known = [
     "claude", "codex", "antigravity", "grok", "opencode", "omp", "pi", "cursor", "hermes", "copilot", "opencode2", "kimi",
-    "kiro", "aug", "goose", "kilo", "mimo-code", "gemini", "droid", "qwen-code", "cline", "devin", "codebuddy", "dsh", "qoder-cn",
+    "kiro", "aug", "goose", "kilo", "mimo-code", "gemini", "droid", "qwen-code", "cline", "devin", "codebuddy", "muse", "dsh", "qoder-cn",
   ]
 
   /// Picked first where a host names no default: the same order, with Antigravity after Pi.

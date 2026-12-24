@@ -12,7 +12,7 @@ public struct TerminalChatSource: Sendable, Equatable {
     let provider = status?["providerSession"]
     guard status?["restoredUnconfirmed"]?.boolValue != true, let handle = tab["terminal"]?.stringValue, !handle.isEmpty,
       let agent = status?["agentType"]?.stringValue ?? tab["launchAgent"]?.stringValue,
-      ["claude", "openclaude", "codex", "grok", "omp", "opencode", "opencode2", "zcode"].contains(agent),
+      ["claude", "openclaude", "codex", "grok", "muse", "omp", "opencode", "opencode2", "zcode"].contains(agent),
       let sessionId = provider?["id"]?.stringValue, !sessionId.isEmpty
     else { return nil }
     self.handle = handle
@@ -21,7 +21,7 @@ public struct TerminalChatSource: Sendable, Equatable {
     transcriptPath = provider?["transcriptPath"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
   }
 
-  /// Grok, OMP and OpenCode require a transcript the desktop's reader can reach locally.
+  /// Grok, Muse, OMP and OpenCode require a transcript the desktop's reader can reach locally.
   public func isReadable(connectionId: String?, locationKnown: Bool) -> Bool {
     if ["claude", "openclaude", "codex"].contains(agent) { return true }
     return connectionId?.hasPrefix("runtime-ssh-") ?? locationKnown
