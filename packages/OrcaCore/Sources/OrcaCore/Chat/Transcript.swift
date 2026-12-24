@@ -464,6 +464,10 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
   public var goalChange: GoalChange?
   /// What a status row says beyond its text.
   public var notice: ChatNotice?
+  /// A message between agents, or one of them starting another.
+  public var mail: AgentMail?
+  /// An answered question or approval: who answered what.
+  public var receipt: PromptReceipt?
   /// The turn this row belongs to; nil on the message that opens one.
   public var turnItemId: String?
   /// On a status row that marks a change of agent or model.
@@ -490,6 +494,8 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     producerKind = json["producerKind"]?.stringValue
     let rawBody = json["body"]
     notice = ChatNotice(itemId: id, body)
+    mail = AgentMail(body)
+    receipt = PromptReceipt(body)
     turnItemId = json["turnScope"]?["kind"]?.stringValue == "turn" ? json["turnScope"]?["turnItemId"]?.stringValue : nil
     harnessSwitch = HarnessSwitch(rawBody?["harnessSwitch"])
     clearsContext = rawBody?["contextClear"] != nil && rawBody?["contextClear"] != .null
@@ -554,6 +560,10 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
         dispatchId: json["dispatchId"]?.stringValue ?? "",
         name: worker?["name"]?.stringValue ?? worker?["agent"]?.stringValue ?? json["agent"]?.stringValue ?? "",
         task: json["task"]?.stringValue ?? "")
+    case "agent-handoff":
+      let agent = json["agent"]
+      return .agentStarted(
+        dispatchId: "", name: agent?["name"]?.stringValue ?? agent?["agent"]?.stringValue ?? "", task: json["task"]?.stringValue ?? "")
     case "turn":
       return .turn(Turn(
         turnId: json["turnId"]?.stringValue ?? "", state: json["state"]?.stringValue ?? "",

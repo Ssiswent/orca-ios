@@ -43,6 +43,9 @@ enum ChatLine: Hashable {
   /// A plan the agent wrote, or a command's output laid out in columns.
   case document(id: String)
   case subagent(itemId: String, agentId: String)
+  /// Several subagents one turn started, under one line; opens in place.
+  case subagents(key: String)
+  case subagentOf(itemId: String, agentId: String)
   case agentStarted(id: String)
   case agentMail(id: String)
   /// The running turn's last line.
@@ -106,6 +109,10 @@ struct ChatProjection {
   var finalAnswers: Set<String> = []
   /// The live turn has nothing from the agent yet.
   var awaitsAgent = false
+  /// The agents a group line stands for, each with the row it came on.
+  var subagentGroups: [String: [(itemId: String, agent: ChatSubagent)]] = [:]
+  /// Earlier messages about the same worker, newest first, by the row that stands for them.
+  var mergedMail: [String: [String]] = [:]
   /// Questions and approvals still waiting, oldest first.
   var waiting: [String] = []
 
@@ -113,7 +120,7 @@ struct ChatProjection {
   init(
     rows: [ChatRow], expanded: Set<String>, openThoughts: Set<String> = [], openRuns: [String: Bool] = [:],
     transcript: ChatTranscript, showsQuestionCalls: Bool = false, speaksUp: Bool = false, older: Bool = false,
-    showsChanges: Bool = true, root: String? = nil
+    showsChanges: Bool = true, root: String? = nil, workers: [ChatWorker] = []
   ) {
     if older { lines.append(.older) }
     // Split the stream into turns: each starts at the person's message (or a pending send), and a row the host
@@ -439,6 +446,8 @@ struct ChatProjection {
       if case .subagent(_, let id) = line { return shownAgents.insert(id).inserted }
       return seen.insert(line).inserted
     }
+    foldSubagents(openRuns)
+    mergeMail(workers)
     // Thought seconds: from a group's first item to whatever follows it.
     for (key, group) in thoughts {
       guard let first = group.items.first, let last = group.items.last else { continue }
@@ -446,6 +455,54 @@ struct ChatProjection {
         .map(\.observedAt).min() ?? last.observedAt
       thoughts[key]?.seconds = max(1, Int((end - first.observedAt) / 1000))
     }
+  }
+
+  /// Agents started together share one line where the first came; one alone is its own row.
+  private mutating func foldSubagents(_ openRuns: [String: Bool]) {
+    var order: [String] = []
+    var groups: [String: [(itemId: String, agent: ChatSubagent)]] = [:]
+    var keys: [ChatLine: String] = [:]
+    for line in lines {
+      guard case .subagent(let itemId, let agentId) = line, case .message(let message)? = items[itemId]?.body,
+        let agent = message.subagents.first(where: { $0.id == agentId })
+      else { continue }
+      let key = "agents:\(agent.groupId ?? itemId)#\(agent.parentId ?? "")"
+      if groups[key] == nil { order.append(key) }
+      groups[key, default: []].append((itemId, agent))
+      keys[line] = key
+    }
+    subagentGroups = groups.filter { $0.value.count > 1 }
+    guard !subagentGroups.isEmpty else { return }
+    var placed = Set<String>()
+    lines = lines.flatMap { line -> [ChatLine] in
+      guard let key = keys[line], let members = subagentGroups[key] else { return [line] }
+      guard placed.insert(key).inserted else { return [] }
+      guard openRuns[key] == true else { return [.subagents(key: key)] }
+      opened.insert(key)
+      return [.subagents(key: key)] + members.map { .subagentOf(itemId: $0.itemId, agentId: $0.agent.id) }
+    }
+  }
+
+  /// Back-to-back rows about one worker draw as the newest, which opens to the rest (native-chat-event-plan.ts).
+  private mutating func mergeMail(_ workers: [ChatWorker]) {
+    func about(_ line: ChatLine?) -> (id: String, dispatch: String)? {
+      switch line {
+      case .agentMail(let id), .agentStarted(let id):
+        guard let item = items[id], let mail = item.mail else { return nil }
+        if [.started, .reopened, .followedUp].contains(mail.heading) { return mail.dispatchId.map { (id, $0) } }
+        return ChatWorker.about(mail, at: item.observedAt, in: workers).map { (id, $0.id) }
+      default: return nil
+      }
+    }
+    var kept: [ChatLine] = []
+    for line in lines {
+      if let new = about(line), let old = about(kept.last), new.dispatch == old.dispatch {
+        kept.removeLast()
+        mergedMail[new.id] = [old.id] + (mergedMail.removeValue(forKey: old.id) ?? [])
+      }
+      kept.append(line)
+    }
+    lines = kept
   }
 
   /// The words of a turn that stay when its work folds (native-chat-turn-fold.ts): its last, and those a message
@@ -625,6 +682,21 @@ enum MessageClock {
 
 /// The day and time a message was written, as its menu's title says it.
 extension MessageClock {
+  /// For a narrow column: today's time, else only the day.
+  static func short(_ milliseconds: Double) -> String {
+    let date = Date(timeIntervalSince1970: milliseconds / 1000)
+    if Calendar.current.isDateInToday(date) { return time(milliseconds) }
+    if Calendar.current.isDateInYesterday(date) {
+      let words = DateFormatter()
+      words.dateStyle = .medium
+      words.timeStyle = .none
+      words.doesRelativeDateFormatting = true
+      return words.string(from: date)
+    }
+    return Calendar.current.isDate(date, equalTo: .now, toGranularity: .year)
+      ? date.formatted(.dateTime.month(.abbreviated).day()) : date.formatted(.dateTime.year().month(.abbreviated).day())
+  }
+
   static func full(_ milliseconds: Double) -> String {
     let date = Date(timeIntervalSince1970: milliseconds / 1000)
     let clock = time(milliseconds)

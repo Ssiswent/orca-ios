@@ -320,7 +320,7 @@ final class ToolStepController: UIViewController {
 }
 
 /// Markdown in a stack: as wide as the stack, as tall as it says it is.
-private final class ProseHolder: UIView {
+final class ProseHolder: UIView {
   private let prose: ChatAnswerMarkdownView
 
   init(_ prose: ChatAnswerMarkdownView) {

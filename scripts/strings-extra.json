@@ -37,7 +37,9 @@
         "thoughtFor": "Thought for {{duration}}",
         "details": "Details",
         "expanded": "Expanded",
-        "collapsed": "Collapsed"
+        "collapsed": "Collapsed",
+        "subagentSteps": "What it did",
+        "mailQuestion": "question"
       },
       "dictation": {
         "denied": "Allow Microphone and Speech Recognition for Orca in Settings.",
@@ -294,7 +296,9 @@
         "thoughtFor": "思考了 {{duration}}",
         "details": "详情",
         "expanded": "已展开",
-        "collapsed": "已收起"
+        "collapsed": "已收起",
+        "subagentSteps": "它做了什么",
+        "mailQuestion": "提问"
       },
       "dictation": {
         "denied": "请在“设置”中允许 Orca 使用麦克风和语音识别。",
@@ -509,6 +513,11 @@
       },
       "turnStatus": {
         "waitingForYou": "等待你处理"
+      },
+      "agentMessage": {
+        "row": {
+          "namesAndMore": "{{names}} 和另外 {{count}} 个"
+        }
       }
     },
     "home": {
@@ -572,7 +581,9 @@
         "thoughtFor": "思考了 {{duration}}",
         "details": "詳情",
         "expanded": "已展開",
-        "collapsed": "已收合"
+        "collapsed": "已收合",
+        "subagentSteps": "它做了什麼",
+        "mailQuestion": "提問"
       },
       "dictation": {
         "denied": "請在「設定」中允許 Orca 使用麥克風和語音辨識。",
