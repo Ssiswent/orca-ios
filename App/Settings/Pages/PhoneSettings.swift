@@ -132,6 +132,12 @@ enum PhoneSettings {
     set { set(newValue.rawValue, "terminalPredictiveEchoStyle") }
   }
 
+  /// How two terminals share the screen.
+  static var terminalSplitLayout: TerminalPaneLayout {
+    get { string("terminalSplitLayout").flatMap(TerminalPaneLayout.init) ?? .auto }
+    set { set(newValue.rawValue, "terminalSplitLayout") }
+  }
+
   static func resetTerminalFont() {
     remove(["terminalFontSize", "terminalFont", "terminalLineHeight", "terminalFontWeight"])
   }
@@ -171,7 +177,7 @@ enum PhoneSettings {
   /// Every key this enum stores, for a reset.
   static let allNames = [
     "terminalFontSize", "terminalFont", "terminalLineHeight", "terminalFontWeight",
-    "terminalPredictiveEchoMode", "terminalPredictiveEchoStyle", "openSessionsInChat",
+    "terminalPredictiveEchoMode", "terminalPredictiveEchoStyle", "terminalSplitLayout", "openSessionsInChat",
     "linkOpenMode", "dictationEngine",
   ]
 

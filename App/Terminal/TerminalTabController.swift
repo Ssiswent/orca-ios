@@ -21,6 +21,23 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
   /// A path tapped in the terminal, found on the host.
   var onOpenFile: ((ResolvedPath) -> Void)?
   var onQuickCommands: (() -> Void)?
+  /// The keyboard came to this terminal.
+  var onFocus: (() -> Void)?
+  /// Beside another terminal: the one with the keys has its toolbar below both, placed by who shows them.
+  var lendsToolbar = false {
+    didSet {
+      guard lendsToolbar != oldValue else { return }
+      closePanels()
+      if lendsToolbar {
+        NSLayoutConstraint.deactivate(toolbarShown + toolbarSides)
+        toolbar.removeFromSuperview()
+      } else {
+        view.addSubview(toolbar)
+        NSLayoutConstraint.activate(toolbarSides)
+      }
+      layoutToolbar()
+    }
+  }
 
   let container = UIView()
   let terminal = LockableTerminalView(frame: .zero)
@@ -47,6 +64,7 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
   private(set) var scroll: (top: Int, shown: Int, total: Int)?
   var scrollTop: Int? { scroll?.top }
   private var notesLinks = false
+  private var toolbarSides: [NSLayoutConstraint] = []
   private var toolbarShown: [NSLayoutConstraint] = []
   private var toolbarHidden: [NSLayoutConstraint] = []
 
@@ -192,6 +210,11 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     overlay.pin(to: container)
     linkAnchor.isUserInteractionEnabled = false
     view.addSubview(linkAnchor)
+    toolbarSides = [
+      toolbar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      toolbar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+    ]
+    NSLayoutConstraint.activate(toolbarSides)
     toolbarShown = [
       container.bottomAnchor.constraint(equalTo: toolbar.topAnchor, constant: -Spacing.xs),
       toolbar.bottomAnchor.constraint(equalTo: findHost.view.topAnchor, constant: -Spacing.sm),
@@ -202,8 +225,6 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
       container.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
       container.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
       container.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-      toolbar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      toolbar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       findHost.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       findHost.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       findHost.view.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
@@ -226,8 +247,9 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
   func layoutToolbar() {
     let hides = search.isPresented || terminal.barHiddenForHardwareKeyboard
     toolbar.isHidden = hides
-    NSLayoutConstraint.deactivate(hides ? toolbarShown : toolbarHidden)
-    NSLayoutConstraint.activate(hides ? toolbarHidden : toolbarShown)
+    let below = !hides && !lendsToolbar
+    NSLayoutConstraint.deactivate(below ? toolbarHidden : toolbarShown)
+    NSLayoutConstraint.activate(below ? toolbarShown : toolbarHidden)
     if hides { closePanels() }
   }
 
@@ -240,6 +262,8 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     for observer in observers {
       NotificationCenter.default.removeObserver(observer)
     }
+    // A model reading its stream holds itself; left alone it would keep the computer's terminal at phone size.
+    if let model { Task { @MainActor in model.stop() } }
   }
 
   override func viewDidLayoutSubviews() {

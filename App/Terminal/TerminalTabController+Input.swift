@@ -35,7 +35,11 @@ extension TerminalTabController: PHPickerViewControllerDelegate, UIDocumentPicke
     }
     terminal.onDrop = { [weak self] providers in self?.deliver(providers) }
     terminal.onPaste = { [weak self] in self?.pasteClipboard() }
-    terminal.onFocusChange = { [weak self] in self?.showKeyboardKey() }
+    terminal.onFocusChange = { [weak self] in
+      guard let self else { return }
+      self.showKeyboardKey()
+      if self.terminal.isFirstResponder { self.onFocus?() }
+    }
     terminal.onBarVisibilityChange = { [weak self] in self?.layoutToolbar() }
     terminal.onOpenURL = { [weak self] url in
       guard let self else { return }
@@ -242,8 +246,11 @@ extension TerminalTabController: PHPickerViewControllerDelegate, UIDocumentPicke
     panel.onDeleteKey = { [weak self] key, source in self?.confirmDelete(key, from: source) }
     panel.show(agent: KeyboardBarStore.showsAgentKeys ? input.agent : nil, custom: KeyboardBarStore.shared.customKeys)
     panel.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(panel)
-    let safe = view.safeAreaLayoutGuide
+    // Beside another terminal the panel rises from the shared toolbar, over both.
+    let shared = lendsToolbar ? parent?.view : nil
+    let host: UIView = shared ?? view
+    host.addSubview(panel)
+    let safe = host.safeAreaLayoutGuide
     let wide = panel.widthAnchor.constraint(equalTo: safe.widthAnchor, constant: -2 * Spacing.md)
     wide.priority = .defaultHigh
     let tall = panel.heightAnchor.constraint(equalToConstant: TerminalShortcutsPanel.maxHeight)
@@ -256,7 +263,7 @@ extension TerminalTabController: PHPickerViewControllerDelegate, UIDocumentPicke
       panel.heightAnchor.constraint(lessThanOrEqualToConstant: TerminalShortcutsPanel.maxHeight),
       // A few rows of output stay in view above it, where there is room for both.
       {
-        let kept = panel.topAnchor.constraint(greaterThanOrEqualTo: container.topAnchor, constant: 54)
+        let kept = panel.topAnchor.constraint(greaterThanOrEqualTo: shared?.topAnchor ?? container.topAnchor, constant: 54)
         kept.priority = .required - 1
         return kept
       }(),
@@ -298,7 +305,7 @@ extension TerminalTabController: PHPickerViewControllerDelegate, UIDocumentPicke
 
   func layoutPanels() {
     guard let pad = input.pad else { return }
-    pad.place(in: container.frame, anchor: toolbar.center(of: .dpad).map { toolbar.frame.minX + $0 })
+    pad.place(in: container.frame, anchor: toolbar.center(of: .dpad).map { view.convert(CGPoint(x: $0, y: 0), from: toolbar).x })
   }
 
   private func addCustomKey() {

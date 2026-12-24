@@ -190,7 +190,8 @@ final class TerminalFontSettingsViewController: SettingsPageViewController {
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    title = String(localized: "app.terminalSettings.fontAndSize", defaultValue: "Font and size")
+    // A sheet over a terminal names it by what it is opened for.
+    if title == nil { title = String(localized: "app.terminalSettings.fontAndSize", defaultValue: "Font and size") }
     preview.frame.size.height = TerminalPreviewView.height + Spacing.sm + Spacing.xs
     tableView.tableHeaderView = preview
     rebuild()

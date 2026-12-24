@@ -341,7 +341,7 @@ final class LockableTerminalView: TerminalView {
     /// the pane's lock capsule still announces that state beside it.
     private func updateAccessibility() {
         isAccessibilityElement = !isInteractionLocked
-        accessibilityLabel = String(localized: "Terminal")
+        accessibilityLabel = String(localized: "session.terminal.inputLabel", defaultValue: "Terminal input")
         // Only the keyboard lock can be read here — the interaction lock
         // removes the element above. `TabLock` owns the wording the badge
         // and the capsule already speak.

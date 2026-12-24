@@ -99,13 +99,15 @@ extension TerminalTabController {
 
   /// The screen as the engine shows it, or nil when it cannot be read as one.
   private func echoGrid() -> PredictiveEcho.Grid? {
-    guard let model, model.phase == .live, let size = hostGrid, cellPixels.width > 0, let scroll else { return nil }
+    guard let model, model.phase == .live, let size = hostGrid, cellPixels.width > 0 else { return nil }
     let screen = TerminalScreenText(session.readViewportText() ?? "", cols: size.cols, rows: size.rows)
     var grid = PredictiveEcho.Grid(screen, cols: size.cols, rows: size.rows)
     grid.alternate = model.modes.alternateScreen
     grid.showsCursor = model.modes.showsCursor
-    grid.base = scroll.total - scroll.shown
-    grid.viewport = scroll.top
+    if let scroll {
+      grid.base = scroll.total - scroll.shown
+      grid.viewport = scroll.top
+    }
     // The caret's rect starts within the cursor's cell and ends at that cell's bottom edge.
     let caret = terminal.caretRect(for: terminal.beginningOfDocument)
     grid.cursorX = min(size.cols, max(0, Int((caret.minX * scale / cellPixels.width + 0.05).rounded(.down))))

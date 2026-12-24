@@ -120755,6 +120755,29 @@
         }
       }
     },
+    "session.terminal.inputLabel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal input"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "终端输入"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "終端機輸入"
+          }
+        }
+      }
+    },
     "session.terminalActionSheetActions.clearTerminal": {
       "extractionState": "manual",
       "localizations": {

@@ -38,12 +38,12 @@ final class SessionViewController: UIViewController, DetailPage {
   private var browserProfileId: String?
   /// The title for a workspace the list doesn't carry, such as the Floating Workspace.
   var fallbackTitle: String?
-  private let terminals: TerminalPool
+  private let terminals: TerminalPanesController
 
   init(session: HostSession, worktreeId: String, sessionId: String? = nil, paneKey: String? = nil) {
     self.session = session
     self.worktreeId = worktreeId
-    terminals = TerminalPool(api: session.api)
+    terminals = TerminalPanesController(api: session.api)
     focusSessionId = sessionId
     focusPaneKey = paneKey
     super.init(nibName: nil, bundle: nil)
@@ -84,6 +84,7 @@ final class SessionViewController: UIViewController, DetailPage {
       navigationItem.rightBarButtonItems = [more, branch]
     }
 
+    wireTerminals()
     strip.onSelect = { [weak self] tab in
       guard let self else { return }
       self.show(tab)
@@ -307,9 +308,7 @@ final class SessionViewController: UIViewController, DetailPage {
     if let tab, tab.id == shownTabId, let state = tab.browser {
       (current as? BrowserTabViewController)?.apply(state)
     }
-    if let tab, let terminal = current as? TerminalTabController, terminal.handle == tab.terminalHandle {
-      terminal.update(agent: tab.terminalAgent, colors: tab.terminalColors, contrast: tab.terminalMinimumContrast)
-    }
+    if current === terminals, tab?.id == shownTabId { terminals.refresh(tabs.tabs) }
     // The same tab is shown again when what it holds changed: a new terminal tab gets its terminal a moment
     // after it appears.
     guard
@@ -399,7 +398,7 @@ final class SessionViewController: UIViewController, DetailPage {
       next = PendingTerminalViewController(title: tab?.title) {
         if let tabId { Task { await api.activateTab(tabId, worktree: selector) } }
       }
-    case .terminal(let handle?):
+    case .terminal(.some):
       if let terminalChat {
         let chat = ChatViewController(model: ChatSessionModel(api: session.api, terminal: terminalChat), terminalGround: ground)
         chat.readOnly = true
@@ -408,7 +407,8 @@ final class SessionViewController: UIViewController, DetailPage {
         chat.onActivity = { [weak self] _, _ in self?.setNeedsUpdateProperties() }
         next = chat
       } else {
-        next = terminal(handle, tab)
+        if let tab { terminals.show(tab, among: tabs.tabs) }
+        next = terminals
       }
     case .markdown(let path), .file(let path, _):
       // A note or file tab reads as its preview: Markdown rendered, code highlighted.
@@ -425,6 +425,10 @@ final class SessionViewController: UIViewController, DetailPage {
       next = NoTabsViewController { [weak self] in self?.run { try await api.createTerminalTab(worktree: selector) } }
     default:
       next = UnsupportedTabViewController(tab: tab)
+    }
+    if next === current {
+      setNeedsUpdateProperties()
+      return
     }
     (current as? WorkspaceContent)?.close()
     if let chat = current as? ChatViewController, chat.model.isTerminalChat { chat.model.stop() }
@@ -451,25 +455,30 @@ final class SessionViewController: UIViewController, DetailPage {
     setNeedsUpdateProperties()
   }
 
-  private func terminal(_ handle: String, _ tab: SessionTab?) -> TerminalTabController {
-    terminals.keep(only: Set(tabs.tabs.compactMap(\.terminalHandle)))
-    let terminal = terminals.terminal(handle) {
-      let made = TerminalTabController(
-        api: session.api, worktreeId: worktreeId, handle: handle, features: TerminalHostFeatures(session.status),
-        colors: tab?.terminalColors, contrast: tab?.terminalMinimumContrast)
-      made.onOpenFile = { [weak self] path in
+  /// The terminal with the keys, when the tab on screen is one.
+  private var shownTerminal: TerminalTabController? { current === terminals ? terminals.focused : nil }
+
+  private func wireTerminals() {
+    terminals.makeTerminal = { [weak self] tab, handle in
+      guard let self else { return nil }
+      let terminal = TerminalTabController(
+        api: self.session.api, worktreeId: self.worktreeId, handle: handle, features: TerminalHostFeatures(self.session.status),
+        colors: tab.terminalColors, contrast: tab.terminalMinimumContrast)
+      terminal.onOpenFile = { [weak self] path in
         guard let self else { return }
         path.open(in: self.session, worktreeId: self.worktreeId, from: self)
       }
-      made.onQuickCommands = { [weak self] in self?.openQuickCommands(runsHere: true) }
-      return made
+      terminal.onQuickCommands = { [weak self] in self?.openQuickCommands(runsHere: true) }
+      return terminal
     }
-    terminal.update(agent: tab?.terminalAgent, colors: tab?.terminalColors, contrast: tab?.terminalMinimumContrast)
-    return terminal
+    terminals.onSelect = { [weak self] id in
+      guard let self, let tab = self.tabs.tabs.first(where: { $0.id == id }) else { return }
+      self.strip.onSelect?(tab)
+    }
   }
 
   private func openQuickCommands(runsHere: Bool = false) {
-    let launcher = QuickCommandLauncher(session: session, worktreeId: worktreeId, terminal: current as? TerminalTabController) {
+    let launcher = QuickCommandLauncher(session: session, worktreeId: worktreeId, terminal: shownTerminal) {
       [weak self] launched in
       guard let self else { return }
       self.focusSessionId = launched.sessionId
@@ -970,7 +979,7 @@ final class SessionViewController: UIViewController, DetailPage {
       let working = tail.working || (chat.model.isTerminalChat && workspaceWorking)
       return PiPFrame(title: name, status: word(working), working: working, lines: tail.lines, terminal: false)
     }
-    if let terminal = current as? TerminalTabController {
+    if let terminal = shownTerminal {
       return PiPFrame(
         title: name, status: word(workspaceWorking), working: workspaceWorking,
         lines: terminal.pipLines().map { ($0, .terminal) }, terminal: true)
@@ -988,7 +997,7 @@ final class SessionViewController: UIViewController, DetailPage {
 
   /// Text size for what is on screen: the terminal's font in a terminal tab, the chat's text otherwise.
   private func openTextSize() {
-    guard current is TerminalTabController else {
+    guard shownTerminal != nil else {
       present(ChatTextSettingsController.sheet(), animated: true)
       return
     }
@@ -1005,7 +1014,8 @@ final class SessionViewController: UIViewController, DetailPage {
 
   private func terminalMenu() -> [UIMenuElement] {
     let title = tabs.tabs.first { $0.id == shownTabId }?.title ?? ""
-    let items = (current as? TerminalTabController)?.menuItems(title: title) ?? []
+    var items = shownTerminal?.menuItems(title: title) ?? []
+    if shownTerminal != nil, let layout = terminals.layoutMenu() { items.append(layout) }
     guard QuickCommands.areOffered(session: session, worktreeId: worktreeId) else { return items }
     return [
       UIAction(
