@@ -344,8 +344,7 @@ private final class ReportingStreamView: MarkdownStreamView {
     }
     added.append(ChatTranslate.action { [weak label] in
       guard let label, let text = selected() else { return }
-      let words = label.textLayout.rects(for: range).map(label.textLayout.viewRect(fromLayoutRect:))
-      ChatTranslate.show(text, from: label, at: words.reduce(.null) { $0.union($1) })
+      ChatTranslate.show(text, from: label)
     })
     var actions = ChatTranslate.removed(from: suggestedActions)
     actions.insert(contentsOf: added, at: min(1, actions.count))
@@ -354,7 +353,7 @@ private final class ReportingStreamView: MarkdownStreamView {
       actions.insert(ChatTranslate.action(title: title) { [weak self, weak label] in
         guard let self else { return }
         label?.clearSelection()
-        ChatTranslate.show(wholeText(), from: self, at: bounds)
+        ChatTranslate.show(wholeText(), from: self)
       }, at: 0)
     }
     return UIMenu(children: actions)
