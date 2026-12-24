@@ -125,7 +125,7 @@ struct AgentRowActions {
       title: String(localized: "agents.list.offlineTitle", defaultValue: "\(row.hostName) is offline"),
       message: String(localized: "agents.list.offlineMessage", defaultValue: "Reconnect it to open this agent."), preferredStyle: .alert)
     alert.addAction(UIAlertAction(title: String(localized: "common.ok", defaultValue: "OK"), style: .default))
-    screen.present(alert, animated: true)
+    screen.topPresenter.present(alert, animated: true)
     return nil
   }
 

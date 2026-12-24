@@ -143,6 +143,45 @@ public struct ActivityList: Sendable {
   }
 }
 
+/// Feed's Needs you: one line per bot, whatever it asks, so a busy one can't fill the list; an agent chat that isn't a
+/// bot's keeps its own (mobile/src/home/feed-ask-rows.ts).
+public struct FeedAsks: Sendable {
+  public struct Line: Sendable, Identifiable {
+    public var id: String
+    /// The newest.
+    public var first: ActivityEntry
+    public var bot: Bot?
+    /// The bot's asks behind the first.
+    public var more = 0
+  }
+
+  public private(set) var lines: [Line] = []
+  public private(set) var total = 0
+
+  public init(_ entries: [ActivityEntry], bot: (AgentListRow) -> Bot?) {
+    var indexes: [String: Int] = [:]
+    for entry in entries where entry.needsYou {
+      total += 1
+      let owner: Bot? =
+        switch entry.content {
+        case .agent(let row): bot(row)
+        case .item(_, let bot), .access(_, let bot): bot
+        }
+      guard let owner else {
+        lines.append(Line(id: entry.id, first: entry))
+        continue
+      }
+      let key = "\(entry.hostId.uuidString):bot:\(owner.id)"
+      if let index = indexes[key] {
+        lines[index].more += 1
+      } else {
+        indexes[key] = lines.count
+        lines.append(Line(id: key, first: entry, bot: owner))
+      }
+    }
+  }
+}
+
 /// The inbox's order: unread above read, newest first in each. A row keeps the half it was first listed in for the
 /// visit, so reading it never moves it from under a thumb; new activity ranks it afresh.
 public struct ActivityOrder: Sendable {

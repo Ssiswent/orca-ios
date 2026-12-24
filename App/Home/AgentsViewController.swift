@@ -34,7 +34,7 @@ final class AgentsViewController: UIViewController {
     menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] in $0(self?.optionsMenu() ?? []) }]))
   private lazy var newButton = UIBarButtonItem(
     image: Lucide.plus.image(size: 20, strokeWidth: 2),
-    menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] in $0(self?.newWorkspaceMenu() ?? []) }]))
+    menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] in $0(self.map { HomeStart(screen: $0).workspaceMenu(only: $0.hostFilter) } ?? []) }]))
 
   private static var savedOptions: AgentListView {
     get {
@@ -122,17 +122,13 @@ final class AgentsViewController: UIViewController {
     refreshHeaders()
 
     collection.backgroundView = window.sections.isEmpty ? emptyState() : nil
-    let connected = !connectedSessions.isEmpty
+    let connected = !HomeStart.connected.isEmpty
     navigationItem.rightBarButtonItems = connected ? [filterButton, newButton] : [filterButton]
     let active = activeFilters
     filterButton.badge = active > 0 ? .count(active) : nil
     filterButton.accessibilityLabel = active > 0
       ? String(localized: "agents.filterSheet.activeLabel", defaultValue: "Filter, \(active) active")
       : String(localized: "agents.filterSheet.title", defaultValue: "Filter")
-  }
-
-  private var connectedSessions: [HostSession] {
-    model.orderedHosts.compactMap { model.session(for: $0.id) }.filter { $0.connectionState == .connected }
   }
 
   private var activeFilters: Int {
@@ -402,25 +398,6 @@ final class AgentsViewController: UIViewController {
   private func show(only hostId: UUID?) {
     hostFilter = hostId
     restartPaging(keepsGroups: false)
-  }
-
-  /// A new workspace on one of the connected desktops.
-  private func newWorkspaceMenu() -> [UIMenuElement] {
-    let title = String(localized: "home.bottomBar.newWorkspace", defaultValue: "New workspace")
-    let sessions = connectedSessions.filter { hostFilter == nil || $0.host.id == hostFilter }
-    let actions = sessions.map { session in
-      UIAction(title: sessions.count > 1 ? session.name : title, image: Lucide.folder.image(size: 18)) { [weak self] _ in
-        let sheet = NewWorkspaceViewController.sheet(session: session, projects: []) { [weak self] worktreeId in
-          self?.navigationController?.pushViewController(SessionViewController(session: session, worktreeId: worktreeId), animated: true)
-        }
-        self?.present(sheet, animated: true)
-      }
-    }
-    return sessions.count > 1 ? [
-        UIMenu(
-          title: String(localized: "newWorkspace.hostPicker.newWorkspaceOn", defaultValue: "New workspace on"), options: .displayInline,
-          children: actions)
-      ] : actions
   }
 }
 

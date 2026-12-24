@@ -198,6 +198,17 @@ public struct BotShareReview: Sendable, Equatable {
 }
 
 extension HostAPI {
+  /// A new side chat with a bot; its id.
+  public func startBotSideChat(botId: String) async throws -> String {
+    let reply = try await connection.request("bots.session.start", ["botId": .string(botId)])
+    guard let id = reply["sessionId"]?.stringValue, !id.isEmpty else {
+      throw RPCError(code: "invalid_response", message: "bots.session.start returned no chat", data: nil)
+    }
+    return id
+  }
+}
+
+extension HostAPI {
   /// The version a share link serves now; nil once its sharer stopped it.
   public func botShareReview(shareId: String) async throws -> BotShareReview? {
     let result = try await connection.request("bots.share.review", ["shareId": .string(shareId)])
