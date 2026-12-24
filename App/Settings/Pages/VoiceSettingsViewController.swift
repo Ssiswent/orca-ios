@@ -14,6 +14,7 @@ final class VoiceSettingsViewController: SettingsPageViewController {
   private var changeError: String?
   private var phone = PhoneSpeech.Status.checking
   private var phoneCheck: Task<Void, Never>?
+  private var watch: Task<Void, Never>?
   /// Bumped by every change, so a reply that a newer change overtook is dropped.
   private var epoch = 0
 
@@ -40,10 +41,24 @@ final class VoiceSettingsViewController: SettingsPageViewController {
     // Back from the model list, which may have changed the selection.
     if setup != nil { load() }
     checkPhone()
+    watchDesktop()
+  }
+
+  /// A voice setting changed on the desktop shows here while the page is open.
+  private func watchDesktop() {
+    watch?.cancel()
+    guard let events = session?.hostEvents() else { return }
+    watch = Task { [weak self] in
+      for await event in events where event["type"]?.stringValue == "settingsChanged" {
+        guard event["keys"]?.arrayValue?.contains(.string("voice")) ?? true else { continue }
+        self?.load()
+      }
+    }
   }
 
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
+    watch?.cancel()
     // A download goes on without the page.
     if case .downloading = phone { return }
     phoneCheck?.cancel()
@@ -173,6 +188,7 @@ final class VoiceSettingsViewController: SettingsPageViewController {
                 self.changeError = nil
                 self.epoch += 1
                 self.load()
+                self.watchDesktop()
               }
             })
         ]))
