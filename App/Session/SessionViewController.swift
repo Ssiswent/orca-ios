@@ -5,7 +5,7 @@ import UIKit
 /// as subtitle, the official tab strip, and the active tab's content (a chat for agent sessions).
 final class SessionViewController: UIViewController, DetailPage {
   private let session: HostSession
-  private let worktreeId: String
+  let worktreeId: String
   private let strip = SessionTabStrip()
   private let content = UIView()
   private let stripEdge = UIScrollEdgeElementContainerInteraction()

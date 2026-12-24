@@ -192,13 +192,5 @@ final class BotPanelViewController: UIViewController {
   }
 
   /// Puts words in the Home Chat's composer, unsent, and shows it.
-  private func draft(_ text: String) {
-    guard let bot else { return }
-    if let home, navigationController?.viewControllers.contains(home) == true {
-      navigationController?.popToViewController(home, animated: true)
-      home.startHomeChat(of: bot, draft: text)
-    } else {
-      BotDirectory.open(bot, in: session, from: navigationController, draft: text)
-    }
-  }
+  private func draft(_ text: String) { route.ask(text, from: navigationController) }
 }

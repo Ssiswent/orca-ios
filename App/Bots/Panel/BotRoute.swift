@@ -15,6 +15,10 @@ final class BotRoute {
   private(set) var saving = false
   /// What Orca Cloud says of its connectors, read once a Settings page asks.
   @ObservationIgnored private(set) lazy var connectors = BotConnectorsModel(route: self)
+  /// What its home holds, read once a Settings page asks.
+  @ObservationIgnored private(set) lazy var home = BotHomeModel(route: self)
+  /// How many times the desktop said something here changed, for pages that read more than the record.
+  private(set) var reads = 0
   @ObservationIgnored private var queued = false
   @ObservationIgnored private var updates: Task<Void, Never>?
 
@@ -34,8 +38,10 @@ final class BotRoute {
     let stream = session.botUpdates(botId: botId, kinds: BotChangeScope.all)
     updates = Task { [weak self] in
       for await _ in stream {
+        self?.reads += 1
         self?.read()
         self?.connectors.refresh()
+        self?.home.refresh()
       }
     }
   }
@@ -131,6 +137,18 @@ final class BotRoute {
       do { session.apply(try await session.api.removeBotMember(botId: botId, member)) } catch { failed.append(member.shownName) }
     }
     return failed
+  }
+
+  /// Puts words in the bot's Home Chat, unsent, and shows it.
+  func ask(_ draft: String, from navigation: UINavigationController?) {
+    guard let bot else { return }
+    let home = navigation?.viewControllers.last { ($0 as? SessionViewController)?.worktreeId == bot.homeWorktreeId }
+    if let home = home as? SessionViewController {
+      navigation?.popToViewController(home, animated: true)
+      home.startHomeChat(of: bot, draft: draft)
+    } else {
+      BotDirectory.open(bot, in: session, from: navigation, draft: draft)
+    }
   }
 
   var offlineText: String { String(localized: "bots.items.write.offline", defaultValue: "\(session.name) is offline.") }

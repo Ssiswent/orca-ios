@@ -3,7 +3,7 @@ import UIKit
 
 /// A page of a bot's Settings that something outside opens straight away.
 enum BotSettingsPage {
-  case root, identity, agent, permissions, computer, lookAround, tidyUp, stale, whoCanAsk
+  case root, identity, agent, permissions, computer, lookAround, tidyUp, stale, whoCanAsk, soul, memory, skills
 
   @MainActor func controller(_ route: BotRoute) -> UIViewController {
     switch self {
@@ -16,6 +16,9 @@ enum BotSettingsPage {
     case .tidyUp: BotTidyUpViewController(route: route)
     case .stale: BotStaleViewController(route: route)
     case .whoCanAsk: BotWhoCanAskViewController(route: route)
+    case .soul: BotSoulViewController(route: route)
+    case .memory: BotMemoryViewController(route: route)
+    case .skills: BotSkillsViewController(route: route)
     }
   }
 }
@@ -218,6 +221,7 @@ final class BotSettingsViewController: BotSettingsPageController {
   override func viewDidLoad() {
     super.viewDidLoad()
     title = String(localized: "bots.sheet.settings", defaultValue: "Settings")
+    route.home.open()
     Task {
       tidied = try? await session.api.botTidyUp(botId: route.botId)
       refresh()
@@ -355,7 +359,7 @@ final class BotSettingsViewController: BotSettingsPageController {
     return cell
   }
 
-  private func open(_ page: BotSettingsPage) { push(page.controller(route)) }
+  func open(_ page: BotSettingsPage) { push(page.controller(route)) }
 
   override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
     if tableView.cellForRow(at: indexPath) === identityCell {
