@@ -451,8 +451,22 @@ final class BrowserTabViewController: UIViewController, WorkspaceContent, UIText
     updateControls()
   }
 
+  private var editsAddress = false
+
+  /// Puts the cursor in the address as soon as the page takes one, as a new blank tab wants.
+  func editAddress() {
+    editsAddress = true
+    if isViewLoaded { updateControls() }
+  }
+
   private func updateControls() {
     let disabled = controlsDisabled
+    defer {
+      if editsAddress, !disabled, address.window != nil, address.becomeFirstResponder() {
+        editsAddress = false
+        address.text = ""
+      }
+    }
     backButton.isEnabled = !disabled && page.canGoBack
     forwardButton.isEnabled = !disabled && page.canGoForward
     reloadButton.isEnabled = !disabled

@@ -19,6 +19,14 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
   public var kind: Kind
   public var isActive: Bool
   public var isPinned: Bool
+  /// A document with edits nobody has saved.
+  public private(set) var isDirty = false
+  /// The desktop Agents list holds this tab's agent unread; hosts with no verdict never say.
+  public private(set) var unread = false
+  /// The turn the unread mark covers, epoch milliseconds.
+  public private(set) var unreadAt: Double?
+  /// What the tab's agent is doing; nil without one, or while a host restart left it unconfirmed.
+  public private(set) var status: Worktree.Agent?
   /// For terminal tabs running an agent CLI.
   public var launchAgent: String?
   public private(set) var terminalChat: TerminalChatSource?
@@ -28,6 +36,9 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
   private var terminalAgentReported = false
   /// For a terminal tab: the desktop tab its pane sits in. Placing a new tab names this one.
   public private(set) var parentTabId: String?
+  public private(set) var leafId: String?
+  /// The pane its split last had focused on the desktop.
+  private(set) var isFocusedLeaf = false
   /// For a terminal tab: the conversation its agent holds, when a chat could take it over.
   public private(set) var conversation: TerminalConversation?
   /// The chat is a fork; its title carries the mark.
@@ -46,46 +57,56 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
     self.id = id
     isActive = json["isActive"]?.boolValue ?? false
     isPinned = json["isPinned"]?.boolValue ?? false
+    isDirty = json["isDirty"]?.boolValue == true
+    unread = json["unread"]?.boolValue == true
+    unreadAt = json["unreadAt"]?.doubleValue
     launchAgent = json["launchAgent"]?.stringValue
     if case .object(let colors)? = json["terminalTheme"]?["theme"] {
       terminalColors = colors.compactMapValues(\.stringValue)
     }
     terminalMinimumContrast = json["terminalTheme"]?["minimumContrastRatio"]?.doubleValue
     let fallbackTitle = json["title"]?.stringValue ?? ""
+    title = fallbackTitle
     switch type {
     case "terminal":
       kind = .terminal(handle: json["terminal"]?.stringValue)
       terminalChat = TerminalChatSource(tab: json)
       terminalAgent = TerminalAgent(tab: json)
       parentTabId = json["parentTabId"]?.stringValue
+      leafId = json["leafId"]?.stringValue
+      isFocusedLeaf = leafId != nil && json["parentLayout"]?["activeLeafId"]?.stringValue == leafId
+      readStatus(json["agentStatus"])
       conversation = TerminalConversation(tab: json)
       prefersTerminalChat = json["viewMode"]?.stringValue == "chat"
       terminalAgentReported = json["agentStatus"]?.objectValue != nil
-      // The user's own name wins, then the host's generated one.
-      title = [json["customTitle"]?.stringValue, json["generatedTitle"]?.stringValue, json["quickCommandLabel"]?.stringValue]
-        .compactMap { $0 }.first { !$0.isEmpty } ?? fallbackTitle
+      // The host puts the tab's name in `title`; only a desktop that predates that sends it apart.
+      title = [json["customTitle"]?.stringValue, fallbackTitle, json["generatedTitle"]?.stringValue]
+        .compactMap { $0 }.first { !$0.isEmpty } ?? ""
     case "agent-session":
       guard let sessionId = json["sessionId"]?.stringValue else {
         return nil
       }
       kind = .agentSession(sessionId: sessionId, agent: json["agent"]?.stringValue ?? "")
-      title = fallbackTitle
       isFork = json["forked"]?.boolValue == true
+      readStatus(json["chatStatus"])
     case "browser":
       let state = BrowserTabState(json)
       kind = .browser(pageId: state.pageId)
       browser = state
-      title = fallbackTitle
     case "file":
       kind = .file(relativePath: json["relativePath"]?.stringValue ?? "", isDiff: json["mode"]?.stringValue == "diff")
-      title = fallbackTitle
     case "markdown":
       kind = .markdown(relativePath: json["relativePath"]?.stringValue ?? "")
-      title = fallbackTitle
     default:
       kind = .unknown(type: type)
-      title = fallbackTitle
     }
+  }
+
+  private mutating func readStatus(_ json: JSONValue?) {
+    guard case .object(var fields)? = json else { return }
+    if fields["paneKey"]?.stringValue == nil { fields["paneKey"] = .string(paneKey ?? id) }
+    guard let agent = Worktree.Agent(.object(fields)), !agent.restoredUnconfirmed else { return }
+    status = agent
   }
 
   public var terminalHandle: String? {
@@ -105,6 +126,8 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
 public struct SessionTabs: Sendable, Equatable {
   public var tabs: [SessionTab] = []
   public var activeTabId: String?
+  /// Somebody asked this device by name to go to the active tab.
+  public private(set) var follow = false
   /// The workspace itself is gone.
   public var removed = false
 
@@ -130,6 +153,7 @@ public struct SessionTabs: Sendable, Equatable {
     }
     tabs = sorted
     activeTabId = json["activeTabId"]?.stringValue
+    follow = json["navigationIntent"]?.stringValue == "follow"
     removed = json["removed"]?.boolValue ?? false
   }
 
@@ -141,17 +165,19 @@ public struct SessionTabs: Sendable, Equatable {
     }
   }
 
-  /// Structured chats have a stable session ID. A terminal pane identifies the tab before its leaf ID.
+  /// The tab an agent's row or notification names. A chat goes by its session, since a reused tab keeps its old id;
+  /// a terminal pane by its tab and leaf.
   public func agentTab(sessionId: String?, paneKey: String?) -> SessionTab? {
-    if let sessionId, let chat = tabs.first(where: {
-      if case .agentSession(let id, _) = $0.kind { return id == sessionId }
-      return false
-    }) {
+    let pane = paneKey.flatMap(PaneKey.init)
+    if let sessionId = pane?.chatSessionId ?? sessionId, let chat = tabs.first(where: { $0.chatSessionId == sessionId }) {
       return chat
     }
-    guard let paneKey, let separator = paneKey.lastIndex(of: ":") else { return nil }
-    let tabId = paneKey[..<separator]
-    return tabs.first { $0.id == tabId }
+    guard let pane, pane.chatSessionId == nil else { return nil }
+    return tabs.first {
+      // A desktop from before split panes lists no leaf.
+      $0.isTerminal
+        ? $0.desktopKey == pane.tabId && ($0.leafId == nil || $0.leafId == pane.leafId) : $0.id == pane.tabId
+    }
   }
 }
 

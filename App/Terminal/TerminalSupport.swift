@@ -43,8 +43,8 @@ final class Toast {
   enum Kind { case info, error }
   static let shared = Toast()
 
-  /// `action` puts a button beside the words and gives them longer to be read.
-  func show(_ text: String, kind: Kind = .info, action: (title: String, run: () -> Void)? = nil) {
+  /// `action` puts a button beside the words; it or more `seconds` leaves time to use or read them.
+  func show(_ text: String, kind: Kind = .info, seconds: Double = 2.2, action: (title: String, run: () -> Void)? = nil) {
     guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first
     else { return }
     if kind == .error { UINotificationFeedbackGenerator().notificationOccurred(.error) }
@@ -52,7 +52,7 @@ final class Toast {
     pill.layer.cornerRadius = 20
     pill.clipsToBounds = true
     pill.translatesAutoresizingMaskIntoConstraints = false
-    let label = TextLabel(text, size: 15, color: kind == .error ? Palette.statusRed : Palette.textPrimary, lines: 2)
+    let label = TextLabel(text, size: 15, color: kind == .error ? Palette.statusRed : Palette.textPrimary, lines: seconds > 4 ? 0 : 2)
     let row = UIStackView(arrangedSubviews: [label])
     row.spacing = Spacing.md
     row.alignment = .center
@@ -83,7 +83,7 @@ final class Toast {
     UIView.animate(withDuration: 0.2) { pill.alpha = 1 }
     Task {
       // An animation's own delay would leave the button at zero alpha, taking no touches, from the start.
-      try? await Task.sleep(for: .seconds(action == nil ? 2.2 : 5))
+      try? await Task.sleep(for: .seconds(action == nil ? seconds : max(seconds, 5)))
       UIView.animate(withDuration: 0.3) { pill.alpha = 0 } completion: { _ in pill.removeFromSuperview() }
     }
   }

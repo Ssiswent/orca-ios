@@ -52,6 +52,12 @@ public struct ChatStatus: Sendable, Equatable {
 
   /// Which conversation the chat holds, and where: a new value moves rows in Agent Session History.
   var association: String { [sessionId, agent, workspaceId, provider ?? ""].joined(separator: "\u{0}") }
+  /// Closing its tab leaves it running.
+  public var keepsRunningOnClose: Bool
+  public var conversationName: String?
+  /// `user` once somebody named it; only read when the host reports it.
+  public var conversationNameSource: String?
+  public var reportsNameSource: Bool
 
   init?(_ json: JSONValue) {
     guard let sessionId = json["sessionId"]?.stringValue, let agent = json["agent"]?.stringValue else { return nil }
@@ -65,6 +71,11 @@ public struct ChatStatus: Sendable, Equatable {
     if let key = json["providerSession"]?["key"]?.stringValue, let id = json["providerSession"]?["id"]?.stringValue {
       provider = key + ":" + id
     }
+    keepsRunningOnClose = json["keepRunningOnClose"]?.boolValue == true
+    conversationName = json["conversationName"]?.stringValue
+    conversationNameSource = json["conversationNameSource"]?.stringValue
+    // The host that sends the fork field sends the source too.
+    reportsNameSource = json["forkedFrom"] != nil
   }
 
   /// One frame of the feed over what is held: `snapshot` replaces it, `status` sets a chat, `removed` drops some.

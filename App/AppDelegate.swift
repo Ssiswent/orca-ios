@@ -155,7 +155,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     // Already looking at it (the banner came while it was open, or the app was left on it): stay, on the
     // tab that raised it.
     if let worktreeId, PushCenter.isViewing(hostId: hostId, worktreeId: worktreeId) {
-      if let pane = item("pane") { SessionViewController.visible?.focus(paneKey: pane) }
+      if let pane = item("pane") { SessionViewController.visible?.focus(sessionId: nil, paneKey: pane) }
       return
     }
     // A group's room opens from the desktop's list of groups, which arrives after it connects.

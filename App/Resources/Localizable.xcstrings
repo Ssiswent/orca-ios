@@ -79701,6 +79701,12 @@
             "state": "translated",
             "value": "正在等待主机"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在等待主機"
+          }
         }
       }
     },
@@ -119859,6 +119865,29 @@
         }
       }
     },
+    "session.activeContent.noTabsStart": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start an agent or a terminal."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启动智能体或终端"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "啟動代理程式或終端機。"
+          }
+        }
+      }
+    },
     "session.activeContent.retryLoadingTerminal": {
       "extractionState": "manual",
       "localizations": {
@@ -121655,6 +121684,29 @@
         }
       }
     },
+    "session.browserTabActionSheet.hardReload": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hard reload"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "硬刷新"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "強制重新載入"
+          }
+        }
+      }
+    },
     "session.browserTabActionSheet.reload": {
       "extractionState": "manual",
       "localizations": {
@@ -121747,6 +121799,52 @@
         }
       }
     },
+    "session.bulkTabClose.confirm_one": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close %1$lld tab"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭 %1$lld 个标签页"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉 %1$lld 個分頁"
+          }
+        }
+      }
+    },
+    "session.bulkTabClose.confirm_other": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close %1$lld tabs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭 %1$lld 个标签页"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉 %1$lld 個分頁"
+          }
+        }
+      }
+    },
     "session.bulkTabClose.description": {
       "extractionState": "manual",
       "localizations": {
@@ -121835,6 +121933,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "要關閉其他分頁嗎？"
+          }
+        }
+      }
+    },
+    "session.bulkTabClose.titleOthers_one": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close %1$lld other tab?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要关闭其他 %1$lld 个标签页吗？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要關閉其他 %1$lld 個分頁嗎？"
+          }
+        }
+      }
+    },
+    "session.bulkTabClose.titleOthers_other": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close %1$lld other tabs?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要关闭其他 %1$lld 个标签页吗？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要關閉其他 %1$lld 個分頁嗎？"
           }
         }
       }
@@ -122146,6 +122290,12 @@
             "state": "translated",
             "value": "正在连接…"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在連線…"
+          }
         }
       }
     },
@@ -122162,6 +122312,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在连接到 %1$@…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在連線至 %1$@…"
           }
         }
       }
@@ -122196,6 +122352,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "标签页加载时间比预期更长"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "載入分頁的時間比預期久"
           }
         }
       }
@@ -128485,6 +128647,12 @@
             "state": "translated",
             "value": "正在加载标签页"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在載入分頁"
+          }
         }
       }
     },
@@ -130156,6 +130324,52 @@
         }
       }
     },
+    "session.sheets.chatName": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat name"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聊天名称"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聊天名稱"
+          }
+        }
+      }
+    },
+    "session.sheets.chatOnly": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat only"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅限聊天"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅限聊天"
+          }
+        }
+      }
+    },
     "session.sheets.cli": {
       "extractionState": "manual",
       "localizations": {
@@ -130166,6 +130380,12 @@
           }
         },
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CLI"
+          }
+        },
+        "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "CLI"
@@ -130186,6 +130406,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "仅限 CLI"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅限 CLI"
           }
         }
       }
@@ -130621,6 +130847,52 @@
         }
       }
     },
+    "session.sheets.renameChat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename chat"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重命名聊天"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新命名聊天"
+          }
+        }
+      }
+    },
+    "session.sheets.renameChatFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't rename the chat. %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法重命名聊天。%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法重新命名聊天。%1$@"
+          }
+        }
+      }
+    },
     "session.sheets.renameTerminal": {
       "extractionState": "manual",
       "localizations": {
@@ -130916,6 +131188,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "請輸入網址，或留空以開啟新分頁。"
+          }
+        }
+      }
+    },
+    "session.sidebar.files": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檔案"
+          }
+        }
+      }
+    },
+    "session.sidebar.otherWorkspaces": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other workspaces"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他工作区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他工作區"
           }
         }
       }
@@ -131486,6 +131804,12 @@
             "state": "translated",
             "value": "智能体的窗格已不可用"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理程式的窗格不再可用。"
+          }
         }
       }
     },
@@ -131525,6 +131849,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "在此主机上找不到 %1$@ 的聊天，请重新连接到它所在的电脑后重试"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此主機上找不到 %1$@ 的聊天。請重新連線至其所在的電腦，然後再試一次。"
           }
         }
       }
@@ -131747,6 +132077,52 @@
         }
       }
     },
+    "session.tabBar.needYou_one": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld needs you"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 个需要你"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 個需要你"
+          }
+        }
+      }
+    },
+    "session.tabBar.needYou_other": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld need you"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 个需要你"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 個需要你"
+          }
+        }
+      }
+    },
     "session.tabBar.next": {
       "extractionState": "manual",
       "localizations": {
@@ -131777,6 +132153,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 个标签页"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 個分頁"
           }
         }
       }
@@ -131817,6 +132199,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$lld 個分頁"
+          }
+        }
+      }
+    },
+    "session.tabMenu.closeTab": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close tab"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭标签页"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉分頁"
+          }
+        }
+      }
+    },
+    "session.tabRows.allowTool": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow %1$@?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许 %1$@？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要允許 %1$@ 嗎？"
+          }
+        }
+      }
+    },
+    "session.tabRows.asks": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asks"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提问"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提問"
           }
         }
       }
@@ -131975,6 +132426,98 @@
         }
       }
     },
+    "session.tabsSheet.closeFinishedTitle_one": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close %1$lld finished tab?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要关闭 %1$lld 个已完成的标签页吗？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要關閉 %1$lld 個已完成的分頁嗎？"
+          }
+        }
+      }
+    },
+    "session.tabsSheet.closeFinishedTitle_other": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close %1$lld finished tabs?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要关闭 %1$lld 个已完成的标签页吗？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要關閉 %1$lld 個已完成的分頁嗎？"
+          }
+        }
+      }
+    },
+    "session.tabsSheet.closeFinished_one": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close %1$lld finished tab"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭 %1$lld 个已完成的标签页"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉 %1$lld 個已完成的分頁"
+          }
+        }
+      }
+    },
+    "session.tabsSheet.closeFinished_other": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close %1$lld finished tabs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭 %1$lld 个已完成的标签页"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉 %1$lld 個已完成的分頁"
+          }
+        }
+      }
+    },
     "session.tabsSheet.closeTab": {
       "extractionState": "manual",
       "localizations": {
@@ -131989,6 +132532,12 @@
             "state": "translated",
             "value": "关闭 %1$@"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉 %1$@"
+          }
         }
       }
     },
@@ -132002,6 +132551,12 @@
           }
         },
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他"
+          }
+        },
+        "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "其他"
@@ -132023,6 +132578,35 @@
             "state": "translated",
             "value": "需要你处理"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要你"
+          }
+        }
+      }
+    },
+    "session.tabsSheet.olderCount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld older"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更早的 %1$lld 个"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "較舊的 %1$lld 個"
+          }
         }
       }
     },
@@ -132043,6 +132627,144 @@
         }
       }
     },
+    "session.tabsSheet.panes_one": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld pane"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 个窗格"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 個窗格"
+          }
+        }
+      }
+    },
+    "session.tabsSheet.panes_other": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld panes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 个窗格"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld 個窗格"
+          }
+        }
+      }
+    },
+    "session.tabsSheet.stopConfirm": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop and close"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止并关闭"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止並關閉"
+          }
+        }
+      }
+    },
+    "session.tabsSheet.stopTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop and close?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要停止并关闭吗？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要停止並關閉嗎？"
+          }
+        }
+      }
+    },
+    "session.tabsSheet.stopWaiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ is waiting for you. Closing the tab stops it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 正在等你处理，关闭标签页会将其停止"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 正在等你。關閉分頁會將其停止。"
+          }
+        }
+      }
+    },
+    "session.tabsSheet.stopWorking": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ is still working. Closing the tab stops it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 仍在工作，关闭标签页会将其停止"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 仍在工作中。關閉分頁會將其停止。"
+          }
+        }
+      }
+    },
     "session.tabsSheet.working": {
       "extractionState": "manual",
       "localizations": {
@@ -132053,6 +132775,12 @@
           }
         },
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作中"
+          }
+        },
+        "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "工作中"
@@ -134347,6 +135075,75 @@
         }
       }
     },
+    "session.useCloseActions.chatNameEmpty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A chat name can't be empty"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聊天名称不能为空"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聊天名稱不可空白"
+          }
+        }
+      }
+    },
+    "session.useCloseActions.chatRenameChangedElsewhere": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The chat was renamed elsewhere."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该聊天已在其他位置重命名。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此聊天已在其他位置重新命名。"
+          }
+        }
+      }
+    },
+    "session.useCloseActions.chatRenameNotConfirmed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請重試。"
+          }
+        }
+      }
+    },
     "session.useCloseActions.closeFailed": {
       "extractionState": "manual",
       "localizations": {
@@ -134452,6 +135249,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "此主机无法串流浏览器标签页"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此主機無法串流瀏覽器分頁"
           }
         }
       }
@@ -136234,6 +137037,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "已取消貼上（終端機已變更）"
+          }
+        }
+      }
+    },
+    "session.workerAutoClose.badge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worker"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作者"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作者"
+          }
+        }
+      }
+    },
+    "session.workerAutoClose.badgeTooltip": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orchestration worker"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编排工作者"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編排工作者"
           }
         }
       }

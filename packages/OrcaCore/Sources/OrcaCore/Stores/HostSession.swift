@@ -676,7 +676,7 @@ public final class HostSession {
     }
   }
 
-  nonisolated static func describe(_ error: Error) -> String {
+  public nonisolated static func describe(_ error: Error) -> String {
     // The app gives connection failures their words in its own language.
     if let text = (error as? any LocalizedError)?.errorDescription { return text }
     switch error {

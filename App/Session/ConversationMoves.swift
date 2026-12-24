@@ -182,7 +182,7 @@ final class ConversationMoves {
         let id = try await api.continueInChat(
           conversation, tab: tab, worktreeId: worktreeId, status: session.status,
           current: { [weak self] in await self?.tabs().first { $0.id == tab.id } },
-          close: { (try? await api.closeTab(tab.id, worktree: selector, terminal: conversation.handle)) == true })
+          close: { (try? await api.closeTab(tab.id, worktree: selector, terminal: conversation.handle))?.closed == true })
         focus(id, nil)
       } catch let failure as ContinueInChatFailure {
         say(Self.message(failure, agent: conversation.agent))

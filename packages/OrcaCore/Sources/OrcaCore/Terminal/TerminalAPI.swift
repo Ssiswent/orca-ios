@@ -123,12 +123,6 @@ extension HostAPI {
     try await sendTerminalInput(text, handle: handle)
   }
 
-  /// A blank title gives the terminal its own name back.
-  public func renameTerminal(handle: String, title: String) async throws {
-    let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-    _ = try await connection.request("terminal.rename", ["terminal": .string(handle), "title": title.isEmpty ? .null : .string(title)])
-  }
-
   /// The agent each live terminal says it runs, by handle; empty values for shells.
   public func terminalAgentIdentities(worktree selector: String) async throws -> [String: String] {
     let reply = try await connection.request("terminal.list", ["worktree": .string(selector)])

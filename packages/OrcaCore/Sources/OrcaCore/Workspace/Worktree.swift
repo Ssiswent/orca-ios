@@ -23,6 +23,8 @@ public struct Worktree: Sendable, Equatable, Identifiable {
     public var lastAssistantMessage: String?
     public var toolName: String?
     public var toolInput: String?
+    /// The question or approval it waits on, as the host's JSON.
+    private(set) var interactivePrompt: String?
     /// When it entered its state, epoch milliseconds.
     public var stateStartedAt: Double?
     var isStopping = false
@@ -108,6 +110,7 @@ public struct Worktree: Sendable, Equatable, Identifiable {
       lastAssistantMessage = json["lastAssistantMessage"]?.stringValue
       toolName = json["toolName"]?.stringValue
       toolInput = json["toolInput"]?.stringValue
+      interactivePrompt = json["interactivePrompt"]?.stringValue
       stateStartedAt = json["stateStartedAt"]?.doubleValue
       isStopping = json["mainAgent"]?["stopping"]?.boolValue == true
       evidenceAt = json["evidenceObservedAt"]?.doubleValue
@@ -242,6 +245,9 @@ public struct Worktree: Sendable, Equatable, Identifiable {
   public var isWorking: Bool {
     displayStatus == "working" || agents.contains { $0.state == "working" }
   }
+
+  /// The Floating Workspace, which belongs to the computer rather than a project.
+  public static let floatingId = "global-floating-terminal"
 
   public init?(_ json: JSONValue) {
     guard

@@ -41,7 +41,7 @@ struct QuickCommandLauncher {
         case .shell(let text, true):
           try await api.createTerminalTab(worktree: selector, running: QuickCommand.flattened(text))
         case .shell(let text, false):
-          guard let handle = try await api.createTerminalTab(worktree: selector),
+          guard let handle = try await api.createTerminalTab(worktree: selector).terminal,
             try await api.typeIntoTerminal(QuickCommand.flattened(text), handle: handle)
           else { return fail(command) }
           inserted(command)
