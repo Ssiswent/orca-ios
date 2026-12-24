@@ -22,6 +22,12 @@ public struct Worktree: Sendable, Equatable, Identifiable {
     public var conversationName: String?
     public var lastAssistantMessage: String?
     public var toolName: String?
+    public var toolInput: String?
+    /// When it entered its state, epoch milliseconds.
+    public var stateStartedAt: Double?
+    var isStopping = false
+    private var evidenceAt: Double?
+    private var hostOwned = false
     public var orcaSessionId: String?
     var structuredSessionId: String?
     public var parentPaneKey: String?
@@ -34,11 +40,32 @@ public struct Worktree: Sendable, Equatable, Identifiable {
     public var listTitle: String?
     public var listState: String?
     public var listSortAt: Double?
+    /// The host's read verdict; nil when it gave none.
+    public private(set) var unread: Bool?
+    /// A finished turn the host can take off its list.
+    private(set) var clearable = false
+    /// A worker the desktop folds under its coordinator.
+    private(set) var foldedChild = false
+    /// `conversationName` names a fork.
+    private(set) var conversationForked = false
+    private(set) var interrupted = false
+    private(set) var hasLivePty = false
+    /// How the agent's own turn ended, apart from its subagents.
+    private(set) var mainOutcome: String?
+    private(set) var mainStartedAt: Double?
     private var childOf: String?
     public var updatedAt: Double?
 
     public var id: String { paneKey }
     public var listParentPaneKey: String? { listed == true ? childOf : parentPaneKey }
+    var isMonitoring: Bool { workingMode == "monitoring" }
+
+    /// Heard from in the last 30 minutes; a chat the host owns is always current.
+    func isFresh(now: Double) -> Bool {
+      guard !restoredUnconfirmed else { return false }
+      return hostOwned || now - (evidenceAt ?? updatedAt ?? now) <= 30 * 60_000
+    }
+
     var isActivelyWorking: Bool {
       guard !restoredUnconfirmed, listState != "unconfirmed", listState != "unverifiable" else { return false }
       if let mainState { return mainState == "working" }
@@ -80,6 +107,11 @@ public struct Worktree: Sendable, Equatable, Identifiable {
       conversationName = json["conversationName"]?.stringValue
       lastAssistantMessage = json["lastAssistantMessage"]?.stringValue
       toolName = json["toolName"]?.stringValue
+      toolInput = json["toolInput"]?.stringValue
+      stateStartedAt = json["stateStartedAt"]?.doubleValue
+      isStopping = json["mainAgent"]?["stopping"]?.boolValue == true
+      evidenceAt = json["evidenceObservedAt"]?.doubleValue
+      hostOwned = json["structuredHostOwned"]?.boolValue == true
       orcaSessionId = json["orcaSessionId"]?.stringValue
       let address = json["address"]?.stringValue
       let prefix = "orca_session_id:"
@@ -104,6 +136,16 @@ public struct Worktree: Sendable, Equatable, Identifiable {
       listState = activity?["status"]?.stringValue
       listSortAt = activity?["sortAt"]?.doubleValue
       childOf = activity?["childOf"]?.stringValue
+      if listed == true {
+        unread = activity?["unread"]?.boolValue
+        clearable = activity?["clearable"]?.boolValue == true
+        foldedChild = activity?["foldedChild"]?.boolValue == true
+      }
+      conversationForked = json["conversationForked"]?.boolValue == true
+      interrupted = json["interrupted"]?.boolValue == true
+      hasLivePty = json["hasLivePty"]?.boolValue == true
+      mainOutcome = json["mainAgent"]?["outcome"]?.stringValue
+      mainStartedAt = json["mainAgent"]?["stateStartedAt"]?.doubleValue
       updatedAt = json["updatedAt"]?.doubleValue
     }
   }
@@ -150,6 +192,8 @@ public struct Worktree: Sendable, Equatable, Identifiable {
   /// The computer that runs it (`local`, `ssh:…`, `runtime:…`); nil when the host doesn't say.
   public var hostId: String?
   private let lineageHostId: String
+  /// Ids it had before a rename or move; conversations recorded then still belong to it.
+  public private(set) var priorWorktreeIds: [String] = []
   private let worktreeInstanceId: String?
   let parentWorktreeId: String?
   /// The folder workspace it sits in (`folder:<id>`), such as a bot's home.
@@ -239,6 +283,7 @@ public struct Worktree: Sendable, Equatable, Identifiable {
     workspaceStatus = json["workspaceStatus"]?.stringValue
     hostId = json["hostId"]?.stringValue
     lineageHostId = hostId ?? "local"
+    priorWorktreeIds = (json["priorWorktreeIds"]?.arrayValue ?? []).compactMap(\.stringValue)
     worktreeInstanceId = json["worktreeInstanceId"]?.stringValue
     parentWorktreeId = json["parentWorktreeId"]?.stringValue
     parentWorkspaceKey = json["workspaceLineage"]?["parentWorkspaceKey"]?.stringValue
@@ -288,6 +333,10 @@ public struct Repo: Sendable, Equatable, Identifiable {
   public var executionHostId: String?
   /// A plain folder rather than a git repository: it makes workspaces, not worktrees.
   public var isFolder: Bool
+  /// When the project was added, epoch milliseconds: the order that hands out colours.
+  public var addedAt: Double?
+  /// The mark the user picked: a letter, emoji, named icon or image.
+  public var icon: JSONValue?
   /// The same project on another host (an SSH twin) shares this key.
   public var projectKey: String
 
@@ -302,6 +351,8 @@ public struct Repo: Sendable, Equatable, Identifiable {
     connectionId = json["connectionId"]?.stringValue
     executionHostId = json["executionHostId"]?.stringValue
     isFolder = json["kind"]?.stringValue == "folder"
+    addedAt = json["addedAt"]?.doubleValue
+    icon = json["repoIcon"].flatMap { $0.isNull ? nil : $0 }
     projectKey = json["gitRemoteIdentity"]?["canonicalKey"]?.stringValue.map { "remote:\($0)" } ?? "repo:\(id)"
   }
 }
@@ -399,19 +450,25 @@ public struct WorktreeCatalog: Sendable, Equatable {
 }
 
 extension HostAPI {
-  /// Marks agents read or unread (`agentActivity.setRead`), at most 500 pane keys a request.
-  public func setAgentsRead(_ paneKeys: [String], read: Bool) async throws {
-    for start in stride(from: 0, to: paneKeys.count, by: 500) {
-      let chunk = paneKeys[start..<min(start + 500, paneKeys.count)].map { JSONValue.string($0) }
-      _ = try await connection.request("agentActivity.setRead", ["paneKeys": .array(chunk), "read": .bool(read)])
-    }
+  /// Marks agents read or unread (`agentActivity.setRead`), at most 500 pane keys a request. A turn newer than
+  /// `upToTimestamp` keeps its own mark.
+  public func setAgentsRead(_ paneKeys: [String], read: Bool, upToTimestamp: Double? = nil) async throws {
+    try await writeAgentActivity("agentActivity.setRead", paneKeys, ["read": .bool(read)], upToTimestamp)
   }
 
   /// Takes finished agents off the list (`agentActivity.clear`).
-  public func clearAgents(_ paneKeys: [String]) async throws {
+  public func clearAgents(_ paneKeys: [String], upToTimestamp: Double? = nil) async throws {
+    try await writeAgentActivity("agentActivity.clear", paneKeys, [:], upToTimestamp)
+  }
+
+  private func writeAgentActivity(
+    _ method: String, _ paneKeys: [String], _ fields: [String: JSONValue], _ upToTimestamp: Double?
+  ) async throws {
     for start in stride(from: 0, to: paneKeys.count, by: 500) {
-      let chunk = paneKeys[start..<min(start + 500, paneKeys.count)].map { JSONValue.string($0) }
-      _ = try await connection.request("agentActivity.clear", ["paneKeys": .array(chunk)])
+      var params = fields
+      params["paneKeys"] = .array(paneKeys[start..<min(start + 500, paneKeys.count)].map { .string($0) })
+      if let upToTimestamp { params["upToTimestamp"] = .number(upToTimestamp) }
+      _ = try await connection.request(method, .object(params))
     }
   }
 }
