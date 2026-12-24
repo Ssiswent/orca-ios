@@ -240,7 +240,7 @@ private final class TabChip: UIControl {
     closeConfig.baseForegroundColor = Palette.textMuted
     closeConfig.contentInsets = .init(top: 6, leading: 6, bottom: 6, trailing: 6)
     close.configuration = closeConfig
-    close.accessibilityLabel = String(localized: "session.bulkTabClose.confirm", defaultValue: "Close tab")
+    close.accessibilityLabel = String(localized: "session.tabMenu.closeTab", defaultValue: "Close tab")
     close.addAction(UIAction { [weak self] _ in self?.onClose?() }, for: .primaryActionTriggered)
     close.translatesAutoresizingMaskIntoConstraints = false
     addSubview(close)

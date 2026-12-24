@@ -1479,19 +1479,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The selected Claude account needs you to sign in again. Open Settings > AI Provider Accounts, or choose System default."
+            "value": "This account needs you to sign in again."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "所选 Claude 账户需要您重新登录，请打开设置 > AI 提供商账户，或选择系统默认"
+            "value": "此账户需要你重新登录"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "所選 Claude 帳戶需要您重新登入。請開啟設定 > AI 供應商帳戶，或選擇系統預設。"
+            "value": "此帳戶需要你重新登入。"
           }
         }
       }
@@ -3678,19 +3678,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Search sessions, repo:, path:"
+            "value": "Search"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "搜索会话，repo:、path:"
+            "value": "搜索"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "搜尋工作階段，repo:、path:"
+            "value": "搜尋"
           }
         }
       }
@@ -3898,7 +3898,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agent Session History"
+            "value": "Agent history"
           }
         },
         "zh-Hans": {
@@ -3910,7 +3910,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "代理程式工作階段歷史"
+            "value": "代理程式歷史記錄"
           }
         }
       }
@@ -4508,7 +4508,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agent Session History"
+            "value": "Agent history"
           }
         },
         "zh-Hans": {
@@ -4520,7 +4520,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "代理程式工作階段歷史"
+            "value": "代理程式歷史記錄"
           }
         }
       }
@@ -4531,7 +4531,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Source Control"
+            "value": "Source control"
           }
         },
         "zh-Hans": {
@@ -6182,7 +6182,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "需要你处理"
+            "value": "需要你"
           }
         },
         "zh-Hant": {
@@ -7923,7 +7923,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "WHEN YOU LEAVE THE APP"
+            "value": "When you leave the app"
           }
         },
         "zh-Hans": {
@@ -10129,7 +10129,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Daily at %1$@"
+            "value": "Daily %1$@"
           }
         },
         "zh-Hans": {
@@ -10152,7 +10152,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Weekdays at %1$@"
+            "value": "Weekdays %1$@"
           }
         },
         "zh-Hans": {
@@ -10221,7 +10221,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@s at %2$@"
+            "value": "%1$@s %2$@"
           }
         },
         "zh-Hans": {
@@ -11354,13 +11354,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在运行 Orca 的电脑上的终端中运行 grok，并等待其启动，如有提示，请完成登录，然后重试用量检查，您无需发送聊天消息"
+            "value": "在运行 Orca 的电脑上的终端中运行 grok，并等待其启动，如有提示，请完成登录，然后重试用量检查，你无需发送聊天消息"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "在執行 Orca 的電腦上的終端機中執行 grok，並等待其啟動。如有提示，請完成登入，然後重試用量檢查。您無需傳送聊天訊息。"
+            "value": "在執行 Orca 的電腦上的終端機中執行 grok，並等待其啟動。如有提示，請完成登入，然後重試用量檢查。你無需傳送聊天訊息。"
           }
         }
       }
@@ -11521,7 +11521,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "MiniMax API 金鑰已過期。在設定中替換它。"
+            "value": "MiniMax API 金鑰已過期。請在「設定」中替換。"
           }
         }
       }
@@ -11544,7 +11544,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "MiniMax 工作階段 cookie 已過期。在設定中替換它。"
+            "value": "MiniMax 工作階段 Cookie 已過期。請在「設定」中替換。"
           }
         }
       }
@@ -11624,19 +11624,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not configured on %1$@"
+            "value": "Not configured"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未在 %1$@ 上配置"
+            "value": "未配置"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 上尚未設定"
+            "value": "未設定"
           }
         }
       }
@@ -11860,7 +11860,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Antigravity 用量不可用。操作系统的 PAC 代理将 Antigravity 的配额和 OAuth 端点路由到了不同代理，`agy` 无法同时表示。请在设置 → 高级 → 网络中配置单个代理。"
+            "value": "Antigravity 用量不可用。操作系统的 PAC 智能体将 Antigravity 的配额和 OAuth 端点路由到了不同智能体，`agy` 无法同时表示。请在设置 → 高级 → 网络中配置单个智能体。"
           }
         },
         "zh-Hant": {
@@ -11952,7 +11952,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Antigravity 用量不可用。网络代理需要身份验证（HTTP 407）。请在设置 → 高级 → 网络中配置代理凭据。"
+            "value": "Antigravity 用量不可用。网络智能体需要身份验证（HTTP 407）。请在设置 → 高级 → 网络中配置智能体凭据。"
           }
         },
         "zh-Hant": {
@@ -12113,7 +12113,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Antigravity 用量不可用。操作系统代理使用了 `agy` 不支持的协议（SOCKS4/QUIC）。请在设置 → 高级 → 网络中配置 HTTP、HTTPS 或 SOCKS5 代理。"
+            "value": "Antigravity 用量不可用。操作系统智能体使用了 `agy` 不支持的协议（SOCKS4/QUIC）。请在设置 → 高级 → 网络中配置 HTTP、HTTPS 或 SOCKS5 智能体。"
           }
         },
         "zh-Hant": {
@@ -14694,7 +14694,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This chat's agent"
+            "value": "This chat’s agent"
           }
         },
         "zh-Hans": {
@@ -14843,7 +14843,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@'s Chat"
+            "value": "%1$@’s Chat"
           }
         },
         "zh-Hans": {
@@ -15297,7 +15297,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The event's thread"
+            "value": "The event’s thread"
           }
         },
         "zh-Hans": {
@@ -15521,7 +15521,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法在主机上完成此操作。请刷新后重试。"
+            "value": "无法在主机上完成此操作。请刷新后重试"
           }
         },
         "zh-Hant": {
@@ -15544,7 +15544,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请添加名称、指令和智能体。"
+            "value": "请添加名称、指令和智能体"
           }
         },
         "zh-Hant": {
@@ -15981,7 +15981,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请选择此主机上已配置的项目。"
+            "value": "请选择此主机上已配置的项目"
           }
         },
         "zh-Hant": {
@@ -16027,7 +16027,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请选择现有工作区。"
+            "value": "请选择现有工作区"
           }
         },
         "zh-Hant": {
@@ -16366,7 +16366,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "对此自动化所做的未保存编辑将会丢失。"
+            "value": "对此自动化所做的未保存编辑将会丢失"
           }
         },
         "zh-Hant": {
@@ -16504,7 +16504,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请输入有效的 Cron 或 RRULE 计划。"
+            "value": "请输入有效的 Cron 或 RRULE 计划"
           }
         },
         "zh-Hant": {
@@ -16527,7 +16527,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请输入有效的时区，例如 America/Los_Angeles。"
+            "value": "请输入有效的时区，例如 America/Los_Angeles"
           }
         },
         "zh-Hant": {
@@ -16619,7 +16619,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法加载完整输出。"
+            "value": "无法加载完整输出"
           }
         },
         "zh-Hant": {
@@ -16711,7 +16711,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法连接此主机。请重新连接并刷新以检查其当前状态。"
+            "value": "无法连接此主机。请重新连接并刷新以检查其当前状态"
           }
         },
         "zh-Hant": {
@@ -16780,7 +16780,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请在此主机上安装并启用智能体，然后重试。"
+            "value": "请在此主机上安装并启用智能体，然后重试"
           }
         },
         "zh-Hant": {
@@ -17125,7 +17125,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "宽限时间必须为零或正数分钟。"
+            "value": "宽限时间必须为零或正数分钟"
           }
         },
         "zh-Hant": {
@@ -17355,7 +17355,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已加载的历史记录中没有匹配的运行。请加载更多以继续。"
+            "value": "已加载的历史记录中没有匹配的运行。请加载更多以继续"
           }
         },
         "zh-Hant": {
@@ -17424,13 +17424,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有可用的输出内容。"
+            "value": "没有可用输出"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "沒有可用的輸出內容。"
+            "value": "沒有可用輸出。"
           }
         }
       }
@@ -17723,7 +17723,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "预检查超时必须在 1 到 %1$@ 秒之间。"
+            "value": "预检查超时必须在 1 到 %1$@ 秒之间"
           }
         },
         "zh-Hant": {
@@ -18643,7 +18643,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "原始智能体窗格已无法打开。已保存的输出仍保留在此处。"
+            "value": "原始智能体窗格已无法打开。已保存的输出仍保留在此处"
           }
         },
         "zh-Hant": {
@@ -19034,7 +19034,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "运行此自动化之前，请先编辑它并重新选择主机。"
+            "value": "运行此自动化之前，请先编辑它并重新选择主机"
           }
         },
         "zh-Hant": {
@@ -19057,7 +19057,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "其保存的主机记录不完整。"
+            "value": "其保存的主机记录不完整"
           }
         },
         "zh-Hant": {
@@ -19080,7 +19080,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "其项目已不存在，因此无法确定其主机。"
+            "value": "其项目已不存在，因此无法确定其主机"
           }
         },
         "zh-Hant": {
@@ -19103,7 +19103,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法从此处检查其项目，因此其主机尚未确认。"
+            "value": "无法从此处检查其项目，因此其主机尚未确认"
           }
         },
         "zh-Hant": {
@@ -19126,7 +19126,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "它存储在此处，但计划在远程运行时执行。"
+            "value": "它存储在此处，但计划在远程运行时执行"
           }
         },
         "zh-Hant": {
@@ -19149,7 +19149,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "其 SSH 主机已不再注册。"
+            "value": "其 SSH 主机已不再注册"
           }
         },
         "zh-Hant": {
@@ -19172,7 +19172,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "其 SSH 主机已被移除并重新添加，因此需要重新接管此自动化。"
+            "value": "其 SSH 主机已被移除并重新添加，因此需要重新接管此自动化"
           }
         },
         "zh-Hant": {
@@ -19195,7 +19195,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "其工作区跨越多个主机，因此没有唯一的所有者。"
+            "value": "其工作区跨越多个主机，因此没有唯一的所有者"
           }
         },
         "zh-Hant": {
@@ -19310,13 +19310,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "机器人的文件夹已不可用。"
+            "value": "bot 的文件夹已不可用"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "機器人的資料夾已無法使用。"
+            "value": "bot 的資料夾已無法使用。"
           }
         }
       }
@@ -19333,13 +19333,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "运行这个自动化的机器人已不存在。"
+            "value": "运行这个自动化的 bot 已不存在"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "執行這個自動化的機器人已不存在。"
+            "value": "執行這個自動化的 bot 已不存在。"
           }
         }
       }
@@ -19356,7 +19356,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 已暂停，因此 Orca 跳过了这次运行。"
+            "value": "%1$@ 已暂停，因此 Orca 跳过了这次运行"
           }
         },
         "zh-Hant": {
@@ -19379,13 +19379,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "设置中已关闭机器人，因此 Orca 跳过了这次运行。"
+            "value": "设置中已关闭 bot，因此 Orca 跳过了这次运行"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "設定中已關閉機器人，因此 Orca 略過了這次執行。"
+            "value": "設定中已關閉 Bots，因此 Orca 略過了這次執行。"
           }
         }
       }
@@ -21423,13 +21423,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Post in Slack as @%1$@"
+            "value": "Post in Slack as %1$@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "以 @%1$@ 的身份在 Slack 中发消息"
+            "value": "以 %1$@ 的身份在 Slack 中发消息"
           }
         },
         "zh-Hant": {
@@ -23568,7 +23568,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "管理 Workers、DNS 以及帳號的其他內容"
+            "value": "管理 Workers、DNS 以及帳戶的其他內容"
           }
         }
       }
@@ -27189,7 +27189,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "透過 @提及 給機器人派活，並在 GitHub 事件發生時啟動自動化。"
+            "value": "透過 @ 提及 bot 來交辦工作，並在 GitHub 事件發生時啟動自動化。"
           }
         }
       }
@@ -27212,7 +27212,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "讓機器人在你的 Gmail、行事曆和 Drive 中工作，並在收到新郵件時啟動自動化。"
+            "value": "讓 bot 使用你的 Gmail、日曆和雲端硬碟，並在收到新郵件時啟動自動化。"
           }
         }
       }
@@ -27258,7 +27258,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "透過 @ 提及機器人或將議題分配給它來交辦工作，並在 Linear 事件發生時啟動自動化。"
+            "value": "透過 @ 提及 bot 或將議題分配給它來交辦工作，並在 Linear 事件發生時啟動自動化。"
           }
         }
       }
@@ -27327,7 +27327,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 Slack 頻道和私信中與機器人聊天。"
+            "value": "在 Slack 頻道和私訊中與 bot 聊天。"
           }
         }
       }
@@ -28504,7 +28504,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 仍在上传。"
+            "value": "%1$@ 仍在上传"
           }
         },
         "zh-Hant": {
@@ -28711,7 +28711,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法附加文件。请稍后再发送。"
+            "value": "无法附加文件。请稍后再发送"
           }
         },
         "zh-Hant": {
@@ -28734,7 +28734,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这台电脑现在无法接收附件。请稍后再发送。"
+            "value": "这台电脑现在无法接收附件。请稍后再发送"
           }
         },
         "zh-Hant": {
@@ -28757,13 +28757,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "所选的一个机器人已不再可用。"
+            "value": "所选的一个 bot 已不再可用"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "所選的一個機器人已無法使用。"
+            "value": "所選的一個 bot 已無法使用。"
           }
         }
       }
@@ -28780,13 +28780,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "每个机器人只能选一次。"
+            "value": "每个 bot 只能选一次"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "每個機器人只能選一次。"
+            "value": "每個 bot 只能選一次。"
           }
         }
       }
@@ -28803,13 +28803,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这个机器人已暂停或不可用。没有改用其他机器人。"
+            "value": "这个 bot 已暂停或不可用。没有改用其他 bot"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "這個機器人已暫停或無法使用。沒有改用其他機器人。"
+            "value": "這個 bot 已暫停或無法使用。沒有改用其他 bot。"
           }
         }
       }
@@ -28826,7 +28826,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "群组已更改。请重新打开此对话框后重试。"
+            "value": "群组已更改。请重新打开此对话框后重试"
           }
         },
         "zh-Hant": {
@@ -28849,7 +28849,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "群组已更改。发送前请查看当前成员。"
+            "value": "群组已更改。发送前请查看当前成员"
           }
         },
         "zh-Hant": {
@@ -28872,13 +28872,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "所有机器人都已离开这个群组。发送前请添加一个机器人。"
+            "value": "所有 bot 都已离开这个群组。发送前请添加一个 bot"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "所有機器人都已離開這個群組。傳送前請新增一個機器人。"
+            "value": "所有 bots 都已離開這個群組。傳送前請新增一個 bot。"
           }
         }
       }
@@ -28895,13 +28895,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "所有机器人都已离开这个群组。开始话题前请添加一个机器人。"
+            "value": "所有 bot 都已离开这个群组。开始话题前请添加一个 bot"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "所有機器人都已離開這個群組。開始討論串前請新增一個機器人。"
+            "value": "所有 bots 都已離開這個群組。開始討論串前請新增一個 bot。"
           }
         }
       }
@@ -29010,7 +29010,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这封邮件从未开始一轮对话。"
+            "value": "这封邮件从未开始一轮对话"
           }
         },
         "zh-Hant": {
@@ -29033,13 +29033,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请先修正有歧义的机器人提及，再发送。"
+            "value": "请先修正有歧义的 bot 提及，再发送"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請先修正有歧義的機器人提及，再傳送。"
+            "value": "請先修正有歧義的 bot 提及，再傳送。"
           }
         }
       }
@@ -29056,13 +29056,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请先修正不可用或有歧义的机器人提及，再发送。"
+            "value": "请先修正不可用或有歧义的 bot 提及，再发送"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請先修正無法使用或有歧義的機器人提及，再傳送。"
+            "value": "請先修正無法使用或有歧義的 bot 提及，再傳送。"
           }
         }
       }
@@ -29102,7 +29102,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 已在这个群组中。成员需要不同的名称，提及才不会混淆。"
+            "value": "%1$@ 已在这个群组中。成员需要不同的名称，提及才不会混淆"
           }
         },
         "zh-Hant": {
@@ -29125,13 +29125,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这个群组至少需要一个在这台电脑上的机器人。"
+            "value": "这个群组至少需要一个在这台电脑上的 bot"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "這個群組至少需要一個在這台電腦上的機器人。"
+            "value": "這個群組至少需要一個在這台電腦上的 bot。"
           }
         }
       }
@@ -29148,13 +29148,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请更新 %1$@ 上的 Orca，才能把它的机器人加入群组。"
+            "value": "请更新 %1$@ 上的 Orca，才能把它的 bot 加入群组"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請更新 %1$@ 上的 Orca，才能把它的機器人加入群組。"
+            "value": "請更新 %1$@ 上的 Orca，才能把它的 bots 加入群組。"
           }
         }
       }
@@ -29171,13 +29171,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "要在包含其他电脑上机器人的群组中发帖，请使用 %1$@。"
+            "value": "要在包含其他电脑上 bot 的群组中发帖，请使用 %1$@"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "要在包含其他電腦上機器人的群組中發文，請使用 %1$@。"
+            "value": "群組中如有其他電腦上的 bots，請使用 %1$@ 發文。"
           }
         }
       }
@@ -29240,7 +29240,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法连接 %1$@。%2$@ 重新发布即可重试。"
+            "value": "无法连接 %1$@。%2$@ 重新发布即可重试"
           }
         },
         "zh-Hant": {
@@ -29263,7 +29263,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请在“房间回复”中选择一位当前成员。"
+            "value": "请在“房间回复”中选择一位当前成员"
           }
         },
         "zh-Hant": {
@@ -29280,19 +29280,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose a current room member in Room replies."
+            "value": "Choose a room member under Replies: first."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请在“房间回复”中选择一位当前的房间成员。"
+            "value": "请先在“回复：”中选择一位房间成员"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請在「聊天室回覆」中選擇一位目前的聊天室成員。"
+            "value": "請先在「回覆：」中選擇一位聊天室成員。"
           }
         }
       }
@@ -29309,7 +29309,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法验证排队中的原始群组请求。"
+            "value": "无法验证排队中的原始群组请求"
           }
         },
         "zh-Hant": {
@@ -29332,7 +29332,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这个群组请求或成员已不再有效。"
+            "value": "这个群组请求或成员已不再有效"
           }
         },
         "zh-Hant": {
@@ -30068,7 +30068,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "凭据的目标地址已更改。请重新输入已保存的值，或删除对应的行。"
+            "value": "凭据的目标地址已更改。请重新输入已保存的值，或删除对应的行"
           }
         },
         "zh-Hant": {
@@ -31040,7 +31040,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "建立機器人"
+            "value": "建立 bot"
           }
         }
       }
@@ -31063,7 +31063,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "第一條訊息"
+            "value": "第一則訊息"
           }
         }
       }
@@ -31442,7 +31442,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "all repositories"
+            "value": "All repositories"
           }
         },
         "zh-Hans": {
@@ -31849,13 +31849,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This Orca account is linked to another GitHub user. Unlink it in Settings › Bots › GitHub first."
+            "value": "This Orca account is linked to another GitHub user. Unlink it from ⋯ on the GitHub page first."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此 Orca 账户已关联到另一个 GitHub 用户。请先在“设置 › Bots › GitHub”中取消关联"
+            "value": "此 Orca 账户已关联到另一个 GitHub 用户。请先在 GitHub 页面的 ⋯ 中取消关联"
           }
         },
         "zh-Hant": {
@@ -32776,6 +32776,12 @@
             "state": "translated",
             "value": "Google 的设置会在 %1$@ 的聊天中继续"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 的設定會在 %1$@ 的聊天中繼續。"
+          }
         }
       }
     },
@@ -33176,13 +33182,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Google access ended. Reconnect."
+            "value": "Google access ended."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Google 访问权限已失效。请重新连接"
+            "value": "Google 访问已结束"
           }
         },
         "zh-Hant": {
@@ -33377,13 +33383,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign in with Google. Nothing to set up."
+            "value": "Sign in with Google."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用 Google 登录。无需任何设置"
+            "value": "使用 Google 登录"
           }
         },
         "zh-Hant": {
@@ -33423,13 +33429,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You make your own Google Cloud app, so your sign-in stays on your computer. About 10 minutes."
+            "value": "Your own Google app."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你将自行创建 Google Cloud 应用，因此你的登录信息会保留在你的电脑上。大约需要 10 分钟"
+            "value": "使用你自己的 Google 应用"
           }
         },
         "zh-Hant": {
@@ -33785,6 +33791,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "Google 登入失敗。請再試一次。"
+          }
+        }
+      }
+    },
+    "bots.google.signInWarning": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google will show a warning because this app is yours and brand new. Choose Advanced, then Go to Orca, and tick every box on the next screen."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由于这是你刚创建的自有应用，Google 会显示一条警告。请选择“高级”，然后选择“转至 Orca”，并在下一个页面勾选所有复选框"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由於此應用程式屬於你且是全新的，Google 會顯示警告。請選擇「進階」，再選擇「前往 Orca」，並在下一個畫面勾選所有方塊。"
           }
         }
       }
@@ -34991,7 +35020,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "載入較早的訊息"
+            "value": "載入更早的訊息"
           }
         }
       }
@@ -35599,7 +35628,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "建立討論串"
+            "value": "新討論串"
           }
         }
       }
@@ -36767,7 +36796,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "它的 %1$@ 個代理程式會繼續執行，併為機器人工作。"
+            "value": "它的 %1$@ 個代理程式會繼續執行，並為 bot 工作。"
           }
         }
       }
@@ -36997,7 +37026,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "建立機器人…"
+            "value": "建立 bot…"
           }
         }
       }
@@ -37089,7 +37118,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "它的代理程式會繼續執行，併為機器人工作。"
+            "value": "它的代理程式會繼續執行，並為 bot 工作。"
           }
         }
       }
@@ -37158,7 +37187,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "把 %1$@ 移交給機器人"
+            "value": "把 %1$@ 移交給 bot"
           }
         }
       }
@@ -37572,7 +37601,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "預設設定"
+            "value": "預設設定檔"
           }
         }
       }
@@ -37711,7 +37740,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "imported before as %1$@"
+            "value": "Imported before as %1$@"
           }
         },
         "zh-Hans": {
@@ -37838,7 +37867,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "為新機器人命名"
+            "value": "為新 bot 命名"
           }
         }
       }
@@ -37861,7 +37890,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "新機器人"
+            "value": "新 bot"
           }
         }
       }
@@ -37907,7 +37936,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 OpenClaw（~/.openclaw）、Hermes（~/.hermes）或 OpenBot 中沒有找到機器人。"
+            "value": "在 OpenClaw（~/.openclaw）、Hermes（~/.hermes）或 OpenBot 中沒有找到 bots。"
           }
         }
       }
@@ -37930,7 +37959,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "我們在 %2$@ 中找到 %1$lld 個機器人。"
+            "value": "我們在 %2$@ 中找到 %1$lld 個 bot。"
           }
         }
       }
@@ -37953,7 +37982,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "我們在 %1$@ 中找到一個機器人。"
+            "value": "我們在 %1$@ 中找到一個 bot。"
           }
         }
       }
@@ -37976,7 +38005,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "舊機器人"
+            "value": "舊 bot"
           }
         }
       }
@@ -38229,7 +38258,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "把這條訊息發給舊機器人"
+            "value": "把這則訊息傳給舊 bot"
           }
         }
       }
@@ -38522,7 +38551,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "添加了此事项，并标记为“需要你处理”"
+            "value": "添加了此事项，并标记为“需要你”"
           }
         },
         "zh-Hant": {
@@ -40879,7 +40908,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有需要你处理的事项"
+            "value": "暂无事项需要你"
           }
         },
         "zh-Hant": {
@@ -41224,7 +41253,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "仅显示需要你处理的"
+            "value": "只看需要你"
           }
         },
         "zh-Hant": {
@@ -42232,7 +42261,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "無法讀取更多已關閉的事項。"
+            "value": "無法讀取更多已關閉的項目。"
           }
         }
       }
@@ -42836,7 +42865,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "需要你处理"
+            "value": "需要你"
           }
         },
         "zh-Hant": {
@@ -43353,19 +43382,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ of %2$@"
+            "value": "%1$lld of %2$lld"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "第 %1$@ 项，共 %2$@ 项"
+            "value": "第 %1$lld 项，共 %2$lld 项"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "第 %1$@ 個，共 %2$@ 個"
+            "value": "第 %1$lld 個，共 %2$lld 個"
           }
         }
       }
@@ -44177,13 +44206,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This Orca account is linked to another Linear user in that workspace. Unlink it in Settings › Bots › Linear first."
+            "value": "This Orca account is linked to another Linear user in that workspace. Unlink it from ⋯ on the Linear page first."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此 Orca 账户已关联到该工作区中的另一个 Linear 用户。请先在“设置 › Bots › Linear”中取消关联"
+            "value": "此 Orca 账户已关联到该工作区中的另一个 Linear 用户。请先在 Linear 页面的 ⋯ 中取消关联"
           }
         },
         "zh-Hant": {
@@ -45747,7 +45776,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在查詢…"
+            "value": "檢視中…"
           }
         }
       }
@@ -46821,6 +46850,52 @@
         }
       }
     },
+    "bots.new.agentAsked": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ asked for %2$@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 要求使用 %2$@。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 要求使用 %2$@。"
+          }
+        }
+      }
+    },
+    "bots.new.agentAskedUnavailableOn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ asked for %2$@, which %3$@ can’t run."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 要求使用 %2$@，但 %3$@ 无法运行它。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 要求使用 %2$@，但 %3$@ 無法執行它。"
+          }
+        }
+      }
+    },
     "bots.new.agentOn": {
       "extractionState": "manual",
       "localizations": {
@@ -47217,7 +47292,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Runs on %1$@."
+            "value": "Runs on %1$@"
           }
         },
         "zh-Hans": {
@@ -48098,7 +48173,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "機器人名稱"
+            "value": "Bot 名稱"
           }
         }
       }
@@ -48420,7 +48495,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "也會更改你的機器人在 Slack 中的圖片。"
+            "value": "也會更改你的 bot 在 Slack 中的圖片。"
           }
         }
       }
@@ -48938,7 +49013,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@，%2$@ 个 bot，%3$@ 个需要你处理，%4$@ 个未读，%5$@ 个工作中"
+            "value": "%1$@，%2$@ 个 bot，%3$@ 个需要你，%4$@ 个未读，%5$@ 个工作中"
           }
         },
         "zh-Hant": {
@@ -49243,7 +49318,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "執行此機器人的聊天、工具和自動化"
+            "value": "執行此 bot 的聊天、工具和自動化"
           }
         }
       }
@@ -49266,7 +49341,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "它的聯結器、工具和檔案位於 %1$@ 上。"
+            "value": "它的連接器、工具和檔案位於 %1$@ 上。"
           }
         }
       }
@@ -49398,7 +49473,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "刪除機器人…"
+            "value": "刪除 bot…"
           }
         }
       }
@@ -49421,7 +49496,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "刪除機器人"
+            "value": "刪除 bot"
           }
         }
       }
@@ -49756,7 +49831,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已有其他機器人使用該名稱。"
+            "value": "已有其他 bot 使用該名稱。"
           }
         }
       }
@@ -50009,7 +50084,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "新會話的初始權限。超出此權限的操作會在會話中詢問。"
+            "value": "新工作階段的初始權限。超出此權限的操作會在工作階段中詢問。"
           }
         }
       }
@@ -50349,19 +50424,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ days"
+            "value": "%1$lld days"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 天"
+            "value": "%1$lld 天"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 天"
+            "value": "%1$lld 天"
           }
         }
       }
@@ -50384,7 +50459,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "超過這麼長時間沒有活動。已計劃的事項有三倍的時間。"
+            "value": "超過這段時間沒有活動。「已規劃」項目有三倍的時間。"
           }
         }
       }
@@ -54207,7 +54282,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "installed by %1$@"
+            "value": "Installed by %1$@"
           }
         },
         "zh-Hans": {
@@ -54489,7 +54564,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orca 目前无法在此 Slack 工作区添加更多机器人。你仍可以仅连接这一个。"
+            "value": "Orca 目前无法在此 Slack 工作区添加更多 bot。你仍可以仅连接这一个。"
           }
         },
         "zh-Hant": {
@@ -55695,13 +55770,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Approve it in Slack to finish. If your workspace needs an admin to approve new apps, %1$@ joins once they do."
+            "value": "Approve it in Slack to finish. Slack may ask an admin to approve %1$@ first. Once they do, come back here and approve it again."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 Slack 中批准即可完成。如果你的工作区需要管理员批准新应用，%1$@ 会在管理员批准后加入"
+            "value": "在 Slack 中批准即可完成。Slack 可能会要求管理员先批准 %1$@。管理员批准后，请返回此处再次批准"
           }
         },
         "zh-Hant": {
@@ -55942,13 +56017,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orca Cloud keeps this token encrypted, so your next bots in this workspace need one click."
+            "value": "Orca Cloud keeps this token encrypted so your next bots in this workspace can reuse it."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orca Cloud 会加密保存此令牌，之后在此工作区添加 bots 只需点击一下"
+            "value": "Orca Cloud 会加密保存此令牌，供你之后在此工作区添加的 bot 复用。"
           }
         },
         "zh-Hant": {
@@ -58033,7 +58108,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "計劃預設關閉。自動化和聯結器會在第一次聊天中、你選擇存放庫或頻道後設定。"
+            "value": "排程預設為關閉。自動化和連接器會在第一次聊天中，等你選好存放庫或頻道後設定。"
           }
         }
       }
@@ -61164,7 +61239,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "機器人範本"
+            "value": "Bot 範本"
           }
         }
       }
@@ -61656,15 +61731,39 @@
       "extractionState": "manual",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Filed %1$lld lines into memory/%2$@.md"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Filed %1$lld line into memory/%2$@.md"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Filed %1$lld lines into memory/%2$@.md"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "将 %1$lld 行归入 memory/%2$@.md"
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "已将 %1$lld 行归入 memory/%2$@.md"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "已将 %1$lld 行归入 memory/%2$@.md"
+                }
+              }
+            }
           }
         },
         "zh-Hant": {
@@ -61760,15 +61859,39 @@
       "extractionState": "manual",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merged %1$lld repeated lines"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Merged %1$lld repeated line"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Merged %1$lld repeated lines"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "合并了 %1$lld 行重复内容"
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "合并了 %1$lld 行重复内容"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "合并了 %1$lld 行重复内容"
+                }
+              }
+            }
           }
         },
         "zh-Hant": {
@@ -61795,15 +61918,39 @@
       "extractionState": "manual",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Moved %1$lld old lines to the archive"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Moved %1$lld old line to the archive"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Moved %1$lld old lines to the archive"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已将 %1$lld 行旧内容移至归档"
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "已将 %1$lld 行旧内容移至归档"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "已将 %1$lld 行旧内容移至归档"
+                }
+              }
+            }
           }
         },
         "zh-Hant": {
@@ -61985,15 +62132,39 @@
       "extractionState": "manual",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "read %1$lld chats"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "read %1$lld chat"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "read %1$lld chats"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "读取了 %1$lld 个聊天"
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "读取了 %1$lld 个聊天"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "读取了 %1$lld 个聊天"
+                }
+              }
+            }
           }
         },
         "zh-Hant": {
@@ -62711,13 +62882,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The native check did not finish. Check again to retry."
+            "value": "The check did not finish. Check again to retry."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "原生检查没有完成。请重新检查"
+            "value": "检查没有完成。请重新检查"
           }
         },
         "zh-Hant": {
@@ -63303,7 +63474,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请输入有效的服务器名称，以及 URL 或可执行文件。"
+            "value": "请输入有效的服务器名称，以及 URL 或可执行文件"
           }
         },
         "zh-Hant": {
@@ -63326,7 +63497,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "每个请求头或环境变量名称都必须唯一。"
+            "value": "每个请求头或环境变量名称都必须唯一"
           }
         },
         "zh-Hant": {
@@ -63349,7 +63520,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请为每一行输入有效的名称和值，或删除该行。"
+            "value": "请为每一行输入有效的名称和值，或删除该行"
           }
         },
         "zh-Hant": {
@@ -63975,7 +64146,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "伺服器型別"
+            "value": "伺服器類型"
           }
         }
       }
@@ -64159,7 +64330,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "登入後，請貼上你到達的頁面地址。"
+            "value": "登入後，請貼上你到達的頁面網址。"
           }
         }
       }
@@ -64337,7 +64508,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法登录。请重试。"
+            "value": "无法登录。请重试"
           }
         },
         "zh-Hant": {
@@ -64383,7 +64554,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请在 %1$@ 上的 Orca 中登录。"
+            "value": "请在 %1$@ 上的 Orca 中登录"
           }
         },
         "zh-Hant": {
@@ -64406,7 +64577,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "登录已过期。请重试。"
+            "value": "登录已过期。请重试"
           }
         },
         "zh-Hant": {
@@ -64429,13 +64600,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这个机器人已经没有那个工具了。"
+            "value": "这个 bot 已经没有那个工具了"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "這個機器人已經沒有那個工具了。"
+            "value": "這個 bot 已經沒有那個工具了。"
           }
         }
       }
@@ -64452,7 +64623,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法连接此应用。请检查地址后重试。"
+            "value": "无法连接此应用。请检查地址后重试"
           }
         },
         "zh-Hant": {
@@ -64475,7 +64646,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "暂不支持此应用。"
+            "value": "暂不支持此应用"
           }
         },
         "zh-Hant": {
@@ -64665,7 +64836,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "https://… or npx …"
+            "value": "https://… 或 npx …"
           }
         }
       }
@@ -65963,7 +66134,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已計數，未展示給執行"
+            "value": "已計入此次執行，但未傳入呼叫內容"
           }
         }
       }
@@ -66331,7 +66502,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "示例"
+            "value": "範例"
           }
         }
       }
@@ -66538,7 +66709,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "URL 或請求頭中的金鑰"
+            "value": "URL 或標頭中的金鑰"
           }
         }
       }
@@ -66975,7 +67146,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Webhook 當前不可用。"
+            "value": "Webhook 目前無法使用。"
           }
         }
       }
@@ -67875,7 +68046,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "示例會啟動一次真實執行。"
+            "value": "範例會啟動一次真實執行。"
           }
         }
       }
@@ -67898,7 +68069,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "傳送示例呼叫"
+            "value": "傳送範例呼叫"
           }
         }
       }
@@ -67921,7 +68092,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "示例呼叫已傳送"
+            "value": "範例呼叫已傳送"
           }
         }
       }
@@ -68197,7 +68368,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "此金鑰由 Orca 生成。接下來請把它複製到 %1$@。"
+            "value": "此金鑰由 Orca 產生。接下來請把它複製到 %1$@。"
           }
         }
       }
@@ -68266,7 +68437,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "由 Orca 生成"
+            "value": "由 Orca 產生"
           }
         }
       }
@@ -68818,7 +68989,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "缺失"
+            "value": "不存在"
           }
         }
       }
@@ -68864,7 +69035,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "正文包含「%1$@」"
+            "value": "內文包含「%1$@」"
           }
         }
       }
@@ -69729,7 +69900,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Proceed Anyway (Unsafe)"
+            "value": "Proceed anyway (unsafe)"
           }
         },
         "zh-Hans": {
@@ -71291,13 +71462,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "输入您的回答"
+            "value": "输入你的回答"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "輸入您的回答"
+            "value": "輸入你的回答"
           }
         }
       }
@@ -77228,7 +77399,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已创建 · 已安排接管 %1$lld 个工作区"
+            "value": "已创建 · 已请求接管 %1$lld 个工作区"
           }
         },
         "zh-Hant": {
@@ -77251,7 +77422,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已创建 · 已安排接管 1 个工作区"
+            "value": "已创建 · 已请求接管 1 个工作区"
           }
         },
         "zh-Hant": {
@@ -79219,7 +79390,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "CI 失敗:"
+            "value": "CI 失敗於"
           }
         }
       }
@@ -79242,7 +79413,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "CI 通過:"
+            "value": "CI 通過於"
           }
         }
       }
@@ -80179,7 +80350,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "另一个聊天或终端正在打开。请稍候，再次为 %1$@ 聊天创建分支。"
+            "value": "另一个聊天或终端正在打开。请稍候，再次为 %1$@ 聊天创建分支"
           }
         },
         "zh-Hant": {
@@ -80271,7 +80442,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 无法确认是否已创建分支。它可能已经打开；请先检查会话历史，再重试。"
+            "value": "%1$@ 无法确认是否已创建分支。它可能已经打开；请先检查会话历史，再重试"
           }
         },
         "zh-Hant": {
@@ -80294,7 +80465,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在设定目标之前删除附件。"
+            "value": "在设定目标之前删除附件"
           }
         },
         "zh-Hant": {
@@ -80474,7 +80645,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "退出目標模式"
+            "value": "結束目標模式"
           }
         }
       }
@@ -80600,13 +80771,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "描述您的目标，定义可衡量的结果以获得最佳结果"
+            "value": "描述你的目标，定义可衡量的结果以获得最佳结果"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "描述您的目標，定義可衡量的結果以獲得最佳結果"
+            "value": "描述你的目標，定義可衡量的結果以獲得最佳結果"
           }
         }
       }
@@ -81106,7 +81277,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "继续后，智能体会先检查其上一步是否已完成。"
+            "value": "继续后，智能体会先检查其上一步是否已完成"
           }
         },
         "zh-Hant": {
@@ -81129,7 +81300,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法继续此聊天。请重试，或发送一条消息。"
+            "value": "无法继续此聊天。请重试，或发送一条消息"
           }
         },
         "zh-Hant": {
@@ -81764,6 +81935,29 @@
         }
       }
     },
+    "chat.mcp.manage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage MCP servers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理 MCP 服务器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理 MCP 伺服器"
+          }
+        }
+      }
+    },
     "chat.mcp.needsNewerOrca": {
       "extractionState": "manual",
       "localizations": {
@@ -81805,7 +81999,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "MCP 伺服器會在您傳送下一則訊息時連線。"
+            "value": "MCP 伺服器會在你傳送下一則訊息時連線。"
           }
         }
       }
@@ -83072,7 +83266,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "拷貝影像"
+            "value": "複製圖片"
           }
         }
       }
@@ -83118,7 +83312,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已拷貝影像"
+            "value": "已複製圖片"
           }
         }
       }
@@ -85377,7 +85571,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude 已切换模型：%1$@ → %2$@。"
+            "value": "Claude 已切换模型：%1$@ → %2$@"
           }
         },
         "zh-Hant": {
@@ -85423,7 +85617,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 拒绝了权限。查看详情。"
+            "value": "%1$@ 拒绝了权限。查看详情"
           }
         },
         "zh-Hant": {
@@ -85515,7 +85709,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 报告了安全审查警告。查看详情。"
+            "value": "%1$@ 报告了安全审查警告。查看详情"
           }
         },
         "zh-Hant": {
@@ -85538,7 +85732,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 已批准此操作。查看详情。"
+            "value": "%1$@ 已批准此操作。查看详情"
           }
         },
         "zh-Hant": {
@@ -85676,7 +85870,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "提供方响应已截断（原始大小：%1$@ 字节）。"
+            "value": "提供方响应已截断（原始大小：%1$@ 字节）"
           }
         },
         "zh-Hant": {
@@ -85797,7 +85991,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "桌面端恢復連線後傳送"
+            "value": "電腦恢復連線後傳送"
           }
         }
       }
@@ -85837,13 +86031,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "您可以在此对话中继续"
+            "value": "你可以在此对话中继续"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "您可以在此對話中繼續。"
+            "value": "你可以在此對話中繼續。"
           }
         }
       }
@@ -88140,13 +88334,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orca asked this agent to continue after a restart. Your own prompt was not re-sent."
+            "value": "Orca asked the agent to continue after the restart."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重启后 Orca 已让此智能体继续，您自己的提示词没有重新发送"
+            "value": "重启后 Orca 已让智能体继续"
           }
         },
         "zh-Hant": {
@@ -88353,13 +88547,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "要丢弃此消息及其之后的所有内容吗？该消息会返回到输入框，以便您编辑并重新发送。磁盘上的文件更改会保留。"
+            "value": "要丢弃此消息及其之后的所有内容吗？该消息会返回到输入框，以便你编辑并重新发送。磁盘上的文件更改会保留"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "要丟棄此訊息及其之後的所有內容嗎？該訊息會返回到輸入框，以便您編輯並重新傳送。磁碟上的檔案變更會保留。"
+            "value": "要捨棄此訊息及其之後的所有內容嗎？該訊息會返回到輸入框，以便你編輯並重新傳送。磁碟上的檔案變更會保留。"
           }
         }
       }
@@ -88491,7 +88685,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此对话过长，无法回溯。未做任何更改。"
+            "value": "此对话过长，无法回溯。未做任何更改"
           }
         },
         "zh-Hant": {
@@ -88514,7 +88708,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此旧版 Codex 聊天无法返回到更早的消息。请开始新聊天以使用“回溯到此处”。"
+            "value": "此旧版 Codex 聊天无法返回到更早的消息。请开始新聊天以使用“回溯到此处”"
           }
         },
         "zh-Hant": {
@@ -88537,7 +88731,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "对话无法返回到此消息。未做任何更改。"
+            "value": "对话无法返回到此消息。未做任何更改"
           }
         },
         "zh-Hant": {
@@ -88560,13 +88754,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orca 无法确认对话是否已返回到更早的消息。它会在发送您的下一条消息前进行检查。"
+            "value": "Orca 无法确认对话是否已返回到更早的消息。它会在发送你的下一条消息前进行检查"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orca 無法確認對話是否已返回到更早的訊息。它會在傳送您的下一則訊息前進行檢查。"
+            "value": "Orca 無法確認對話是否已返回到更早的訊息。它會在傳送你的下一則訊息前進行檢查。"
           }
         }
       }
@@ -88583,13 +88777,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orca 无法确认对话是否已返回到此消息。您的消息已回到输入框中，Orca 会在发送您的下一条消息前检查对话。"
+            "value": "Orca 无法确认对话是否已返回到此消息。你的消息已回到输入框中，Orca 会在发送你的下一条消息前检查对话"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orca 無法確認對話是否已返回到此訊息。您的訊息已回到輸入框中，Orca 會在傳送您的下一則訊息前檢查對話。"
+            "value": "Orca 無法確認對話是否已返回到此訊息。你的訊息已回到輸入框中，Orca 會在傳送你的下一則訊息前檢查對話。"
           }
         }
       }
@@ -88606,7 +88800,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请等待对话回溯到更早的消息。"
+            "value": "请等待对话回溯到更早的消息"
           }
         },
         "zh-Hant": {
@@ -88629,7 +88823,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "智能体的历史记录与此聊天不匹配。请在继续前检查对话。"
+            "value": "智能体的历史记录与此聊天不匹配。请在继续前检查对话"
           }
         },
         "zh-Hant": {
@@ -88652,7 +88846,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "智能体无法返回到此消息。"
+            "value": "智能体无法返回到此消息"
           }
         },
         "zh-Hant": {
@@ -88675,7 +88869,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orca 无法返回到此消息。请在继续前检查对话。"
+            "value": "Orca 无法返回到此消息。请在继续前检查对话"
           }
         },
         "zh-Hant": {
@@ -88744,7 +88938,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "对话已发生变化。请查看最新消息后重试。"
+            "value": "对话已发生变化。请查看最新消息后重试"
           }
         },
         "zh-Hant": {
@@ -88813,7 +89007,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请等待聊天完成连接。"
+            "value": "请等待聊天完成连接"
           }
         },
         "zh-Hant": {
@@ -88951,7 +89145,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此聊天无法返回到更早的消息。"
+            "value": "此聊天无法返回到更早的消息"
           }
         },
         "zh-Hant": {
@@ -91300,7 +91494,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "待办的"
+            "value": "待处理"
           }
         },
         "zh-Hant": {
@@ -91829,7 +92023,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法打开附件。请重试。"
+            "value": "无法打开附件。请重试"
           }
         },
         "zh-Hant": {
@@ -95644,13 +95838,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switch Account"
+            "value": "Switch account"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "切换账号"
+            "value": "切换账户"
           }
         },
         "zh-Hant": {
@@ -104699,13 +104893,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show usage for this chat’s Codex account"
+            "value": "Show account and usage for this chat"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "显示此聊天所用 Codex 账户的用量"
+            "value": "显示此聊天的账户和用量"
           }
         },
         "zh-Hant": {
@@ -104722,13 +104916,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex usage couldn’t be loaded. Try again."
+            "value": "%1$@ usage couldn't be loaded."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法加载 Codex 用量，请重试"
+            "value": "无法加载 %1$@ 用量。"
           }
         },
         "zh-Hant": {
@@ -104791,13 +104985,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loading Codex usage…"
+            "value": "Loading %1$@ usage…"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在加载 Codex 用量…"
+            "value": "正在加载 %1$@ 用量…"
           }
         },
         "zh-Hant": {
@@ -104837,7 +105031,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Retry"
+            "value": "Try again"
           }
         },
         "zh-Hans": {
@@ -104906,13 +105100,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex usage"
+            "value": "%1$@ usage"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex 用量"
+            "value": "%1$@ 用量"
           }
         },
         "zh-Hant": {
@@ -105486,7 +105680,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Blank Terminal"
+            "value": "Blank terminal"
           }
         },
         "zh-Hans": {
@@ -109655,7 +109849,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "確認電腦已喚醒、Orca 正在執行，且您已登入"
+            "value": "確認電腦已喚醒、Orca 正在執行，且你已登入"
           }
         }
       }
@@ -112277,7 +112471,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "確認電腦未進入睡眠，且在您的 tailnet 中顯示為已連線。"
+            "value": "確認電腦未進入睡眠，且在你的 tailnet 中顯示為已連線。"
           }
         }
       }
@@ -115507,7 +115701,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "电脑或另一部手机正在使用听写。请更新电脑上的 Orca，以便在多台设备上同时听写。"
+            "value": "电脑或另一部手机正在使用听写。请更新电脑上的 Orca，以便在多台设备上同时听写"
           }
         },
         "zh-Hant": {
@@ -115691,7 +115885,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "另一台设备正在使用不同的语音模型听写。请等它结束后再试。"
+            "value": "另一台设备正在使用不同的语音模型听写。请等它结束后再试"
           }
         },
         "zh-Hant": {
@@ -115852,7 +116046,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这台电脑上正在听写的设备过多。请等其中一台结束后再试。"
+            "value": "这台电脑上正在听写的设备过多。请等其中一台结束后再试"
           }
         },
         "zh-Hant": {
@@ -116535,7 +116729,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copy Name"
+            "value": "Copy name"
           }
         },
         "zh-Hans": {
@@ -116558,7 +116752,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copy Relative Path"
+            "value": "Copy path"
           }
         },
         "zh-Hans": {
@@ -120925,7 +121119,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此手机上的听写已停止工作。请重试。"
+            "value": "此手机上的听写已停止工作。请重试"
           }
         },
         "zh-Hant": {
@@ -120948,7 +121142,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此手机上的听写尚未就绪。请在语音设置中下载，或选择“自动”。"
+            "value": "此手机上的听写尚未就绪。请在语音设置中下载，或选择“自动”"
           }
         },
         "zh-Hant": {
@@ -123623,7 +123817,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orca 无法从此电脑连接到 Google。请检查你的 VPN、代理或 HTTPS 检查设置，然后再试一次。"
+            "value": "Orca 无法从此电脑连接到 Google。请检查你的 VPN、智能体或 HTTPS 检查设置，然后再试一次。"
           }
         },
         "zh-Hant": {
@@ -124184,7 +124378,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove Workspace"
+            "value": "Remove workspace"
           }
         },
         "zh-Hans": {
@@ -124581,7 +124775,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Floating Workspace"
+            "value": "Floating workspace"
           }
         },
         "zh-Hans": {
@@ -124977,7 +125171,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "固定"
+            "value": "置顶"
           }
         },
         "zh-Hant": {
@@ -125132,7 +125326,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "取消固定"
+            "value": "取消置顶"
           }
         },
         "zh-Hant": {
@@ -131210,13 +131404,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "智能体需要您时，及时收到提醒"
+            "value": "智能体需要你时，及时收到提醒"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "代理程式需要您時，別錯過通知"
+            "value": "代理程式需要你時，別錯過通知"
           }
         }
       }
@@ -131365,7 +131559,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use Chat UI"
+            "value": "Use chat"
           }
         },
         "zh-Hans": {
@@ -131377,7 +131571,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用聊天介面"
+            "value": "使用聊天"
           }
         }
       }
@@ -131762,7 +131956,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这个申请已经打开过或已过期。可以到机器人的设置里查看等待处理的申请。"
+            "value": "这个申请已经打开过或已过期。可以到 bot 的设置里查看等待处理的申请。"
           }
         },
         "zh-Hant": {
@@ -131808,7 +132002,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这个申请属于另一个 Orca 账号。请用机器人所有者的账号登录后再处理。"
+            "value": "这个申请属于另一个 Orca 账号。请用 bot 所有者的账号登录后再处理。"
           }
         },
         "zh-Hant": {
@@ -139049,13 +139243,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld 条来自机器人"
+                  "value": "%1$lld 条来自 bot"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld 条来自机器人"
+                  "value": "%1$lld 条来自 bot"
                 }
               }
             }
@@ -140941,13 +141135,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "变基合并"
+            "value": "Rebase 合并"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "變基並合併"
+            "value": "Rebase 合併"
           }
         }
       }
@@ -140964,13 +141158,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "压缩合并"
+            "value": "Squash 合并"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "壓縮並合併"
+            "value": "Squash 合併"
           }
         }
       }
@@ -142919,7 +143113,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "隐藏机器人"
+            "value": "隐藏 bot"
           }
         },
         "zh-Hant": {
@@ -144617,19 +144811,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No tabs in this session"
+            "value": "No tabs open"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此会话中没有标签页"
+            "value": "没有打开的标签页"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "此工作階段中沒有分頁"
+            "value": "沒有開啟的分頁"
           }
         }
       }
@@ -146528,7 +146722,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Close Other Tabs"
+            "value": "Close other tabs"
           }
         },
         "zh-Hans": {
@@ -146541,29 +146735,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "關閉其他分頁"
-          }
-        }
-      }
-    },
-    "session.bulkTabClose.confirm": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Close tabs"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "关闭标签页"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "關閉分頁"
           }
         }
       }
@@ -147849,7 +148020,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "设置 → 智能体中%1$@的“命令”未能启动 %1$@：%2$@。请修改或重置命令。"
+            "value": "设置 → 智能体中%1$@的“命令”未能启动 %1$@：%2$@。请修改或重置命令"
           }
         },
         "zh-Hant": {
@@ -148079,13 +148250,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "您的回答已记录，但智能体未确认"
+            "value": "你的回答已记录，但智能体未确认"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "您的回答已記錄，但代理程式未確認。"
+            "value": "你的回答已記錄，但代理程式未確認。"
           }
         }
       }
@@ -148631,7 +148802,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 已过期。"
+            "value": "%1$@ 已过期"
           }
         },
         "zh-Hant": {
@@ -148746,13 +148917,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 的网关仍在运行旧版 Orca 插件，因此此机器人的工具无法以机器人身份运行。请运行 `hermes gateway stop`，然后开始新的聊天。"
+            "value": "%1$@ 的网关仍在运行旧版 Orca 插件，因此此 bot 的工具无法以 bot 身份运行。请运行 `hermes gateway stop`，然后开始新的聊天"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 的閘道仍在執行舊版 Orca 外掛，因此此機器人的工具無法以機器人身分運作。請執行 `hermes gateway stop`，然後開始新的聊天。"
+            "value": "%1$@ 的閘道仍在執行舊版 Orca 外掛，因此此 bot 的工具無法以 bot 身分運作。請執行 `hermes gateway stop`，然後開始新的聊天。"
           }
         }
       }
@@ -148769,13 +148940,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 机器人需要智能体状态钩子：机器人的工具正是通过它们以机器人身份运行。请在“设置”→“智能体”中为 %1$@ 开启，然后开始新的聊天。"
+            "value": "%1$@ bots 需要智能体状态钩子：bot 的工具正是通过它们以 bot 身份运行。请在“设置 → 智能体”中为 %1$@ 开启，然后开始新聊天。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 機器人需要代理程式狀態鉤子：機器人的工具正是透過它們以機器人身分運作。請在「設定 → 代理程式」中為 %1$@ 開啟，然後開始新的聊天。"
+            "value": "%1$@ bots 需要代理程式狀態鉤子：bot 的工具正是透過它們以 bot 身分運作。請在「設定 → 代理程式」中為 %1$@ 開啟，然後開始新的聊天。"
           }
         }
       }
@@ -148907,13 +149078,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请在 Claude 账户设置中选择或添加一个，然后重新发送您的消息"
+            "value": "请在 Claude 账户设置中选择或添加一个，然后重新发送你的消息"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請在 Claude 帳戶設定中選擇或新增一個，然後重新傳送您的訊息。"
+            "value": "請在 Claude 帳戶設定中選擇或新增一個，然後重新傳送你的訊息。"
           }
         }
       }
@@ -149361,19 +149532,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex is still holding this conversation open. Try again in a moment, or close other Codex terminals."
+            "value": "Another Codex window, terminal or chat has this conversation open. Close it there and try again."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex 仍占用此对话。请稍后重试，或关闭其他 Codex 终端"
+            "value": "另一个 Codex 窗口、终端或聊天正在打开此对话。请先在那里关闭后再重试。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codex 尚未關閉此對話。請稍後重試，或關閉其他 Codex 終端機。"
+            "value": "另一個 Codex 視窗、終端機或聊天已開啟此對話。請先在該處關閉，然後再試一次。"
           }
         }
       }
@@ -149948,7 +150119,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "雖然已在 WSL 中新增 Claude 帳戶，Claude 聊天仍需要 Windows Claude 帳戶。"
+            "value": "只要 WSL 中有新增 Claude 帳戶，Claude 聊天就需要使用 Windows Claude 帳戶。"
           }
         }
       }
@@ -149988,7 +150159,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 没有选择模型。请检查模型选择和 %1$@ 登录状态，然后重新发送。"
+            "value": "%1$@ 没有选择模型。请检查模型选择和 %1$@ 登录状态，然后重新发送"
           }
         },
         "zh-Hant": {
@@ -150034,7 +150205,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 无法使用 %2$@。请将 %1$@ 更新到 %3$@ 或更高版本，以便重启后继续使用；或者选择其他模型并重新发送。"
+            "value": "%1$@ 无法使用 %2$@。请将 %1$@ 更新到 %3$@ 或更高版本，以便重启后继续使用；或者选择其他模型并重新发送"
           }
         },
         "zh-Hant": {
@@ -150172,7 +150343,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 已停止，因为“%2$@”插件正在终端窗格中等待输入。请为聊天会话禁用该插件，或在 %1$@ 终端中运行任务。"
+            "value": "%1$@ 已停止，因为“%2$@”插件正在终端窗格中等待输入。请为聊天会话禁用该插件，或在 %1$@ 终端中运行任务"
           }
         },
         "zh-Hant": {
@@ -150218,13 +150389,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 已停止，因此您的回答未发送。发送消息以继续"
+            "value": "%1$@ 已停止，因此你的回答未发送。发送消息以继续"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 已停止，因此您的回答未傳送。傳送訊息以繼續。"
+            "value": "%1$@ 已停止，因此你的回答未傳送。傳送訊息以繼續。"
           }
         }
       }
@@ -150264,13 +150435,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 在生成此回复时停止了。您可以在此对话中继续"
+            "value": "%1$@ 在生成此回复时停止了。你可以在此对话中继续"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 在產生此回覆時停止了。您可以在此對話中繼續。"
+            "value": "%1$@ 在產生此回覆時停止了。你可以在此對話中繼續。"
           }
         }
       }
@@ -150356,7 +150527,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 未能完成此回复。打开详情了解更多信息。"
+            "value": "%1$@ 未能完成此回复。打开详情了解更多信息"
           }
         },
         "zh-Hant": {
@@ -150517,13 +150688,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 在安全检查后停止了此次回复。请检查您的请求后重新发送。"
+            "value": "%1$@ 在安全检查后停止了此次回复。请检查你的请求后重新发送"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 在安全檢查後停止了此次回覆。請檢查您的請求後重新傳送。"
+            "value": "%1$@ 在安全檢查後停止了此次回覆。請檢查你的請求後重新傳送。"
           }
         }
       }
@@ -150563,7 +150734,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 因服务繁忙而无法回复。请选择其他模型，或稍等片刻后重新发送。"
+            "value": "%1$@ 因服务繁忙而无法回复。请选择其他模型，或稍等片刻后重新发送"
           }
         },
         "zh-Hant": {
@@ -150701,7 +150872,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 找不到此聊天已保存的对话。"
+            "value": "%1$@ 找不到此聊天已保存的对话"
           }
         },
         "zh-Hant": {
@@ -150747,13 +150918,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请重新发送您的消息，再试一次"
+            "value": "请重新发送你的消息，再试一次"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請重新傳送您的訊息，再試一次。"
+            "value": "請重新傳送你的訊息，再試一次。"
           }
         }
       }
@@ -150770,13 +150941,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请发送您的消息以重试"
+            "value": "请发送你的消息以重试"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請傳送您的訊息以重試。"
+            "value": "請傳送你的訊息以重試。"
           }
         }
       }
@@ -150931,13 +151102,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请登录，然后重新发送您的消息"
+            "value": "请登录，然后重新发送你的消息"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請登入，然後重新傳送您的訊息。"
+            "value": "請登入，然後重新傳送你的訊息。"
           }
         }
       }
@@ -152064,7 +152235,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agent History"
+            "value": "Agent history"
           }
         },
         "zh-Hans": {
@@ -152076,7 +152247,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "代理程式歷史紀錄"
+            "value": "代理程式歷史記錄"
           }
         }
       }
@@ -154922,13 +155093,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "该快捷命令将从您保存的列表中删除"
+            "value": "该快捷命令将从你保存的列表中删除"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "該快速命令將從您儲存的清單中刪除。"
+            "value": "該快速命令將從你儲存的清單中刪除。"
           }
         }
       }
@@ -155209,7 +155380,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Allow Auto-Close"
+            "value": "Allow auto-close"
           }
         },
         "zh-Hans": {
@@ -155479,7 +155650,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copy Path"
+            "value": "Copy path"
           }
         },
         "zh-Hans": {
@@ -155663,7 +155834,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Markdown Note"
+            "value": "Markdown note"
           }
         },
         "zh-Hans": {
@@ -155732,7 +155903,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New Tab"
+            "value": "New tab"
           }
         },
         "zh-Hans": {
@@ -155870,7 +156041,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rename Terminal"
+            "value": "Rename terminal"
           }
         },
         "zh-Hans": {
@@ -156112,7 +156283,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "終端機: %1$@"
+            "value": "終端機：%1$@"
           }
         }
       }
@@ -156704,7 +156875,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "文件夹工作区已移除。"
+            "value": "文件夹工作区已移除"
           }
         },
         "zh-Hant": {
@@ -156957,7 +157128,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "工作树已删除。"
+            "value": "工作树已删除"
           }
         },
         "zh-Hant": {
@@ -157547,7 +157718,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "需要你处理"
+            "value": "需要你"
           }
         },
         "zh-Hant": {
@@ -157788,7 +157959,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear Terminal"
+            "value": "Clear terminal"
           }
         },
         "zh-Hans": {
@@ -157834,7 +158005,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switch to Desktop"
+            "value": "Switch to desktop"
           }
         },
         "zh-Hans": {
@@ -157857,7 +158028,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switch to Phone"
+            "value": "Switch to phone"
           }
         },
         "zh-Hans": {
@@ -160127,7 +160298,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法关闭标签页。请重试。"
+            "value": "无法关闭标签页。请重试"
           }
         },
         "zh-Hant": {
@@ -160150,7 +160321,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法关闭标签页。电脑上的 Orca 仍在加载，请稍后重试。"
+            "value": "无法关闭标签页。电脑上的 Orca 仍在加载，请稍后重试"
           }
         },
         "zh-Hant": {
@@ -161179,7 +161350,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已达 10 分钟云端上限。听写已停止。"
+            "value": "已达 10 分钟云端上限。听写已停止"
           }
         },
         "zh-Hant": {
@@ -161438,7 +161609,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "代理程式預設無法使用"
+            "value": "代理程式預設集無法使用"
           }
         }
       }
@@ -162064,19 +162235,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Temporary orchestration worker finished · Closes in %1$@"
+            "value": "Closes in %1$@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "临时协作工作者已完成 · 将在 %1$@ 后关闭"
+            "value": "%1$@后关闭"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "暫時的協作工作者已完成 · 將在 %1$@ 後關閉"
+            "value": "%1$@ 後關閉"
           }
         }
       }
@@ -162438,13 +162609,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请先重试您之前的消息，然后再运行 /clear"
+            "value": "请先重试你之前的消息，然后再运行 /clear"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請先重試您之前的訊息，然後再執行 /clear。"
+            "value": "請先重試你之前的訊息，然後再執行 /clear。"
           }
         }
       }
@@ -162461,13 +162632,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "您之前的消息仍在发送中。发送完成后再运行 /clear"
+            "value": "你之前的消息仍在发送中。发送完成后再运行 /clear"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "您之前的訊息仍在傳送中。傳送完成後再執行 /clear。"
+            "value": "你之前的訊息仍在傳送中。傳送完成後再執行 /clear。"
           }
         }
       }
@@ -162553,13 +162724,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请先重试您之前的消息，然后再运行 /compact"
+            "value": "请先重试你之前的消息，然后再运行 /compact"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請先重試您之前的訊息，然後再執行 /compact。"
+            "value": "請先重試你之前的訊息，然後再執行 /compact。"
           }
         }
       }
@@ -162576,13 +162747,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "您之前的消息仍在发送中。发送完成后再运行 /compact"
+            "value": "你之前的消息仍在发送中。发送完成后再运行 /compact"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "您之前的訊息仍在傳送中。傳送完成後再執行 /compact。"
+            "value": "你之前的訊息仍在傳送中。傳送完成後再執行 /compact。"
           }
         }
       }
@@ -162852,13 +163023,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法保存您的消息"
+            "value": "无法保存你的消息"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "無法儲存您的訊息。"
+            "value": "無法儲存你的訊息。"
           }
         }
       }
@@ -162898,13 +163069,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "您之前发送的一条消息尚未确认"
+            "value": "你之前发送的一条消息尚未确认"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "您之前傳送的一則訊息尚未確認。"
+            "value": "你之前傳送的一則訊息尚未確認。"
           }
         }
       }
@@ -162944,13 +163115,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "您的回答未发送"
+            "value": "你的回答未发送"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "您的回答未傳送。"
+            "value": "你的回答未傳送。"
           }
         }
       }
@@ -163082,13 +163253,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "您的消息未发送"
+            "value": "你的消息未发送"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "您的訊息未傳送。"
+            "value": "你的訊息未傳送。"
           }
         }
       }
@@ -163335,13 +163506,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "智能体正在等待您回答问题或审批"
+            "value": "智能体正在等待你回答问题或审批"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "代理程式正在等待您回答問題或回應核准要求。"
+            "value": "代理程式正在等待你回答問題或回應核准要求。"
           }
         }
       }
@@ -163450,7 +163621,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请将它们移除后重新附加。"
+            "value": "请将它们移除后重新附加"
           }
         },
         "zh-Hant": {
@@ -164725,7 +164896,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "LANGUAGE"
+            "value": "Language"
           }
         },
         "zh-Hans": {
@@ -164817,7 +164988,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "THEME"
+            "value": "Theme"
           }
         },
         "zh-Hans": {
@@ -164932,7 +165103,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "USAGE PERCENTAGES"
+            "value": "Usage percentages"
           }
         },
         "zh-Hans": {
@@ -166526,7 +166697,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Privacy Policy"
+            "value": "Privacy policy"
           }
         },
         "zh-Hans": {
@@ -166842,13 +167013,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pinch in a chat to change it; it saves here."
+            "value": "Pinch to resize text in chat."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在聊天中双指缩放即可调整文字大小，调整结果会保存在这里"
+            "value": "在聊天中双指缩放文字。"
           }
         },
         "zh-Hant": {
@@ -166865,7 +167036,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "TEXT"
+            "value": "Text"
           }
         },
         "zh-Hans": {
@@ -167284,7 +167455,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "测试推送送达；推送不可用时，测试本地通知。"
+            "value": "测试推送送达；推送不可用时，测试本地通知"
           }
         },
         "zh-Hant": {
@@ -167330,7 +167501,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orca 中的通知已关闭。请启用通知后重试。"
+            "value": "Orca 中的通知已关闭。请启用通知后重试"
           }
         },
         "zh-Hant": {
@@ -167353,7 +167524,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 的时钟偏差了 %2$@ 秒，因此 Orca 的推送服务拒绝了它。请将时钟设为正确时间后重试。"
+            "value": "%1$@ 的时钟偏差了 %2$@ 秒，因此 Orca 的推送服务拒绝了它。请将时钟设为正确时间后重试"
           }
         },
         "zh-Hant": {
@@ -167376,7 +167547,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 的时钟偏差了 %2$@，因此 Orca 的推送服务拒绝了它。请将时钟设为正确时间后重试。"
+            "value": "%1$@ 的时钟偏差了 %2$@，因此 Orca 的推送服务拒绝了它。请将时钟设为正确时间后重试"
           }
         },
         "zh-Hant": {
@@ -167399,7 +167570,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 已安排本地测试。请检查通知。Orca 运行且保持连接时，可接收实时提醒。"
+            "value": "%1$@ 已安排本地测试。请检查通知。Orca 运行且保持连接时，可接收实时提醒"
           }
         },
         "zh-Hant": {
@@ -167445,7 +167616,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "来自此手机的本地通知测试。"
+            "value": "来自此手机的本地通知测试"
           }
         },
         "zh-Hant": {
@@ -167468,7 +167639,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 已安排本地测试。请检查通知。此测试仅验证显示，不验证Agent提醒是否送达。"
+            "value": "%1$@ 已安排本地测试。请检查通知。此测试仅验证显示，不验证智能体提醒是否送达。"
           }
         },
         "zh-Hant": {
@@ -167537,7 +167708,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "系统设置中的通知已关闭。请允许通知后重试。"
+            "value": "系统设置中的通知已关闭。请允许通知后重试"
           }
         },
         "zh-Hant": {
@@ -167635,7 +167806,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "此桌面端的推播註冊尚未就緒。請稍後再試。"
+            "value": "此電腦的推播註冊尚未就緒。請稍後再試。"
           }
         }
       }
@@ -169062,7 +169233,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "TRANSCRIBE ON"
+            "value": "Transcribe on"
           }
         },
         "zh-Hans": {
@@ -169258,7 +169429,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "沒有可供變基的基底分支"
+            "value": "沒有可供重定基底的基底分支"
           }
         }
       }
@@ -170964,7 +171135,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit & Push"
+            "value": "Commit & push"
           }
         },
         "zh-Hans": {
@@ -171010,7 +171181,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Commit & Sync"
+            "value": "Commit & sync"
           }
         },
         "zh-Hans": {
@@ -171837,7 +172008,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "中止變基"
+            "value": "中止重定基底"
           }
         }
       }
@@ -172038,7 +172209,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请更新运行此工作区的电脑上的 Orca，以便通过手机解决合并冲突。"
+            "value": "请更新运行此工作区的电脑上的 Orca，以便通过手机解决合并冲突"
           }
         },
         "zh-Hant": {
@@ -174300,7 +174471,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Refresh source control"
+            "value": "Refresh"
           }
         },
         "zh-Hans": {
@@ -174312,7 +174483,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新整理原始碼控制"
+            "value": "重新整理"
           }
         }
       }
@@ -175174,7 +175345,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Discard Change"
+            "value": "Discard change"
           }
         },
         "zh-Hans": {
@@ -175266,7 +175437,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switch Branch"
+            "value": "Switch branch"
           }
         },
         "zh-Hans": {
@@ -176849,7 +177020,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "fetch"
+            "value": "获取"
           }
         },
         "zh-Hant": {
@@ -176889,7 +177060,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Force Push"
+            "value": "Force push"
           }
         },
         "zh-Hans": {
@@ -177165,7 +177336,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Publish Branch"
+            "value": "Publish branch"
           }
         },
         "zh-Hans": {
@@ -177355,7 +177526,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "拉"
+            "value": "拉取"
           }
         },
         "zh-Hant": {
@@ -177378,7 +177549,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "推"
+            "value": "推送"
           }
         },
         "zh-Hant": {
@@ -177476,7 +177647,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "選擇要作為變基基準的遠端分支"
+            "value": "選擇要用來重定基底的遠端分支"
           }
         }
       }
@@ -177522,7 +177693,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "以基準分支進行變基"
+            "value": "以基準分支重定基底"
           }
         }
       }
@@ -177545,7 +177716,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "以 %1$@ 為基準進行變基"
+            "value": "以 %1$@ 為基準重定基底"
           }
         }
       }
@@ -184692,13 +184863,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "分配给您的议题"
+            "value": "分配给你的议题"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "指派給您的議題"
+            "value": "指派給你的議題"
           }
         }
       }
@@ -184738,13 +184909,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "您创建的议题"
+            "value": "你创建的议题"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "由您建立的議題"
+            "value": "由你建立的議題"
           }
         }
       }
@@ -185146,19 +185317,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "PRs"
+            "value": "Pull requests"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "PR"
+            "value": "拉取请求"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "PR"
+            "value": "拉取請求"
           }
         }
       }
@@ -185336,7 +185507,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法从 GitHub 加载第 %1$@ 页。"
+            "value": "无法从 GitHub 加载第 %1$@ 页"
           }
         },
         "zh-Hant": {
@@ -193004,7 +193175,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已固定"
+            "value": "置顶"
           }
         },
         "zh-Hant": {
