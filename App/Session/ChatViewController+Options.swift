@@ -136,7 +136,7 @@ extension ChatViewController {
 
   func setUpBars() {
     let parts = composerParts
-    for bar in [parts.outage, parts.plan, parts.context, parts.hidden, parts.slack, parts.modes] as [UIView] { trays.addArrangedSubview(bar) }
+    for bar in [parts.outage, parts.plan, parts.pills, parts.hidden, parts.slack, parts.modes] as [UIView] { trays.addArrangedSubview(bar) }
     parts.plan.onChange = { [weak self] in self?.traysChanged() }
     parts.context.onAction = { [weak self] in self?.compact() }
     parts.outage.onAction = { [weak self] in self?.hostSession?.nudge(retryRelay: true) }
@@ -178,6 +178,7 @@ extension ChatViewController {
     parts.context.show(
       nearLimit ? usage.map(Self.contextLeft) : nil, color: usage?.isCritical == true ? Palette.statusRed : Palette.statusAmber,
       action: canCompact ? String(localized: "chat.contextUsage.compact", defaultValue: "Compact") : nil, enabled: !parts.isCompacting)
+    parts.pills.update()
     if composer.draftText.isEmpty, composer.attachments.isEmpty { parts.removed = nil }
     parts.hidden.show(parts.removed.map(Self.words(for:)))
     var modes: [ChatModeBar.Mode] = []

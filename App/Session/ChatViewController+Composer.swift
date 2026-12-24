@@ -12,7 +12,9 @@ final class ChatComposerParts {
   /// The bot's question the field answers.
   var question: AnsweredQuestion?
   let plan = ChatPlanCard()
-  let context = ChatLineBar()
+  let context = ChatPill()
+  /// The folded queue and the context left share a line.
+  private(set) lazy var pills = ChatPillRow([queue.pill, context])
   let outage = ChatLineBar()
   let hidden = ChatLineBar(closes: true)
   let modes = ChatModeBar()
@@ -39,6 +41,13 @@ extension ChatViewController {
     setUpBars()
     parts.error.onChange = { [weak self] in self?.traysChanged() }
     parts.prompt.onChange = { [weak self] in self?.traysChanged() }
+    parts.queue.onFold = { [weak self] in
+      guard let self else { return }
+      composerParts.pills.update()
+      traysChanged()
+      // On a small screen the keyboard has the room the messages need.
+      if composerParts.queue.isCramped { view.endEditing(true) }
+    }
     parts.prompt.onOpenURL = { [weak self] url in self.map { $0.links.open(url, from: $0, anchor: $0.composerParts.prompt) } }
     parts.prompt.onOpenWorker = { [weak self] prompt in
       if let worker = prompt.worker { self?.openWorker(worker, name: prompt.agentName) }
@@ -247,9 +256,10 @@ extension ChatViewController {
   private func queueChanged(from count: Int) {
     guard view.window != nil, !UIAccessibility.isReduceMotionEnabled else { return }
     let queue = composerParts.queue
+    let folded = queue.isHidden
     tailGlidesUntil = .now + .milliseconds(200)
     view.setNeedsLayout()
-    guard queue.rowCount > count, let entering = count == 0 ? queue : queue.lastRow else { return }
+    guard queue.rowCount > count, let entering = folded ? (count == 0 ? queue.pill : nil) : count == 0 ? queue : queue.lastRow else { return }
     entering.alpha = 0
     entering.transform = CGAffineTransform(translationX: 0, y: count == 0 ? 28 : 14)
     UIView.animate(springDuration: 0.34, bounce: 0, options: .allowUserInteraction) {

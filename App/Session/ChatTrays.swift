@@ -23,6 +23,94 @@ final class ChatTrays: UIStackView {
   }
 }
 
+/// The small notices over the composer, side by side.
+final class ChatPillRow: UIView {
+  private let row: UIStackView
+
+  init(_ pills: [ChatPill]) {
+    row = UIStackView(arrangedSubviews: pills)
+    super.init(frame: .zero)
+    row.spacing = Spacing.sm
+    row.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(row)
+    NSLayoutConstraint.activate([
+      row.topAnchor.constraint(equalTo: topAnchor),
+      row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Spacing.sm),
+      row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg),
+      row.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Spacing.lg),
+    ])
+    isHidden = true
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  /// Call once the pills are up to date.
+  func update() {
+    let empty = row.arrangedSubviews.allSatisfy(\.isHidden)
+    if isHidden != empty { isHidden = empty }
+  }
+
+  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    let hit = super.hitTest(point, with: event)
+    return hit === self || hit === row ? nil : hit
+  }
+}
+
+/// A few words in glass no wider than they are, with a button after them or opening something itself.
+final class ChatPill: UIView {
+  private let label = TextLabel(size: 13, weight: .semibold, color: Palette.textSecondary, lines: 1)
+  private let chevron = LucideView(.chevronUp, size: 14, strokeWidth: 2, color: Palette.textMuted)
+  private let action = UIButton(configuration: .plain())
+  var onTap: (() -> Void)?
+  var onAction: (() -> Void)?
+
+  init(opens: Bool = false) {
+    super.init(frame: .zero)
+    let effect = UIGlassEffect(style: .regular)
+    effect.isInteractive = opens
+    let glass = UIVisualEffectView(effect: effect)
+    glass.cornerConfiguration = .capsule()
+    addSubview(glass)
+    glass.pin(to: self)
+    label.lineBreakMode = .byTruncatingTail
+    label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    chevron.isHidden = !opens
+    action.isHidden = true
+    action.configuration?.contentInsets = .init(top: 6, leading: 4, bottom: 6, trailing: 0)
+    action.setContentCompressionResistancePriority(.required, for: .horizontal)
+    action.addAction(UIAction { [weak self] _ in self?.onAction?() }, for: .primaryActionTriggered)
+    let row = UIStackView(arrangedSubviews: [label, chevron, action])
+    row.alignment = .center
+    row.spacing = 6
+    glass.contentView.addSubview(row)
+    row.pin(to: glass.contentView, insets: .init(top: 0, left: 14, bottom: 0, right: 14))
+    heightAnchor.constraint(greaterThanOrEqualToConstant: 36).isActive = true
+    isHidden = true
+    if opens {
+      addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
+      label.isAccessibilityElement = true
+      label.accessibilityTraits = .button
+    }
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  @objc private func tapped() { onTap?() }
+
+  /// Nil hides it.
+  func show(_ text: String?, color: UIColor = Palette.textSecondary, action title: String? = nil, enabled: Bool = true) {
+    if let text { label.text = text }
+    label.textColor = color
+    action.isEnabled = enabled
+    if action.isHidden != (title == nil) { action.isHidden = title == nil }
+    if let title {
+      action.configuration?.attributedTitle = AttributedString(
+        title, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 13, weight: .semibold)]))
+    }
+    if isHidden != (text == nil) { isHidden = text == nil }
+  }
+}
+
 /// A glass card across the composer's width, `content` inside it.
 class ChatTrayCard: UIView {
   let content = UIStackView()
@@ -123,7 +211,7 @@ final class ChatQueueView: ChatTrayCard {
     /// Sending them all as one message; the reason when it can't be done now.
     var sendsAll: SendAll?
     var deletesAll = false
-    /// Only the count, while a request takes the room.
+    /// A request takes the room, so it can't be opened now.
     var isFolded = false
 
     enum SendAll: Equatable { case ready, blocked(String) }
@@ -142,6 +230,13 @@ final class ChatQueueView: ChatTrayCard {
   var rowCount: Int { shown.rows.count }
   var lastRow: UIView? { list.arrangedSubviews.last }
   private let title = TextLabel(size: 13, weight: .semibold, color: Palette.textSecondary)
+  private let chevron = LucideView(.chevronDown, size: 15, strokeWidth: 2, color: Palette.textMuted)
+  /// Stands in for the card until it is opened; how it was left holds for every chat.
+  let pill = ChatPill(opens: true)
+  private var isOpen = UserDefaults.standard.bool(forKey: openKey)
+  private static let openKey = "chat.queueOpen"
+  /// Opened or folded by a tap.
+  var onFold: (() -> Void)?
   private let resume = UIButton(configuration: .plain())
   private let more = UIButton(configuration: .plain())
   private let header = UIStackView()
@@ -168,8 +263,14 @@ final class ChatQueueView: ChatTrayCard {
     more.showsMenuAsPrimaryAction = true
     more.preferredMenuElementOrder = .fixed
     title.setContentHuggingPriority(.defaultLow, for: .horizontal)
-    [title, resume, more].forEach(header.addArrangedSubview)
+    [chevron, resume, more].forEach { $0.setContentHuggingPriority(.required, for: .horizontal) }
+    [chevron, title, resume, more].forEach(header.addArrangedSubview)
     header.alignment = .center
+    header.spacing = Spacing.sm
+    header.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(toggle)))
+    title.isAccessibilityElement = true
+    title.accessibilityTraits = .button
+    pill.onTap = { [weak self] in self?.toggle() }
     header.heightAnchor.constraint(greaterThanOrEqualToConstant: 32).isActive = true
     list.axis = .vertical
     list.translatesAutoresizingMaskIntoConstraints = false
@@ -187,7 +288,8 @@ final class ChatQueueView: ChatTrayCard {
       scroll.heightAnchor.constraint(lessThanOrEqualToConstant: 180),
       {
         let least = scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
-        least.priority = .init(730)
+        // Its heading stays in reach under the top bar before its messages do.
+        least.priority = .init(705)
         return least
       }(),
       fits,
@@ -197,6 +299,29 @@ final class ChatQueueView: ChatTrayCard {
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  /// Open, with next to no room for the messages.
+  var isCramped: Bool { !isHidden && scroll.bounds.height < min(88, list.bounds.height) }
+
+  @objc private func toggle() {
+    guard !shown.isFolded else { return }
+    Haptics.select()
+    isOpen.toggle()
+    UserDefaults.standard.set(isOpen, forKey: Self.openKey)
+    fold()
+    onFold?()
+  }
+
+  private func fold() {
+    let open = isOpen && !shown.isFolded
+    isHidden = shown.rows.isEmpty || !open
+    let count = String.localizedStringWithFormat(
+      String(localized: "chat.queuedMessages.queuedCount", defaultValue: "%lld queued messages"), shown.rows.count)
+    let state = shown.isPaused ? count + " · " + String(localized: "chat.queuedMessages.pausedState", defaultValue: "Paused") : count
+    title.text = state
+    let stuck = shown.rows.contains(where: \.needsAttention)
+    pill.show(shown.rows.isEmpty || open ? nil : state, color: stuck ? Palette.statusRed : Palette.textSecondary)
+  }
 
   func show(_ next: Content) {
     if let drag {
@@ -209,15 +334,10 @@ final class ChatQueueView: ChatTrayCard {
     guard next != shown else { return }
     let old = shown
     shown = next
-    isHidden = next.rows.isEmpty
-    let count = String.localizedStringWithFormat(
-      String(localized: "chat.queuedMessages.queuedCount", defaultValue: "%lld queued messages"), next.rows.count)
-    title.text = next.isPaused ? count + " · " + String(localized: "chat.queuedMessages.pausedState", defaultValue: "Paused") : count
     resume.isHidden = !next.resumes
     more.isHidden = next.sendsAll == nil && !next.deletesAll
     more.menu = queueMenu()
-    header.isHidden = next.rows.count < 2 && !next.isPaused && !next.isFolded
-    scroll.isHidden = next.isFolded
+    fold()
     guard next.rows != old.rows else { return }
     list.arrangedSubviews.forEach { $0.removeFromSuperview() }
     next.rows.forEach { list.addArrangedSubview(view(for: $0)) }
