@@ -3,7 +3,7 @@ import UIKit
 
 /// Full-screen images (MobileImageViewer.tsx): pinch and double-tap zoom, swipe sideways through every
 /// image in the chat, drag up or down to close. Close and the image's actions sit at the top as glass
-/// buttons; a single tap hides them.
+/// buttons; a single tap leaves only Close.
 final class ImageViewerController: UIViewController, UIPageViewControllerDataSource, UIPageViewControllerDelegate,
   UIGestureRecognizerDelegate
 {
@@ -151,10 +151,14 @@ final class ImageViewerController: UIViewController, UIPageViewControllerDataSou
   @objc private func toggleChrome() {
     chromeHidden.toggle()
     UIView.animate(withDuration: 0.2) {
-      self.chrome.forEach { $0.alpha = self.chromeHidden ? 0 : 1 }
+      self.showChrome()
       self.setNeedsStatusBarAppearanceUpdate()
     }
     setNeedsUpdateOfHomeIndicatorAutoHidden()
+  }
+
+  private func showChrome(_ alpha: CGFloat = 1) {
+    chrome.forEach { $0.alpha = chromeHidden && $0 !== closeButton ? 0 : alpha }
   }
 
   private func actions() -> [UIMenuElement] {
@@ -240,7 +244,7 @@ final class ImageViewerController: UIViewController, UIPageViewControllerDataSou
       let scale = 1 - progress * 0.25
       pageView.transform = CGAffineTransform(translationX: pan.translation(in: view).x * 0.5, y: offset).scaledBy(x: scale, y: scale)
       backdrop.alpha = 1 - progress
-      chrome.forEach { $0.alpha = chromeHidden ? 0 : 1 - progress * 2 }
+      showChrome(1 - progress * 2)
     case .ended, .cancelled, .failed:
       pagesScrollView?.isScrollEnabled = true
       let velocity = pan.velocity(in: view).y
@@ -258,7 +262,7 @@ final class ImageViewerController: UIViewController, UIPageViewControllerDataSou
         UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0) {
           pageView.transform = .identity
           self.backdrop.alpha = 1
-          self.chrome.forEach { $0.alpha = self.chromeHidden ? 0 : 1 }
+          self.showChrome()
         }
       }
     default: break

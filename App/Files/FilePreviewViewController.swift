@@ -6,7 +6,7 @@ import UIKit
 /// highlighted, images zoomable, PDFs, Office files and audio/video copied to the phone and shown by Quick Look.
 /// Whole text can be edited and saved while disk still holds what was read. Also a session's Markdown tab,
 /// which reads and saves the desktop editor's own text.
-final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, QLPreviewControllerDataSource, UITextViewDelegate, CreaseReader, DetailPage {
+final class FilePreviewViewController: UIViewController, QLPreviewControllerDataSource, UITextViewDelegate, CreaseReader, DetailPage {
   enum Kind {
     case text, image, media
 
@@ -933,38 +933,12 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
 
   private func showImage(_ image: UIImage) {
     notice = nil
-    let scroll = UIScrollView()
-    scroll.delegate = self
-    scroll.minimumZoomScale = 1
-    scroll.maximumZoomScale = 6
-    scroll.contentInsetAdjustmentBehavior = .always
-    let imageView = UIImageView(image: image)
-    imageView.contentMode = .scaleAspectFit
-    imageView.translatesAutoresizingMaskIntoConstraints = false
-    imageView.accessibilityLabel = String(
+    let zoom = ZoomImageView(image)
+    zoom.imageView.accessibilityLabel = String(
       format: String(localized: "files.filePreviewBody.imageLabel", defaultValue: "%1$@ image"),
       (path as NSString).lastPathComponent)
-    scroll.addSubview(imageView)
-    replaceContent(with: scroll)
-    NSLayoutConstraint.activate([
-      imageView.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
-      imageView.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
-      imageView.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
-      imageView.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
-      imageView.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
-      imageView.heightAnchor.constraint(equalTo: scroll.safeAreaLayoutGuide.heightAnchor),
-    ])
-    let doubleTap = UITapGestureRecognizer(target: self, action: #selector(toggleZoom(_:)))
-    doubleTap.numberOfTapsRequired = 2
-    scroll.addGestureRecognizer(doubleTap)
-    self.imageView = imageView
-  }
-
-  func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
-
-  @objc private func toggleZoom(_ gesture: UITapGestureRecognizer) {
-    guard let scroll = gesture.view as? UIScrollView else { return }
-    scroll.setZoomScale(scroll.zoomScale > 1 ? 1 : 2.5, animated: true)
+    replaceContent(with: zoom)
+    imageView = zoom.imageView
   }
 
   private func showQuickLook() {

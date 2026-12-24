@@ -94,7 +94,14 @@ final class ChatAttachmentViewController: UIViewController, QLPreviewControllerD
       let preview = QLPreviewController()
       preview.dataSource = self
       addChild(preview)
-      place(preview.view)
+      preview.view.translatesAutoresizingMaskIntoConstraints = false
+      view.addSubview(preview.view)
+      // Under the bars its own controls would cover the way back.
+      let room = view.safeAreaLayoutGuide
+      NSLayoutConstraint.activate([
+        preview.view.topAnchor.constraint(equalTo: room.topAnchor), preview.view.bottomAnchor.constraint(equalTo: room.bottomAnchor),
+        preview.view.leadingAnchor.constraint(equalTo: room.leadingAnchor), preview.view.trailingAnchor.constraint(equalTo: room.trailingAnchor),
+      ])
       preview.didMove(toParent: self)
     } else {
       say(
