@@ -2,35 +2,41 @@ import AVFoundation
 import OrcaCore
 import UIKit
 
-/// Pair with desktop (app/pair-scan.tsx): the three steps, a live QR scanner, and Paste code instead.
-/// Presented in its own navigation controller; closes itself once the desktop is saved.
+/// Scan code (app/pair-scan.tsx): a live QR scanner, with Paste code beside it. Presented in its own navigation
+/// controller; pairing ends on the new desktop's page.
 final class PairingViewController: UIViewController {
   private enum Phase: Equatable {
     case scanning
-    case cameraUnavailable
+    /// `canAsk` while the system has not put the camera question yet.
+    case cameraOff(canAsk: Bool)
     case connecting
+    case paired
     case failed(String)
   }
 
+  /// How the last code came in, which is what Try again goes back to.
+  private enum Source { case camera, paste }
+
+  private let attempt = PairingAttempt()
   private let preview = UIView()
   private let capture = AVCaptureSession()
+  private let captureQueue = DispatchQueue(label: "orca.pairing.capture")
   private var previewLayer: AVCaptureVideoPreviewLayer?
-  private let titleLabel = TextLabel(
-    String(localized: "app.pairScan.title", defaultValue: "Pair with desktop"), size: 20, weight: .bold,
-    alignment: .center, lines: 0)
-  private let messageLabel = TextLabel(
-    String(
-      localized: "app.pairScan.cameraPermissionDescription",
-      defaultValue: "Scan the QR code shown by Orca on your desktop, or paste the pairing code"),
-    size: 15, color: Palette.textSecondary, lineHeight: 20, alignment: .center, lines: 0)
-  private let spinner = UIActivityIndicatorView(style: .medium)
-  private let primary = UIButton(configuration: .prominentGlass())
-  private let paste = UIButton(configuration: .glass())
+  private let reticle = LucideView(.qrCode, size: 48, strokeWidth: 1.5, color: UIColor.white.withAlphaComponent(0.85))
+  private let mark = UIImageView()
+  private let spinner = UIActivityIndicatorView(style: .large)
+  private let titleLabel = TextLabel(size: 20, weight: .semibold, lineHeight: 26, alignment: .center, lines: 0)
+  private let messageLabel = TextLabel(size: 16, color: Palette.textSecondary, lineHeight: 22, alignment: .center, lines: 0)
+  private let primary = UIButton(configuration: .orcaProminent())
+  private let secondary = UIButton(configuration: .glass())
+  private var primaryAction: (() -> Void)?
+  private var secondaryAction: (() -> Void)?
+  private var logButton: UIBarButtonItem?
+  private var source = Source.camera
   private var phase: Phase = .scanning { didSet { render() } }
-  private var handledCode = false
-  /// A code from a deep link pairs on appear instead of scanning.
   private let initialOffer: PairingOffer?
 
+  /// `offer` is a code already pasted: it pairs at once, without the camera.
   init(offer: PairingOffer? = nil) {
     initialOffer = offer
     super.init(nibName: nil, bundle: nil)
@@ -40,77 +46,77 @@ final class PairingViewController: UIViewController {
 
   override func viewDidLoad() {
     super.viewDidLoad()
+    title = String(localized: "app.pairScan.scanCode", defaultValue: "Scan code")
     view.backgroundColor = Palette.bgBase
     navigationItem.leftBarButtonItem = UIBarButtonItem(
       systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
-
-    let steps = UIStackView(arrangedSubviews: [
-      step(1, String(localized: "app.pairScan.openDesktopStep", defaultValue: "Open Orca on your computer")),
-      step(2, String(localized: "app.pairScan.openMobileSettingsStep", defaultValue: "Go to Settings → Mobile")),
-      step(3, String(localized: "app.pairScan.scanCodeStep", defaultValue: "Scan the QR code")),
-    ])
-    steps.axis = .vertical
-    steps.spacing = Spacing.sm
-    steps.translatesAutoresizingMaskIntoConstraints = false
+    let log = UIBarButtonItem(
+      image: Lucide.scrollText.image(size: 20, strokeWidth: 2),
+      primaryAction: UIAction { [weak self] _ in
+        guard let self else { return }
+        self.navigationController?.pushViewController(PairingLogViewController(attempt: self.attempt), animated: true)
+      })
+    log.accessibilityLabel = String(localized: "diagnostics.troubleshootView.connectionLog", defaultValue: "Connection log")
+    logButton = log
+    attempt.onEntries = { [weak self] in
+      guard let self else { return }
+      if self.phase == .connecting { self.navigationItem.rightBarButtonItem = self.logButton }
+      (self.navigationController?.topViewController as? PairingLogViewController)?.show()
+    }
 
     preview.translatesAutoresizingMaskIntoConstraints = false
     preview.backgroundColor = Palette.bgRaised
     preview.layer.cornerRadius = Radius.surface
     preview.clipsToBounds = true
-    let reticle = LucideView(.qrCode, size: 48, strokeWidth: 1.5, color: UIColor.white.withAlphaComponent(0.85))
-    preview.addSubview(reticle)
-
-    spinner.translatesAutoresizingMaskIntoConstraints = false
+    mark.contentMode = .center
     spinner.hidesWhenStopped = true
+    spinner.color = Palette.textPrimary
+    for view in [reticle, mark, spinner] as [UIView] {
+      view.translatesAutoresizingMaskIntoConstraints = false
+      preview.addSubview(view)
+      NSLayoutConstraint.activate([
+        view.centerXAnchor.constraint(equalTo: preview.centerXAnchor),
+        view.centerYAnchor.constraint(equalTo: preview.centerYAnchor),
+      ])
+    }
 
-    primary.configuration?.baseBackgroundColor = Palette.accentBlue
-    primary.configuration?.image = Lucide.qrCode.image(size: 18, strokeWidth: 2.2)
-    primary.configuration?.imagePadding = Spacing.sm
-    primary.translatesAutoresizingMaskIntoConstraints = false
-    paste.configuration?.title = String(localized: "app.pairScan.pasteInstead", defaultValue: "Paste code instead")
-    paste.configuration?.image = Lucide.clipboard.image(size: 17, strokeWidth: 2)
-    paste.configuration?.imagePadding = Spacing.sm
-    paste.configuration?.baseForegroundColor = Palette.textPrimary
-    paste.translatesAutoresizingMaskIntoConstraints = false
-    paste.addAction(UIAction { [weak self] _ in self?.askForCode() }, for: .primaryActionTriggered)
-
-    // Errors can span several lines. Keep the actions available and let the guide scroll above them.
-    let actions = UIStackView(arrangedSubviews: [primary, paste])
+    primary.addAction(UIAction { [weak self] _ in self?.primaryAction?() }, for: .primaryActionTriggered)
+    secondary.addAction(UIAction { [weak self] _ in self?.secondaryAction?() }, for: .primaryActionTriggered)
+    secondary.configuration?.baseForegroundColor = Palette.textPrimary
+    // Errors can span several lines. Keep the actions available and let the rest scroll above them.
+    let actions = UIStackView(arrangedSubviews: [primary, secondary])
     actions.axis = .vertical
-    actions.alignment = .center
     actions.spacing = Spacing.md
     actions.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(actions)
-    // Keep both actions tappable in a short landscape sheet. Hidden stack items must still collapse.
-    for button in [primary, paste] {
-      let touchHeight = button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
-      touchHeight.priority = UILayoutPriority(999)
-      touchHeight.isActive = true
+    // Hidden stack items must still collapse.
+    for button in [primary, secondary] {
+      button.configuration?.imagePadding = Spacing.sm
+      let height = button.heightAnchor.constraint(greaterThanOrEqualToConstant: 50)
+      height.priority = UILayoutPriority(999)
+      height.isActive = true
     }
 
     let scroll = UIScrollView()
     scroll.translatesAutoresizingMaskIntoConstraints = false
     scroll.contentInsetAdjustmentBehavior = .never
     view.addSubview(scroll)
-    let status = UIStackView(arrangedSubviews: [titleLabel, messageLabel, spinner])
+    let status = UIStackView(arrangedSubviews: [titleLabel, messageLabel])
     status.axis = .vertical
     status.spacing = Spacing.sm
     status.translatesAutoresizingMaskIntoConstraints = false
-    scroll.addSubview(steps)
     scroll.addSubview(preview)
     scroll.addSubview(status)
 
     let guide = view.safeAreaLayoutGuide
     let content = scroll.contentLayoutGuide
     let frame = scroll.frameLayoutGuide
-    let preferredWidth = preview.widthAnchor.constraint(equalTo: frame.widthAnchor, multiplier: 0.72)
+    let preferredWidth = preview.widthAnchor.constraint(equalTo: frame.widthAnchor, multiplier: 0.8)
     // Shrink the preview before scrolling, but never compress a multiline error to make it fit.
     preferredWidth.priority = UILayoutPriority(748)
     let fitGuide = content.heightAnchor.constraint(lessThanOrEqualTo: frame.heightAnchor)
     fitGuide.priority = UILayoutPriority(749)
-    // In landscape the steps can scroll away, but keep the scanner large enough to aim.
-    let halfHeight = preview.heightAnchor.constraint(lessThanOrEqualTo: frame.heightAnchor, multiplier: 0.5)
-    halfHeight.priority = UILayoutPriority(751)
+    // In a short landscape sheet, keep the scanner large enough to aim.
     let minimumPreview = preview.heightAnchor.constraint(greaterThanOrEqualToConstant: 144)
     minimumPreview.priority = UILayoutPriority(752)
     NSLayoutConstraint.activate([
@@ -120,29 +126,25 @@ final class PairingViewController: UIViewController {
       scroll.topAnchor.constraint(equalTo: guide.topAnchor),
       scroll.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
       scroll.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
-      scroll.bottomAnchor.constraint(equalTo: actions.topAnchor, constant: -Spacing.sm),
+      scroll.bottomAnchor.constraint(equalTo: actions.topAnchor, constant: -Spacing.md),
       content.widthAnchor.constraint(equalTo: frame.widthAnchor),
       fitGuide,
-      steps.topAnchor.constraint(equalTo: content.topAnchor, constant: Spacing.md),
-      steps.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Spacing.xl),
-      steps.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -Spacing.xl),
-      preview.topAnchor.constraint(equalTo: steps.bottomAnchor, constant: Spacing.xl),
+      preview.topAnchor.constraint(equalTo: content.topAnchor, constant: Spacing.xl),
       preview.centerXAnchor.constraint(equalTo: content.centerXAnchor),
       preferredWidth,
-      halfHeight,
       minimumPreview,
       preview.heightAnchor.constraint(lessThanOrEqualTo: frame.heightAnchor),
       preview.heightAnchor.constraint(equalTo: preview.widthAnchor),
-      reticle.centerXAnchor.constraint(equalTo: preview.centerXAnchor),
-      reticle.centerYAnchor.constraint(equalTo: preview.centerYAnchor),
       status.topAnchor.constraint(equalTo: preview.bottomAnchor, constant: Spacing.xl),
-      status.leadingAnchor.constraint(equalTo: steps.leadingAnchor),
-      status.trailingAnchor.constraint(equalTo: steps.trailingAnchor),
+      status.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Spacing.xl),
+      status.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -Spacing.xl),
       status.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -Spacing.sm),
     ])
     render()
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
     if let initialOffer {
-      handledCode = true
+      source = .paste
       pair(initialOffer)
     } else {
       startCamera()
@@ -154,166 +156,228 @@ final class PairingViewController: UIViewController {
     previewLayer?.frame = preview.bounds
   }
 
-  override func viewWillDisappear(_ animated: Bool) {
-    super.viewWillDisappear(animated)
-    let capture = capture
-    DispatchQueue.global(qos: .userInitiated).async { capture.stopRunning() }
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    if phase == .scanning, previewLayer != nil { runCamera(true) }
   }
 
-  private func step(_ number: Int, _ text: String) -> UIView {
-    let row = UIView()
-    let disc = UIView()
-    disc.translatesAutoresizingMaskIntoConstraints = false
-    disc.backgroundColor = Palette.bgRaised
-    disc.layer.cornerRadius = 11
-    let digit = TextLabel("\(number)", size: 12, weight: .semibold, color: Palette.textSecondary, tabular: true)
-    disc.addSubview(digit)
-    let label = TextLabel(text, size: 15, color: Palette.textSecondary, lines: 0)
-    row.addSubview(disc)
-    row.addSubview(label)
-    NSLayoutConstraint.activate([
-      disc.leadingAnchor.constraint(equalTo: row.leadingAnchor),
-      disc.centerYAnchor.constraint(equalTo: label.centerYAnchor),
-      disc.widthAnchor.constraint(equalToConstant: 22),
-      disc.heightAnchor.constraint(equalToConstant: 22),
-      digit.centerXAnchor.constraint(equalTo: disc.centerXAnchor),
-      digit.centerYAnchor.constraint(equalTo: disc.centerYAnchor),
-      label.leadingAnchor.constraint(equalTo: disc.trailingAnchor, constant: Spacing.md),
-      label.trailingAnchor.constraint(equalTo: row.trailingAnchor),
-      label.topAnchor.constraint(equalTo: row.topAnchor),
-      label.bottomAnchor.constraint(equalTo: row.bottomAnchor),
-    ])
-    return row
+  override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    runCamera(false)
+    if navigationController?.isBeingDismissed ?? true { attempt.cancel() }
   }
+
+  /// Back from Settings, the camera may have been allowed or refused.
+  @objc private func becameActive() {
+    guard case .cameraOff = phase else { return }
+    startCamera()
+  }
+
+  // MARK: State
 
   private func render() {
+    guard isViewLoaded else { return }
+    var heading: String?
+    var message: String?
+    var symbol: (Lucide, UIColor)?
+    primaryAction = nil
+    secondaryAction = nil
+    spinner.stopAnimating()
+    previewLayer?.isHidden = phase != .scanning
+    reticle.isHidden = phase != .scanning
+    if phase != .connecting, attempt.entries.isEmpty { navigationItem.rightBarButtonItem = nil }
+    let paste = (String(localized: "app.pairScan.pasteCode", defaultValue: "Paste code"), Lucide.clipboard)
+    let scan = (String(localized: "app.pairScan.scanCode", defaultValue: "Scan code"), Lucide.qrCode)
+    func offer(_ button: UIButton, _ label: (String, Lucide?)?) {
+      button.isHidden = label == nil
+      guard let label else { return }
+      button.configuration?.title = label.0
+      button.configuration?.image = label.1?.image(size: 18, strokeWidth: 2)
+    }
     switch phase {
     case .scanning:
-      messageLabel.text = String(
-        localized: "app.pairScan.cameraPermissionDescription",
-        defaultValue: "Scan the QR code shown by Orca on your desktop, or paste the pairing code")
-      messageLabel.textColor = Palette.textSecondary
-      spinner.stopAnimating()
-      primary.isHidden = true
-      paste.isHidden = false
-    case .cameraUnavailable:
-      titleLabel.text = String(localized: "app.pairScan.cameraDisabledTitle", defaultValue: "Camera Access Disabled")
-      messageLabel.text = String(
-        localized: "app.pairScan.cameraDisabledDescription",
-        defaultValue: "Enable camera access in Settings, or paste the pairing code")
-      messageLabel.textColor = Palette.textSecondary
-      spinner.stopAnimating()
-      primary.isHidden = false
-      primary.configuration?.title = String(localized: "app.pairScan.openSettings", defaultValue: "Open Settings")
-      primary.configuration?.image = nil
-      primary.removeTarget(nil, action: nil, for: .allEvents)
-      primary.addAction(
-        UIAction { _ in
-          if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-        }, for: .primaryActionTriggered)
+      message = String(localized: "app.pairScan.pointAtCode", defaultValue: "Point at the code in Orca on your computer")
+      offer(primary, nil)
+      offer(secondary, paste)
+      secondaryAction = { [weak self] in self?.pasteCode() }
+    case .cameraOff(let canAsk):
+      heading = String(localized: "app.pairScan.cameraOff", defaultValue: "Camera is off")
+      message = String(
+        localized: "app.pairScan.allowCameraOrPaste", defaultValue: "Allow the camera to scan, or paste the code.")
+      symbol = (.qrCode, Palette.textMuted)
+      offer(
+        primary,
+        (
+          canAsk
+            ? String(localized: "app.pairScan.allowCamera", defaultValue: "Allow camera")
+            : String(localized: "app.pairScan.openSettings", defaultValue: "Open Settings"), nil
+        ))
+      offer(secondary, paste)
+      primaryAction = { [weak self] in
+        if canAsk {
+          self?.askForCamera()
+        } else if let url = URL(string: UIApplication.openSettingsURLString) {
+          UIApplication.shared.open(url)
+        }
+      }
+      secondaryAction = { [weak self] in self?.pasteCode() }
     case .connecting:
-      messageLabel.text = String(localized: "app.pairScan.connecting", defaultValue: "Connecting…")
-      messageLabel.textColor = Palette.textSecondary
+      message = String(localized: "app.pairScan.connecting", defaultValue: "Connecting…")
       spinner.startAnimating()
-      primary.isHidden = true
-      paste.isHidden = true
-    case .failed(let message):
-      messageLabel.text = message
-      messageLabel.textColor = Palette.statusRed
-      spinner.stopAnimating()
-      primary.isHidden = false
-      paste.isHidden = false
-      primary.configuration?.title = String(localized: "app.pairScan.tryAgain", defaultValue: "Try Again")
-      primary.configuration?.image = nil
-      primary.removeTarget(nil, action: nil, for: .allEvents)
-      primary.addAction(
-        UIAction { [weak self] _ in
-          self?.handledCode = false
-          self?.phase = .scanning
-        }, for: .primaryActionTriggered)
+      offer(primary, nil)
+      offer(secondary, nil)
+    case .paired:
+      symbol = (.circleCheck, Palette.statusGreen)
+      message = String(localized: "connection.connectionHealth.connected", defaultValue: "Connected")
+      offer(primary, nil)
+      offer(secondary, nil)
+    case .failed(let reason):
+      heading = String(localized: "app.pairScan.couldNotPair", defaultValue: "Couldn’t pair")
+      message = reason
+      symbol = (.circleAlert, Palette.statusRed)
+      let again: () -> Void = { [weak self] in self?.scanAgain() }
+      let pasting: () -> Void = { [weak self] in self?.pasteCode() }
+      offer(primary, (String(localized: "app.pairScan.retry", defaultValue: "Try again"), nil))
+      offer(secondary, source == .camera ? paste : scan)
+      primaryAction = source == .camera ? again : pasting
+      secondaryAction = source == .camera ? pasting : again
+      UIAccessibility.post(notification: .screenChanged, argument: titleLabel)
+    }
+    titleLabel.text = heading
+    titleLabel.isHidden = heading == nil
+    messageLabel.text = message
+    mark.isHidden = symbol == nil
+    mark.image = symbol?.0.image(size: 56, strokeWidth: 1.5)
+    mark.tintColor = symbol?.1
+  }
+
+  private func scanAgain() {
+    source = .camera
+    startCamera()
+  }
+
+  // MARK: Camera
+
+  private func startCamera() {
+    switch AVCaptureDevice.authorizationStatus(for: .video) {
+    case .notDetermined: askForCamera()
+    case .authorized: openCamera()
+    default: phase = .cameraOff(canAsk: false)
     }
   }
 
-  private func startCamera() {
+  private func askForCamera() {
     AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
       DispatchQueue.main.async {
         guard let self else { return }
-        guard granted, let device = AVCaptureDevice.default(for: .video),
-          let input = try? AVCaptureDeviceInput(device: device), self.capture.canAddInput(input)
-        else {
-          self.phase = .cameraUnavailable
-          return
+        switch self.phase {
+        case .connecting, .paired: return
+        default: granted ? self.openCamera() : (self.phase = .cameraOff(canAsk: false))
         }
-        self.capture.addInput(input)
-        let output = AVCaptureMetadataOutput()
-        guard self.capture.canAddOutput(output) else {
-          self.phase = .cameraUnavailable
-          return
-        }
-        self.capture.addOutput(output)
-        output.setMetadataObjectsDelegate(self, queue: .main)
-        output.metadataObjectTypes = [.qr]
-        let layer = AVCaptureVideoPreviewLayer(session: self.capture)
-        layer.videoGravity = .resizeAspectFill
-        layer.frame = self.preview.bounds
-        self.preview.layer.insertSublayer(layer, at: 0)
-        self.previewLayer = layer
-        let capture = self.capture
-        DispatchQueue.global(qos: .userInitiated).async { capture.startRunning() }
       }
     }
   }
 
-  private func askForCode() {
+  private func openCamera() {
+    if previewLayer == nil {
+      let output = AVCaptureMetadataOutput()
+      guard let device = AVCaptureDevice.default(for: .video), let input = try? AVCaptureDeviceInput(device: device),
+        capture.canAddInput(input), capture.canAddOutput(output)
+      else {
+        phase = .cameraOff(canAsk: false)
+        return
+      }
+      capture.addInput(input)
+      capture.addOutput(output)
+      output.setMetadataObjectsDelegate(self, queue: .main)
+      output.metadataObjectTypes = [.qr]
+      let layer = AVCaptureVideoPreviewLayer(session: capture)
+      layer.videoGravity = .resizeAspectFill
+      layer.frame = preview.bounds
+      preview.layer.insertSublayer(layer, at: 0)
+      previewLayer = layer
+    }
+    phase = .scanning
+    runCamera(true)
+  }
+
+  private func runCamera(_ on: Bool) {
+    let capture = capture
+    captureQueue.async {
+      if on, !capture.isRunning { capture.startRunning() } else if !on, capture.isRunning { capture.stopRunning() }
+    }
+  }
+
+  // MARK: Codes
+
+  private func pasteCode() {
+    runCamera(false)
+    Self.askForCode(
+      over: self,
+      invalid: { [weak self] in
+        self?.source = .paste
+        self?.phase = .failed(Self.invalidCode)
+      },
+      cancelled: { [weak self] in if self?.phase == .scanning { self?.runCamera(true) } },
+      then: { [weak self] offer in
+        self?.source = .paste
+        self?.pair(offer)
+      })
+  }
+
+  private static var invalidCode: String {
+    String(
+      localized: "app.pairScan.invalidPairingCode",
+      defaultValue: "Not a valid pairing code — copy it from your computer and paste again")
+  }
+
+  /// Asks for a pasted code. Without `invalid`, a wrong one is asked for again with the reason.
+  static func askForCode(
+    over controller: UIViewController, message: String? = nil, invalid: (() -> Void)? = nil, cancelled: (() -> Void)? = nil,
+    then: @escaping (PairingOffer) -> Void
+  ) {
     let alert = UIAlertController(
       title: String(localized: "app.pairScan.pasteCodeTitle", defaultValue: "Paste pairing code"),
-      message: String(
-        localized: "app.pairScan.pasteCodeMessage", defaultValue: "Copy the code shown under the QR code on your computer"),
+      message: message
+        ?? String(
+          localized: "app.pairScan.pasteCodeMessage", defaultValue: "Copy the code shown under the QR on your computer."),
       preferredStyle: .alert)
     alert.addTextField { field in
       field.placeholder = String(
-        localized: "app.pairScan.pasteCodePlaceholder", defaultValue: "orca://pair?code=... or paste code")
+        localized: "app.pairScan.pasteCodePlaceholder", defaultValue: "orca://pair?code=... or paste the code")
       field.autocapitalizationType = .none
       field.autocorrectionType = .no
       field.clearButtonMode = .whileEditing
-      if let clip = UIPasteboard.general.string, PairingCode.parse(clip) != nil { field.text = clip }
     }
-    alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
     alert.addAction(
-      UIAlertAction(title: String(localized: "common.save", defaultValue: "Save"), style: .default) { [weak self, weak alert] _ in
-        let text = alert?.textFields?.first?.text ?? ""
-        guard let offer = PairingCode.parse(text) else {
-          self?.phase = .failed(
-            String(
-              localized: "app.pairScan.invalidPairingCode",
-              defaultValue: "Invalid pairing code. Copy it from your computer and paste again"))
-          return
-        }
-        self?.pair(offer)
-      })
-    present(alert, animated: true)
+      UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel) { _ in cancelled?() })
+    let pair = UIAlertAction(title: String(localized: "app.pairConfirm.pairButton", defaultValue: "Pair"), style: .default) {
+      [weak controller, weak alert] _ in
+      if let offer = PairingCode.parse(alert?.textFields?.first?.text ?? "") {
+        then(offer)
+      } else if let invalid {
+        invalid()
+      } else if let controller {
+        askForCode(over: controller, message: invalidCode, then: then)
+      }
+    }
+    alert.addAction(pair)
+    alert.preferredAction = pair
+    controller.present(alert, animated: true)
   }
 
   private func pair(_ offer: PairingOffer) {
+    runCamera(false)
     phase = .connecting
-    Task {
-      do {
-        _ = try await AppModel.shared.pair(offer)
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        dismiss(animated: true)
-      } catch PairingError.rejected {
-        UINotificationFeedbackGenerator().notificationOccurred(.error)
-        phase = .failed(
-          String(
-            localized: "app.pairScan.codeNoLongerValid",
-            defaultValue:
-              "This pairing code expired, was used, or was replaced. Show a new code on your computer and scan again."))
-      } catch {
-        UINotificationFeedbackGenerator().notificationOccurred(.error)
-        phase = .failed(
-          String(
-            format: String(localized: "app.pairScan.pairingFailed", defaultValue: "Pairing failed: %1$@"),
-            error.localizedDescription))
+    let format = String(localized: "app.pairScan.pairingFailed", defaultValue: "Pairing failed: %1$@")
+    attempt.start(offer, failureFormat: format) { [weak self] result in
+      guard let self else { return }
+      switch result {
+      case .success(let host):
+        self.phase = .paired
+        self.finishPairing(with: host)
+      case .failure(let failure):
+        self.phase = .failed(failure.message)
       }
     }
   }
@@ -323,16 +387,22 @@ extension PairingViewController: AVCaptureMetadataOutputObjectsDelegate {
   func metadataOutput(
     _ output: AVCaptureMetadataOutput, didOutput metadataObjects: [AVMetadataObject], from connection: AVCaptureConnection
   ) {
-    guard !handledCode, phase == .scanning,
+    guard phase == .scanning, presentedViewController == nil,
       let value = (metadataObjects.first as? AVMetadataMachineReadableCodeObject)?.stringValue
     else { return }
-    guard let offer = PairingCode.parse(value) else {
-      handledCode = true
-      phase = .failed(String(localized: "app.pairScan.invalidQrCode", defaultValue: "Invalid Orca QR code"))
-      return
+    source = .camera
+    if let offer = PairingCode.parse(value) {
+      Haptics.select()
+      pair(offer)
+    } else {
+      runCamera(false)
+      UINotificationFeedbackGenerator().notificationOccurred(.error)
+      phase = .failed(
+        PairingCode.isInstallLink(value)
+          ? String(
+            localized: "app.pairScan.downloadCodeScanned",
+            defaultValue: "That’s the download code. Scan the pairing code in Settings → Mobile on your computer.")
+          : String(localized: "app.pairScan.invalidQrCode", defaultValue: "Not a valid Orca QR code"))
     }
-    handledCode = true
-    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-    pair(offer)
   }
 }

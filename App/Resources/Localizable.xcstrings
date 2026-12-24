@@ -5220,6 +5220,29 @@
         }
       }
     },
+    "app.pairConfirm.addressLabel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Address"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地址"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位址"
+          }
+        }
+      }
+    },
     "app.pairConfirm.backToHome": {
       "extractionState": "manual",
       "localizations": {
@@ -5312,6 +5335,52 @@
         }
       }
     },
+    "app.pairConfirm.keyFingerprintLabel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key fingerprint"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密钥指纹"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "金鑰指紋"
+          }
+        }
+      }
+    },
+    "app.pairConfirm.onlyYourOwn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only pair with a computer you trust."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只与你信任的电脑配对"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請只與你信任的電腦配對。"
+          }
+        }
+      }
+    },
     "app.pairConfirm.pairButton": {
       "extractionState": "manual",
       "localizations": {
@@ -5331,6 +5400,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "配對"
+          }
+        }
+      }
+    },
+    "app.pairConfirm.pairThisComputer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pair with this computer?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要与这台电脑配对吗？"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要與這台電腦配對嗎？"
           }
         }
       }
@@ -5404,6 +5496,52 @@
         }
       }
     },
+    "app.pairScan.allowCamera": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow camera"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许使用相机"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允許使用相機"
+          }
+        }
+      }
+    },
+    "app.pairScan.allowCameraOrPaste": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow the camera to scan, or paste the code."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许使用相机扫描，或粘贴配对码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請允許使用相機掃描，或貼上配對碼。"
+          }
+        }
+      }
+    },
     "app.pairScan.cameraDisabledDescription": {
       "extractionState": "manual",
       "localizations": {
@@ -5446,6 +5584,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "相機存取權限已停用"
+          }
+        }
+      }
+    },
+    "app.pairScan.cameraOff": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Camera is off"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相机已关闭"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相機已關閉"
           }
         }
       }
@@ -5538,6 +5699,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "連線中…"
+          }
+        }
+      }
+    },
+    "app.pairScan.couldNotPair": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t pair"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法配对"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法配對"
+          }
+        }
+      }
+    },
+    "app.pairScan.downloadCodeScanned": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That’s the download code. Scan the pairing code in Settings → Mobile on your computer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这是下载码。请扫描电脑上“设置” → “移动端”中的配对码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這是下載用的 QR Code。請掃描電腦上「設定」→「行動版」中的配對 QR Code。"
           }
         }
       }
@@ -5726,6 +5933,29 @@
         }
       }
     },
+    "app.pairScan.pasteCode": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste code"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "粘贴配对码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "貼上配對碼"
+          }
+        }
+      }
+    },
     "app.pairScan.pasteCodeMessage": {
       "extractionState": "manual",
       "localizations": {
@@ -5841,6 +6071,52 @@
         }
       }
     },
+    "app.pairScan.pointAtCode": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point at the code in Orca on your computer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将相机对准电脑上 Orca 中的二维码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "對準電腦上 Orca 顯示的 QR Code"
+          }
+        }
+      }
+    },
+    "app.pairScan.retry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重試"
+          }
+        }
+      }
+    },
     "app.pairScan.runtimeAccessLink": {
       "extractionState": "manual",
       "localizations": {
@@ -5854,6 +6130,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "此链接适用于其他 Orca 应用。请扫描电脑上“设置” → “移动端”中的二维码，或在服务器上运行 orca pair --mobile"
+          }
+        }
+      }
+    },
+    "app.pairScan.scanCode": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan code"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描二维码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "掃描 QR Code"
           }
         }
       }
@@ -5923,6 +6222,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "重試"
+          }
+        }
+      }
+    },
+    "app.pairing.codeExpired": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This code expired or was already used. Show a new one on your computer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此配对码已过期或已被使用，请在电脑上显示新的配对码"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此配對碼已過期或已被使用。請在電腦上顯示新的配對碼。"
+          }
+        }
+      }
+    },
+    "app.pairing.connectTimedOut": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your computer didn’t answer in %1$@ seconds."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的电脑在 %1$@ 秒内没有响应"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的電腦在 %1$@ 秒內沒有回應。"
           }
         }
       }
@@ -83482,6 +83827,29 @@
         }
       }
     },
+    "diagnostics.troubleshootView.connectionLog": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection log"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連線記錄"
+          }
+        }
+      }
+    },
     "diagnostics.troubleshootView.runAgain": {
       "extractionState": "manual",
       "localizations": {
@@ -88798,6 +89166,29 @@
         }
       }
     },
+    "home.emptyState.connectComputer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect your computer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接你的电脑"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連線至你的電腦"
+          }
+        }
+      }
+    },
     "home.emptyState.connectedDescription": {
       "extractionState": "manual",
       "localizations": {
@@ -88909,6 +89300,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "開啟 Orca 桌面版"
+          }
+        }
+      }
+    },
+    "home.emptyState.openSettingsMobile": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Orca on your computer, then Settings → Mobile."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在电脑上打开 Orca，然后前往“设置” → “移动端”"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在電腦上開啟 Orca，然後前往「設定」→「行動版」。"
           }
         }
       }
@@ -96184,6 +96598,29 @@
         }
       }
     },
+    "onboarding.onboardingPage.notificationsLine": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca’s push service tells this phone when an agent finishes or needs you while your computer is idle."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电脑空闲时，如果智能体已完成或需要你处理，Orca 的推送服务会通知这部手机"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "電腦閒置時，若代理程式完成工作或需要你，Orca 的推播服務會通知此手機。"
+          }
+        }
+      }
+    },
     "onboarding.onboardingPage.notificationsTitle": {
       "extractionState": "manual",
       "localizations": {
@@ -96272,6 +96709,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "選擇在此裝置上以終端機或聊天介面開啟支援此功能的代理程式工作階段。長按工作階段分頁可切換檢視方式，也可隨時在「設定」→「聊天介面」中變更預設值。"
+          }
+        }
+      }
+    },
+    "onboarding.onboardingPage.sessionViewLine": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can change this any time in Settings → Chat."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你可以随时在“设置” → “聊天”中更改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你可以隨時在「設定」→「聊天」中變更此設定。"
           }
         }
       }

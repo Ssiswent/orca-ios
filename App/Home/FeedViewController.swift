@@ -39,7 +39,11 @@ final class FeedViewController: UIViewController {
     collection.pin(to: view)
     view.addSubview(empty)
     empty.pin(to: view)
-    empty.onPairDesktop = { [weak self] in self?.pairDesktop() }
+    empty.onScan = { [weak self] in self?.pairDesktop() }
+    empty.onPaste = { [weak self] in
+      guard let self else { return }
+      PairingViewController.askForCode(over: self) { [weak self] offer in self?.pairDesktop(offer) }
+    }
     configureDataSource()
   }
 
@@ -207,8 +211,8 @@ final class FeedViewController: UIViewController {
     return background
   }
 
-  private func pairDesktop() {
-    let pairing = PairingViewController()
+  private func pairDesktop(_ offer: PairingOffer? = nil) {
+    let pairing = PairingViewController(offer: offer)
     present(UINavigationController(rootViewController: pairing), animated: true)
   }
 

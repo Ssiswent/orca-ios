@@ -69,6 +69,23 @@ public enum PairingCode {
     return decode(trimmed, now: now)
   }
 
+  /// Whether the text is one of the download links Orca shows as a QR code (pairing-scan-error-message.ts).
+  public static func isInstallLink(_ text: String) -> Bool {
+    guard let url = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+      url.scheme?.lowercased() == "https", url.port == nil || url.port == 443
+    else { return false }
+    let path = url.path.hasSuffix("/") ? String(url.path.dropLast()) : url.path
+    switch url.host?.lowercased() {
+    case "apps.apple.com": return path.wholeMatch(of: #/\/(?:[a-z]{2}\/)?app\/(?:[^\/]+\/)?id6766130217/#) != nil
+    // onorca.dev: desktops released before the move to orca.dev show the old host.
+    case "orca.dev", "www.orca.dev", "onorca.dev", "www.onorca.dev": return path == "/download/android"
+    case "testflight.apple.com": return path == "/join/YjeGMQBA"
+    case "github.com":
+      return path.wholeMatch(of: #/\/stablyai\/orca\/releases\/download\/mobile-android-v[^\/]+\/app-release\.apk/#) != nil
+    default: return false
+    }
+  }
+
   /// The code of an `orca://pair?code=…` or `orca://pair#…` link.
   public static func extractCode(fromURL url: String) -> String? {
     guard url.count <= inputMaxCharacters else {

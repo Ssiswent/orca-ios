@@ -113,17 +113,18 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     AppModel.shared.becameActive()
   }
 
-  /// orca://pair?code=… pairs straight away, as the official deep link does; orca://open?host=&worktree=
+  /// orca://pair?code=… asks before pairing; orca://open?host=&worktree=
   /// (a tapped Live Activity) opens that workspace's session.
   private func open(_ url: URL) {
     if url.host == "open" {
       openWorkspace(url)
       return
     }
-    guard let offer = PairingCode.parse(url.absoluteString), let root = window?.rootViewController else { return }
-    let pairing = PairingViewController(offer: offer)
-    let presenter = root.presentedViewController ?? root
-    presenter.present(UINavigationController(rootViewController: pairing), animated: true)
+    guard url.host == "pair", let root = window?.rootViewController else { return }
+    var presenter = root
+    while let next = presenter.presentedViewController, !next.isBeingDismissed { presenter = next }
+    let confirm = PairConfirmViewController(link: url.absoluteString)
+    presenter.present(UINavigationController(rootViewController: confirm), animated: true)
   }
 
   private func openWorkspace(_ url: URL, attempt: Int = 0) {

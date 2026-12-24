@@ -301,6 +301,11 @@ final class PushCenter: NSObject {
 
   // MARK: Registration
 
+  /// While pairing is on screen its own page asks about alerts, so registering must not raise the system's question.
+  var holdsPermissionPrompt = false {
+    didSet { if oldValue, !holdsPermissionPrompt { scheduleRegistration() } }
+  }
+
   private func settingsChanged() {
     sent = [:]
     if Settings.current.enabled { registrations.turnOn() } else { registrations.turnOff() }
@@ -322,7 +327,7 @@ final class PushCenter: NSObject {
     guard let model, !model.hosts.isEmpty else { return }
     let settings = Settings.current
     if settings.enabled, deviceToken == nil {
-      guard await requestPermissionIfNeeded() else { return }
+      guard !holdsPermissionPrompt, await requestPermissionIfNeeded() else { return }
       UIApplication.shared.registerForRemoteNotifications()
       return
     }

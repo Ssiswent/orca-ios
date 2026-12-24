@@ -176,7 +176,7 @@ final class NetworkDiagnosticsViewController: UIViewController {
     emptyLabel.isHidden = !shownEntries.isEmpty
     guard let base = shownEntries.first?.date else { return }
     for entry in shownEntries {
-      logRows.addArrangedSubview(LogRow(entry: entry, base: base))
+      logRows.addArrangedSubview(ConnectionLogRow(entry: entry, base: base))
     }
   }
 
@@ -365,7 +365,7 @@ final class NetworkDiagnosticsViewController: UIViewController {
 }
 
 /// One event (ConnectionLog row): seconds since the first, the level's glyph, the message in its colour, the detail under it.
-private final class LogRow: UIStackView {
+final class ConnectionLogRow: UIStackView {
   init(entry: ConnectionLogEntry, base: Date) {
     super.init(frame: .zero)
     let color: UIColor =
