@@ -1239,18 +1239,32 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     navigationController?.pushViewController(
       GitDiffViewController(
         session: session, worktreeId: worktreeId, items: (section?.entries ?? []).filter(\.canOpen).map(GitDiffItem.change),
-        open: .change(entry)), animated: true)
+        open: .change(entry), pullRequest: prController), animated: true)
   }
 
-  private func open(_ file: GitChangedFile) {
+  private func open(_ file: GitChangedFile, line: Int? = nil) {
     guard let compare = branchCompare, compare.canOpenFiles else { return }
     navigationController?.pushViewController(
       GitDiffViewController(
         session: session, worktreeId: worktreeId, items: compare.files.map(GitDiffItem.branch), open: .branch(file),
-        comparison: .branch(compare)), animated: true)
+        comparison: .branch(compare), pullRequest: prController, line: line), animated: true)
   }
 
   // MARK: Pull request
+
+  private func openPullRequestComments() {
+    push { controller in
+      PullRequestCommentsViewController(controller: controller) { [weak self] path, line in
+        guard let self else { return }
+        guard let file = branchCompare?.files.first(where: { $0.path == path }), branchCompare?.canOpenFiles == true else {
+          return Toast.shared.show(
+            String(localized: "session.diffReviewLoaders.committedDiffUnavailable", defaultValue: "Committed diff is unavailable"),
+            kind: .error)
+        }
+        open(file, line: line)
+      }
+    }
+  }
 
   /// The PR segment (MobilePrTabBody): the branch's PR with its gates, changes and description, or the empty state.
   private func buildPullRequest() {
@@ -1259,7 +1273,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     PullRequestTabContent(
       controller: prController, branch: status?.branch, commitsAhead: ahead,
       openChecks: { [weak self] in self?.push { PullRequestChecksViewController(controller: $0) } },
-      openComments: { [weak self] in self?.push { PullRequestCommentsViewController(controller: $0) } },
+      openComments: { [weak self] in self?.openPullRequestComments() },
       openReviewers: { [weak self] in self?.push { PullRequestReviewersViewController(controller: $0) } },
       openChanges: { [weak self] in self?.selectTab(.changes) },
       editDescription: { [weak self] in self?.editDescription() },

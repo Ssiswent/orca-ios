@@ -21,6 +21,8 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
   public var isPinned: Bool
   /// For terminal tabs running an agent CLI.
   public var launchAgent: String?
+  /// The agent at work in a terminal tab; nil once it has finished and left a shell behind.
+  public private(set) var runningAgent: String?
   public private(set) var terminalChat: TerminalChatSource?
   public private(set) var prefersTerminalChat = false
   private var terminalAgentReported = false
@@ -51,6 +53,8 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
     case "terminal":
       kind = .terminal(handle: json["terminal"]?.stringValue)
       terminalChat = TerminalChatSource(tab: json)
+      let left = json["agentStatus"]?["state"]?.stringValue == "done" && Self.shells.contains(fallbackTitle.lowercased())
+      runningAgent = left ? nil : json["agentStatus"]?["agentType"]?.stringValue ?? launchAgent
       parentTabId = json["parentTabId"]?.stringValue
       conversation = TerminalConversation(tab: json)
       prefersTerminalChat = json["viewMode"]?.stringValue == "chat"
@@ -81,6 +85,8 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
       title = fallbackTitle
     }
   }
+
+  private static let shells: Set = ["bash", "zsh", "sh", "fish", "dash", "ksh", "csh", "tcsh", "nu", "pwsh", "powershell", "cmd"]
 
   public var terminalHandle: String? {
     if case .terminal(let handle) = kind {

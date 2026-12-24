@@ -20,6 +20,8 @@ public struct GitStatusEntry: Sendable, Equatable, Hashable {
   public var submodule: Submodule?
   public var added: Int?
   public var removed: Int?
+  /// The staged blob; restaging changes it even when the line counts stay.
+  public var indexOid: String?
 
   /// What changed in a submodule's row: its commit, or only files inside it.
   public struct Submodule: Sendable, Equatable, Hashable {
@@ -53,6 +55,7 @@ public struct GitStatusEntry: Sendable, Equatable, Hashable {
     }
     added = json["added"]?.intValue
     removed = json["removed"]?.intValue
+    indexOid = json["indexOid"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
   }
 
   /// Pinned to the Conflicts section, as desktop pins them.
@@ -150,18 +153,33 @@ public struct GitLocalBranches: Sendable, Equatable {
 /// `git.diff` for one file: both sides, or why there is no text to show.
 public enum GitFileDiff: Sendable, Equatable {
   case text(original: String, modified: String)
+  case image(Data)
   case binary
   case tooLarge
+  /// Deleted, and nothing left to read.
+  case deleted
 
   init(_ result: JSONValue) {
     switch result["kind"]?.stringValue {
+    case "text" where result["largeDiffRenderLimit"]?["limited"]?.boolValue == true:
+      self = .tooLarge
     case "text":
       self = .text(
         original: result["originalContent"]?.stringValue ?? "", modified: result["modifiedContent"]?.stringValue ?? "")
     case "too-large":
       self = .tooLarge
     default:
-      self = result["tooLarge"]?.boolValue == true ? .tooLarge : .binary
+      if result["tooLarge"]?.boolValue == true {
+        self = .tooLarge
+        return
+      }
+      // A deleted image has only its original side.
+      let content = [result["modifiedContent"], result["originalContent"]].compactMap { $0?.stringValue }.first { !$0.isEmpty }
+      if result["isImage"]?.boolValue == true, let data = content.flatMap({ Data(base64Encoded: $0) }) {
+        self = .image(data)
+      } else {
+        self = .binary
+      }
     }
   }
 }
@@ -230,7 +248,11 @@ extension HostAPI {
     let staged = entry.area == .staged
     var params: [String: JSONValue] = ["filePath": .string(entry.path), "staged": .bool(staged)]
     if staged, let oldPath = entry.oldPath { params["oldPath"] = .string(oldPath) }
-    return GitFileDiff(try await connection.request("git.diff", gitParams(worktreeId, params)))
+    do {
+      return try await readDiff("git.diff", gitParams(worktreeId, params))
+    } catch let error as RPCError where entry.status == "deleted" && !error.isUnsupportedMethod {
+      return .deleted
+    }
   }
 
   /// One file as the branch changed it, from the merge base to its head (`git.branchDiff`).
@@ -243,8 +265,15 @@ extension HostAPI {
     if let oid = compare.mergeBase { range["mergeBase"] = .string(oid) }
     var params: [String: JSONValue] = ["filePath": .string(file.path), "compare": .object(range)]
     if let oldPath = file.oldPath { params["oldPath"] = .string(oldPath) }
-    return GitFileDiff(
-      try await connection.request("git.branchDiff", gitParams(worktreeId, params), timeout: .seconds(60)))
+    return try await readDiff("git.branchDiff", gitParams(worktreeId, params))
+  }
+
+  private func readDiff(_ method: String, _ params: JSONValue) async throws -> GitFileDiff {
+    do {
+      return GitFileDiff(try await connection.request(method, params, timeout: .seconds(60)))
+    } catch let error as RPCError where error.code == "diff_too_large" {
+      return .tooLarge
+    }
   }
 
   /// One file as a commit changed it (`git.commitDiff`).
@@ -256,8 +285,7 @@ extension HostAPI {
       "parentOid": parentId.map(JSONValue.string) ?? .null,
     ]
     if let oldPath = file.oldPath { params["oldPath"] = .string(oldPath) }
-    return GitFileDiff(
-      try await connection.request("git.commitDiff", gitParams(worktreeId, params), timeout: .seconds(60)))
+    return try await readDiff("git.commitDiff", gitParams(worktreeId, params))
   }
 
   /// Settles one conflicted file (`git.resolveConflict`).

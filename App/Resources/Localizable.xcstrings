@@ -71760,6 +71760,29 @@
         }
       }
     },
+    "components.diffReviewDrawers.anAgentInWorkspace": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent in this workspace"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此工作区中的智能体"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此工作區中的代理程式"
+          }
+        }
+      }
+    },
     "components.diffReviewDrawers.cancelNote": {
       "extractionState": "manual",
       "localizations": {
@@ -71997,6 +72020,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "檔案備註"
+          }
+        }
+      }
+    },
+    "components.diffReviewDrawers.gitHubOnPr": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub, on PR #%1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 上的 PR #%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 的 PR #%1$@"
           }
         }
       }
@@ -72248,6 +72294,29 @@
         }
       }
     },
+    "components.diffReviewDrawers.send": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "傳送"
+          }
+        }
+      }
+    },
     "components.diffReviewDrawers.sendNotes": {
       "extractionState": "manual",
       "localizations": {
@@ -72290,6 +72359,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "將備註傳送給代理程式"
+          }
+        }
+      }
+    },
+    "components.diffReviewDrawers.sendTo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送到"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "傳送至"
           }
         }
       }
@@ -72795,6 +72887,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 已查看"
+          }
+        }
+      }
+    },
+    "components.diffReviewFooter.clearSelection": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear selection"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除选择"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除選取"
+          }
+        }
+      }
+    },
+    "components.diffReviewFooter.commentOnLine": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comment on line %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "评论第 %1$@ 行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在第 %1$@ 行留言"
+          }
+        }
+      }
+    },
+    "components.diffReviewFooter.commentOnLines": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comment on lines %1$@–%2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "评论第 %1$@–%2$@ 行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在第 %1$@–%2$@ 行留言"
           }
         }
       }
@@ -126658,6 +126819,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "無法取得審查狀態"
+          }
+        }
+      }
+    },
+    "sourceControl.diff.noFinalNewline": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No newline at end of file"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件末尾没有换行符"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檔案結尾沒有換行符號"
           }
         }
       }

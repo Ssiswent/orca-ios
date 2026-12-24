@@ -399,6 +399,10 @@ public struct PullRequestFile: Sendable, Equatable {
   public var additions: Int
   public var deletions: Int
   public var viewed: Bool
+  /// The host reported GitHub's own viewed state for it, so marking it goes to GitHub.
+  public var hasViewedState: Bool
+  /// New-side lines GitHub takes a comment on: those inside the diff's hunks.
+  public var commentableLines: Set<Int>
 
   init?(_ json: JSONValue) {
     guard let path = json["path"]?.stringValue, !path.isEmpty else { return nil }
@@ -406,6 +410,8 @@ public struct PullRequestFile: Sendable, Equatable {
     additions = json["additions"]?.intValue ?? 0
     deletions = json["deletions"]?.intValue ?? 0
     viewed = json["viewerViewedState"]?.stringValue == "VIEWED"
+    hasViewedState = json["viewerViewedState"]?.stringValue != nil
+    commentableLines = Set((json["reviewCommentLineNumbers"]?.arrayValue ?? []).compactMap(\.intValue))
   }
 }
 
@@ -423,6 +429,9 @@ public struct PullRequestDetails: Sendable, Equatable {
   public var comments: [PullRequestComment]
   /// Nil from a host that sends no file list, or could not list them; the changes card then stays hidden.
   public var files: [PullRequestFile]?
+  public var headSha: String?
+  /// GitHub's node id, which marking a file viewed needs.
+  public var pullRequestId: String?
 
   init?(_ json: JSONValue) {
     guard let item = json["item"], item["number"]?.intValue != nil else { return nil }
@@ -439,6 +448,8 @@ public struct PullRequestDetails: Sendable, Equatable {
     files =
       json["filesUnavailable"]?.boolValue == true
       ? nil : json["files"]?.arrayValue.map { $0.compactMap(PullRequestFile.init) }
+    headSha = json["headSha"]?.stringValue
+    pullRequestId = json["pullRequestId"]?.stringValue
   }
 
   /// Requested reviewers, then everyone who reviewed, once each (pr-reviewer-display.ts).
@@ -750,6 +761,28 @@ extension HostAPI {
     try await prMutation(
       "github.addIssueComment",
       prParams(worktreeId, ["number": .number(Double(pr.number)), "body": .string(body), "type": "pr"], prRepo: pr.prRepo))
+  }
+
+  /// A new review thread on the PR's lines (`github.addPRReviewComment`).
+  public func addPullRequestLineComment(
+    worktreeId: String, pr: PullRequestInfo, headSha: String, path: String, lines: ClosedRange<Int>, body: String
+  ) async throws {
+    var params: [String: JSONValue] = [
+      "prNumber": .number(Double(pr.number)), "commitId": .string(headSha), "path": .string(path),
+      "line": .number(Double(lines.upperBound)), "body": .string(body),
+    ]
+    if lines.lowerBound < lines.upperBound { params["startLine"] = .number(Double(lines.lowerBound)) }
+    try await prMutation("github.addPRReviewComment", prParams(worktreeId, params, prRepo: pr.prRepo))
+  }
+
+  public func setPullRequestFileViewed(
+    worktreeId: String, pr: PullRequestInfo, pullRequestId: String, path: String, viewed: Bool
+  ) async throws {
+    try await prConfirmation(
+      "github.setPRFileViewed",
+      prParams(
+        worktreeId, ["pullRequestId": .string(pullRequestId), "path": .string(path), "viewed": .bool(viewed)], prRepo: pr.prRepo),
+      unconfirmed: "Failed to update viewed state.")
   }
 
   /// A reply in a review thread (`github.addPRReviewCommentReply`).

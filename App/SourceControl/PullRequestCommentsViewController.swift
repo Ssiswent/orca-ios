@@ -15,9 +15,14 @@ final class PullRequestCommentsViewController: UIViewController {
   private var filter: Filter?
   private var hideBots = false
   private var showResolved = false
+  /// Only this thread, as opened from a line of the diff.
+  private let thread: String?
+  private let openInDiff: ((String, Int?) -> Void)?
 
-  init(controller: PullRequestController) {
+  init(controller: PullRequestController, thread: String? = nil, openInDiff: ((String, Int?) -> Void)? = nil) {
     self.controller = controller
+    self.thread = thread
+    self.openInDiff = openInDiff
     super.init(nibName: nil, bundle: nil)
   }
 
@@ -26,7 +31,10 @@ final class PullRequestCommentsViewController: UIViewController {
   override func viewDidLoad() {
     super.viewDidLoad()
     view.backgroundColor = Palette.bgBase
-    title = String(localized: "pullRequest.commentsSection.title", defaultValue: "Comments")
+    title =
+      thread == nil
+      ? String(localized: "pullRequest.commentsSection.title", defaultValue: "Comments")
+      : String(localized: "pullRequest.screens.thread", defaultValue: "Thread")
     navigationItem.largeTitleDisplayMode = .never
     navigationItem.rightBarButtonItem = UIBarButtonItem(
       image: Lucide.listFilter.image(size: 20),
@@ -46,6 +54,7 @@ final class PullRequestCommentsViewController: UIViewController {
       ]))
     navigationItem.rightBarButtonItem?.accessibilityLabel = String(
       localized: "pullRequest.screens.filterComments", defaultValue: "Filter comments")
+    if thread != nil { navigationItem.rightBarButtonItem = nil }
 
     segments.addAction(
       UIAction { [weak self] _ in
@@ -92,7 +101,7 @@ final class PullRequestCommentsViewController: UIViewController {
     composeBar.subviews.forEach { $0.removeFromSuperview() }
     guard let pr = controller.pr else { return }
     navigationItem.subtitle = "#\(pr.number)"
-    if pr.isOpen { buildComposeBar(pr) }
+    if pr.isOpen, thread == nil { buildComposeBar(pr) }
     guard let details = controller.details else {
       if controller.detailsFailed {
         stack.addArrangedSubview(
@@ -107,6 +116,13 @@ final class PullRequestCommentsViewController: UIViewController {
       return
     }
     let groups = PullRequestCommentGroup.group(details.comments)
+    if let thread {
+      if let group = groups.first(where: { $0.id == thread }) { stack.addArrangedSubview(card(group, pr: pr)) }
+      if let error = controller.error {
+        stack.addArrangedSubview(TextLabel(error, size: 13, color: Palette.statusRed, lines: 0))
+      }
+      return
+    }
     let unresolved = groups.filter(\.isUnresolvedThread)
     let filter = filter ?? (unresolved.isEmpty ? .all : .unresolved)
     segments.removeAllSegments()
@@ -199,7 +215,19 @@ final class PullRequestCommentsViewController: UIViewController {
         root.line.map { "\(path):\($0)" } ?? path, size: Typography.metaSize, color: Palette.textSecondary)
       location.font = Typography.mono(Typography.metaSize)
       location.lineBreakMode = .byTruncatingHead
-      column.addArrangedSubview(location)
+      if let openInDiff, root.isOutdated != true {
+        var configuration = UIButton.Configuration.plain()
+        configuration.contentInsets = .zero
+        configuration.baseForegroundColor = Palette.accentBlue
+        configuration.titleLineBreakMode = .byTruncatingHead
+        configuration.attributedTitle = AttributedString(
+          location.text ?? path, attributes: AttributeContainer([.font: Typography.mono(Typography.metaSize)]))
+        let link = UIButton(configuration: configuration, primaryAction: UIAction { _ in openInDiff(path, root.line) })
+        link.contentHorizontalAlignment = .leading
+        column.addArrangedSubview(link)
+      } else {
+        column.addArrangedSubview(location)
+      }
     }
     let comments: [PullRequestComment] =
       switch group {
