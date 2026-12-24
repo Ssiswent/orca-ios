@@ -315,8 +315,13 @@ final class ChatViewController: UIViewController {
     }
   }
 
+  private var wasConnected = true
+
   override func updateProperties() {
     super.updateProperties()
+    let connected = model.host.map { $0.connectionState == .connected } ?? true
+    if connected, !wasConnected { imageLoader?.retryFailed() }
+    wasConnected = connected
     projection = ChatProjection(
       rows: model.rows, expanded: expanded, openThoughts: openThoughts, openRuns: openRuns, transcript: model.transcript,
       showsQuestionCalls: model.isTerminalChat, speaksUp: liveLineSpeaksUp, older: showsOlder, showsChanges: !isBotChat, root: rootPath)
@@ -1210,7 +1215,7 @@ final class ChatViewController: UIViewController {
     guard let loader = imageLoader else { return [] }
     return paths.map { path in
       if let image = loader.cached(path) { return .image(image) }
-      return .load { await loader.image(path) }
+      return .load { again in await loader.image(path, again: again) }
     }
   }
 
@@ -1223,22 +1228,58 @@ final class ChatViewController: UIViewController {
     attachments.filter { $0.kind == .image }.compactMap { UIImage(data: $0.data) }.map { .image($0) }
   }
 
-  /// Opens the viewer on one message's image, with every image in the chat to swipe through in order.
-  private func openImage(ownerId: String, index: Int) {
+  /// Opens the viewer on one picture, with every picture in the chat to swipe through in order.
+  func openImage(_ path: String, in ownerId: String? = nil) {
     var all: [ImageViewerController.Source] = []
-    var start = 0
-    for item in model.transcript.items {
-      guard case .message(let message) = item.body, message.role == "user" else { continue }
-      if item.id == ownerId { start = all.count + index }
-      all += imageSources(message.imagePaths)
+    var start: Int?
+    func add(_ paths: [String], _ owner: String) {
+      for one in paths {
+        if one == path, ownerId == nil ? start == nil : ownerId == owner { start = all.count }
+        all += imageSources([one])
+      }
     }
-    for send in model.pending {
-      if send.id == ownerId { start = all.count + index }
-      all += Self.localImages(send.attachments)
+    for item in model.transcript.items {
+      if let call = item.step {
+        add(ChatProjection.viewedImagePaths([call]), item.id)
+      } else if case .message(let message) = item.body {
+        add(message.imagePaths, item.id)
+        if message.role == "assistant" { add(Self.pictures(message.text), item.id) }
+      }
     }
     guard !all.isEmpty else { return }
-    present(ImageViewerController(sources: all, index: start), animated: true)
+    present(ImageViewerController(sources: all, index: start ?? 0), animated: true)
   }
+
+  /// The pictures an answer's words show. One on the web the reader hasn't loaded stays out.
+  private static func pictures(_ text: String) -> [String] {
+    guard text.contains("![") else { return [] }
+    return AnswerSegment.parse(text, streaming: false).flatMap { segment -> [String] in
+      switch segment {
+      case .image(let image): [image.source]
+      case .carousel(let images): images.map(\.source)
+      case .callout(_, let body), .details(_, _, let body): pictures(body)
+      default: []
+      }
+    }.filter { !AnswerPicture.isGated($0) || AnswerServices.approved.contains($0) }
+  }
+
+  /// A message still on its way: its pictures are on the phone.
+  private func openPendingImage(_ send: PendingSend, index: Int) {
+    let images = Self.localImages(send.attachments)
+    guard images.indices.contains(index) else { return }
+    present(ImageViewerController(sources: images, index: index), animated: true)
+  }
+
+  private lazy var answerServices: AnswerServices = {
+    let services = AnswerServices()
+    services.images = imageLoader
+    if case let sessionId = model.sessionId, !model.isTerminalChat, !sessionId.isEmpty {
+      services.visuals = ChatVisualLoader(api: model.api, sessionId: sessionId)
+    }
+    services.openImage = { [weak self] in self?.openImage($0) }
+    services.present = { [weak self] in self?.present($0, animated: true) }
+    return services
+  }()
 
   private func toggleFold(_ id: String) {
     followsBottom = false
@@ -1534,7 +1575,10 @@ final class ChatViewController: UIViewController {
           view.onFold = { [weak self] in self?.toggleFold(id) }
           view.onOpenURL = { [weak self] url in self?.open(url) }
           view.moreActions = { [weak self] in self?.userActions(item, message) ?? [] }
-          view.onOpenImage = { [weak self] index in self?.openImage(ownerId: id, index: index) }
+          view.onOpenImage = { [weak self] index in
+            guard message.imagePaths.indices.contains(index) else { return }
+            self?.openImage(message.imagePaths[index], in: id)
+          }
         }
       case .pending(let id):
         if let send = self.projection.pending[id] {
@@ -1545,7 +1589,7 @@ final class ChatViewController: UIViewController {
             width: self.collection.bounds.width, open: self.openUserMessages.contains(id))
           view.onFold = { [weak self] in self?.toggleFold(id) }
           view.moreActions = nil
-          view.onOpenImage = { [weak self] index in self?.openImage(ownerId: id, index: index) }
+          view.onOpenImage = { [weak self] index in self?.openPendingImage(send, index: index) }
         }
       default: break
       }
@@ -1594,6 +1638,7 @@ final class ChatViewController: UIViewController {
         }
       }
       let whole = self.model.wholeState(id)
+      view.services = self.answerServices
       if measuring {
         view.measures = true
         view.show(markdown: text, id: id, at: item.observedAt, streaming: streaming, width: self.collection.bounds.width, whole: whole)
@@ -1668,7 +1713,8 @@ final class ChatViewController: UIViewController {
       let sources = measuring ? Self.blankImages(paths.count) : self.imageSources(paths)
       view.stack.show(sources)
       view.stack.onOpen = { [weak self] index in
-        self?.present(ImageViewerController(sources: sources, index: index), animated: true)
+        guard paths.indices.contains(index) else { return }
+        self?.openImage(paths[index])
       }
       let joins = self.threadJoins(line)
       view.connect(up: joins.up, down: joins.down)

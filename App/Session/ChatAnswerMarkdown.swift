@@ -1,6 +1,7 @@
 import Litext
 import MarkdownParser
 import MarkdownView
+import OrcaCore
 import UIKit
 
 /// An answer's Markdown, drawn by MarkdownView (FlowDown's renderer): headings, lists, tables, quotes and
@@ -131,7 +132,7 @@ final class ChatAnswerMarkdownView: UIView {
     markdown.streamIdentity = identity
     markdown.isStreaming = animates
     shown = text
-    let content = MarkdownContent(markdown: Self.linkingPaths(text), theme: markdown.theme, isStreaming: streaming)
+    let content = MarkdownContent(markdown: AnswerSegment.breakingLines(Self.linkingPaths(text)), theme: markdown.theme, isStreaming: streaming)
     if first || !animates {
       markdown.setContentImmediately(content)
     } else {

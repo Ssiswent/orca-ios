@@ -331,6 +331,56 @@ public struct HostAPI: Sendable {
     return reply["ok"]?.boolValue == true ? reply["page"] : nil
   }
 
+  /// A page an agent wrote for its reply (agent-session-visual-params.ts).
+  public enum VisualRead: Sendable {
+    case page(html: String, revision: String)
+    case unchanged
+    /// The host won't show it, or is too old to: asking again won't help.
+    case refused
+  }
+
+  public func readVisual(sessionId: String, file: String, knownRevision: String?) async throws -> VisualRead {
+    var params: [String: JSONValue] = ["sessionId": .string(sessionId), "file": .string(file)]
+    if let knownRevision { params["knownRevision"] = .string(knownRevision) }
+    let reply: JSONValue
+    do {
+      reply = try await connection.request("agentSession.readVisual", .object(params))
+    } catch let error as RPCError where ["method_not_found", "forbidden"].contains(error.code) {
+      return .refused
+    }
+    guard reply["ok"]?.boolValue == true, let revision = reply["revision"]?.stringValue else { return .refused }
+    if reply["unchanged"]?.boolValue == true { return .unchanged }
+    guard let html = reply["html"]?.stringValue else { return .refused }
+    return .page(html: html, revision: revision)
+  }
+
+  public enum VisualImage: Sendable {
+    case image(Data, mimeType: String)
+    /// `not_found`, `not_an_image`, `too_large`…
+    case failed(String)
+  }
+
+  /// A picture such a page names, a range at a time, every range from the same revision of the file.
+  public func readVisualImage(sessionId: String, source: String, maxBytes: Int = 8 * 1024 * 1024) async throws -> VisualImage {
+    var data = Data()
+    var revision: String?
+    var mimeType = ""
+    while true {
+      let reply = try await connection.request(
+        "agentSession.readVisualImage",
+        ["sessionId": .string(sessionId), "src": .string(source), "offset": .number(Double(data.count)), "maxBytes": .number(Double(maxBytes))])
+      guard reply["ok"]?.boolValue == true, let size = reply["sizeBytes"]?.intValue,
+        let piece = reply["base64"]?.stringValue.flatMap({ Data(base64Encoded: $0) })
+      else { return .failed(reply["error"]?.stringValue ?? "unavailable") }
+      guard size <= maxBytes else { return .failed("too_large") }
+      guard revision == nil || revision == reply["revision"]?.stringValue, !piece.isEmpty || size == 0 else { return .failed("unavailable") }
+      revision = reply["revision"]?.stringValue
+      mimeType = reply["mimeType"]?.stringValue ?? "application/octet-stream"
+      data += piece
+      if data.count >= size { return .image(data, mimeType: mimeType) }
+    }
+  }
+
   func terminalChat(_ source: TerminalChatSource) async -> RPCSubscription {
     let subscriptionId = "\(source.agent):\(source.sessionId):\(UUID().uuidString)"
     var params = terminalChatParams(source, limit: TerminalChatTranscript.initialLimit)

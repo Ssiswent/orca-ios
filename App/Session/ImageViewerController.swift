@@ -10,7 +10,8 @@ final class ImageViewerController: UIViewController, UIPageViewControllerDataSou
   /// One image in the set: already on the phone, or read from the host when its page comes up.
   enum Source {
     case image(UIImage)
-    case load(() async -> UIImage?)
+    /// Told whether to ask again for one that failed.
+    case load((_ again: Bool) async -> UIImage?)
   }
 
   private let sources: [Source]
@@ -319,7 +320,7 @@ private final class ZoomImagePage: UIViewController, UIScrollViewDelegate {
     case .load(let load):
       spinner.startAnimating()
       loadTask = Task { [weak self] in
-        let image = await load()
+        let image = await load(true)
         guard let self, !Task.isCancelled else { return }
         self.spinner.stopAnimating()
         if let image { self.show(image) } else { self.showUnavailable() }

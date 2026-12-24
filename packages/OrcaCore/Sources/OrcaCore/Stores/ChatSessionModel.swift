@@ -62,7 +62,7 @@ public final class ChatSessionModel {
   public private(set) var olderFailure: OlderFailure?
   public enum OlderFailure: Sendable { case retryable, permanent }
 
-  @ObservationIgnored let api: HostAPI
+  @ObservationIgnored public let api: HostAPI
   /// What each send wrote, kept while it is unsettled so it can be written again.
   @ObservationIgnored private var writes: [String: (body: JSONValue, queue: Bool, target: ChatTargetSelection?, continuing: String?)] = [:]
   @ObservationIgnored private var writing: Set<String> = []

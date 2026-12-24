@@ -300,6 +300,10 @@ struct ChatProjection {
             lines.append(.answer(id: item.id))
             finalAnswers.insert(item.id)
           }
+          if let pictures = Self.pictures(item) {
+            viewedImages[item.id] = pictures
+            lines.append(.viewedImages(key: item.id))
+          }
           if Self.standsOut(item) { lines.append(.status(id: item.id)) }
           if position == last { addChanges(turn.key, items) }
         }
@@ -380,8 +384,14 @@ struct ChatProjection {
             if !answers.contains(position), BotQuietResult.strip(words).words.isEmpty, BotQuietResult.strip(words).quiet { continue }
             lines.append(.answer(id: item.id))
             if !live && answers.contains(position) { finalAnswers.insert(item.id) }
+          } else if case .message(let message) = item.body, message.text.isEmpty {
+            // Pictures with nothing said; those beside words follow them.
           } else {
             lines.append(.workItem(id: item.id))
+          }
+          if let pictures = Self.pictures(item) {
+            viewedImages[item.id] = pictures
+            lines.append(.viewedImages(key: item.id))
           }
         }
       }
@@ -516,6 +526,13 @@ struct ChatProjection {
       }
     }
     return paths
+  }
+
+  /// Pictures an agent put in its message, which aren't a record of work.
+  private static func pictures(_ item: TranscriptItem) -> [String]? {
+    guard case .message(let message) = item.body, message.role == "assistant", !message.isImageOperation, !message.imagePaths.isEmpty
+    else { return nil }
+    return message.imagePaths
   }
 
   static func prose(_ item: TranscriptItem) -> String? {
@@ -1135,7 +1152,7 @@ final class WorkItemView: UIView {
 
 /// The agent's answer, rendered by MarkdownView, then its time, Copy, Fork and Scroll-to-top.
 final class AnswerView: UIView {
-  private let body = ChatAnswerMarkdownView()
+  private let body = AnswerBodyView()
   private let meta = MessageMetaView()
   /// The time and actions row ends the view once the turn is over; mid-turn the words end it, so a hidden
   /// row leaves no gap before the next activity.
@@ -1162,6 +1179,11 @@ final class AnswerView: UIView {
   var measures: Bool {
     get { body.measures }
     set { body.measures = newValue }
+  }
+
+  var services: AnswerServices? {
+    get { body.services }
+    set { body.services = newValue }
   }
 
   /// Selected words, sent to the composer as a quote.
@@ -1191,10 +1213,10 @@ final class AnswerView: UIView {
     wholeButton.isHidden = true
     meta.insertArrangedSubview(wholeButton, at: 0)
     meta.setCustomSpacing(Spacing.sm, after: wholeButton)
-    meta.onCopy = { [weak self] in ChatClipboard.copy(self?.raw ?? "") }
+    meta.onCopy = { [weak self] in ChatClipboard.copy(AnswerSegment.plain(self?.raw ?? "")) }
     meta.menu = { [weak self] in
       guard let self else { return UIMenu() }
-      return MessageMenu.make(text: self.raw, at: self.time, own: false, after: self.moreActions?() ?? [], from: self)
+      return MessageMenu.make(text: AnswerSegment.plain(self.raw), at: self.time, own: false, after: self.moreActions?() ?? [], from: self)
     }
     NSLayoutConstraint.activate([
       body.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.sm),

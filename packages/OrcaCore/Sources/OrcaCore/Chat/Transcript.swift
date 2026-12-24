@@ -294,10 +294,11 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
       }.joined(separator: "\n\n")
     }
 
+    /// Where its pictures are: a path on the computer, or a `data:` or https address.
     public var imagePaths: [String] {
       blocks.compactMap { block in
-        if case .image(let path, _) = block {
-          return path
+        if case .image(let path, let url) = block {
+          return path ?? url.flatMap { $0.hasPrefix("data:image/") || $0.hasPrefix("https://") ? $0 : nil }
         }
         return nil
       }

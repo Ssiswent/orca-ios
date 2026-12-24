@@ -34,7 +34,10 @@
         "sendWhileWorking": "Send while working",
         "quote": "Quote",
         "quoting": "Quoting",
-        "thoughtFor": "Thought for {{duration}}"
+        "thoughtFor": "Thought for {{duration}}",
+        "details": "Details",
+        "expanded": "Expanded",
+        "collapsed": "Collapsed"
       },
       "dictation": {
         "denied": "Allow Microphone and Speech Recognition for Orca in Settings.",
@@ -270,7 +273,10 @@
         "sendWhileWorking": "工作中点发送",
         "quote": "引用",
         "quoting": "引用",
-        "thoughtFor": "思考了 {{duration}}"
+        "thoughtFor": "思考了 {{duration}}",
+        "details": "详情",
+        "expanded": "已展开",
+        "collapsed": "已收起"
       },
       "dictation": {
         "denied": "请在“设置”中允许 Orca 使用麦克风和语音识别。",
@@ -527,7 +533,10 @@
         "sendWhileWorking": "工作中點傳送",
         "quote": "引用",
         "quoting": "引用",
-        "thoughtFor": "思考了 {{duration}}"
+        "thoughtFor": "思考了 {{duration}}",
+        "details": "詳情",
+        "expanded": "已展開",
+        "collapsed": "已收合"
       },
       "dictation": {
         "denied": "請在「設定」中允許 Orca 使用麥克風和語音辨識。",
