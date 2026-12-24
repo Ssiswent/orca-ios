@@ -233,28 +233,6 @@ public struct HostAPI: Sendable {
     return Self.agentIds(reply)
   }
 
-  public enum ChatReveal: Sendable, Equatable {
-    case shown(workspaceId: String)
-    /// `gone`, `unknown`, `unsupported` or `unreachable`.
-    case refused(String)
-  }
-
-  /// Brings a chat with no tab back as one, wherever on this host it lives (`agentSession.reveal`).
-  public func revealChat(_ sessionId: String) async -> ChatReveal {
-    do {
-      let reply = try await connection.request(
-        "agentSession.reveal", ["sessionId": .string(sessionId), "navigation": "caller"], timeout: .seconds(15))
-      if reply["ok"]?.boolValue == true, let workspace = reply["workspaceId"]?.stringValue { return .shown(workspaceId: workspace) }
-      let code = reply["refusal"]?["code"]?.stringValue ?? ""
-      let reason = ["agent_session_identity_required": "gone", "structured_agent_session_unsupported": "unsupported"][code]
-      return .refused(reason ?? "unknown")
-    } catch let error as RPCError where ["method_not_found", "forbidden", "invalid_argument"].contains(error.code) {
-      return .refused("unsupported")
-    } catch {
-      return .refused("unreachable")
-    }
-  }
-
   /// A new Markdown note opened as a tab, as the official New tab sheet makes one: `untitled.md`, or the first
   /// free `untitled-N.md`, created with `files.createFile` and opened with `files.open`. Answers with its path.
   @discardableResult

@@ -56,6 +56,7 @@ final class AgentHistoryViewController: UITableViewController, UISearchResultsUp
   private let noticeView = AgentHistoryNoticeView()
   private let headerStack = UIStackView()
   private var menuItem: UIBarButtonItem!
+  private var refreshLine: RefreshLine?
 
   init(session: HostSession, worktreeId: String?, mode: Mode = .browse) {
     self.session = session
@@ -142,6 +143,7 @@ final class AgentHistoryViewController: UITableViewController, UISearchResultsUp
     headerStack.directionalLayoutMargins = NSDirectionalEdgeInsets(
       top: Spacing.sm, leading: Spacing.lg + 4, bottom: Spacing.sm, trailing: Spacing.lg + 4)
     headerStack.addArrangedSubview(noticeView)
+    refreshLine = RefreshLine(over: view)
     showNotice()
     rebuildMenu()
     session.watchChatStatuses()
@@ -443,14 +445,12 @@ final class AgentHistoryViewController: UITableViewController, UISearchResultsUp
   }
 
   private func showState() {
+    refreshLine?.set(loading && listing != nil)
     var config: UIContentUnavailableConfiguration?
     if unsupported {
-      config = .empty()
-      config?.image = Lucide.history.image(size: 34, strokeWidth: 1.6)
-      config?.text = String(
-        format: String(localized: "host.updateNotice.title", defaultValue: "Update Orca on %1$@"), session.name)
-      config?.secondaryText = String(
-        localized: "agentHistory.panel.needsNewerOrca", defaultValue: "Agent history needs a newer version.")
+      config = HostUpdateNotice.screen(
+        session, feature: String(localized: "agentHistory.panel.needsNewerOrca", defaultValue: "Agent history needs a newer version."),
+        from: self)
     } else if session.connectionState != .connected && listing == nil {
       config = .empty()
       config?.image = Lucide.wifiOff.image(size: 34, strokeWidth: 1.6)

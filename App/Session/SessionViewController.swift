@@ -68,6 +68,7 @@ final class SessionViewController: UIViewController, DetailPage {
   private var focusPaneKey: String?
   /// A chat the host says it brought back, asked for only once.
   private var revealedSessionId: String?
+  private var openTask: Task<Void, Never>?
   /// The title for a workspace the list doesn't carry, such as the Floating Workspace.
   var fallbackTitle: String?
   private let terminals: TerminalPanesController
@@ -634,6 +635,7 @@ final class SessionViewController: UIViewController, DetailPage {
           chat.onSignInAccount = { [weak self] agent in self?.signInAccount(agent) }
         }
         chat.onOpenChat = { [weak self] sessionId in self?.openChat(sessionId) }
+        chat.onOpenSender = { [weak self] sender, messageIds in self?.openSender(sender, messageIds: messageIds) }
         if bot != nil {
           chat.onOpenItem = { [weak self] reference in
             guard let self else { return }
@@ -988,18 +990,49 @@ final class SessionViewController: UIViewController, DetailPage {
       pick(tab)
       return
     }
-    Task {
-      switch await session.api.revealChat(sessionId) {
-      case .shown(let workspaceId) where workspaceId == worktreeId:
-        revealedSessionId = sessionId
-        focus(sessionId: sessionId, paneKey: nil)
-      case .shown(let workspaceId):
-        navigationController?.pushViewController(
-          SessionViewController(session: session, worktreeId: workspaceId, sessionId: sessionId), animated: true)
-      case .refused(let reason):
-        let agent = session.worktrees.lazy.flatMap(\.agents).first { $0.orcaSessionId == sessionId }?.agentType
-        tell(ChatRefusalWords.text(reason, agent: agent))
-      }
+    open(agent: session.worktrees.lazy.flatMap(\.agents).first { $0.orcaSessionId == sessionId }?.agentType) { api in
+      try await api.openChat(sessionId)
+    }
+  }
+
+  /// Whoever sent a message between agents: its chat, its terminal, or the group it answers in.
+  func openSender(_ sender: AgentMail.Sender, messageIds: [String]) {
+    if let tab = sender.sessionId.flatMap({ tabs.agentTab(sessionId: $0, paneKey: nil) }) {
+      pick(tab)
+      return
+    }
+    open(agent: sender.shownName) { api in try await api.openSender(sender, messageIds: messageIds) }
+  }
+
+  private func open(agent: String?, _ find: @escaping (HostAPI) async throws -> ChatPlace) {
+    guard openTask == nil else { return }
+    openTask = Task {
+      defer { openTask = nil }
+      do {
+        let place = try await find(session.api)
+        // Left while the host looked: the page the user is on now stays.
+        guard navigationController?.topViewController === self else { return }
+        switch place {
+        case .chat(let workspaceId, let sessionId) where workspaceId == worktreeId:
+          revealedSessionId = sessionId
+          focus(sessionId: sessionId, paneKey: nil)
+        case .terminal(let workspaceId, let paneKey) where workspaceId == worktreeId:
+          focus(sessionId: nil, paneKey: paneKey)
+        case .chat(let workspaceId, let sessionId):
+          navigationController?.pushViewController(
+            SessionViewController(session: session, worktreeId: workspaceId, sessionId: sessionId), animated: true)
+        case .terminal(let workspaceId, let paneKey):
+          navigationController?.pushViewController(
+            SessionViewController(session: session, worktreeId: workspaceId, paneKey: paneKey), animated: true)
+        case .room(let group, let threadId):
+          navigationController?.pushViewController(
+            BotGroupViewController(session: session, group: group, threadId: threadId), animated: true)
+        }
+      } catch let failure as ChatOpenFailure {
+        guard navigationController?.topViewController === self else { return }
+        if failure.reason == .unsupported { return HostUpdateNotice.toast(session, from: self) }
+        tell(ChatOpenWords.text(failure, agent: agent))
+      } catch {}
     }
   }
 

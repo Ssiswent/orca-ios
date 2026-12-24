@@ -25,6 +25,7 @@ final class HostAccountsViewController: UIViewController {
   private var updates: Task<Void, Never>?
   private var wasConnected = false
   private var refreshItem: UIBarButtonItem!
+  private lazy var refreshLine = RefreshLine(over: view)
   private var clock: Timer?
 
   init(session: HostSession) {
@@ -377,6 +378,7 @@ final class HostAccountsViewController: UIViewController {
   private func render() {
     guard isViewLoaded else { return }
     refreshItem.isEnabled = connected && !loading
+    refreshLine.set(loading && snapshot != nil)
     for view in stack.arrangedSubviews { view.removeFromSuperview() }
     // Accounts read before stay up while offline; a failed read on a live connection says so instead.
     guard let snapshot = snapshot?.arranged(order), !(connected && loadError != nil) else {
