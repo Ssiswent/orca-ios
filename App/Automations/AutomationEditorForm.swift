@@ -254,8 +254,10 @@ final class AutomationEditorForm {
       let hooks = try? await api.setupHooks(
         repoId: setup.repoId, createSource: .base(baseBranch: draft.baseBranch.isEmpty ? nil : draft.baseBranch))
     else { return settle("skip") }
-    let trust = await api.orcaHookTrust()
-    let hosts = model.session.repos.filter { $0.id == setup.repoId }.count
+    // Approvals are kept on the paired desktop alone, so a server behind it is always asked for, one version at a time.
+    let behind = model.session.server != nil
+    let trust = behind ? OrcaHookTrust(nil) : await api.orcaHookTrust()
+    let hosts = behind ? 2 : model.session.repos.filter { $0.id == setup.repoId }.count
     switch AutomationSetupApproval.decide(draft.setupDecision, hooks: hooks, trust: trust, repoId: setup.repoId, hosts: hosts) {
     case .settled(let decision, let hash): return settle(decision, hash)
     case .ask(let script, let approved, let versionOnly):
@@ -264,7 +266,7 @@ final class AutomationEditorForm {
         createdBranch: false, unattended: true)
       guard let answer = await ask(prompt) else { return nil }
       guard answer.run else { return settle("skip") }
-      if versionOnly { _ = try await api.approveHook(repoId: setup.repoId, contentHash: script.contentHash) }
+      if versionOnly, !behind { _ = try await api.approveHook(repoId: setup.repoId, contentHash: script.contentHash) }
       if answer.alwaysTrust { _ = try await api.approveHook(repoId: setup.repoId, contentHash: nil) }
       return settle("run", versionOnly ? script.contentHash : nil)
     }

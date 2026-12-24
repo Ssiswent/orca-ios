@@ -80,6 +80,7 @@ final class HostAutomationsViewController: AutomationPageController, UISearchRes
   override func updateProperties() {
     super.updateProperties()
     navigationItem.subtitle = model.session.name
+    drawHosts()
     navigationItem.rightBarButtonItem?.isEnabled = !model.disabled && model.loaded
     segments.isEnabled = !model.busy
     if list == .runs { history.follow() }
@@ -102,6 +103,43 @@ final class HostAutomationsViewController: AutomationPageController, UISearchRes
       startsInEditor = false
       create()
     }
+  }
+
+  /// The computer and the servers behind it, each with automations of its own; the title picks one.
+  private func drawHosts() {
+    let session = model.session
+    let computer = session.computer ?? session
+    var servers = HostServers.shown(computer)
+    // One the phone also pairs with is left out, but stays while it is the one open.
+    if let open = session.server, !servers.contains(where: { $0.id == open.id }) { servers.insert(open, at: 0) }
+    guard !servers.isEmpty else {
+      navigationItem.titleMenuProvider = nil
+      return
+    }
+    let choices =
+      [UIAction(title: computer.name, state: session.server == nil ? .on : .off) { [weak self] _ in self?.go(to: computer) }]
+      + servers.map { server in
+        let ready = server.relay == .ready
+        return UIAction(
+          title: server.label, subtitle: ready ? nil : String(localized: "automations.mobile.unavailable", defaultValue: "Unavailable"),
+          attributes: ready ? [] : .disabled, state: session.server?.id == server.id ? .on : .off
+        ) { [weak self] _ in
+          if let next = computer.session(forServer: server.id) { self?.go(to: next) }
+        }
+      }
+    navigationItem.titleMenuProvider = { _ in
+      UIMenu(title: String(localized: "automations.mobile.host", defaultValue: "Host"), children: choices)
+    }
+  }
+
+  private func go(to next: HostSession) {
+    guard next !== model.session, let navigation = navigationController,
+      let index = navigation.viewControllers.firstIndex(of: self)
+    else { return }
+    next.start()
+    var pages = navigation.viewControllers
+    pages[index] = HostAutomationsViewController(session: next)
+    navigation.setViewControllers(pages, animated: false)
   }
 
   private func show(_ next: Tab) {

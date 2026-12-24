@@ -9,13 +9,27 @@ struct BotKey: Hashable {
 /// Every bot on every paired desktop, newest activity first, with the desktop it runs on.
 @MainActor
 enum BotDirectory {
+  /// The paired desktops, each followed by the servers behind it (home-relayed-bot-groups.ts): none while its own Bots
+  /// are off, nor one that is down with nothing kept to show.
+  static func sessions(_ model: AppModel) -> [HostSession] {
+    model.orderedHosts.compactMap { model.session(for: $0.id) }.flatMap { computer -> [HostSession] in
+      guard computer.botsAvailability != .off else { return [computer] }
+      let behind = HostServers.shown(computer).compactMap { server -> HostSession? in
+        guard let session = computer.session(forServer: server.id) else { return nil }
+        // Reading one that sleeps would wake it.
+        if server.relay == .ready { Task { session.start() } }
+        return server.relay == .ready || !session.bots.bots.isEmpty || !session.botGroups.isEmpty ? session : nil
+      }
+      return [computer] + behind
+    }
+  }
+
   static func all(_ model: AppModel) -> [(key: BotKey, bot: Bot, session: HostSession)] {
     var rows: [(BotKey, Bot, HostSession, Bool, Double)] = []
-    for host in model.hosts {
-      guard let session = model.session(for: host.id) else { continue }
+    for session in sessions(model) {
       for bot in session.bots.bots {
         let facts = session.rowFacts(of: bot)
-        rows.append((BotKey(hostId: host.id, botId: bot.id), bot, session, facts.face == .ask, max(facts.activityAt, bot.createdAt ?? 0)))
+        rows.append((BotKey(hostId: session.host.id, botId: bot.id), bot, session, facts.face == .ask, max(facts.activityAt, bot.createdAt ?? 0)))
       }
     }
     // What asks leads, then newest activity.
@@ -115,7 +129,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
   private var add: UIBarButtonItem!
   private var clock: Timer?
 
-  private var sessions: [HostSession] { model.orderedHosts.compactMap { model.session(for: $0.id) } }
+  private var sessions: [HostSession] { BotDirectory.sessions(model) }
 
   // MARK: New bot, new group
 

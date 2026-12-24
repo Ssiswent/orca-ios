@@ -50,8 +50,7 @@ final class FeedBotStripModel {
   func rows() -> [Row] {
     let now = Date().timeIntervalSince1970 * 1000
     var rows: [Row] = []
-    for host in AppModel.shared.hosts {
-      guard let session = AppModel.shared.session(for: host.id) else { continue }
+    for session in BotDirectory.sessions(AppModel.shared) {
       let offline = session.connectionState != .connected
       for bot in session.bots.bots {
         let facts = session.rowFacts(of: bot, now: now)
@@ -67,7 +66,7 @@ final class FeedBotStripModel {
             face: BotGroupRowConfiguration(group: group, session: session).face, offline: offline,
             at: group.latest?.at ?? group.createdAt))
       }
-      for agent in AppModel.shared.sharedAgents.rows(on: host.id) {
+      for agent in AppModel.shared.sharedAgents.rows(on: session.host.id) {
         rows.append(
           Row(
             kind: .shared(agent), session: agent.session ?? session, title: agent.name, face: agent.isLive ? .idle : .asleep,
