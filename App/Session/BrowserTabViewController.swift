@@ -155,15 +155,13 @@ final class BrowserTabViewController: UIViewController, WorkspaceContent, UIGest
   }
 
   private var barOverKeyboard: NSLayoutConstraint?
-  /// Half open like a laptop: the page above the crease, its address and buttons below it.
+  /// Typing while half open like a laptop: the page and its bar end at the crease.
   private let creaseLayout = CreaseLayout()
 
   override func viewWillLayoutSubviews() {
     super.viewWillLayoutSubviews()
     creaseLayout.update(view) { band in
-      let below = bar.topAnchor.constraint(equalTo: view.topAnchor, constant: band.maxY + Spacing.sm)
-      below.priority = .defaultHigh
-      return [viewport.bottomAnchor.constraint(equalTo: view.topAnchor, constant: band.minY), below]
+      view.aboveCrease(bar.bottomAnchor, band) + [viewport.bottomAnchor.constraint(equalTo: bar.topAnchor, constant: -Spacing.xs)]
     }
   }
 
@@ -1306,6 +1304,3 @@ enum BrowserPages {
   }
 }
 
-extension BrowserTabViewController: CreasePage {
-  var controlsBottom: NSLayoutYAxisAnchor { bar.bottomAnchor }
-}

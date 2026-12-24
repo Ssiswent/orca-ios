@@ -71,7 +71,6 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
   private var toolbarHidden: [NSLayoutConstraint] = []
   /// Half open like a laptop: the output above the crease, the keys below it.
   private let creaseLayout = CreaseLayout()
-  private var findRest: NSLayoutConstraint!
 
   /// Device pixels per cell, from the surface's own metrics.
   private(set) var cellPixels = CGSize.zero
@@ -258,7 +257,8 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
       findHost.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       findHost.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
     ])
-    findRest = findHost.view.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
+    creaseLayout.rest = [findHost.view.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)]
+    NSLayoutConstraint.activate(creaseLayout.rest)
     registerForTraitChanges([CreaseTrait.self]) { (self: Self, _) in self.view.setNeedsLayout() }
     layoutToolbar()
     toolbarDidLoad()
@@ -279,39 +279,14 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     let hides = search.isPresented || terminal.barHiddenForHardwareKeyboard
     toolbar.isHidden = hides
     let below = !hides && !lendsToolbar
-    let rest = (below ? toolbarShown : toolbarHidden) + [findRest!]
-    NSLayoutConstraint.deactivate(creaseLayout.rest.filter { old in !rest.contains { $0 === old } })
-    creaseLayout.rest = rest
-    if creaseLayout.band == nil { NSLayoutConstraint.activate(rest) }
-    NSLayoutConstraint.deactivate(creaseKeys)
-    creaseKeys = creaseLayout.band.map { band in
-      let first: UIView = below ? toolbar : findHost.view
-      let below = first.topAnchor.constraint(equalTo: view.topAnchor, constant: band.maxY + Spacing.sm)
-      below.priority = .defaultHigh
-      // The keyboard has the lower half to itself: the keys go over it, and the output ends above them.
-      return [
-        below, findHost.view.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor),
-        container.bottomAnchor.constraint(lessThanOrEqualTo: first.topAnchor, constant: -Spacing.xs),
-      ]
-    } ?? []
-    NSLayoutConstraint.activate(creaseKeys)
-    creaseFind?.isActive = false
-    creaseFind = creaseLayout.band == nil || !below ? nil : findHost.view.topAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: Spacing.sm)
-    creaseFind?.isActive = true
+    NSLayoutConstraint.deactivate(below ? toolbarHidden : toolbarShown)
+    NSLayoutConstraint.activate(below ? toolbarShown : toolbarHidden)
     if hides { closePanels() }
   }
 
-  private var creaseKeys: [NSLayoutConstraint] = []
-  private var creaseFind: NSLayoutConstraint?
-
   override func viewWillLayoutSubviews() {
     super.viewWillLayoutSubviews()
-    let moved = creaseLayout.update(view) { band in
-      let above = container.bottomAnchor.constraint(equalTo: view.topAnchor, constant: band.minY)
-      above.priority = .defaultHigh
-      return [above]
-    }
-    if moved { layoutToolbar() }
+    creaseLayout.update(view) { view.aboveCrease(findHost.view.bottomAnchor, $0) }
   }
 
   private func updateBackground() {
@@ -376,6 +351,7 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
   private var hasScreen = false
   private lazy var refreshLine = RefreshLine(over: view)
   private var lowering: Task<Void, Never>?
+  private var lowered = false
 
   /// Opened again after `close()`.
   private func resume() {
@@ -631,11 +607,16 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
       // What is typed while the computer is away would not arrive. Reading the stream again takes a moment and is no such time.
       lowering = lowering ?? Task { [weak self] in
         guard (try? await Task.sleep(for: .seconds(1.5))) != nil else { return }
-        _ = self?.terminal.resignFirstResponder()
+        guard let self, terminal.isFirstResponder else { return }
+        lowered = true
+        _ = terminal.resignFirstResponder()
       }
     } else {
       lowering?.cancel()
       lowering = nil
+      // Standing like a laptop the keyboard belongs there: back with the stream.
+      if lowered, view.crease != nil, view.window != nil { _ = terminal.becomeFirstResponder() }
+      lowered = false
     }
     switch phase {
     case .connecting:
@@ -663,6 +644,7 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
   }
 }
 
-extension TerminalTabController: CreasePage {
-  var controlsBottom: NSLayoutYAxisAnchor { findHost.view.bottomAnchor }
+extension TerminalTabController: CreaseTyper {
+  func startTyping() { _ = terminal.becomeFirstResponder() }
+  func stopTyping() { _ = terminal.resignFirstResponder() }
 }

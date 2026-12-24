@@ -116,7 +116,7 @@ extension TerminalTabController: PHPickerViewControllerDelegate, UIDocumentPicke
     }
     input.typed += 1
     let predicted = predict(text)
-    let lowersKeyboard = text == "\r" && input.agent != nil && typesOnScreen
+    let lowersKeyboard = text == "\r" && view.crease == nil && input.agent != nil && typesOnScreen
     model.send(text, accepted: { [weak self, typed = input.typed] in
       predicted?()
       // An agent has the turn now, so its reply is shown whole; a shell keeps the keyboard for the next command.

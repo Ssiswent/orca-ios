@@ -78,7 +78,7 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
   private let dim = UIView()
   /// Half open like a laptop: the room above the crease, what is typed or answered below it, then other sessions.
   private let creaseLayout = CreaseLayout()
-  private var shelf: AgentsViewController?
+  private let creaseTyping = CreaseTyping()
 
   init(session: HostSession, group: BotGroup, threadId: String? = nil) {
     self.session = session
@@ -232,57 +232,14 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
   override func viewWillLayoutSubviews() {
     super.viewWillLayoutSubviews()
     creaseLayout.update(view) { band in
-      let fold = view.topAnchor
-      return [
-        table.bottomAnchor.constraint(equalTo: fold, constant: band.minY),
-        input.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor),
-        toBottom.bottomAnchor.constraint(lessThanOrEqualTo: input.topAnchor, constant: -Spacing.sm),
-        suggestions.bottomAnchor.constraint(lessThanOrEqualTo: composer.topAnchor),
+      view.aboveCrease(input.bottomAnchor, band) + [
+        table.bottomAnchor.constraint(equalTo: view.topAnchor, constant: band.minY),
+        toBottom.bottomAnchor.constraint(equalTo: input.topAnchor, constant: -Spacing.sm),
+        suggestions.bottomAnchor.constraint(equalTo: composer.topAnchor),
       ]
-        + [
-          // A tall draft pushes up past the crease, never under the keyboard.
-          input.topAnchor.constraint(equalTo: fold, constant: band.maxY + Spacing.sm),
-          toBottom.bottomAnchor.constraint(equalTo: fold, constant: band.minY - Spacing.sm),
-          suggestions.bottomAnchor.constraint(equalTo: fold, constant: band.minY),
-        ].map { $0.priority = .defaultHigh; return $0 }
     }
-    followShelf()
-  }
-
-  /// Under the composer, the sessions to switch to, as below any chat; the keyboard takes their place.
-  private func followShelf() {
-    guard let band = creaseLayout.band else {
-      guard let shelf else { return }
-      shelf.willMove(toParent: nil)
-      shelf.view.removeFromSuperview()
-      shelf.removeFromParent()
-      self.shelf = nil
-      return
-    }
-    if let shelf {
-      let typing = view.keyboardLayoutGuide.layoutFrame.minY < band.maxY
-      // A tall composer leaves it a sliver.
-      shelf.view.isHidden = typing || (1..<120).contains(shelf.view.frame.height)
-      return
-    }
-    let shelf = AgentsViewController()
-    self.shelf = shelf
-    shelf.onOpen = { [weak self] host, row in
-      guard let navigation = self?.navigationController else { return }
-      let next = SessionViewController(
-        session: host, worktreeId: row.worktreeId, sessionId: row.agent.orcaSessionId, paneKey: row.agent.paneKey)
-      navigation.setViewControllers(navigation.viewControllers.dropLast() + [next], animated: false)
-    }
-    addChild(shelf)
-    shelf.view.translatesAutoresizingMaskIntoConstraints = false
-    view.insertSubview(shelf.view, aboveSubview: table)
-    NSLayoutConstraint.activate([
-      shelf.view.topAnchor.constraint(equalTo: input.bottomAnchor, constant: Spacing.sm),
-      shelf.view.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
-      shelf.view.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-      shelf.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-    ])
-    shelf.didMove(toParent: self)
+    table.keyboardDismissMode = view.crease == nil ? .interactive : .none
+    creaseTyping.follow(self, in: view)
   }
 
   override func viewDidLayoutSubviews() {
@@ -1161,4 +1118,9 @@ extension BotGroupViewController: PHPickerViewControllerDelegate, UIImagePickerC
 
 extension BotGroupViewController: LaunchPlaceProviding {
   var launchPlace: URL? { openLink(session, ["group": group.id]) }
+}
+
+extension BotGroupViewController: CreaseTyper {
+  func startTyping() { composer.focus() }
+  func stopTyping() { view.endEditing(true) }
 }

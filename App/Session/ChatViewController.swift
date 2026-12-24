@@ -43,7 +43,6 @@ final class ChatViewController: UIViewController {
   private let toBottom = UIButton(configuration: .glass())
   /// Half open like a laptop: the conversation above the crease, everything typed or answered below it.
   private let creaseLayout = CreaseLayout()
-  private var controlsTop: NSLayoutConstraint?
   private(set) var projection = ChatProjection(rows: [], expanded: [], transcript: ChatTranscript()) {
     didSet { lineIndex = Dictionary(projection.lines.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first }) }
   }
@@ -341,28 +340,16 @@ final class ChatViewController: UIViewController {
 
   override func viewWillLayoutSubviews() {
     super.viewWillLayoutSubviews()
-    let moved = creaseLayout.update(view) { band in
-      let fold = view.topAnchor
-      return [
-        collection.bottomAnchor.constraint(equalTo: fold, constant: band.minY),
-        composer.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor),
-        toBottom.bottomAnchor.constraint(lessThanOrEqualTo: dock.topAnchor, constant: -Spacing.sm),
-        suggestions.bottomAnchor.constraint(lessThanOrEqualTo: composer.topAnchor),
-        emptyState.bottomAnchor.constraint(lessThanOrEqualTo: composer.topAnchor),
+    // Read above, typed below: scrolling what is read leaves the keyboard be.
+    collection.keyboardDismissMode = view.crease == nil ? .interactive : .none
+    creaseLayout.update(view) { band in
+      view.aboveCrease(composer.bottomAnchor, band) + [
+        collection.bottomAnchor.constraint(equalTo: view.topAnchor, constant: band.minY),
+        toBottom.bottomAnchor.constraint(equalTo: dock.topAnchor, constant: -Spacing.sm),
+        suggestions.bottomAnchor.constraint(equalTo: composer.topAnchor),
+        emptyState.bottomAnchor.constraint(equalTo: composer.topAnchor),
       ]
-        + [
-          toBottom.bottomAnchor.constraint(equalTo: fold, constant: band.minY - Spacing.sm),
-          suggestions.bottomAnchor.constraint(equalTo: fold, constant: band.minY),
-          emptyState.bottomAnchor.constraint(equalTo: fold, constant: band.minY),
-        ].map { $0.priority = .defaultHigh; return $0 }
     }
-    // The first control on show starts just below the crease; a tall one pushes up past it, never under the keyboard.
-    let first: UIView = dock.isHidden ? trays : dock
-    guard moved || (creaseLayout.band != nil && controlsTop?.firstItem !== first) else { return }
-    controlsTop?.isActive = false
-    controlsTop = creaseLayout.band.map { first.topAnchor.constraint(equalTo: view.topAnchor, constant: $0.maxY + Spacing.sm) }
-    controlsTop?.priority = .defaultHigh
-    controlsTop?.isActive = true
   }
 
   override func viewDidLayoutSubviews() {
@@ -2511,6 +2498,7 @@ extension ChatViewController: PHPickerViewControllerDelegate, UIImagePickerContr
   }
 }
 
-extension ChatViewController: CreasePage {
-  var controlsBottom: NSLayoutYAxisAnchor { composer.bottomAnchor }
+extension ChatViewController: CreaseTyper {
+  func startTyping() { if !readOnly, currentPrompt() == nil { composer.focus() } }
+  func stopTyping() { view.endEditing(true) }
 }

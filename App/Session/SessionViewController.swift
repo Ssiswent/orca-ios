@@ -24,9 +24,7 @@ final class SessionViewController: UIViewController, DetailPage {
   private var chats: [String: ChatViewController] = [:]
   private(set) var current: UIViewController?
   /// What fills the lower half while the device stands half open like a laptop (App/Duo/SessionShelf.swift).
-  var shelf: AgentsViewController?
-  var shelfTop: NSLayoutConstraint?
-  weak var shelfBelow: UIViewController?
+  let creaseTyping = CreaseTyping()
   var pageBottom: NSLayoutConstraint?
   private var resolvingPath = false
   private var findingAccount = false
@@ -437,9 +435,8 @@ final class SessionViewController: UIViewController, DetailPage {
     shownTabId != nil && tabs.agentTab(sessionId: sessionId, paneKey: paneKey)?.id == shownTabId
   }
 
-  /// The lists beside and below mark what is on screen here.
+  /// The list beside marks what is on screen here.
   private func pageShownChanged() {
-    shelf?.showOpenRow()
     (splitViewController as? ColumnsController)?.pageChanged()
   }
 
