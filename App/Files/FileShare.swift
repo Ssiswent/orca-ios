@@ -7,8 +7,8 @@ import UIKit
 @MainActor
 enum FileShare {
   static func share(
-    session: HostSession, worktreeId: String, path: String, fallbackText: String? = nil,
-    from presenter: UIViewController, source: UIBarButtonItem?
+    session: HostSession, worktreeId: String, path: String, artifact: ResolvedPath.Grant? = nil,
+    fallbackText: String? = nil, from presenter: UIViewController, source: (any UIPopoverPresentationControllerSourceItem)?
   ) {
     let name = (path as NSString).lastPathComponent
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
@@ -23,7 +23,7 @@ enum FileShare {
       do {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         do {
-          try await api.downloadFile(worktreeId: worktreeId, path: path, to: destination) { read, total in
+          try await api.downloadFile(worktreeId: worktreeId, path: path, to: destination, artifact: artifact) { read, total in
             let text = String(
               format: String(localized: "files.fileMediaPreview.downloading", defaultValue: "Downloading %1$@ of %2$@"),
               byteText(read), byteText(total))
@@ -36,12 +36,7 @@ enum FileShare {
         try Task.checkCancellation()
         progress.dismiss(animated: true) {
           let sheet = UIActivityViewController(activityItems: [destination], applicationActivities: nil)
-          sheet.popoverPresentationController?.barButtonItem = source
-          if source == nil {
-            sheet.popoverPresentationController?.sourceView = presenter.view
-            sheet.popoverPresentationController?.sourceRect = CGRect(
-              x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0)
-          }
+          sheet.popoverPresentationController?.sourceItem = source ?? presenter.view
           sheet.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: folder) }
           presenter.present(sheet, animated: true)
         }
@@ -53,19 +48,27 @@ enum FileShare {
         switch error {
         case ShareFailure.hostOutdated:
           message = String(
-            localized: "files.fileShare.hostOutdated",
-            defaultValue: "Update Orca where this workspace runs to share files on mobile")
+            localized: "files.fileExplorerRowActions.shareHostOutdated",
+            defaultValue: "Update Orca where this workspace runs to share files")
         case FileDownloadError.tooLarge:
           message = String(
-            localized: "files.filePreviewResponse.fileTooLarge", defaultValue: "File too large for mobile preview")
+            localized: "files.fileExplorerRowActions.shareTooLarge",
+            defaultValue: "Files larger than 256 MB can’t be shared from the phone")
         default:
           message = (error as? RPCError)?.message ?? error.localizedDescription
         }
         progress.dismiss(animated: true) {
           let alert = UIAlertController(
-            title: String(localized: "files.fileShare.failed", defaultValue: "Unable to share this file"),
+            title: String(
+              format: String(localized: "files.fileExplorerRowActions.shareFailed", defaultValue: "Couldn't share %1$@"), name),
             message: message, preferredStyle: .alert)
-          alert.addAction(UIAlertAction(title: String(localized: "common.ok", defaultValue: "OK"), style: .default))
+          alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
+          alert.addAction(
+            UIAlertAction(title: String(localized: "common.retry", defaultValue: "Retry"), style: .default) { _ in
+              share(
+                session: session, worktreeId: worktreeId, path: path, artifact: artifact, fallbackText: fallbackText,
+                from: presenter, source: source)
+            })
           presenter.present(alert, animated: true)
         }
       }
@@ -90,7 +93,7 @@ enum FileShare {
     if bytes < 1024 {
       return String(format: String(localized: "files.filePreviewResponse.bytes", defaultValue: "%1$@ B"), "\(bytes)")
     }
-    if bytes < 1024 * 1024 {
+    if (Double(bytes) / 1024).rounded() < 1024 {
       return String(
         format: String(localized: "files.filePreviewResponse.kilobytes", defaultValue: "%1$@ KB"),
         "\(Int((Double(bytes) / 1024).rounded()))")

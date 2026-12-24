@@ -34,6 +34,8 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
   public private(set) var isFork = false
   /// The desktop's terminal palette (xterm theme keys: background, foreground, cursor, black … brightWhite).
   public var terminalColors: [String: String]?
+  /// For a tab showing a working-tree or staged change: the change to read. A diff of a branch or commit has none.
+  public private(set) var diffEntry: GitStatusEntry?
   /// For browser tabs: the page's address and navigation state, which change without changing the tab.
   public var browser: BrowserTabState?
 
@@ -76,6 +78,11 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
       title = fallbackTitle
     case "file":
       kind = .file(relativePath: json["relativePath"]?.stringValue ?? "", isDiff: json["mode"]?.stringValue == "diff")
+      if json["mode"]?.stringValue == "diff", let area = json["diffSource"] {
+        diffEntry = GitStatusEntry([
+          "path": json["relativePath"] ?? .null, "area": area, "oldPath": json["oldPath"] ?? .null,
+        ])
+      }
       title = fallbackTitle
     case "markdown":
       kind = .markdown(relativePath: json["relativePath"]?.stringValue ?? "")

@@ -188,7 +188,7 @@ final class GitDiffViewController: UITableViewController {
 
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
-    navigationController?.setToolbarHidden(toolbarItems?.isEmpty ?? true, animated: animated)
+    showToolbar(animated: animated)
   }
 
   override func updateProperties() {
@@ -481,8 +481,30 @@ final class GitDiffViewController: UITableViewController {
 
   // MARK: Actions
 
+  /// As a session's tab the page around it is what the toolbar belongs to, and the file's menu joins it.
+  private func showToolbar(animated: Bool) {
+    if let parent, !(parent is UINavigationController) {
+      parent.toolbarItems = (toolbarItems ?? []) + [.flexibleSpace(), actionsItem]
+      navigationController?.setToolbarHidden(false, animated: animated)
+    } else {
+      navigationController?.setToolbarHidden(toolbarItems?.isEmpty ?? true, animated: animated)
+    }
+  }
+
+  override func viewWillDisappear(_ animated: Bool) {
+    super.viewWillDisappear(animated)
+    if let parent, !(parent is UINavigationController) { navigationController?.setToolbarHidden(true, animated: animated) }
+  }
+
+  override func willMove(toParent parent: UIViewController?) {
+    super.willMove(toParent: parent)
+    guard parent == nil, let session = self.parent, !(session is UINavigationController) else { return }
+    session.toolbarItems = nil
+    session.navigationController?.setToolbarHidden(true, animated: false)
+  }
+
   private func updateToolbar() {
-    defer { navigationController?.setToolbarHidden(toolbarItems?.isEmpty ?? true, animated: false) }
+    defer { showToolbar(animated: false) }
     if let selection {
       let clear = UIBarButtonItem(
         image: Lucide.x.image(size: 20), primaryAction: UIAction { [weak self] _ in self?.select(nil) })

@@ -5,7 +5,7 @@ import UIKit
 /// as subtitle, the official tab strip, and the active tab's content (a chat for agent sessions).
 final class SessionViewController: UIViewController, DetailPage {
   private let session: HostSession
-  private let worktreeId: String
+  let worktreeId: String
   private let strip = SessionTabStrip()
   private let content = UIView()
   private let stripEdge = UIScrollEdgeElementContainerInteraction()
@@ -390,9 +390,15 @@ final class SessionViewController: UIViewController, DetailPage {
           sendsQueryReplies: session.status?.supports(HostCapability.terminalQueryReply) ?? false,
           colors: tab?.terminalColors)
       }
-    case .markdown(let path), .file(let path, _):
-      // A note or file tab reads as its preview: Markdown rendered, code highlighted.
-      next = FilePreviewViewController(session: session, worktreeId: worktreeId, path: path)
+    case .markdown(let path):
+      // The desktop editor's text, unsaved edits included.
+      next = FilePreviewViewController(session: session, worktreeId: worktreeId, path: path, tabId: tab?.id)
+    case .file(let path, _):
+      if let change = tab?.diffEntry {
+        next = GitDiffViewController(session: session, worktreeId: worktreeId, items: [.change(change)], open: .change(change))
+      } else {
+        next = FilePreviewViewController(session: session, worktreeId: worktreeId, path: path)
+      }
     case .browser:
       // The desktop's page, streamed; nil support means the host's capabilities haven't been read yet.
       next = BrowserTabViewController(
@@ -598,9 +604,9 @@ final class SessionViewController: UIViewController, DetailPage {
       case .worktree(let id, let relative, false):
         self.navigationController?.pushViewController(
           FilePreviewViewController(session: self.session, worktreeId: id, path: relative), animated: true)
-      case .worktree(let id, _, true):
+      case .worktree(let id, let relative, true):
         self.navigationController?.pushViewController(
-          FileExplorerViewController(session: self.session, worktreeId: id), animated: true)
+          FileExplorerViewController(session: self.session, worktreeId: id, path: relative), animated: true)
       case .absolute(let grant):
         self.navigationController?.pushViewController(
           FilePreviewViewController(session: self.session, worktreeId: worktreeId, path: grant.absolutePath, artifact: grant),
