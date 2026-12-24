@@ -165,6 +165,8 @@ public struct OrcaRestartImpact: Sendable, Equatable {
     }
   }
 
+  public var isEmpty: Bool { chats.isEmpty && terminalCount == 0 && sshTerminals.isEmpty }
+
   /// Whether everything `next` would stop is already on this list.
   func covers(_ next: OrcaRestartImpact) -> Bool {
     Set(next.chats.map(\.sessionId)).isSubset(of: chats.map(\.sessionId))
@@ -418,6 +420,37 @@ public final class HostOrcaUpdate {
       let replacement = try await self.awaitReplacement(self.install!)
       self.snapshot = replacement
       self.phase = .updated(version: replacement.appVersion)
+    }
+  }
+
+  public enum QuietResult: Sendable, Equatable {
+    case updated(version: String)
+    /// Nothing newer is offered any more.
+    case current
+    /// A restart would stop something, or the desktop didn't say.
+    case busy
+    case failed
+  }
+
+  /// The whole update with nobody watching: it restarts the desktop only when nothing there would stop.
+  public func updateQuietly() async -> QuietResult {
+    guard !isBusy, await read() else { return .failed }
+    if case .failed = phase { clear() }
+    guard dueVersion(installed: snapshot?.appVersion) != nil else { return .current }
+    if phase == .downloaded { await readImpact() } else { await download() }
+    if phase == .downloaded {
+      guard case .ready(let stops) = impact, stops.isEmpty else { return .busy }
+      await restart()
+    }
+    switch phase {
+    case .updated(let version): return .updated(version: version)
+    case .current: return .current
+    case .downloaded: return .busy
+    // Still installing, as far as anyone knows: that stays on show.
+    case .failed(.notBack): return .failed
+    default:
+      clear()
+      return .failed
     }
   }
 

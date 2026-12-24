@@ -79,7 +79,9 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         # audio: a session playing in picture in picture keeps the app (and its desktop connection) running.
-        UIBackgroundModes: [remote-notification, audio]
+        # processing: an overnight update of a desktop's Orca (NightUpdates).
+        UIBackgroundModes: [remote-notification, audio, processing]
+        BGTaskSchedulerPermittedIdentifiers: [com.thm.orcaios.night-update]
         NSSupportsLiveActivities: true
         # The gateway starts an activity by push when an agent needs you and the app isn't running.
         NSSupportsLiveActivitiesFrequentUpdates: true

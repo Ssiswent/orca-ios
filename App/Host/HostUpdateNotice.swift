@@ -93,8 +93,6 @@ enum HostUpdateNotice {
     Task {
       if checks, update.phase == nil { return await update.recheck() }
       await update.prepare(installed: installed(session))
-      // Asked for already: it comes down at once, and only the restart waits for a word.
-      if update.phase == nil, dueVersion(session) != nil { await update.download() }
     }
     return page
   }

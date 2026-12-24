@@ -1,14 +1,17 @@
 import OrcaCore
 import UIKit
 
-/// One sheet for a desktop's whole Orca update (HostOrcaUpdateSheet.tsx): download, what a restart stops, restart,
-/// back online. Closing it leaves the update running.
+/// One sheet for a desktop's whole Orca update (HostOrcaUpdateSheet.tsx): what the release brings, then now or
+/// overnight; download, what a restart stops, restart, back online. Closing it leaves the update running.
 final class OrcaUpdateViewController: SettingsPageViewController {
   private let session: HostSession
   private let progress = UIProgressView(progressViewStyle: .default)
   private let percent = TextLabel(size: 13, color: Palette.textSecondary)
   private lazy var progressCell = makeProgressCell()
   private var closing: Task<Void, Never>?
+  /// Nil while they are read.
+  private var notes: [OrcaReleaseNote]?
+  private var notesFor: String?
 
   private var update: HostOrcaUpdate { session.orcaUpdate }
   /// A server is updated over its desktop's connection.
@@ -40,7 +43,8 @@ final class OrcaUpdateViewController: SettingsPageViewController {
     let online = online
     var config: UIContentUnavailableConfiguration?
     var rows: [Section] = []
-    let versions: [Section] =
+    if let target { readNotes(from: installed, to: target) }
+    var versions: [Section] =
       target != nil && target != installed
       ? [
         Section(rows: [
@@ -51,16 +55,21 @@ final class OrcaUpdateViewController: SettingsPageViewController {
               subtitleLines: 3))
         ])
       ] : []
+    var choices: [UIBarButtonItem] = []
 
     switch update.phase {
     case nil:
-      rows = versions + [
-        Section(rows: [
-          .button(
-            title: String(localized: "host.updates.download", defaultValue: "Download"), enabled: online && !busy,
-            action: { [update] in Task { await update.download() } })
-        ])
-      ]
+      versions += planSections()
+      rows = versions + noteSections(target)
+      choices = self.choices(target, String(localized: "orcaios.hostUpdate.now", defaultValue: "Update now"), enabled: online && !busy) {
+        [weak self, update] in
+        Task {
+          await update.download()
+          // Nothing would stop, so there is nothing more to ask; closed meanwhile, it waits for a word.
+          guard self?.viewIfLoaded?.window != nil, update.phase == .downloaded, case .ready(let stops) = update.impact, stops.isEmpty else { return }
+          await update.restart()
+        }
+      }
     case .checking:
       config = .loading()
       config?.text = String(localized: "settings.appUpdateSettingsRows.checking", defaultValue: "Checking…")
@@ -70,16 +79,11 @@ final class OrcaUpdateViewController: SettingsPageViewController {
       progress.accessibilityLabel = String(localized: "host.updates.downloading", defaultValue: "Downloading")
       rows = versions + [Section(rows: [.custom(progressCell)])]
     case .downloaded:
-      rows = versions + impactSections()
-      rows.append(
-        Section(rows: [
-          busy
-            ? .spinner(String(localized: "host.updates.restartOrca", defaultValue: "Restart Orca"))
-            : .button(
-              title: String(localized: "host.updates.restartOrca", defaultValue: "Restart Orca"),
-              enabled: online && update.impact != .loading && update.impact != nil,
-              action: { [update] in Task { await update.restart() } })
-        ]))
+      rows = versions + planSections() + impactSections() + noteSections(target)
+      choices = self.choices(
+        target, String(localized: "host.updates.restartOrca", defaultValue: "Restart Orca"),
+        enabled: online && !busy && update.impact != .loading && update.impact != nil
+      ) { [update] in Task { await update.restart() } }
     case .restarting:
       config = .loading()
       config?.text = String(
@@ -130,6 +134,99 @@ final class OrcaUpdateViewController: SettingsPageViewController {
     showLeading()
     contentUnavailableConfiguration = config
     sections = config == nil ? rows : []
+    show(choices)
+  }
+
+  // MARK: Now or overnight
+
+  private var plan: NightUpdates.Plan? { NightUpdates.shared.plans[session.host.id] }
+
+  /// The bar's two buttons. A server is only updated while someone watches.
+  private func choices(_ target: String?, _ title: String, enabled: Bool, action: @escaping () -> Void) -> [UIBarButtonItem] {
+    let now = UIBarButtonItem(title: title, primaryAction: UIAction(title: title) { _ in action() })
+    now.style = .prominent
+    now.isEnabled = enabled
+    guard session.server == nil, let target else { return [.flexibleSpace(), now] }
+    let id = session.host.id
+    let words =
+      plan == nil
+      ? String(localized: "orcaios.hostUpdate.night", defaultValue: "Update overnight")
+      : String(localized: "orcaios.hostUpdate.nightCancel", defaultValue: "Don’t update overnight")
+    let night = UIBarButtonItem(
+      title: words,
+      primaryAction: UIAction(title: words) { [weak self] _ in
+        if self?.plan == nil { NightUpdates.shared.plan(target, for: id) } else { NightUpdates.shared.cancel(id) }
+      })
+    return [night, .flexibleSpace(), now]
+  }
+
+  private func show(_ choices: [UIBarButtonItem]) {
+    let now = choices.map { "\($0.title ?? "")\($0.isEnabled)" }
+    let old = (toolbarItems ?? []).map { "\($0.title ?? "")\($0.isEnabled)" }
+    if now != old { setToolbarItems(choices, animated: false) }
+    navigationController?.setToolbarHidden(choices.isEmpty, animated: false)
+  }
+
+  private func planSections() -> [Section] {
+    guard let plan else { return [] }
+    let words = String(
+      localized: "orcaios.hostUpdate.nightNote",
+      defaultValue:
+        "Between 1 and 6 a.m., and only when nothing running there would stop. Leave the phone charging and online, and don’t swipe Orca away."
+    )
+    let missed: String? =
+      switch plan.miss {
+      case .busy: String(localized: "orcaios.hostUpdate.missBusy", defaultValue: "Last time something was still running, so it was left alone.")
+      case .away: String(localized: "orcaios.hostUpdate.missAway", defaultValue: "Last time the computer couldn’t be reached.")
+      case .failed: String(localized: "orcaios.hostUpdate.missFailed", defaultValue: "Last time the update didn’t finish.")
+      case nil: nil
+      }
+    let off = NightUpdates.shared.canRun
+      ? nil
+      : String(localized: "orcaios.hostUpdate.nightOff", defaultValue: "Background App Refresh is off for Orca in Settings, so this can’t run.")
+    return [
+      Section(
+        footer: [off, missed, words].compactMap { $0 }.joined(separator: "\n"),
+        rows: [
+          .status(
+            icon: .moon, color: Palette.accentBlue, title: String(localized: "orcaios.hostUpdate.nightOn", defaultValue: "Updates overnight"),
+            detail: nil)
+        ])
+    ]
+  }
+
+  // MARK: What the release brings
+
+  private func readNotes(from installed: String, to target: String) {
+    guard notesFor != target else { return }
+    notesFor = target
+    notes = nil
+    Task { [weak self] in
+      let request = URLRequest(url: OrcaReleaseNote.source, timeoutInterval: 10)
+      let data = try? await URLSession.shared.data(for: request).0
+      guard let self, notesFor == target else { return }
+      notes = data.map { OrcaReleaseNote.between(installed, and: target, in: $0) } ?? []
+      setNeedsUpdateProperties()
+    }
+  }
+
+  private func noteSections(_ target: String?) -> [Section] {
+    guard let target else { return [] }
+    let header = String(localized: "orcaios.hostUpdate.notes", defaultValue: "What’s new")
+    guard let notes else {
+      return [Section(header: header, rows: [.spinner(String(localized: "common.loading", defaultValue: "Loading…"))])]
+    }
+    var rows: [Row] = notes.map { note in
+      .detail(.init(title: note.version + " · " + note.title, subtitle: note.text, subtitleLines: 0))
+    }
+    if let page = notes.first(where: { $0.version == target })?.page ?? OrcaReleaseNote.page(for: target) {
+      rows.append(
+        .detail(
+          .init(
+            title: String(localized: "orcaios.hostUpdate.allNotes", defaultValue: "Full release notes"), accessory: .chevron,
+            action: { UIApplication.shared.open(page) })))
+    }
+    return [Section(header: header, rows: rows)]
   }
 
   private func showLeading() {

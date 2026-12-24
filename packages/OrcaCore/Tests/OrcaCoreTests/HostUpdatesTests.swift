@@ -102,6 +102,53 @@ private final class Script: @unchecked Sendable {
     await connection.close()
   }
 
+  @Test func atNightItRestartsOnlyWhenNothingWouldStop() async {
+    let ready = Script([["state": "downloaded", "version": "1.5.0"]])
+    let (quiet, _, first) = await update(ready) { $0.restart(to: "1.5.0") }
+    #expect(await quiet.updateQuietly() == .updated(version: "1.5.0"))
+    #expect(await quiet.updateQuietly() == .current)
+    await first.close()
+
+    let busy: JSONValue = ["chats": [["sessionId": "c1", "title": "Fix"]], "terminalPtyIds": []]
+    for impact in [busy, ["odd": true]] {
+      let (held, host, second) = await update(Script([["state": "downloaded", "version": "1.5.0"]]), impacts: [impact])
+      #expect(await held.updateQuietly() == .busy)
+      #expect(!host.seenRequests.contains { $0["method"]?.stringValue == "updater.install" })
+      await second.close()
+    }
+  }
+
+  @Test func aNightThatFailsLeavesTheUpdateOffered() async {
+    let (update, _, connection) = await update(Script([["state": "available", "version": "1.5.0"], ["state": "available", "version": "1.5.0"], ["state": "error", "message": "disk full"]]))
+    #expect(await update.updateQuietly() == .failed)
+    #expect(update.phase == nil)
+    await connection.close()
+  }
+
+  @Test func notesCoverTheReleasesInBetween() {
+    let data = Data("""
+      [{"version":"1.4.322","title":"d","description":""},{"version":"1.4.321","title":"c","description":"C","releaseNotesUrl":"https://orca.dev/c"},
+       {"version":"1.4.318","title":"b","description":"B","releaseNotesUrl":"javascript:x"},{"version":"1.4.296","title":"a","description":"A"},{"title":"odd"}]
+      """.utf8)
+    let notes = OrcaReleaseNote.between("1.4.296", and: "1.4.321", in: data)
+    #expect(notes.map(\.version) == ["1.4.321", "1.4.318"])
+    #expect(notes.map { $0.page != nil } == [true, false])
+    #expect(OrcaReleaseNote.between("1.4.296", and: "1.4.321", in: Data("<html>".utf8)).isEmpty)
+  }
+
+  @Test func theNextTryIsAlwaysAtNight() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+    func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+      calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+    }
+    #expect(NightHours.next(after: at(25, 14), calendar: calendar) == at(26, 1))
+    #expect(NightHours.next(after: at(25, 0, 30), calendar: calendar) == at(25, 1))
+    #expect(NightHours.next(after: at(25, 1, 8), calendar: calendar) == at(25, 1, 38))
+    #expect(NightHours.next(after: at(25, 5, 45), calendar: calendar) == at(26, 1))
+    #expect(NightHours.contains(at(25, 5, 59), calendar: calendar) && !NightHours.contains(at(25, 6), calendar: calendar))
+  }
+
   @Test func comparesVersions() {
     #expect(AppVersion.reached("1.4.231", "1.4.230") && AppVersion.reached("v1.4.230", "1.4.230"))
     #expect(!AppVersion.reached("1.4.230-rc.2", "1.4.230") && AppVersion.reached("1.4.230-rc.10", "1.4.230-rc.9"))
