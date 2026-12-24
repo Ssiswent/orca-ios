@@ -31,8 +31,29 @@ app="$derived/Build/Products/Release-iphoneos/Orca.app"
 stage="$(mktemp -d)"
 mkdir -p "$stage/Payload"
 cp -R "$app" "$stage/Payload/"
+shipped="$stage/Payload/Orca.app"
+# Symbols are a third of the executable and only crash reports need them: they stay here, by commit.
+symbols="$root/.build/symbols/${commit:-unknown}"
+rm -rf "$symbols"
+mkdir -p "$symbols"
+for binary in "$shipped/Orca" "$shipped"/PlugIns/*.appex/*; do
+  file -b "$binary" | grep -q '^Mach-O' || continue
+  dsym="$derived/Build/Products/Release-iphoneos/$(basename "$(dirname "$binary")").dSYM"
+  [ -d "$dsym" ] || { echo "no symbols at $dsym" >&2; exit 1; }
+  [ "$(dwarfdump --uuid "$binary" | cut -d' ' -f2)" = "$(dwarfdump --uuid "$dsym" | cut -d' ' -f2)" ] || {
+    echo "$dsym belongs to another build" >&2
+    exit 1
+  }
+  cp -R "$dsym" "$symbols/"
+  strip -rSTx "$binary"
+done
+# SwiftMath brings twelve math fonts, and formulas are only drawn in its default one.
+fonts="$shipped/SwiftMath_SwiftMath.bundle/mathFonts.bundle"
+[ -f "$fonts/latinmodern-math.otf" ] || { echo "no math font in $fonts" >&2; exit 1; }
+find "$fonts" -type f \( -name '*.otf' -o -name '*.plist' -o -name '*.py' \) \
+  ! -name 'latinmodern-math.*' ! -name Info.plist -delete
 mkdir -p "$(dirname "$out")"
 rm -f "$out"
-(cd "$stage" && zip -qry "$out" Payload)
+(cd "$stage" && zip -9qry "$out" Payload)
 rm -rf "$stage"
 echo "$out"
