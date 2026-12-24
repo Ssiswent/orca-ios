@@ -4,21 +4,21 @@ import UIKit
 /// Feed (home/tabs/MobileHomeFeedTab.tsx): the Desktops group with Pair desktop, and Tasks.
 /// The pairing guide replaces the list until a desktop is paired.
 final class FeedViewController: UIViewController {
-  private enum Section: Hashable { case working, bots, desktops, tasks }
+  private enum Section: Hashable { case botStrip, working, desktops, tasks }
   private enum Item: Hashable {
     /// A workspace whose agent is working or waiting on you, on any desktop: one tap back into it.
     case working(hostId: PairedHost.ID, worktreeId: String)
-    case bot(BotKey)
+    case botStrip
     case host(PairedHost.ID)
     case pair
     case tasks
   }
 
   private let model = AppModel.shared
-  private lazy var collection = UICollectionView(frame: .zero, collectionViewLayout: Self.layout())
+  private lazy var collection = UICollectionView(frame: .zero, collectionViewLayout: layout())
   private var dataSource: UICollectionViewDiffableDataSource<Section, Item>!
   private let empty = HomeEmptyStateView()
-  private var botRows: [BotKey: (Bot, HostSession)] = [:]
+  private let botStrip = FeedBotStripModel()
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -66,7 +66,11 @@ final class FeedViewController: UIViewController {
       contentUnavailableConfiguration = nil
     }
     var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
-    // Work in progress leads, newest first; a bot's home is in its own row below.
+    if botStrip.isShown(hosts) {
+      snapshot.appendSections([.botStrip])
+      snapshot.appendItems([.botStrip], toSection: .botStrip)
+    }
+    // Work in progress, newest first; a bot's home is in the strip above.
     var working: [(Item, Double)] = []
     for host in hosts {
       guard let session = model.session(for: host.id) else { continue }
@@ -81,12 +85,6 @@ final class FeedViewController: UIViewController {
       snapshot.appendSections([.working])
       snapshot.appendItems(working.sorted { $0.1 > $1.1 }.map(\.0), toSection: .working)
     }
-    let bots = BotDirectory.all(model)
-    botRows = Dictionary(uniqueKeysWithValues: bots.map { ($0.key, ($0.bot, $0.session)) })
-    if !bots.isEmpty {
-      snapshot.appendSections([.bots])
-      snapshot.appendItems(bots.map { .bot($0.key) }, toSection: .bots)
-    }
     snapshot.appendSections([.desktops, .tasks])
     snapshot.appendItems(hosts.map { .host($0.id) } + [.pair], toSection: .desktops)
     snapshot.appendItems([.tasks], toSection: .tasks)
@@ -96,12 +94,13 @@ final class FeedViewController: UIViewController {
         _ = (session.connectionState, session.status, session.worktrees, session.isLoading)
       }
     }
-    snapshot.reconfigureItems(working.map(\.0) + hosts.map { .host($0.id) } + bots.map { .bot($0.key) } + [.tasks])
+    snapshot.reconfigureItems(working.map(\.0) + hosts.map { .host($0.id) } + [.tasks])
     dataSource.apply(snapshot, animatingDifferences: view.window != nil)
   }
 
-  private static func layout() -> UICollectionViewLayout {
-    UICollectionViewCompositionalLayout { index, environment in
+  private func layout() -> UICollectionViewLayout {
+    UICollectionViewCompositionalLayout { [weak self] index, environment in
+      if self?.dataSource?.sectionIdentifier(for: index) == .botStrip { return FeedBotStripCell.section() }
       var list = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
       list.backgroundColor = Palette.bgBase
       list.headerMode = .supplementary
@@ -157,12 +156,6 @@ final class FeedViewController: UIViewController {
     ) { [weak self] header, _, indexPath in
       guard let self else { return }
       switch self.dataSource.sectionIdentifier(for: indexPath.section) {
-      case .bots:
-        header.label.runs = [
-          (String(localized: "bots.section.title", defaultValue: "Bots"), Palette.textPrimary),
-          ("  \(self.botRows.count)", Palette.textMuted),
-        ]
-        header.isHidden = false
       case .desktops:
         header.label.text = String(localized: "home.listHeader.desktopsHeading", defaultValue: "Desktops")
         header.isHidden = false
@@ -174,10 +167,10 @@ final class FeedViewController: UIViewController {
         header.isHidden = true
       }
     }
-    let botCell = UICollectionView.CellRegistration<UICollectionViewListCell, BotKey> { [weak self] cell, _, key in
-      guard let self, let (bot, session) = self.botRows[key] else { return }
-      cell.contentConfiguration = BotRowConfiguration.make(bot: bot, session: session)
-      cell.backgroundConfiguration = Self.rowBackground()
+    let stripCell = UICollectionView.CellRegistration<FeedBotStripCell, Item> { [weak self] cell, _, _ in
+      cell.model = self?.botStrip
+      cell.onOpen = { [weak self] row in row.open(from: self?.navigationController) }
+      cell.onEmpty = { [weak self] in DispatchQueue.main.async { self?.setNeedsUpdateProperties() } }
     }
     let workingCell = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { [weak self] cell, _, item in
       guard let self, case .working(let hostId, let worktreeId) = item,
@@ -189,7 +182,7 @@ final class FeedViewController: UIViewController {
     dataSource = UICollectionViewDiffableDataSource(collectionView: collection) { collection, indexPath, item in
       switch item {
       case .working: collection.dequeueConfiguredReusableCell(using: workingCell, for: indexPath, item: item)
-      case .bot(let key): collection.dequeueConfiguredReusableCell(using: botCell, for: indexPath, item: key)
+      case .botStrip: collection.dequeueConfiguredReusableCell(using: stripCell, for: indexPath, item: item)
       case .host(let id): collection.dequeueConfiguredReusableCell(using: hostCell, for: indexPath, item: id)
       case .pair: collection.dequeueConfiguredReusableCell(using: pairCell, for: indexPath, item: item)
       case .tasks: collection.dequeueConfiguredReusableCell(using: tasksCell, for: indexPath, item: item)
@@ -235,8 +228,7 @@ extension FeedViewController: UICollectionViewDelegate {
     case .working(let hostId, let worktreeId):
       guard let session = model.session(for: hostId) else { return }
       navigationController?.pushViewController(SessionViewController(session: session, worktreeId: worktreeId), animated: true)
-    case .bot(let key):
-      if let (bot, session) = botRows[key] { BotDirectory.openRow(bot, in: session, from: navigationController) }
+    case .botStrip: break
     case .host(let id): openHost(id)
     case .pair: pairDesktop()
     case .tasks:
