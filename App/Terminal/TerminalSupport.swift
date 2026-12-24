@@ -43,7 +43,8 @@ final class Toast {
   enum Kind { case info, error }
   static let shared = Toast()
 
-  func show(_ text: String, kind: Kind = .info) {
+  /// `action` puts a button beside the words and gives them longer to be read.
+  func show(_ text: String, kind: Kind = .info, action: (title: String, run: () -> Void)? = nil) {
     guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first
     else { return }
     if kind == .error { UINotificationFeedbackGenerator().notificationOccurred(.error) }
@@ -52,8 +53,26 @@ final class Toast {
     pill.clipsToBounds = true
     pill.translatesAutoresizingMaskIntoConstraints = false
     let label = TextLabel(text, size: 15, color: kind == .error ? Palette.statusRed : Palette.textPrimary, lines: 2)
-    pill.contentView.addSubview(label)
-    label.pin(to: pill.contentView, insets: UIEdgeInsets(top: 10, left: 16, bottom: 10, right: 16))
+    let row = UIStackView(arrangedSubviews: [label])
+    row.spacing = Spacing.md
+    row.alignment = .center
+    pill.contentView.addSubview(row)
+    row.pin(to: pill.contentView, insets: UIEdgeInsets(top: 10, left: 16, bottom: 10, right: 16))
+    if let action {
+      var configuration = UIButton.Configuration.plain()
+      configuration.title = action.title
+      configuration.baseForegroundColor = Palette.accentBlue
+      configuration.contentInsets = .zero
+      let button = UIButton(
+        configuration: configuration,
+        primaryAction: UIAction { [weak pill] _ in
+          pill?.removeFromSuperview()
+          action.run()
+        })
+      button.setContentCompressionResistancePriority(.required, for: .horizontal)
+      row.addArrangedSubview(button)
+    }
+    UIAccessibility.post(notification: .announcement, argument: text)
     window.addSubview(pill)
     NSLayoutConstraint.activate([
       pill.centerXAnchor.constraint(equalTo: window.centerXAnchor),
@@ -62,7 +81,11 @@ final class Toast {
     ])
     pill.alpha = 0
     UIView.animate(withDuration: 0.2) { pill.alpha = 1 }
-    UIView.animate(withDuration: 0.3, delay: 2.2, options: []) { pill.alpha = 0 } completion: { _ in pill.removeFromSuperview() }
+    Task {
+      // An animation's own delay would leave the button at zero alpha, taking no touches, from the start.
+      try? await Task.sleep(for: .seconds(action == nil ? 2.2 : 5))
+      UIView.animate(withDuration: 0.3) { pill.alpha = 0 } completion: { _ in pill.removeFromSuperview() }
+    }
   }
 }
 

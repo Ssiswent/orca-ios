@@ -87,6 +87,8 @@ enum PhoneSettings {
     get { defaults.bool(forKey: key("openSessionsInChat")) }
     set { set(newValue, "openSessionsInChat") }
   }
+  /// Whether this phone was ever told how sessions open.
+  static var sessionViewChosen: Bool { defaults.object(forKey: key("openSessionsInChat")) != nil }
 
   // MARK: Browser
 

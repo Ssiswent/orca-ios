@@ -25,6 +25,26 @@ class SettingsPageViewController: UITableViewController {
     var action: () -> Void
   }
 
+  struct Detail {
+    enum Accessory {
+      case none
+      case spinner
+      case chevron
+      case icon(Lucide, UIColor)
+      case button(String, enabled: Bool, action: () -> Void)
+    }
+
+    var image: UIImage?
+    var title: String
+    var subtitle: String?
+    var subtitleColor = Palette.textSecondary
+    var subtitleLines = 1
+    var monospaced = false
+    var accessory = Accessory.none
+    var accessibilityLabel: String?
+    var action: (() -> Void)?
+  }
+
   enum Row {
     /// A title with a value; pushes or acts when `action` is set.
     case value(icon: Lucide? = nil, title: String, value: String? = nil, subtitle: String? = nil, navigates: Bool = false, enabled: Bool = true, action: (() -> Void)? = nil)
@@ -43,6 +63,8 @@ class SettingsPageViewController: UITableViewController {
     /// An outside link: a leading glyph and a title, no chevron (the official ListRow with only `onPress`).
     case link(image: UIImage, title: String, accessibilityLabel: String? = nil, action: () -> Void)
     case spinner(String)
+    /// A picture, a title over a note, and what can be done about it at the end.
+    case detail(Detail)
     /// A cell the page owns and keeps, such as a text field that must keep its focus across reloads.
     case custom(UITableViewCell)
   }
@@ -178,13 +200,29 @@ class SettingsPageViewController: UITableViewController {
       let spinner = UIActivityIndicatorView(style: .medium)
       spinner.startAnimating()
       cell.accessoryView = spinner
+    case .detail(let detail):
+      if detail.subtitle != nil { content = subtitleContent() }
+      content.image = detail.image
+      content.text = detail.title
+      content.secondaryText = detail.subtitle
+      content.secondaryTextProperties.color = detail.subtitleColor
+      content.secondaryTextProperties.numberOfLines = detail.subtitleLines
+      cell.accessibilityLabel = detail.accessibilityLabel
+      cell.selectionStyle = detail.action == nil ? .none : .default
+      show(detail.accessory, in: cell)
     case .segmented, .slider, .custom:
       break
     }
-    if case .link = row {} else { cell.accessibilityLabel = nil }
+    switch row {
+    case .link, .detail: break
+    default: cell.accessibilityLabel = nil
+    }
     var emphasized = false
     if case .value(_, _, _, let subtitle, _, _, _) = row { emphasized = subtitle != nil }
     SettingsList.size(&content, emphasized: emphasized)
+    if case .detail(let detail) = row, detail.monospaced {
+      content.secondaryTextProperties.font = .monospacedSystemFont(ofSize: SettingsList.subtitleSize, weight: .regular)
+    }
     cell.contentConfiguration = content
     cell.contentView.alpha = dimmed ? Feedback.disabledOpacity : 1
     cell.accessoryView?.alpha = dimmed ? Feedback.disabledOpacity : 1
@@ -204,6 +242,8 @@ class SettingsPageViewController: UITableViewController {
       action()
     case .link(_, _, _, let action):
       action()
+    case .detail(let detail):
+      detail.action?()
     default:
       break
     }
@@ -214,6 +254,7 @@ class SettingsPageViewController: UITableViewController {
     case .value(_, _, _, _, _, let enabled, let action): enabled && action != nil
     case .check(_, _, _, let enabled, _), .button(_, _, let enabled, _): enabled
     case .link: true
+    case .detail(let detail): detail.action != nil
     default: false
     }
   }
@@ -230,6 +271,33 @@ class SettingsPageViewController: UITableViewController {
     content.textProperties.color = Palette.textPrimary
     content.secondaryTextProperties.color = Palette.textSecondary
     return content
+  }
+
+  private func show(_ accessory: Detail.Accessory, in cell: UITableViewCell) {
+    switch accessory {
+    case .none:
+      break
+    case .chevron:
+      cell.accessoryType = .disclosureIndicator
+    case .spinner:
+      let spinner = UIActivityIndicatorView(style: .medium)
+      spinner.startAnimating()
+      cell.accessoryView = spinner
+    case .icon(let icon, let color):
+      let view = UIImageView(image: icon.image(size: 17, strokeWidth: 2.2).withRenderingMode(.alwaysTemplate))
+      view.tintColor = color
+      cell.accessoryView = view
+    case .button(let title, let enabled, let action):
+      var configuration = UIButton.Configuration.plain()
+      configuration.attributedTitle = AttributedString(
+        title, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: SettingsList.titleSize)]))
+      configuration.baseForegroundColor = Palette.accentBlue
+      configuration.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 0)
+      let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in action() })
+      button.isEnabled = enabled
+      button.sizeToFit()
+      cell.accessoryView = button
+    }
   }
 
   private func chevron() -> UIImageView {

@@ -138,6 +138,28 @@ public final class E2EEV2ClientSession {
     )
   }
 
+  /// The same frame signed with this phone's own key instead of the shared token.
+  func sealDeviceKeyAuth(_ key: DeviceKey) throws -> String {
+    guard let transcriptHashB64, let deviceId = key.deviceId else {
+      throw E2EEError.notReady
+    }
+    return try sealText(
+      Self.serialize([
+        "type": "e2ee_auth", "v": 2, "transcriptHashB64": transcriptHashB64, "deviceId": deviceId,
+        "deviceProofB64": try key.proof(.auth, transcriptHashB64: transcriptHashB64),
+      ]))
+  }
+
+  /// A ready that is well formed but proves another key: some other Orca answers at this address.
+  func isFromAnotherHost(_ readyText: String) -> Bool {
+    guard let value = try? JSONSerialization.jsonObject(with: Data(readyText.utf8)),
+      let ready = E2EEV2Ready.parse(value, for: hello)
+    else {
+      return false
+    }
+    return !NaCl.constantTimeEquals(ready.desktopPublicKey, pinnedDesktopPublicKey)
+  }
+
   /// Whether a decrypted reply is exactly this session's `e2ee_authenticated`.
   public func isAuthenticatedReply(_ plaintext: String) -> Bool {
     guard

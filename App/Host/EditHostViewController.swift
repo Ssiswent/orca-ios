@@ -11,8 +11,13 @@ final class EditHostViewController: SettingsPageViewController {
   private var saving = false
   private var save: UIBarButtonItem!
 
-  init(session: HostSession) {
+  private let opensUpdate: Bool
+  private lazy var updates = HostUpdatesSection(session: session, controller: self, opensUpdate: opensUpdate)
+
+  /// `opensUpdate`: arrived from a "needs a newer Orca" notice, so the update opens by itself.
+  init(session: HostSession, opensUpdate: Bool = false) {
     self.session = session
+    self.opensUpdate = opensUpdate
     mode = session.host.connectionMode
     super.init()
     hidesBottomBarWhenPushed = true
@@ -22,10 +27,10 @@ final class EditHostViewController: SettingsPageViewController {
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    title = String(localized: "host.edit.title", defaultValue: "Edit host")
+    title = String(localized: "host.edit.editComputer", defaultValue: "Edit computer")
     save = UIBarButtonItem(
       image: Lucide.check.image(size: 20, strokeWidth: 2.2), primaryAction: UIAction { [weak self] _ in self?.saveHost() })
-    save.accessibilityLabel = String(localized: "host.edit.saveHost", defaultValue: "Save host")
+    save.accessibilityLabel = String(localized: "host.edit.save", defaultValue: "Save")
     navigationItem.rightBarButtonItem = save
     tableView.keyboardDismissMode = .interactive
 
@@ -63,9 +68,14 @@ final class EditHostViewController: SettingsPageViewController {
 
   override func updateProperties() {
     super.updateProperties()
-    // The version arrives with the desktop's status.
-    _ = session.status
+    updates.read()
     rebuild()
+  }
+
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    updates.invalidate()
+    setNeedsUpdateProperties()
   }
 
   private var endpointEdit: HostEndpoint.Edit {
@@ -130,13 +140,11 @@ final class EditHostViewController: SettingsPageViewController {
     }
     var sections = [Section(footerView: note.map { Self.noteView($0.0, color: $0.1) }, rows: [.custom(nameCell), .custom(addressCell)])]
     sections.append(connectionSection)
-    if let version = session.status?.appVersion {
-      sections.append(Section(rows: [.value(title: String(localized: "host.edit.orcaVersion", defaultValue: "Orca version"), value: version)]))
-    }
+    if let section = updates.section() { sections.append(section) }
     sections.append(
       Section(rows: [
         .button(
-          title: String(localized: "host.edit.removeHost", defaultValue: "Remove host"), destructive: true, enabled: !saving,
+          title: String(localized: "host.edit.removeComputer", defaultValue: "Remove computer"), destructive: true, enabled: !saving,
           action: { [weak self] in self?.confirmRemove() })
       ]))
     self.sections = sections
@@ -147,7 +155,11 @@ final class EditHostViewController: SettingsPageViewController {
     var host = session.host
     host.personalName = trimmedName.isEmpty ? nil : trimmedName
     host.connectionMode = mode
-    if case .changed(let endpoint) = endpointEdit { host.endpoint = endpoint }
+    if case .changed(let endpoint) = endpointEdit {
+      host.endpoint = endpoint
+      // An address typed by hand is kept; the desktop's own list no longer replaces it.
+      host.endpointOrigin = .manual
+    }
     saving = true
     saveError = nil
     rebuild()
@@ -157,39 +169,16 @@ final class EditHostViewController: SettingsPageViewController {
         navigationController?.popViewController(animated: true)
       } catch {
         saving = false
-        saveError = error.localizedDescription.isEmpty
-          ? String(localized: "host.edit.saveFailed", defaultValue: "Failed to save host.") : error.localizedDescription
+        saveError = String(localized: "host.edit.couldNotSave", defaultValue: "Couldn’t save this computer.")
         rebuild()
       }
     }
   }
 
   private func confirmRemove() {
-    let alert = UIAlertController(
-      title: String(localized: "home.screen.removeHostTitle", defaultValue: "Remove Host"),
-      message: String(
-        format: String(localized: "home.screen.removeHostMessage", defaultValue: "Remove \"%1$@\"? You can re-pair later."), session.name),
-      preferredStyle: .alert)
-    alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
-    alert.addAction(
-      UIAlertAction(title: String(localized: "common.remove", defaultValue: "Remove"), style: .destructive) { [weak self] _ in
-        self?.remove()
-      })
-    present(alert, animated: true)
-  }
-
-  private func remove() {
-    let id = session.host.id
-    Task {
-      do {
-        try await AppModel.shared.remove(id)
-        // The desktop's pages go with it: back to the list of desktops.
-        navigationController?.popToRootViewController(animated: true)
-      } catch {
-        showAlert(
-          title: String(localized: "home.screen.removeHostFailed", defaultValue: "Could not remove host"),
-          message: String(localized: "home.screen.tryAgain", defaultValue: "Please try again."))
-      }
+    HostActions.confirmRemove(session, from: self) { [weak self] in
+      // The desktop's pages go with it: back to the list of desktops.
+      self?.navigationController?.popToRootViewController(animated: true)
     }
   }
 

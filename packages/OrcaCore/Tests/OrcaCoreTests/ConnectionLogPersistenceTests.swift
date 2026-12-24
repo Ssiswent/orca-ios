@@ -84,7 +84,7 @@ import Testing
       endpoint: "ws://192.168.1.10:6768", state: .reconnecting(attempt: 1), path: nil,
       entries: [ConnectionLogEntry(id: "d", level: .warn, message: "m", code: .livenessTimeout, path: .lan)])
     #expect(direct.reportableIncidentId == nil)
-    #expect(direct.likelyCause == "The connected host stopped answering authenticated health checks.")
+    #expect(direct.likelyCause.english == "The connected host stopped answering authenticated health checks.")
   }
 
   @Test func boundsTheSubmittedReportByDroppingOldestEvents() {

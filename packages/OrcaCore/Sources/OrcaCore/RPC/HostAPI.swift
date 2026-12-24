@@ -27,10 +27,22 @@ public enum HostCapability {
   public static let usageLimitCancel = "agent-session.usage-limit-auto-continue.phone-cancel.v1"
   public static let usageLimitResume = "agent-session.usage-limit-auto-continue.phone-resume.v1"
   public static let usageLimitContinuation = "agent-session.send-usage-limit-continuation.v1"
-  public static let accountSwitch = "accounts.phone-provider-switch.v1"
   public static let rewind = "agent-session.rewind.phone.v1"
   public static let rewindFiles = "agent-session.rewind-files.v1"
+  public static let deviceKey = "pairing.device-key.v1"
+  public static let deviceLabelRefresh = "pairing.device-label-refresh.v1"
+  public static let remotePush = "notifications.remote-push.v1"
+  /// A phone may run Claude's or Codex's sign-in on the host.
+  public static let accountSignIn = "accounts.mobile-host-sign-in.v1"
+  public static let codexResetCredit = "accounts.codex-reset-credit.v1"
+  /// A phone may switch OpenCode, Devin and Antigravity accounts.
+  public static let providerSwitch = "accounts.phone-provider-switch.v1"
+  public static let antigravityAccounts = "accounts.antigravity-native.v1"
   public static let ticketExchange = "pairing.ticket-exchange.v1"
+  /// Phones may call `updater.*`; installing also needs the remote-control capability.
+  public static let updaterFromPhone = "updater.mobile.v1"
+  public static let updaterRemoteControl = "updater.remote-control.v1"
+  public static let agentCLIUpdates = "agent-cli-update.mobile.v1"
   public static let terminalQueryReply = "terminal.query-reply-input.v1"
 }
 
@@ -46,6 +58,8 @@ public enum ClientCapability {
     "agent.launch.v2",
     "agent.launch.unstarted-tab.v1",
     "terminal.host-pane-respawn.v1",
+    "accounts.usage-updates.v1",
+    "agent-cli-update.finish-event.v1",
   ]
 }
 
@@ -53,7 +67,8 @@ public enum ClientCapability {
 /// See `docs/protocol/rpc-surface.md` for the wire shapes.
 public struct HostAPI: Sendable {
   public let connection: OrcaConnection
-  /// This install's stable id, which names the phone as a terminal viewer and input driver.
+  /// Names the phone as a terminal viewer and input driver: this install's id, or the id the host gave
+  /// this device when it signs in with its own key, by which the host names that socket.
   public let clientId: String
 
   public init(connection: OrcaConnection, clientId: String) {
@@ -299,7 +314,7 @@ public struct HostAPI: Sendable {
         throw AgentLaunchFailure(error, replayed: replayed)
       } catch is CancellationError {
         throw CancellationError()
-      } catch let error as ConnectionError where !replayed && (error == .interrupted || error == .closed) {
+      } catch let error as ConnectionError where !replayed && (error == .interrupted || error == .notSent || error == .closed) {
         replayed = true
       } catch {
         throw AgentLaunchFailure.unconfirmed(nil)

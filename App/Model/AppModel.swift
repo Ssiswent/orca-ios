@@ -1,6 +1,8 @@
 import Foundation
 import Observation
+import Network
 import OrcaCore
+import UIKit
 
 /// The paired desktops and a live session for each. Screens read it; UIKit's observation tracking redraws them.
 @MainActor
@@ -14,7 +16,10 @@ final class AppModel {
   private(set) var loaded = false
   /// Set when the Keychain could not be read (a locked phone right after a restart).
   private(set) var credentialsUnavailable = false
-  @ObservationIgnored private var botGroupsForeground = true
+  @ObservationIgnored private var foreground = true
+  /// Set while the app is in the background, to tell a return from a glance at Control Center.
+  @ObservationIgnored private var leftForeground = false
+  @ObservationIgnored private let network = NetworkWatcher()
 
   @ObservationIgnored private var loadingHosts = false
   @ObservationIgnored private let store = PairedHostStore()
@@ -44,6 +49,10 @@ final class AppModel {
     }
     loaded = true
     for host in hosts { startSession(for: host) }
+    network.start { [weak self] in
+      guard let self, foreground else { return }
+      for session in sessions.values { session.revive(.networkChange) }
+    }
   }
 
   /// Hosts in the official Desktops order: the most recently paired first.
@@ -53,27 +62,36 @@ final class AppModel {
 
   func session(for id: PairedHost.ID) -> HostSession? { sessions[id] }
 
-  /// Pairs with the desktop that showed `offer`; re-pairing the same desktop replaces its old entry.
-  func pair(_ offer: PairingOffer) async throws -> PairedHost {
-    let host = try await PairingFlow.pair(offer, name: String(localized: "Desktop"))
-    let replaced = hosts.first { $0.publicKeyB64 == host.publicKeyB64 }
-    if let replaced {
-      sessions[replaced.id]?.stop()
-      sessions[replaced.id] = nil
-      hosts = try await store.remove(replaced.id)
-      PersistedConnectionLog.shared.discard(hostId: replaced.id.uuidString)
-    }
-    hosts = try await store.add(host)
+  /// Pairs with the desktop that showed `offer`; re-pairing the same desktop renews its entry in place.
+  func pair(_ offer: PairingOffer, onLog: (@Sendable (ConnectionLogEntry) -> Void)? = nil) async throws -> PairedHost {
+    let paired = try await PairingFlow.pair(
+      offer, name: nextHostName, deviceLabel: Self.deviceLabel, onLog: onLog)
+    try Task.checkCancellation()
+    hosts = try await store.add(paired)
+    guard let host = hosts.first(where: { $0.publicKeyB64 == paired.publicKeyB64 }) else { return paired }
+    sessions.removeValue(forKey: host.id)?.stop()
+    PushCenter.shared.forget(host.id)
     startSession(for: host)
     return host
   }
 
+  /// "Host 2" for a desktop that gives no name of its own (host-name-identity.ts).
+  private var nextHostName: String {
+    let taken = Set(hosts.map(\.name))
+    var number = 1
+    while taken.contains("Host \(number)") { number += 1 }
+    return "Host \(number)"
+  }
+
   func remove(_ id: PairedHost.ID) async throws {
-    sessions[id]?.stop()
-    sessions[id] = nil
+    // The desktop hears that this phone wants no more alerts while the connection can still say so.
+    await PushCenter.shared.unregister(removed: id)
     hosts = try await store.remove(id)
+    sessions.removeValue(forKey: id)?.stop()
     // A removed host's history goes with it, as the official discardConnectionLogs.
     PersistedConnectionLog.shared.discard(hostId: id.uuidString)
+    FrameCache.removeAll(containing: id.uuidString)
+    HostPathMemory(hostId: id).forget()
   }
 
   /// Save edits before changing the live connection. Relay credentials belong to the connection.
@@ -84,36 +102,88 @@ final class AppModel {
     }
   }
 
-  /// On activation the Keychain may have become readable since launch. Restore missing sessions first.
-  func nudgeAll() {
+  /// The app is on screen again, from the background or from under a system panel.
+  func becameActive() {
+    // The Keychain may have become readable since launch: restore missing sessions first.
     if credentialsUnavailable {
       Task { await load() }
     }
-    for session in sessions.values { session.nudge() }
+    setForeground(true)
+    let reason: RevivalReason = leftForeground ? .appResume : .focus
+    leftForeground = false
+    for session in sessions.values {
+      Task { await session.setParked(false) }
+      session.revive(reason)
+    }
   }
 
-  func setBotGroupsForeground(_ foreground: Bool) {
-    botGroupsForeground = foreground
-    for session in sessions.values { session.setBotGroupsForeground(foreground) }
+  func enteredBackground() {
+    leftForeground = true
+    setForeground(false)
+  }
+
+  /// The system is about to suspend the app: stop redialing and let relay sockets go.
+  func park() async {
+    for session in sessions.values { await session.setParked(true) }
+  }
+
+  private func setForeground(_ foreground: Bool) {
+    self.foreground = foreground
+    for session in sessions.values { session.setForeground(foreground) }
+  }
+
+  private static var deviceLabel: String {
+    DeviceLabel.resolve(deviceName: UIDevice.current.name, isPad: UIDevice.current.userInterfaceIdiom == .pad)
   }
 
   private func startSession(for host: PairedHost) {
     guard sessions[host.id] == nil else { return }
-    let id = host.id
-    let session = HostSession(host: host, clientId: clientId) { [weak self] relay, credentials in
-      Task { @MainActor in
-        guard let self,
-          let updated = try? await self.store.updateRelay(for: id, endpoint: relay, credentials: credentials),
-          let saved = updated.first(where: { $0.id == id })
-        else {
-          return
-        }
-        self.hosts = updated
-        self.sessions[id]?.update(saved)
-      }
+    let (id, pairedAt, store) = (host.id, host.pairedAt, store)
+    let session = HostSession(host: host, clientId: clientId, deviceLabel: Self.deviceLabel) { [weak self] edit in
+      guard let updated = try? await store.change(id, pairedAt: pairedAt, edit) else { return false }
+      await self?.adopt(updated, for: id)
+      return true
     }
     sessions[host.id] = session
-    session.setBotGroupsForeground(botGroupsForeground)
+    session.setForeground(foreground)
     session.start()
+  }
+
+  private func adopt(_ updated: [PairedHost], for id: PairedHost.ID) {
+    hosts = updated
+    if let saved = updated.first(where: { $0.id == id }) { sessions[id]?.update(saved) }
+  }
+}
+
+/// Notices that the phone joined another network or was given another address there
+/// (diagnostics/connection/connection-revival-triggers.ts).
+@MainActor
+final class NetworkWatcher {
+  private let monitor = NWPathMonitor()
+  private var last: State?
+  private var started = false
+
+  private struct State: Equatable {
+    var online: Bool
+    var kind: NWInterface.InterfaceType?
+    var address: String?
+  }
+
+  func start(onChange: @escaping @MainActor () -> Void) {
+    guard !started else { return }
+    started = true
+    monitor.pathUpdateHandler = { [weak self] path in
+      let kind = [NWInterface.InterfaceType.wifi, .wiredEthernet, .cellular, .other].first(where: path.usesInterfaceType)
+      let next = State(online: path.status == .satisfied, kind: kind, address: NetworkFingerprint.current().address)
+      Task { @MainActor in
+        guard let self else { return }
+        let previous = self.last
+        self.last = next
+        // The first report only says where the phone already was; going offline leaves nothing to dial.
+        guard let previous, next.online, next != previous else { return }
+        onChange()
+      }
+    }
+    monitor.start(queue: .global(qos: .utility))
   }
 }
