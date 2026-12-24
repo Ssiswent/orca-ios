@@ -50,6 +50,19 @@ struct AnswerSegmentTests {
     #expect(parse("One[^a] two[^b].\n\n[^b]: B\n[^a]: A") == [.prose("One¹ two².\n\n\n---\n\n1. A\n2. B")])
   }
 
+  @Test func insights() {
+    let rule = "`★ Insight ─────────────────────────────────────`"
+    let close = "`─────────────────────────────────────────────────`"
+    #expect(parse("Done.\n\(rule)\n- A\n\(close)\nNext.") == [.prose("Done."), .callout(.insight, body: "- A"), .prose("Next.")])
+    #expect(parse("\(rule)\n- A") == [.prose("\(rule)\n- A")])
+    #expect(parse("\(rule)\n- A\n`────", streaming: true) == [.callout(.insight, body: "- A")])
+    #expect(parse("Done.\n`★ In", streaming: true) == [.prose("Done.\n")])
+    #expect(parse("\(rule)\n```\n\(close)\n```\n\(close)") == [.callout(.insight, body: "```\n\(close)\n```")])
+    // An alert only draws outside one, so the rules stay as written.
+    #expect(parse("\(rule)\n> [!NOTE]\n> x\n\(close)") == [.prose(rule), .callout(.note, body: "x"), .prose(close)])
+    #expect(parse("> [!insight]\n> x") == [.prose("> [!insight]\n> x")])
+  }
+
   @Test func plainDropsDirectives() {
     #expect(AnswerSegment.plain("A\n\n::orca-visual{file=\"a.html\"}\nB") == "A\nB")
   }

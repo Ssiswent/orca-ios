@@ -274,6 +274,7 @@ final class AnswerCallout: UIView, AnswerBlock {
       switch kind {
       case .note: (Palette.accentBlue, .info, String(localized: "components.markdownCallout.note", defaultValue: "Note"))
       case .tip: (Palette.statusGreen, .lightbulb, String(localized: "components.markdownCallout.tip", defaultValue: "Tip"))
+      case .insight: (Palette.statusGreen, .lightbulb, "Insight")
       case .important:
         (Palette.statusPurple, .messageSquareWarning, String(localized: "components.markdownCallout.important", defaultValue: "Important"))
       case .warning: (Palette.statusAmber, .triangleAlert, String(localized: "components.markdownCallout.warning", defaultValue: "Warning"))

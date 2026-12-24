@@ -17,6 +17,8 @@ public enum AnswerSegment: Sendable, Equatable {
 
   public enum Callout: String, Sendable {
     case note, tip, important, warning, caution
+    /// What Claude Code's output styles frame between two rules, never written as `[!insight]`.
+    case insight
   }
 
   case prose(String)
@@ -39,7 +41,7 @@ public enum AnswerSegment: Sendable, Equatable {
   public static func parse(_ raw: String, streaming: Bool, wrapped: Set<String> = []) -> [AnswerSegment] {
     var text = raw.replacingOccurrences(of: "\r\n", with: "\n")
     if streaming { text = withoutPendingTail(text) }
-    let quick = ["::orca-", "![", "```", "~~~", "[!", "<details", "[^"]
+    let quick = ["::orca-", "![", "```", "~~~", "[!", "<details", "[^", insightMark]
     guard quick.contains(where: text.contains) else { return text.isEmpty ? [] : [.prose(text)] }
 
     let (lines, notes) = footnotes(text.components(separatedBy: "\n"))
@@ -89,7 +91,7 @@ public enum AnswerSegment: Sendable, Equatable {
         at += 1
         continue
       }
-      if let match = line.wholeMatch(of: /\s{0,3}>\s*\[!(\w+)\]\s*/), let kind = Callout(rawValue: match.1.lowercased()) {
+      if let match = line.wholeMatch(of: /\s{0,3}>\s*\[!(\w+)\]\s*/), let kind = Callout(rawValue: match.1.lowercased()), kind != .insight {
         var body: [String] = []
         at += 1
         while at < lines.count, let quoted = lines[at].wholeMatch(of: /\s{0,3}> ?(.*)/) {
@@ -97,6 +99,11 @@ public enum AnswerSegment: Sendable, Equatable {
           at += 1
         }
         cut(.callout(kind, body: body.joined(separator: "\n")))
+        continue
+      }
+      if let found = insight(lines, at, streaming: streaming) {
+        cut(.callout(.insight, body: found.body))
+        at = found.next
         continue
       }
       if let section = details(lines, at) {
@@ -243,6 +250,9 @@ public enum AnswerSegment: Sendable, Equatable {
     for marker in ["::orca-visual{", "::orca-webhook{"] where marker.hasPrefix(bare) || bare.hasPrefix(marker) {
       return String(text[..<start])
     }
+    // Claude Code's rule before an insight, still being typed.
+    let rule = "`" + insightMark
+    if line != rule, rule.hasPrefix(line) { return String(text[..<start]) }
     if let open = line.range(of: "![", options: .backwards), !line[open.lowerBound...].contains(")") {
       return String(text[..<open.lowerBound])
     }
@@ -294,6 +304,40 @@ public enum AnswerSegment: Sendable, Equatable {
       slides.append(Image(source: source, alt: found[0].1.alt, title: found[0].1.title))
     }
     return slides.isEmpty ? nil : slides
+  }
+
+  // MARK: Insights
+
+  private static let insightMark = "★ Insight"
+  /// Past this, one still missing its closing rule stays as it was written.
+  private static let maxOpenInsight = 100
+
+  /// What Claude Code's output styles frame between two inline-code rules drawn for a terminal
+  /// (shared/markdown/claude-insight-quotes.ts). One still being written counts, its half-typed closing rule held back.
+  private static func insight(_ lines: [String], _ start: Int, streaming: Bool) -> (body: String, next: Int)? {
+    // A rule without its closing backtick is still arriving.
+    let opening = /`★ Insight(?: ─{3,}`\s*| ?─*)/
+    guard lines[start].hasPrefix("`" + insightMark), lines[start].wholeMatch(of: opening) != nil else { return nil }
+    var fence: Fence?
+    for index in lines.indices.dropFirst(start + 1) {
+      let line = lines[index]
+      if let open = fence {
+        if open.closes(line) { fence = nil }
+      } else if let open = Fence(line) {
+        fence = open
+      } else if line.wholeMatch(of: /`─{3,}`\s*/) != nil {
+        return (lines[(start + 1)..<index].joined(separator: "\n"), index + 1)
+      } else if line.wholeMatch(of: opening) != nil || directive(line, "::orca-visual{") != nil
+        || directive(line, "::orca-webhook{") != nil || line.prefixMatch(of: /(?i) {0,3}> {0,4}\[![a-z]+\]/) != nil
+      {
+        // Charts, cards and alerts only draw outside one.
+        return nil
+      }
+    }
+    guard streaming, lines.count - start <= maxOpenInsight else { return nil }
+    var body = lines[(start + 1)...]
+    if fence == nil, let last = body.last, last.wholeMatch(of: /(?:`─*)?/) != nil { body.removeLast() }
+    return (body.joined(separator: "\n"), lines.count)
   }
 
   // MARK: Folded sections
