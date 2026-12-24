@@ -27,6 +27,8 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
   public private(set) var unreadAt: Double?
   /// What the tab's agent is doing; nil without one, or while a host restart left it unconfirmed.
   public private(set) var status: Worktree.Agent?
+  /// The options Orca launched its agent with, while they still say what it runs.
+  public private(set) var launchOptions: [String: String] = [:]
   /// For terminal tabs running an agent CLI.
   public var launchAgent: String?
   /// The agent at work in a terminal tab; nil once it has finished and left a shell behind.
@@ -78,6 +80,9 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
       let left = json["agentStatus"]?["state"]?.stringValue == "done" && Self.shells.contains(fallbackTitle.lowercased())
       runningAgent = left ? nil : json["agentStatus"]?["agentType"]?.stringValue ?? launchAgent
       terminalAgent = TerminalAgent(tab: json)
+      if launchAgent == json["agentStatus"]?["agentType"]?.stringValue ?? launchAgent {
+        launchOptions = (json["appliedSessionOptions"]?.objectValue ?? [:]).compactMapValues(\.stringValue)
+      }
       parentTabId = json["parentTabId"]?.stringValue
       leafId = json["leafId"]?.stringValue
       isFocusedLeaf = leafId != nil && json["parentLayout"]?["activeLeafId"]?.stringValue == leafId

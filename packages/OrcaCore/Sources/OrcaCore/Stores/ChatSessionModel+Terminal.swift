@@ -16,8 +16,26 @@ extension ChatSessionModel {
   private static var busy: Set<String> = []
   private static let step: Duration = .seconds(1)
   private static let budget: Duration = .seconds(15)
-  /// Clears fifteen lines from anywhere in the prompt; Claude Code takes a longer burst for a paste.
-  private static let clear = String(repeating: "\u{15}", count: 29) + String(repeating: "\u{b}", count: 29)
+
+  /// Clears what the prompt holds from anywhere in it, with eight lines to spare. Claude Code takes more than fifteen
+  /// lines' worth of keys for a paste, so a longer draft can't be cleared; nil then (agent-tui-input-clear.ts).
+  nonisolated static func clear(_ draft: String?) -> String? {
+    let lines = draft.map { $0.replacingOccurrences(of: "\r\n", with: "\n").split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).count }
+    guard lines ?? 0 <= 15 else { return nil }
+    let count = 2 * min(15, (lines ?? 15) + 8) - 1
+    return String(repeating: "\u{15}", count: count) + String(repeating: "\u{b}", count: count)
+  }
+
+  /// Empties the prompt before something is put in it. The keys get a moment of their own: arriving together with
+  /// words, Claude Code reads both as one paste, drops the keys and waits to be asked again.
+  private func clearPrompt(by deadline: ContinuousClock.Instant) async -> Bool {
+    guard let handle = terminalSource?.handle, takesTerminalInput else { return false }
+    let read = try? await api.connection.requestIfConnected(
+      "terminal.read", ["terminal": .string(handle), "screen": true, "limit": 1], timeout: .seconds(2))
+    guard let keys = Self.clear(read?["terminal"]?["draft"]?.stringValue), await type(keys, by: deadline) == nil else { return false }
+    try? await Task.sleep(for: .milliseconds(150))
+    return true
+  }
 
   /// Typing reaches the agent rather than the shell it went back to.
   public var takesTerminalInput: Bool { hasTerminalInput && terminalStatus.map { !$0.restoredUnconfirmed } ?? false }
@@ -39,9 +57,41 @@ extension ChatSessionModel {
   public var terminalAsksInTerminal: Bool { terminalSource.map { TerminalChatAgent($0.agent) == .omp } ?? false }
 
   /// Follows the agent's status, which carries what it asks.
-  public func follow(_ status: Worktree.Agent?) {
-    guard terminalSource != nil, status != terminalStatus else { return }
-    terminalStatus = status
+  public func follow(_ tab: SessionTab?) {
+    guard terminalSource != nil else { return }
+    let status = tab.flatMap { $0.holdsAgent ? $0.status : nil }
+    terminalSettings?.follow(status, launch: tab?.launchOptions ?? [:])
+    if status != terminalStatus { terminalStatus = status }
+  }
+
+  /// Changes the model or an option of the agent, by the command it reads for it.
+  public func setTerminalOption(_ option: String, _ value: String) async -> TerminalWriteFailure? {
+    await terminalSettings?.set(option, value) { await self.typeCommand($0) }
+  }
+
+  public func flipTerminalOption(_ option: String) async -> TerminalWriteFailure? {
+    await terminalSettings?.flip(option) { await self.typeCommand($0) }
+  }
+
+  /// Opens the agent's own list of models; what is picked there is known once the agent says.
+  public func openAgentModelList() async -> TerminalWriteFailure? {
+    if let failure = await typeCommand("/model") { return failure }
+    terminalSettings?.record("/model")
+    return nil
+  }
+
+  private func typeCommand(_ command: String) async -> TerminalWriteFailure? {
+    guard let source = terminalSource else { return .refused }
+    return await exclusively { deadline in
+      guard await self.clearPrompt(by: deadline) else { return .refused }
+      guard source.agent == "codex" else { return await self.type(Self.paste(command), enter: true, by: deadline) }
+      // Codex reads a whole command arriving at once as words.
+      for key in command {
+        if let failure = await self.type(String(key), by: deadline) { return failure }
+        try? await Task.sleep(for: .milliseconds(16))
+      }
+      return await self.type("\r", by: deadline)
+    }
   }
 
   /// The host takes typing only from a phone that holds the terminal, which this does without its output or size.
@@ -87,16 +137,8 @@ extension ChatSessionModel {
       return
     }
     update(id) { $0.imagePaths = paths }
-    let outcome = await exclusively { deadline in
-      guard await self.type(Self.clear, by: deadline) == nil else { return .refused }
-      if isCommand, source.agent == "codex" {
-        // Codex reads a whole command arriving at once as words.
-        for key in text {
-          if let failure = await self.type(String(key), by: deadline) { return failure }
-          try? await Task.sleep(for: .milliseconds(16))
-        }
-        return await self.type("\r", by: deadline)
-      }
+    let outcome = isCommand ? await typeCommand(text) : await exclusively { deadline in
+      guard await self.clearPrompt(by: deadline) else { return .refused }
       for paste in TerminalAgent.imagePastes(paths, agent: source.agent) {
         if await self.type(paste, by: deadline) != nil { return .refused }
         // The agent takes the picture in before the words arrive.
@@ -105,7 +147,9 @@ extension ChatSessionModel {
       return await self.type(Self.paste(text), enter: true, by: deadline)
     }
     switch outcome {
-    case nil: update(id) { $0.state = .sending }
+    case nil:
+      update(id) { $0.state = .sending }
+      if isCommand { terminalSettings?.record(text) }
     case .unconfirmed, .partly:
       if isCommand { terminalFailure = .unconfirmed } else { update(id) { $0.state = .unconfirmed } }
     case let failure?:

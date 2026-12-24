@@ -141,3 +141,43 @@ import Testing
     ["id": .string(id), "role": .string(role), "source": "transcript", "blocks": .array(blocks)]
   }
 }
+
+@Suite struct TerminalHarnessTurnTests {
+  private typealias Turn = TerminalChatTranscript.HarnessTurn
+
+  @Test func tellsTheAgentsNotesFromWords() {
+    let model = "<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>opus</command-args>"
+    #expect(Turn(model, agent: "claude") == .command("model"))
+    #expect(
+      Turn("<command-message>x</command-message>\n<command-name>/tools:deploy</command-name>\n<command-args>now </command-args>", agent: "claude")
+        == .skill("/deploy now"))
+    #expect(Turn("<local-command-stdout>Set model to \u{1b}[1mOpus\u{1b}[22m</local-command-stdout>", agent: "claude") == .output("Set model to Opus"))
+    #expect(Turn("<system-reminder>\nnote", agent: "claude") == .harness)
+    #expect(Turn("[Request interrupted by user]", agent: "claude") == .harness)
+    #expect(Turn("<channel>rss</channel>", agent: "claude") == .typed)
+    #expect(Turn("<div>fix this</div>", agent: "claude") == .typed)
+    #expect(Turn("why does <command-name> show?", agent: "claude") == .typed)
+  }
+
+  @Test func leavesThemOutOfTheChat() {
+    func rows(_ agent: String, _ command: String) -> [String] {
+      var terminal = TerminalChatTranscript()
+      terminal.agent = agent
+      func row(_ id: String, _ text: String, parent: String? = nil) -> JSONValue {
+        var row: [String: JSONValue] = ["id": .string(id), "role": "user", "source": "transcript", "blocks": [["type": "text", "text": .string(text)]]]
+        if let parent { row["parentId"] = .string(parent) }
+        return .object(row)
+      }
+      terminal.apply(["type": "snapshot", "messages": [
+        row("a", "<command-name>/\(command)</command-name>"),
+        row("b", "<local-command-stdout>12% used</local-command-stdout>", parent: "a"),
+        row("c", "hi"),
+      ]])
+      var transcript = ChatTranscript()
+      terminal.update(&transcript)
+      return transcript.items.map(\.id)
+    }
+    #expect(rows("claude", "model") == ["terminal-message:c"])
+    #expect(rows("openclaude", "context") == ["terminal-message:b", "terminal-message:c"])
+  }
+}

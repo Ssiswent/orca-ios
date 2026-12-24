@@ -71,6 +71,8 @@ public struct ChatOptions: Sendable, Equatable {
   public var compactInstructions = false
   /// `/usage` has something to show for this chat.
   public var showsAccountUsage = false
+  /// A chat that names no model runs the default one. A terminal's agent may run anything until it says.
+  var defaultRuns = true
 
   public struct ContextUsage: Sendable, Equatable {
     public struct Category: Sendable, Equatable {
@@ -197,7 +199,7 @@ public struct ChatOptions: Sendable, Equatable {
   }
 
   public var currentModel: Model? {
-    models.first { $0.id == model } ?? models.first { $0.isDefault }
+    models.first { $0.id == model } ?? (defaultRuns ? models.first { $0.isDefault } : nil)
   }
 
   /// The chip's text: the model and, when it has levels, the effort.

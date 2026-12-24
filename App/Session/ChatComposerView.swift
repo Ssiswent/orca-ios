@@ -79,7 +79,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   private let surface = UIVisualEffectView()
   private let attach = UIButton(configuration: .glass())
   private let mention = UIButton(configuration: .glass())
-  let modelChip = UIButton(configuration: .glass())
+  let modelChip = MenuHoldingButton(configuration: .glass())
   /// Where hints about sending point.
   var sendAnchor: UIView { sendButton }
   /// How full the context window is; the chat opens the breakdown from it.
@@ -454,6 +454,10 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   /// "Opus 5.5 Med": the model in the primary colour, its effort muted, as the official chip.
   /// A shield marks a chat that asks for no approvals.
   func setModel(title: String?, detail: String? = nil, fullAccess: Bool = false, waits: Bool = false, menu: UIMenu?) {
+    guard !modelChip.isMenuOpen else {
+      modelChip.whenClosed = { [weak self] in self?.setModel(title: title, detail: detail, fullAccess: fullAccess, waits: waits, menu: menu) }
+      return
+    }
     modelChip.isHidden = title == nil || isCollapsed
     var configuration = modelChip.configuration
     configuration?.attributedTitle = title.map {
@@ -1398,5 +1402,31 @@ extension ChatComposerView: UIContextMenuInteractionDelegate {
         : String(localized: "chat.composer.sendSteerHint", defaultValue: "Goes into what the agent is doing now"),
       image: (queues ? Lucide.listEnd : .cornerDownRight).image(size: 18), state: alternate ? .off : .on
     ) { [weak self] _ in self?.send(alternate: alternate) }
+  }
+}
+
+/// A button that knows its menu is open. Changed meanwhile, it would send the menu back to its first level.
+final class MenuHoldingButton: UIButton {
+  private(set) var isMenuOpen = false
+  /// Runs once, as the menu goes.
+  var whenClosed: (() -> Void)?
+
+  override func contextMenuInteraction(
+    _ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration,
+    animator: (any UIContextMenuInteractionAnimating)?
+  ) {
+    super.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: animator)
+    isMenuOpen = true
+  }
+
+  override func contextMenuInteraction(
+    _ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration,
+    animator: (any UIContextMenuInteractionAnimating)?
+  ) {
+    super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
+    isMenuOpen = false
+    let run = whenClosed
+    whenClosed = nil
+    run?()
   }
 }

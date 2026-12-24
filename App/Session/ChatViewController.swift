@@ -33,6 +33,7 @@ final class ChatViewController: UIViewController {
   var suggestionTask: Task<Void, Never>?
   /// The workspace this chat runs in: what agents it can switch to depends on it.
   var worktreeId: String?
+  var terminalOptionsMenu: UIMenu?
   /// The options of the agents picked to switch to, by agent, as the host lists them here.
   private var targetOptions: [String: ChatOptions] = [:]
   private var loadingTargets: Set<String> = []
@@ -503,6 +504,7 @@ final class ChatViewController: UIViewController {
   static func agentName(_ agent: String) -> String { NewWorkspaceViewController.agentNames[agent] ?? agent }
 
   private func updateModelChip() {
+    if let settings = model.terminalSettings { return showTerminalOptions(settings) }
     sayRefusedPick()
     if let agent = model.agent, agent != lastAgent {
       // The chat runs another agent now: its models and levels are different.
@@ -534,7 +536,7 @@ final class ChatViewController: UIViewController {
   }
 
   /// The chip uses the short effort names: Med, XHigh (native-chat-session-option-labels.ts).
-  private static func chipEffort(_ options: ChatOptions) -> String? {
+  static func chipEffort(_ options: ChatOptions) -> String? {
     let choice = options.currentModel?.efforts.first { $0.id == options.effort }
     return switch choice?.id {
     case "medium": "Med"
@@ -619,6 +621,26 @@ final class ChatViewController: UIViewController {
     return menu
   }
 
+  /// The models to pick from: the newest of each family and the one in use, then the rest under More.
+  func modelItems(_ options: ChatOptions, agent: String?, set: @escaping (String, String) -> Void) -> [UIMenuElement] {
+    let current = options.currentModel
+    let action: (ChatOptions.Model) -> UIAction = { choice in
+      UIAction(title: choice.label, subtitle: ChatModelSearchController.detail(choice), state: choice.id == current?.id ? .on : .off) {
+        _ in set("model", choice.id)
+      }
+    }
+    let groups = ChatModelGroups(options.models, agent: agent, selected: current?.id)
+    var items: [UIMenuElement] = groups.current.map(action)
+    if let search = modelSearch(options, set: set) { items.insert(UIMenu(options: .displayInline, children: [search]), at: 0) }
+    if !groups.legacy.isEmpty {
+      items.append(
+        UIMenu(
+          title: String(localized: "chat.sessionOptionRows.moreModels", defaultValue: "More models"),
+          image: UIImage(systemName: "ellipsis.circle"), children: groups.legacy.map(action)))
+    }
+    return items
+  }
+
   /// The chip's menu (native-chat session options), in levels: the agent, the model and the effort as submenus
   /// naming the current choice, the toggles beside them. Under Model, the newest of each family and the one in
   /// use; the rest under More. Without `options`, only the agent.
@@ -628,21 +650,7 @@ final class ChatViewController: UIViewController {
     guard let options else { return UIMenu(title: title, children: [agents].compactMap { $0 }) }
     let current = options.currentModel
     let all = options.models.filter { !$0.id.isEmpty }
-    let action: (ChatOptions.Model) -> UIAction = { choice in
-      UIAction(title: choice.label, subtitle: ChatModelSearchController.detail(choice), state: choice.id == current?.id ? .on : .off) {
-         _ in set("model", choice.id)
-      }
-    }
-    let groups = ChatModelGroups(options.models, agent: model.pendingSwitch?.agent ?? model.agent, selected: current?.id)
-    let rest = groups.legacy
-    var modelItems: [UIMenuElement] = groups.current.map(action)
-    if let search = modelSearch(options, set: set) { modelItems.insert(UIMenu(options: .displayInline, children: [search]), at: 0) }
-    if !rest.isEmpty {
-      modelItems.append(
-        UIMenu(
-          title: String(localized: "chat.sessionOptionRows.moreModels", defaultValue: "More models"),
-          image: UIImage(systemName: "ellipsis.circle"), children: rest.map(action)))
-    }
+    let modelItems = modelItems(options, agent: model.pendingSwitch?.agent ?? model.agent, set: set)
     let modelMenu = UIMenu(
       title: String(localized: "chat.sessionOptionCopy.model", defaultValue: "Model"), image: UIImage(systemName: "cpu"),
       children: modelItems)
@@ -742,8 +750,9 @@ final class ChatViewController: UIViewController {
   }
 
   /// An effort as the official picker names it, by its id.
-  private static func effortLabel(_ effort: ChatOptions.Choice) -> String {
+  static func effortLabel(_ effort: ChatOptions.Choice) -> String {
     let known = ["none", "off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "ultracode"]
+    if effort.id == "persistent" { return String(localized: "chat.sessionOptionCopy.persistent", defaultValue: "Persistent") }
     guard known.contains(effort.id) else { return effort.label }
     return Bundle.main.localizedString(forKey: "chat.sessionOptionCopy.\(effort.id)", value: effort.label, table: nil)
   }

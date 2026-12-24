@@ -135,6 +135,8 @@ public final class ChatSessionModel {
   /// The SSH connection of the workspace's project, which image uploads name.
   @ObservationIgnored private let connectionId: String?
   @ObservationIgnored let terminalSource: TerminalChatSource?
+  /// What a terminal chat's agent runs with, where that can be changed from here.
+  @ObservationIgnored public let terminalSettings: TerminalChatSettings?
   /// A terminal chat's agent, as its tab reports it.
   var terminalStatus: Worktree.Agent?
   var hasTerminalInput = false
@@ -188,6 +190,8 @@ public final class ChatSessionModel {
     self.capabilities = capabilities
     self.connectionId = connectionId
     self.terminalSource = terminalSource
+    terminalSettings = terminalSource.flatMap(TerminalChatSettings.of)
+    terminalTranscript.agent = terminalSource?.agent
   }
 
   public convenience init(

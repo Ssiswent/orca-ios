@@ -110,6 +110,12 @@ public struct Worktree: Sendable, Equatable, Identifiable {
     private(set) var mainOutcome: String?
     private(set) var mainStartedAt: Double?
     private var childOf: String?
+    /// What it runs, as it says: the model, the level, and the session that said so.
+    private(set) var model: String?
+    private(set) var effort: String?
+    private(set) var providerSessionId: String?
+    /// The command that changes its model, for an agent whose own `/model` only opens a list.
+    private(set) var modelSwitchCommand: String?
     public var updatedAt: Double?
 
     public var id: String { paneKey }
@@ -203,6 +209,10 @@ public struct Worktree: Sendable, Equatable, Identifiable {
       hasLivePty = json["hasLivePty"]?.boolValue == true
       mainOutcome = json["mainAgent"]?["outcome"]?.stringValue
       mainStartedAt = json["mainAgent"]?["stateStartedAt"]?.doubleValue
+      model = json["model"]?.stringValue
+      effort = json["providerSession"]?["effort"]?.stringValue
+      providerSessionId = json["providerSession"]?["id"]?.stringValue
+      modelSwitchCommand = json["modelSwitchCommand"]?.stringValue
       updatedAt = json["updatedAt"]?.doubleValue
     }
   }

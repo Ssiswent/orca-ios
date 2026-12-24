@@ -596,7 +596,7 @@ final class SessionViewController: UIViewController, DetailPage {
       (current as? BrowserElsewhereViewController)?.apply(state)
     }
     if current === terminals, tab?.id == shownTabId { terminals.refresh(tabs.tabs) }
-    if tab?.id == shownTabId, let chat = current as? ChatViewController { chat.model.follow(tab.flatMap { $0.holdsAgent ? $0.status : nil }) }
+    if tab?.id == shownTabId, let chat = current as? ChatViewController { chat.model.follow(tab) }
     // The same tab is shown again when what it holds changed: a new terminal tab gets its terminal a moment
     // after it appears.
     guard
@@ -721,7 +721,8 @@ final class SessionViewController: UIViewController, DetailPage {
     case .terminal(.some):
       if let terminalChat {
         let chat = ChatViewController(model: ChatSessionModel(api: session.api, terminal: terminalChat), terminalGround: ground)
-        chat.model.follow(tab.flatMap { $0.holdsAgent ? $0.status : nil })
+        chat.worktreeId = worktreeId
+        chat.model.follow(tab)
         let api = session.api
         let searchIn = worktreeId
         chat.searchFiles = { query in (try? await api.searchPaths(worktreeId: searchIn, query: query)) ?? [] }

@@ -24,10 +24,15 @@ public struct TerminalAgentCommand: Sendable, Equatable {
     }
   }
 
+  /// A command of the agent's own rather than a skill: it says nothing in the conversation.
+  static func isBuiltIn(_ name: String, agent: String?) -> Bool {
+    all(for: agent).contains { $0.name == name } || (["claude", "openclaude"].contains(agent) && ["model", "effort", "fast"].contains(name))
+  }
+
   /// What was sent opens a screen of the agent's own.
   public static func opensInTerminal(_ text: String, agent: String?) -> Bool {
     let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    return all(for: agent).contains { $0.opensInTerminal && "/" + $0.name == text }
+    return TerminalChatOptions.opensAgentList(text, agent: agent) || all(for: agent).contains { $0.opensInTerminal && "/" + $0.name == text }
   }
 
   private static let claude: [TerminalAgentCommand] = [
