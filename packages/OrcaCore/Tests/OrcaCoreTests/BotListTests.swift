@@ -112,3 +112,28 @@ private func worktree(_ id: String, agents: [JSONValue] = [], parent: String? = 
   #expect(subject.gitHub(addingBack: "1") == ["github": ["removedInstallationIds": []]])
   #expect(subject.members(from: "slack", in: "T2").map(\.userId) == ["U2"])
 }
+
+@Test func botLinksParse() throws {
+  func link(_ text: String) -> BotDeepLink? { URL(string: text).flatMap(BotDeepLink.init) }
+  #expect(link("orca://bot/b_1") == .bot(id: "b_1", item: nil, conversation: nil, sessionId: nil))
+  #expect(link("orca://bot/b_1/?botItem=12") == .bot(id: "b_1", item: 12, conversation: nil, sessionId: nil))
+  #expect(link("orca://bot/b_1?botItem=012") == nil)
+  #expect(
+    link("orca://bot/b?conversation=slack:C1:17.5&session=s1&item=x")
+      == .bot(id: "b", item: nil, conversation: .init(source: "slack", externalId: "C1:17.5"), sessionId: "s1"))
+  #expect(link("orca://bot/b?conversation=other:C1") == nil)
+  #expect(link("orca://bot/b?conversation=slack:C1&item=x") == nil)
+  let token = String(repeating: "a", count: 43)
+  #expect(link("orca://bot/access-request?t=\(token)") == .accessRequest(token: token))
+  #expect(link("orca://bot/access-request?t=short") == nil)
+  #expect(link("orca://bots/share/1") == nil)
+}
+
+@Test func aSilentDesktopOutranksAnOldOne() {
+  let (a, b, c) = (UUID(), UUID(), UUID())
+  #expect(BotLinkResolution(botId: "x", answers: [(a, .bots(["x"])), (b, .unreachable)]) == .open(a))
+  #expect(BotLinkResolution(botId: "x", answers: [(a, .bots(["x"])), (b, .bots(["x"]))]) == .pick([a, b]))
+  #expect(BotLinkResolution(botId: "x", answers: [(a, .bots([])), (b, .unreachable), (c, .tooOld)]) == .unreachable([b]))
+  #expect(BotLinkResolution(botId: "x", answers: [(a, .bots([])), (c, .tooOld)]) == .updateNeeded([c]))
+  #expect(BotLinkResolution(botId: "x", answers: [(a, .bots([]))]) == .missing)
+}

@@ -189,6 +189,14 @@
         "legal": "License (MIT) and privacy policy follow upstream Orca.",
         "license": "License (MIT)",
         "continue": "Continue"
+      },
+      "bots": {
+        "accessLink": {
+          "notOwner": "This request is for another Orca account. Sign in as the bot’s owner to review it.",
+          "expired": "This request was already opened or has expired. Open the bot’s settings to see what is waiting.",
+          "failed": "Couldn’t open this request. Check your connection, then try again.",
+          "unsupported": "Review this request in Orca on your computer."
+        }
       }
     },
     "chat": {
@@ -406,6 +414,14 @@
         "legal": "许可证（MIT）与隐私政策继承上游 Orca。",
         "license": "许可证（MIT）",
         "continue": "开始使用"
+      },
+      "bots": {
+        "accessLink": {
+          "notOwner": "这个申请属于另一个 Orca 账号。请用机器人所有者的账号登录后再处理。",
+          "expired": "这个申请已经打开过或已过期。可以到机器人的设置里查看等待处理的申请。",
+          "failed": "无法打开这个申请。请检查网络连接后重试。",
+          "unsupported": "请在电脑上的 Orca 里处理这个申请。"
+        }
       }
     },
     "overrides": {
@@ -645,6 +661,14 @@
         "legal": "授權（MIT）與隱私權政策沿用上游 Orca。",
         "license": "授權條款（MIT）",
         "continue": "開始使用"
+      },
+      "bots": {
+        "accessLink": {
+          "notOwner": "這個申請屬於另一個 Orca 帳號。請用機器人擁有者的帳號登入後再處理。",
+          "expired": "這個申請已經開啟過或已過期。可以到機器人的設定裡查看等待處理的申請。",
+          "failed": "無法開啟這個申請。請檢查網路連線後重試。",
+          "unsupported": "請在電腦上的 Orca 裡處理這個申請。"
+        }
       }
     },
     "chat": {

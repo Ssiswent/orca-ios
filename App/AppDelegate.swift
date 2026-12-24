@@ -117,6 +117,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       openWorkspace(url)
       return
     }
+    if let link = BotDeepLink(url), let tabs = window?.rootViewController as? HomeTabController {
+      BotLinkRouter.shared.open(link, in: tabs)
+      return
+    }
     guard let offer = PairingCode.parse(url.absoluteString), let root = window?.rootViewController else { return }
     let pairing = PairingViewController(offer: offer)
     let presenter = root.presentedViewController ?? root

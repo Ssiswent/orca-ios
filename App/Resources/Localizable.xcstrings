@@ -33337,6 +33337,75 @@
         }
       }
     },
+    "bots.link.itemMissing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That item isn’t on this computer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该事项不在此电脑上。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該項目不在這台電腦上。"
+          }
+        }
+      }
+    },
+    "bots.link.itemNotOpened": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t open this"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法開啟此項目"
+          }
+        }
+      }
+    },
+    "bots.link.itemNotOwner": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This work is tracked in its owner’s Orca. Only the agent’s owner can open it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此工作记录在其所有者的 Orca 中。只有该智能体的所有者才能打开。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此工作由其擁有者的 Orca 追蹤。只有代理程式的擁有者可以開啟。"
+          }
+        }
+      }
+    },
     "bots.link.missing": {
       "extractionState": "manual",
       "localizations": {
@@ -33356,6 +33425,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "你配對的電腦上都沒有此 bot。"
+          }
+        }
+      }
+    },
+    "bots.link.needsNewerOrca": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening this link needs a newer version."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开此链接需要更新的版本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟此連結需要更新的版本。"
           }
         }
       }
@@ -33614,6 +33706,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "此聊天的工作區已在 %1$@ 上被刪除。"
+          }
+        }
+      }
+    },
+    "bots.link.workspaceUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This chat’s workspace is no longer available on %1$@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此聊天的工作区在 %1$@ 上已不可用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此聊天的工作區在 %1$@ 上已無法使用。"
           }
         }
       }
@@ -95732,6 +95847,98 @@
           "stringUnit": {
             "state": "translated",
             "value": "桌面上找不到這個專案的 SSH 主機，請換一個專案。"
+          }
+        }
+      }
+    },
+    "orcaios.bots.accessLink.expired": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This request was already opened or has expired. Open the bot’s settings to see what is waiting."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个申请已经打开过或已过期。可以到机器人的设置里查看等待处理的申请。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個申請已經開啟過或已過期。可以到機器人的設定裡查看等待處理的申請。"
+          }
+        }
+      }
+    },
+    "orcaios.bots.accessLink.failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t open this request. Check your connection, then try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开这个申请。请检查网络连接后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法開啟這個申請。請檢查網路連線後重試。"
+          }
+        }
+      }
+    },
+    "orcaios.bots.accessLink.notOwner": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This request is for another Orca account. Sign in as the bot’s owner to review it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个申请属于另一个 Orca 账号。请用机器人所有者的账号登录后再处理。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個申請屬於另一個 Orca 帳號。請用機器人擁有者的帳號登入後再處理。"
+          }
+        }
+      }
+    },
+    "orcaios.bots.accessLink.unsupported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review this request in Orca on your computer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在电脑上的 Orca 里处理这个申请。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在電腦上的 Orca 裡處理這個申請。"
           }
         }
       }
