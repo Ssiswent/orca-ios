@@ -35,6 +35,13 @@ public final class HostSession {
   /// The newest steps of dialing this desktop, oldest first, for Network diagnostics: kept across launches.
   public private(set) var connectionLog: [ConnectionLogEntry] = []
   @ObservationIgnored private let logStore: PersistedConnectionLog?
+  /// The path in use and, while nothing is connected, the one being tried, as the diagnosis names them.
+  public var logPath: ConnectionLogEntry.Path? { connectionState == .connected ? path.map(logName) : nil }
+  public var pendingLogPath: ConnectionLogEntry.Path? { connectionState == .connected ? nil : health.pendingPath.map(logName) }
+  private func logName(_ path: ConnectionPath) -> ConnectionLogEntry.Path {
+    path == .relay ? .relay : HostEndpoint.isTailscale(host.endpoint) ? .tailscale : .lan
+  }
+
   /// When the connection last came up, for the diagnostics report.
   public private(set) var lastConnectedAt: Date?
 
@@ -57,20 +64,66 @@ public final class HostSession {
   static let pollInterval: Duration = .seconds(20)
 
   public private(set) var path: ConnectionPath?
+  /// How the connection reads to the user: a drop that heals within seconds never shows.
+  public private(set) var verdict = ConnectionVerdict.dialing(.connecting)
+  /// The device id this connection signed in with, once the desktop has taken this phone's own key.
+  public private(set) var signedInDeviceId: String?
+  /// The user hung up on this desktop; it stays down until they connect again.
+  public private(set) var isHeldByUser = false
 
-  /// `onRelayUpdate` receives relay assignments and credentials to save with the host.
+  /// The desktop's own Orca update, and its agent CLIs', as this phone follows them.
+  @ObservationIgnored public private(set) lazy var orcaUpdate = HostOrcaUpdate(connection: api.connection)
+  @ObservationIgnored public private(set) lazy var agentCLIUpdates = HostAgentCLIUpdates(connection: api.connection)
+
+  @ObservationIgnored private var health = ConnectionHealth()
+  @ObservationIgnored private var calm = CalmConnection()
+  @ObservationIgnored private var calmTimer: Task<Void, Never>?
+  @ObservationIgnored private var keeper: HostPathKeeper?
+  @ObservationIgnored private var keyTask: Task<Void, Never>?
+  @ObservationIgnored private let persist: Persist?
+  @ObservationIgnored private let deviceLabel: String
+
+  /// Edits this host's saved record; false when it could not be saved or the pairing is gone.
+  public typealias Persist = @Sendable (@escaping @Sendable (inout PairedHost) -> Void) async -> Bool
+
+  /// `persist` keeps what the connection learns: relay credentials, this phone's key, the desktop's address.
+  /// Without it none of them changes. `deviceLabel` names the phone in the desktop's device list.
   public init(
     host: PairedHost, clientId: String, dialer: any WebSocketDialer = URLSessionWebSocketDialer(),
-    logStore: PersistedConnectionLog? = .shared,
-    onRelayUpdate: (@Sendable (RelayEndpoint, RelayCredentialBundle) -> Void)? = nil
+    logStore: PersistedConnectionLog? = .shared, deviceLabel: String = "iPhone", persist: Persist? = nil
   ) {
     self.host = host
     self.logStore = logStore
+    self.persist = persist
+    self.deviceLabel = deviceLabel
     connectionLog = PersistedConnectionLog.merge(stored: logStore?.load(hostId: host.id.uuidString) ?? [], live: [])
     var configuration = host.connectionConfiguration
     configuration.clientCapabilities = ClientCapability.all
-    configuration.onRelayUpdate = onRelayUpdate
-    api = HostAPI(connection: OrcaConnection(configuration: configuration, dialer: dialer), clientId: clientId)
+    if let persist {
+      let memory = HostPathMemory(hostId: host.id)
+      let endpoint = host.endpoint
+      configuration.rememberedPath = { memory.path(endpoint: endpoint) }
+      configuration.onPathConnected = { memory.record($0) }
+      configuration.onRelayUpdate = { endpoint, credentials in
+        Task {
+          await persist {
+            $0.relay = endpoint
+            $0.relayCredentials = credentials
+            $0.relayInstall = nil
+          }
+        }
+      }
+      configuration.onRelayInstall = { pending in await persist { $0.relayInstall = pending } }
+      configuration.onDeviceKeyRevoked = { key in Task { await persist { $0.deviceKey = key } } }
+    }
+    let key = host.deviceKey
+    api = HostAPI(
+      connection: OrcaConnection(configuration: configuration, dialer: dialer),
+      clientId: key?.state == .active ? key?.deviceId ?? clientId : clientId)
+    if let persist {
+      keeper = HostPathKeeper(
+        connection: api.connection, dialer: dialer, host: { [weak self] in self?.host ?? host }, save: { _ = await persist($0) })
+    }
     restoreFromCache()
   }
 
@@ -123,13 +176,21 @@ public final class HostSession {
       return
     }
     let connection = api.connection
-    let api = api
+    tasks.append(Task { [weak self] in
+      for await health in await connection.healthUpdates() {
+        guard let self else { return }
+        self.health = health
+        self.updateVerdict()
+      }
+    })
     tasks.append(Task { [weak self] in
       for await entry in await connection.logEvents() {
         guard let self else {
           return
         }
-        self.connectionLog = PersistedConnectionLog.trimmed(self.connectionLog + [entry.redacted()])
+        var log = self.connectionLog
+        log.fold(entry.redacted())
+        self.connectionLog = PersistedConnectionLog.trimmed(log)
         self.logStore?.save(hostId: self.host.id.uuidString, entries: self.connectionLog)
       }
     })
@@ -146,13 +207,17 @@ public final class HostSession {
           self.hasLiveWorktrees = false
           self.statusTask?.cancel()
         }
-        if state == .authFailed { self.markBotGroupsUnavailable() }
+        if state == .authFailed { self.pairingRefused() }
         self.path = await connection.path
         if state == .connected, !wasConnected {
           self.lastConnectedAt = Date()
           self.offlineSince = nil
+          self.signedInDeviceId = await connection.authenticatedDeviceId
           self.connected()
+        } else if state != .connected, wasConnected {
+          self.keeper?.disconnected()
         }
+        self.updateVerdict()
       }
     })
     tasks.append(Task { [weak self] in
@@ -170,6 +235,9 @@ public final class HostSession {
     }
     tasks = []
     statusTask?.cancel()
+    keyTask?.cancel()
+    calmTimer?.cancel()
+    keeper?.stop()
     eventsTask?.cancel()
     refreshTask?.cancel()
     groupRefreshTask?.cancel()
@@ -182,13 +250,104 @@ public final class HostSession {
     Task { await connection.close() }
   }
 
+  /// Asks the desktop about itself again, for a screen waiting on what it can do.
+  public func readStatus() async {
+    if let status = try? await api.status() { self.status = status }
+  }
+
   /// A manual Reconnect can recheck relay credentials. Foreground refreshes just wake backoff.
   public func nudge(retryRelay: Bool = false) {
     let connection = api.connection
+    if retryRelay, isHeldByUser {
+      connect()
+      return
+    }
     Task { await connection.nudge(retryRelay: retryRelay) }
     scheduleRefresh()
     scheduleGroupRefresh()
     invalidateGroups()
+  }
+
+  /// The phone woke or moved to another network.
+  public func revive(_ reason: RevivalReason) {
+    guard !isHeldByUser else { return }
+    if reason == .appResume { calm.resumed() }
+    if reason == .networkChange { keeper?.networkMoved() }
+    let connection = api.connection
+    Task { await connection.revive(reason) }
+    if reason != .networkChange {
+      scheduleRefresh()
+      scheduleGroupRefresh()
+      invalidateGroups()
+    }
+  }
+
+  /// Whether the app is on screen; path changes are only looked for while it is.
+  public func setForeground(_ foreground: Bool) {
+    keeper?.setForeground(foreground && !isHeldByUser)
+    botGroupsForeground = foreground
+  }
+
+  /// The app is about to be suspended (or has come back): see `OrcaConnection.setParked`.
+  public func setParked(_ parked: Bool) async {
+    await api.connection.setParked(parked)
+  }
+
+  /// Hangs up until `connect()`; coming back to the app does not redial.
+  public func disconnect() {
+    guard !isHeldByUser else { return }
+    isHeldByUser = true
+    keeper?.setForeground(false)
+    let connection = api.connection
+    Task { await connection.disconnect() }
+    updateVerdict()
+  }
+
+  public func connect() {
+    guard isHeldByUser else { return }
+    isHeldByUser = false
+    keeper?.setForeground(true)
+    let connection = api.connection
+    Task { await connection.connect() }
+    updateVerdict()
+  }
+
+  private func updateVerdict() {
+    let actual = isHeldByUser
+      ? ConnectionVerdict.disconnected
+      : .classify(state: connectionState, health: health, endpoint: host.endpoint, lastConnectedAt: lastConnectedAt)
+    let up = connectionState == .connected
+    // A drop that has a named cause, or that the user made, will not heal by itself in a moment.
+    let healing = lastConnectedAt != nil && !isHeldByUser && connectionState != .authFailed && health.relay == .connecting
+    let step = calm.step(connected: up, healing: healing, now: .now)
+    // Coming back shows at once; only the drop waits.
+    let next = up || step.visible ? actual : .connected
+    if verdict != next { verdict = next }
+    calmTimer?.cancel()
+    calmTimer = step.recheckIn.map { delay in
+      Task { [weak self] in
+        guard (try? await Task.sleep(for: delay)) != nil else { return }
+        self?.updateVerdict()
+      }
+    }
+  }
+
+  /// The desktop dropped this phone, so what it showed of the desktop goes too.
+  private func pairingRefused() {
+    markBotGroupsUnavailable()
+    catalog = WorktreeCatalog()
+    worktrees = []
+    repos = []
+    bots = BotsListing()
+    savedRepos = nil
+    savedBots = nil
+    chatStatuses = [:]
+    cache.remove()
+  }
+
+  /// Whether this app and the desktop can work together; compatible until the desktop has said otherwise.
+  public var compatibility: ProtocolCompatibility {
+    status?.compatibility ?? .compatible
   }
 
   public func setBotGroupsForeground(_ foreground: Bool) {
@@ -304,7 +463,7 @@ public final class HostSession {
 
   /// The name this phone gave the desktop, else the one it reports.
   public var name: String {
-    host.personalName ?? status?.machineName ?? host.name
+    host.personalName ?? status?.machineName ?? host.knownMachine?.name ?? host.name
   }
 
   /// Apply the address and mode together. Credential renewals and name edits leave the socket alone.
@@ -326,10 +485,23 @@ public final class HostSession {
     let connectedAt = lastConnectedAt
     let api = api
     statusTask?.cancel()
+    keeper?.connected(over: path)
     statusTask = Task { [weak self] in
-      let status = try? await api.status()
+      // Every feature gate hangs on this answer, so one lost reply must not close them until the next connection.
+      var status = try? await api.status()
+      var retry: Duration = .seconds(1)
+      while status == nil, !Task.isCancelled {
+        if self?.groupStatusPending == true { self?.statusUnanswered() }
+        guard (try? await Task.sleep(for: retry)) != nil else { return }
+        retry = min(retry * 2, .seconds(15))
+        status = try? await api.status()
+      }
       guard let self, !Task.isCancelled, connectionState == .connected, lastConnectedAt == connectedAt else { return }
-      if let status { self.status = status }
+      if let status {
+        self.status = status
+        remember(status)
+        settleDeviceKey(status)
+      }
       groupStatusPending = false
       if let status, !status.supports(HostCapability.botGroups) {
         markBotGroupsUnavailable()
@@ -348,28 +520,97 @@ public final class HostSession {
     }
     eventsTask = Task { [weak self] in
       defer { self?.eventsTask = nil }
-      let events = await api.clientEvents()
-      do {
-        for try await event in events.events {
-          guard let self else { return }
-          for observer in self.eventObservers.values { observer.yield(event) }
-          switch event["type"]?.stringValue {
-          case "ready", "worktreesChanged", "reposChanged", "worktreeRowsChanged", "agentListChanged", "workspaceMetadataSet",
-            "botsChanged", "pullRequestChanged", "sshStateChanged":
-            self.scheduleRefresh()
-          case "workspaceViewChanged", "settingsChanged":
-            self.readWorkspaceView()
-          default:
-            break
+      while !Task.isCancelled {
+        let events = await api.clientEvents()
+        var opened = false
+        do {
+          for try await event in events.events {
+            guard let self else { return }
+            opened = true
+            for observer in self.eventObservers.values { observer.yield(event) }
+            switch event["type"]?.stringValue {
+            case "ready", "worktreesChanged", "reposChanged", "worktreeRowsChanged", "agentListChanged", "workspaceMetadataSet",
+              "botsChanged", "pullRequestChanged", "sshStateChanged":
+              self.scheduleRefresh()
+            case "workspaceViewChanged", "settingsChanged":
+              self.readWorkspaceView()
+            case "agentCliUpdateFinished":
+              if let agent = event["agent"]?.stringValue { self.agentCLIUpdates.finished(agent) }
+            default:
+              break
+            }
+            if let change = BotGroupChange(event: event) {
+              self.scheduleGroupRefresh()
+              self.invalidateGroups(change.groupIds)
+            }
           }
-          if let change = BotGroupChange(event: event) {
-            self.scheduleGroupRefresh()
-            self.invalidateGroups(change.groupIds)
-          }
-        }
-      } catch {
-        // Polling keeps the lists and any open room fresh on hosts without this stream.
+        } catch let error as RPCError where error.isMethodUnavailable {
+          // Polling keeps the lists and any open room fresh on hosts without this stream.
+          return
+        } catch ConnectionError.authenticationRejected, ConnectionError.closed {
+          return
+        } catch {}
+        // The host ended it on a live socket: open another, without hammering one that keeps refusing.
+        guard (try? await Task.sleep(for: opened ? .milliseconds(200) : .seconds(5))) != nil else { return }
       }
+    }
+  }
+
+  /// Rooms can be read before the capability answer; they are refused one by one if the host has none.
+  private func statusUnanswered() {
+    groupStatusPending = false
+    scheduleGroupRefresh()
+    invalidateGroups()
+  }
+
+  /// Keeps what the desktop said of itself, so its row still names it while it is offline.
+  private func remember(_ status: HostStatus) {
+    guard let persist else { return }
+    let machine = KnownMachine(status)
+    let connectedAt = lastConnectedAt
+    Task {
+      _ = await persist {
+        $0.knownMachine = machine
+        $0.lastConnectedAt = connectedAt
+      }
+    }
+  }
+
+  /// Moves this pairing from the shared token to a key only this phone holds, or refreshes the phone's name on it.
+  /// Mirrors `mobile-host-device-key-migration.ts`; the token stays saved for a desktop that is later downgraded.
+  private func settleDeviceKey(_ status: HostStatus) {
+    guard let persist, status.supports(HostCapability.deviceKey), keyTask == nil else { return }
+    let connection = api.connection
+    let label = deviceLabel
+    let api = api
+    keyTask = Task { [weak self] in
+      defer { self?.keyTask = nil }
+      guard let saved = self?.host else { return }
+      if await connection.authenticatedDeviceId != nil {
+        guard status.supports(HostCapability.deviceLabelRefresh), var key = saved.deviceKey, key.reportedLabel != label,
+          (try? await connection.registerDeviceKey(key, label: label)) != nil
+        else { return }
+        key.reportedLabel = label
+        let refreshed = key
+        _ = await persist { $0.deviceKey = refreshed }
+        return
+      }
+      // An active key on a token socket means the host refused it; it is not offered again.
+      guard saved.deviceKey == nil || saved.deviceKey?.state == .pending else { return }
+      var key = saved.deviceKey ?? DeviceKey()
+      let pending = key
+      guard await persist({ $0.deviceKey = pending }), !Task.isCancelled,
+        let deviceId = try? await connection.registerDeviceKey(key, label: label)
+      else { return }
+      key.state = .active
+      key.deviceId = deviceId
+      key.reportedLabel = label
+      let active = key
+      guard await persist({ $0.deviceKey = active }) else { return }
+      // The host lists the key as a device of its own, so the token's push registration would alert twice.
+      if status.supports(HostCapability.remotePush) { try? await api.unregisterPush() }
+      await connection.adoptDeviceKey(active)
+      await connection.reconnectWhenIdle()
     }
   }
 
@@ -393,6 +634,9 @@ public final class HostSession {
       }
     }
   }
+
+  /// Which conversation each chat holds. A member not seen before means history rows read earlier are out of date.
+  public var chatAssociations: Set<String> { Set(chatStatuses.values.map(\.association)) }
 
   /// The desktop's events (`runtime.clientEvents`) as they arrive, for a screen that keeps itself current while open.
   public func hostEvents() -> AsyncStream<JSONValue> {
@@ -546,10 +790,10 @@ public final class HostSession {
     }
   }
 
-  nonisolated static func describe(_ error: Error) -> String {
+  public nonisolated static func describe(_ error: Error) -> String {
+    // The app gives connection failures their words in its own language.
+    if let text = (error as? any LocalizedError)?.errorDescription { return text }
     switch error {
-    case let error as RPCError:
-      return error.message.isEmpty ? error.code : error.message
     case ConnectionError.timedOut:
       return "The desktop did not answer in time."
     case ConnectionError.authenticationRejected:

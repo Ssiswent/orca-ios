@@ -107,7 +107,7 @@ final class HostViewController: UIViewController {
   override func updateProperties() {
     super.updateProperties()
     title = session.name
-    let status = HostConnectionPresentation(session.connectionState)
+    let status = HostConnectionPresentation(session)
     let subtitle = NSMutableAttributedString(
       string: "● ", attributes: [.foregroundColor: status.dot, .font: UIFont.systemFont(ofSize: 11)])
     let line: String
@@ -279,6 +279,13 @@ final class HostViewController: UIViewController {
 
   /// What stands in for the list when there is nothing on it (host-workspace-list-states.tsx).
   private func showState(rows: Int, sections: Int) {
+    let wall = protocolWall
+    toolbarItems?.forEach { $0.isEnabled = wall == nil }
+    if let wall {
+      collection.isHidden = true
+      contentUnavailableConfiguration = wall
+      return
+    }
     let state = WorkspaceListState.select(
       connection: session.connectionState, loaded: session.hasLiveWorktrees, rows: rows, sections: sections,
       error: session.loadError)
@@ -319,7 +326,7 @@ final class HostViewController: UIViewController {
       contentUnavailableConfiguration = loading
     case .unreachable:
       contentUnavailableConfiguration = page(
-        .wifiOff, HostConnectionPresentation(session.connectionState).label,
+        .wifiOff, HostConnectionPresentation(session).label,
         String(
           localized: "worktree.hostWorkspaceListStates.checkHost",
           defaultValue: "Check that your computer is awake and Orca is running"),
@@ -601,7 +608,7 @@ final class HostViewController: UIViewController {
     }
     // Unlike the pages above, these work on the saved host, so they stay offered while disconnected.
     let host = [
-      item(String(localized: "hostScreen.hostListActionSheetActions.editHost", defaultValue: "Edit host"), .edit3, needsConnection: false) {
+      item(String(localized: "hostScreen.hostListActionSheetActions.editComputer", defaultValue: "Edit computer"), .edit3, needsConnection: false) {
         $0.push(EditHostViewController(session: $0.session))
       },
       item(
@@ -611,17 +618,48 @@ final class HostViewController: UIViewController {
     ]
     var groups = [UIMenu(options: .displayInline, children: navigation), UIMenu(options: .displayInline, children: host)]
     // The official header offers Reconnect beside the status line during an outage; the bar's subtitle can't hold a button.
+    var link: [UIMenuElement] = []
     if !connected, session.connectionState != .authFailed {
-      groups.append(
-        UIMenu(
-          options: .displayInline,
-          children: [
-            item(String(localized: "hostScreen.hostScreenHeader.reconnect", defaultValue: "Reconnect"), .refreshCw, needsConnection: false) {
-              $0.session.nudge(retryRelay: true)
-            }
-          ]))
+      link.append(item(HostActions.connectTitle(session), .refreshCw, needsConnection: false) { HostActions.connect($0.session) })
     }
+    if HostActions.isLive(session) {
+      link.append(
+        item(
+          String(localized: "hostScreen.hostListActionSheetActions.disconnect", defaultValue: "Disconnect"), .powerOff,
+          needsConnection: false
+        ) { $0.session.disconnect() })
+    }
+    if !link.isEmpty { groups.append(UIMenu(options: .displayInline, children: link)) }
     return UIMenu(children: groups)
+  }
+
+  /// This app and the desktop no longer understand each other (ProtocolBlockScreen.tsx): what to update, in place of the list.
+  private var protocolWall: UIContentUnavailableConfiguration? {
+    switch session.compatibility {
+    case .compatible:
+      return nil
+    case .desktopTooOld:
+      return HostUpdateNotice.screen(
+        session,
+        feature: String(
+          localized: "components.protocolBlockScreen.desktopUpdateFeature",
+          defaultValue: "This phone needs a newer Orca there. On the computer, open Orca and check for updates."),
+        from: self, recheck: { [session] in Task { await session.readStatus() } })
+    case .appTooOld:
+      var config = UIContentUnavailableConfiguration.empty()
+      config.image = Lucide.circleArrowUp.image(size: 34, strokeWidth: 1.6)
+      config.text = String(localized: "components.protocolBlockScreen.updateMobileTitle", defaultValue: "Update Orca Mobile")
+      config.secondaryText = String(
+        localized: "components.protocolBlockScreen.mobileTooOldGitHubReleases",
+        defaultValue: "This host needs a newer Orca Mobile app. Update Orca Mobile from GitHub Releases, then try this host again.")
+      var open = UIButton.Configuration.glass()
+      open.title = String(localized: "components.protocolBlockScreen.openGitHubReleases", defaultValue: "Open GitHub Releases")
+      config.button = open
+      config.buttonProperties.primaryAction = UIAction { _ in
+        UIApplication.shared.open(AppUpdateChecker.shared.available?.url ?? AppUpdateChecker.releasesPage)
+      }
+      return config
+    }
   }
 
   private func push(_ controller: UIViewController) {
@@ -692,4 +730,8 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
       return WorkspaceMenu(session: session, worktree: worktree, presenter: self).menu()
     }
   }
+}
+
+extension HostViewController: LaunchPlaceProviding {
+  var launchPlace: URL? { openLink(session) }
 }

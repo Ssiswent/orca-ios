@@ -8,7 +8,7 @@ enum HomeTab: String, CaseIterable {
     switch self {
     case .feed: String(localized: "home.tabs.feed", defaultValue: "Feed")
     case .bots: String(localized: "home.tabs.bots", defaultValue: "Bots")
-    case .agents: String(localized: "home.tabs.agents", defaultValue: "Agents")
+    case .agents: String(localized: "home.tabs.sessions", defaultValue: "Sessions")
     case .usage: String(localized: "home.tabs.usage", defaultValue: "Usage")
     case .automations: String(localized: "home.tabs.automations", defaultValue: "Automations")
     }
@@ -77,6 +77,12 @@ final class HomeTabController: UITabBarController {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+  // Counted here, so the badge shows before the tab is first opened.
+  override func updateProperties() {
+    super.updateProperties()
+    setBadge(AgentHome.shared.needingYou, on: .agents)
+  }
+
   /// Hides the tabs Settings hides; one on screen as it goes hands over to Feed first.
   private func applyHidden() {
     let hidden = HomeTab.hidden
@@ -116,10 +122,7 @@ final class HomeTabController: UITabBarController {
     case .bots: return BotsViewController()
     case .usage: return UsageViewController()
     case .automations: return AutomationsViewController()
-    case .agents:
-      let agents = AgentsViewController()
-      agents.onNeedsYouChange = { [weak self] count in self?.setBadge(count, on: .agents) }
-      return agents
+    case .agents: return AgentsViewController()
     default: return PlaceholderTabViewController(tab: tab)
     }
   }

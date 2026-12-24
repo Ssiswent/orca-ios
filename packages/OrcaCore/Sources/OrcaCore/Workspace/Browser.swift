@@ -434,10 +434,8 @@ public enum BrowserCapability {
   /// The host streams browser tabs to a phone.
   public static let screencast = "browser.screencast.v1"
   public static let stop = "browser.mobile-stop.v1"
-  public static let hardReload = "browser.stop-hard-reload.v1"
   public static let pagePrompts = "browser.page-prompts.v1"
   public static let floatingWorkspace = "browser.floating-workspace.v1"
-  public static let knownPageId = "browser.tab-create-known-id.v1"
 }
 
 extension HostAPI {

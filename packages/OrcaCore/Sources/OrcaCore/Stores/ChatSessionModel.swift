@@ -58,15 +58,19 @@ public final class ChatSessionModel {
   /// A Stop is on its way to the host.
   public private(set) var isStopping = false
 
-  @ObservationIgnored private let api: HostAPI
+  /// Why the page before the oldest row isn't there; reading stops until the person asks again.
+  public private(set) var olderFailure: OlderFailure?
+  public enum OlderFailure: Sendable { case retryable, permanent }
+
+  @ObservationIgnored public let api: HostAPI
   /// What each send wrote, kept while it is unsettled so it can be written again.
-  @ObservationIgnored private var writes: [String: (body: JSONValue, queue: Bool, target: ChatTargetSelection?)] = [:]
+  @ObservationIgnored private var writes: [String: (body: JSONValue, queue: Bool, target: ChatTargetSelection?, continuing: String?)] = [:]
   @ObservationIgnored private var writing: Set<String> = []
   @ObservationIgnored private var resent: Set<String> = []
   /// An image this phone sent, with the host path its message will name: the chat keeps it as the
   /// message's preview (imagePreviewsByMessageId), since the host may refuse to send a large one back.
   @ObservationIgnored public var onImageUploaded: ((String, Data) -> Void)?
-  @ObservationIgnored private let capabilities: Set<String>
+  @ObservationIgnored public let capabilities: Set<String>
   /// The SSH connection of the workspace's project, which image uploads name.
   @ObservationIgnored private let connectionId: String?
   @ObservationIgnored private let terminalSource: TerminalChatSource?
@@ -75,8 +79,18 @@ public final class ChatSessionModel {
   @ObservationIgnored private var workersTask: Task<Void, Never>?
 
   /// Where the host's own word on this chat is read: its agent, and the one picked for the next message.
-  @ObservationIgnored private weak var host: HostSession?
+  @ObservationIgnored public private(set) weak var host: HostSession?
   @ObservationIgnored private let openedWith: String?
+  /// Messages read whole after the stream carried only their head.
+  private var wholes: [String: TranscriptItem] = [:]
+  private var wholeStates: [String: WholeState] = [:]
+  /// The cut this phone asked to continue, hidden until the journal shows what came of it.
+  var continueAsked: String?
+  var continueFailed: String?
+  /// Where a change of the automatic continue still on its way is taking it.
+  var autoContinuePending: AutoContinueChange?
+  /// The journal position a rewind waits for before the chat takes messages again.
+  var rewinding: Rewinding?
   /// A pick made here that the host's status doesn't show yet, or never will on hosts that don't hold one.
   private var localPick: LocalPick?
 
@@ -126,7 +140,7 @@ public final class ChatSessionModel {
   public var rows: [ChatRow] {
     // A subagent's rows share the session's journal; the chat draws only its own agent's, and a subagent's
     // work is read from its task in the dock (`subagentItems`).
-    transcript.items.filter { $0.agentId == nil && Self.isDrawable($0) }.map(ChatRow.item) + pending.map(ChatRow.pending)
+    transcript.items.filter { $0.agentId == nil && Self.isDrawable($0) }.map { ChatRow.item(wholes[$0.id] ?? $0) } + pending.map(ChatRow.pending)
   }
 
   /// What one subagent wrote and ran, in order.
@@ -230,6 +244,13 @@ public final class ChatSessionModel {
   /// The last frames this session showed, kept across launches (`FrameCache`).
   @ObservationIgnored private lazy var cache = FrameCache(name: "chat-" + sessionId)
 
+  @ObservationIgnored private lazy var reader = ChatStreamReader(api: api, sessionId: sessionId)
+
+  /// Whether the chat is on screen: its replies only stream word by word while it is.
+  public func setOnScreen(_ shown: Bool) {
+    if !isTerminalChat { reader.setShown(shown) }
+  }
+
   public func start() {
     guard streamTask == nil else {
       return
@@ -252,13 +273,15 @@ public final class ChatSessionModel {
           return
         }
         // Every open starts from a snapshot, which replaces what is held.
-        let subscription = await self.api.chat(sessionId: self.sessionId, resumingFrom: nil)
+        let subscription = await self.reader.open(capabilities: self.host?.status?.capabilities ?? self.capabilities)
         do {
           for try await frame in subscription.events {
+            guard let frame = self.reader.read(frame) else { break }
             self.apply(frame)
             delay = .milliseconds(500)
           }
         } catch let error as RPCError {
+          if self.reader.refused(error) { continue }
           if self.transcript.items.isEmpty {
             self.phase = .failed(error.message.isEmpty ? error.code : error.message)
           }
@@ -276,6 +299,7 @@ public final class ChatSessionModel {
   public func stop() {
     streamTask?.cancel()
     streamTask = nil
+    if !isTerminalChat { reader.close() }
     if isTerminalChat { applyTerminal(["type": "end"]) }
     stopWatchingWorkers()
   }
@@ -440,23 +464,38 @@ public final class ChatSessionModel {
     return nil
   }
 
-  public func loadOlder() async {
-    guard transcript.hasOlder, !isLoadingOlder, let cursor = transcript.oldestCursor else {
-      return
-    }
+  /// Reads the page before the oldest row. After a failure only `retrying`, the person's own tap, reads again.
+  public func loadOlder(retrying: Bool = false) async {
+    guard transcript.hasOlder, !isLoadingOlder, let cursor = transcript.oldestCursor,
+      olderFailure == nil || (retrying && olderFailure == .retryable)
+    else { return }
+    olderFailure = nil
     isLoadingOlder = true
     defer {
       isLoadingOlder = false
     }
     if let terminalSource {
-      guard let page = terminalTranscript.nextPage,
-        let reply = try? await api.terminalChatHistory(terminalSource, page: page) else { return }
+      guard let page = terminalTranscript.nextPage else { return }
+      guard let reply = try? await api.terminalChatHistory(terminalSource, page: page) else {
+        olderFailure = .retryable
+        return
+      }
       terminalTranscript.prepend(reply, requested: page)
       terminalTranscript.update(&transcript)
       return
     }
-    if let page = try? await api.history(sessionId: sessionId, before: cursor) {
+    do {
+      guard let page = try await api.history(sessionId: sessionId, before: cursor) else {
+        olderFailure = .retryable
+        return
+      }
       transcript.prepend(page: page)
+    } catch let error as RPCError {
+      let refusal = error.data?["refusal"] ?? error.data
+      let unreadable = ["journalCorrupt", "journalWrittenByNewerOrca"].contains(refusal?["details"]?["reason"]?.stringValue ?? "")
+      olderFailure = unreadable ? .permanent : .retryable
+    } catch {
+      olderFailure = .retryable
     }
   }
 
@@ -512,6 +551,8 @@ public final class ChatSessionModel {
     if !transcript.isWorking {
       isStopping = false
     }
+    if type == "snapshot" || type == "reset" { olderFailure = nil }
+    settleRewind()
     reconcilePending()
     // A snapshot follows a reconnect: what it doesn't name, the host never took.
     if type == "snapshot" { resendUnconfirmed(reconnected: true) }
@@ -549,7 +590,7 @@ public final class ChatSessionModel {
     let earliest = send.createdAt - 5_000
     return transcript.items.contains { item in
       guard item.agentId == nil, item.observedAt >= earliest, case .message(let message) = item.body,
-        message.role == "user", message.agentSenders == nil else {
+        message.role == "user", message.agentSenders == nil, item.card == nil else {
         return false
       }
       let words = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -561,13 +602,18 @@ public final class ChatSessionModel {
 
   // MARK: Writes
 
-  private func perform(_ mutation: AgentSessionMutation) async throws -> AgentSessionMutationResult {
+  func noteFence(_ fence: Int?) { transcript.noteFence(fence) }
+
+  func perform(_ mutation: AgentSessionMutation) async throws -> AgentSessionMutationResult {
     guard !isTerminalChat else { return .refused(code: "read_only", message: "Read-only chat") }
     return try await api.perform(mutation)
   }
 
   /// Sends a message. The bubble appears at once and follows the upload, the write and the journal.
-  public func send(text: String, attachments: [OutgoingAttachment], queue: Bool = false) async {
+  /// `continuing` names the turn a usage limit ended, when the message only asks to go on from it.
+  public func send(
+    text: String, attachments: [OutgoingAttachment], queue: Bool = false, continuing: String? = nil
+  ) async {
     guard !isTerminalChat else { return }
     let operationId = AgentSessionMutation.newOperationId()
     let uploads = !attachments.isEmpty
@@ -605,8 +651,8 @@ public final class ChatSessionModel {
     // A message for another agent never joins the running agent's turn.
     let target = pendingSwitch
     let queue = queue || (target != nil && capabilities.contains(HostCapability.queuedMessages))
-    writes[operationId] = (body, queue, target)
-    await write(operationId: operationId, body: body, queue: queue, target: target, retryOnStaleFence: true)
+    writes[operationId] = (body, queue, target, continuing)
+    await write(operationId: operationId, body: body, queue: queue, target: target, continuing: continuing, retryOnStaleFence: true)
   }
 
   /// Writes a send again that failed or was never confirmed. It keeps its operation id, so a host that
@@ -618,7 +664,7 @@ public final class ChatSessionModel {
     default: return
     }
     update(id) { $0.state = .sending }
-    await self.write(operationId: id, body: write.body, queue: write.queue, target: write.target, retryOnStaleFence: true)
+    await self.write(operationId: id, body: write.body, queue: write.queue, target: write.target, continuing: write.continuing, retryOnStaleFence: true)
   }
 
   /// Sends whose reply was lost (the app left the screen, the connection dropped) and that the journal
@@ -653,13 +699,15 @@ public final class ChatSessionModel {
   public static func uploadFailure(_ error: Error) -> String { describeUpload(error) }
 
   private func write(
-    operationId: String, body: JSONValue, queue: Bool, target: ChatTargetSelection?, retryOnStaleFence: Bool
+    operationId: String, body: JSONValue, queue: Bool, target: ChatTargetSelection?, continuing: String?,
+    retryOnStaleFence: Bool
   ) async {
     writing.insert(operationId)
     defer { writing.remove(operationId) }
     var fields: [String: JSONValue] = ["body": body]
     if queue { fields["delivery"] = "queue-if-active" }
     if let target { fields["targetSelection"] = target.json }
+    if let continuing { fields["usageLimitContinuationOfTurnItemId"] = .string(continuing) }
     let mutation = AgentSessionMutation(
       method: "agentSession.send", sessionId: sessionId, fields: fields,
       expectedRuntimeFence: transcript.fence, clientOperationId: operationId)
@@ -677,7 +725,7 @@ public final class ChatSessionModel {
           // The stream carries the new fence; give it a moment to land, then try once more.
           try? await Task.sleep(for: .milliseconds(400))
           writing.remove(operationId)
-          await write(operationId: operationId, body: body, queue: queue, target: target, retryOnStaleFence: false)
+          await write(operationId: operationId, body: body, queue: queue, target: target, continuing: continuing, retryOnStaleFence: false)
         } else {
           update(operationId) { $0.state = .failed(reason: message.isEmpty ? code : message) }
         }
@@ -691,6 +739,45 @@ public final class ChatSessionModel {
         try? await Task.sleep(for: .seconds(2))
         self?.resendUnconfirmed()
       }
+    }
+  }
+
+  /// What reading a message the host shortened came to.
+  public enum WholeState: Equatable, Sendable { case available, loading, failed, partial }
+
+  /// Whether a message's whole text is still to be read; nil when the chat has all of it.
+  public func wholeState(_ itemId: String) -> WholeState? {
+    if let state = wholeStates[itemId] { return state }
+    if wholes[itemId] != nil { return nil }
+    return transcript.item(itemId)?.shortened == true ? .available : nil
+  }
+
+  /// Reads a shortened message whole, in place of the copy the stream carried.
+  public func loadWhole(_ itemId: String) async {
+    guard [.available, .failed].contains(wholeState(itemId)) else { return }
+    wholeStates[itemId] = .loading
+    guard let item = await fullItem(itemId) else {
+      wholeStates[itemId] = .failed
+      return
+    }
+    wholes[itemId] = item
+    wholeStates[itemId] = item.shortened ? .partial : nil
+  }
+
+  /// What a message of the person's says under it about its delivery.
+  public enum DeliveryMark: Equatable, Sendable {
+    case unread, notAnswered(beforeStop: Bool), rejected(String), unconfirmed
+  }
+
+  public func deliveryMark(_ item: TranscriptItem) -> DeliveryMark? {
+    guard let submission = transcript.submissions.values.first(where: { $0.itemId == item.id }) else { return nil }
+    if let why = submission.notAnswered { return .notAnswered(beforeStop: why == "stop") }
+    switch submission.dispatchState {
+    case "rejected": return submission.isWithdrawn ? nil : .rejected(submission.reason ?? "")
+    case "unknown": return .unconfirmed
+    // Antigravity takes a message mid-turn at once and reads it only between its replies.
+    case "pending" where isWorking && item.turnItemId?.hasPrefix("legacy:antigravity:") == true: return .unread
+    default: return nil
     }
   }
 
@@ -725,7 +812,6 @@ public final class ChatSessionModel {
   }
 
   /// Answers an approval or question card. Returns the refusal message when the host declines.
-  /// Rewind to here: the conversation forgets this message and everything after it.
   /// One item as the host keeps it, when the transcript carried only its head (agentSession.item).
   /// Nil when it is gone or the host predates the call.
   public func fullItem(_ itemId: String) async -> TranscriptItem? {
@@ -733,24 +819,6 @@ public final class ChatSessionModel {
     let result = try? await api.connection.request(
       "agentSession.item", ["sessionId": .string(sessionId), "itemId": .string(itemId)])
     return result?["item"].flatMap(TranscriptItem.init)
-  }
-
-  public func rewind(to item: TranscriptItem) async -> String? {
-    guard let epoch = transcript.cursor?.epoch else { return "unavailable" }
-    let mutation = AgentSessionMutation(
-      method: "agentSession.rewind", sessionId: sessionId,
-      fields: ["itemId": .string(item.id), "expectedEpoch": .string(epoch)], expectedRuntimeFence: transcript.fence)
-    do {
-      switch try await perform(mutation) {
-      case .accepted(_, let fence, _):
-        transcript.noteFence(fence)
-        return nil
-      case .refused(let code, let message):
-        return message.isEmpty ? code : message
-      }
-    } catch {
-      return HostSession.describe(error)
-    }
   }
 
   /// Stops one background task, or all of them.
@@ -835,14 +903,16 @@ public final class ChatSessionModel {
   }
 
   private static func isDrawable(_ item: TranscriptItem) -> Bool {
+    if let card = item.card { return card != .hidden }
     switch item.body {
     case .message(let message):
       return !message.blocks.isEmpty || message.commandName != nil || message.tookOver != nil
     case .status(let text, _):
-      return !text.isEmpty
-    case .toolCall, .diff, .approval, .question, .agentStarted:
+      return !text.isEmpty || item.notice?.failure != nil
+    // A turn's record draws nothing itself: it says which rows are the turn's, how long it took and how it ended.
+    case .toolCall, .diff, .approval, .question, .agentStarted, .turn:
       return true
-    case .turn, .other:
+    case .other:
       return false
     }
   }

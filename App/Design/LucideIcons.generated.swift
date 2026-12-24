@@ -36,9 +36,19 @@ extension Lucide {
     .path("M12 9v4"),
     .path("M12 17h.01"),
   ])
+  static let archive = Lucide(name: "Archive", elements: [
+    .rect(x: 2, y: 3, width: 20, height: 5, rx: 1, ry: 1),
+    .path("M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"),
+    .path("M10 12h4"),
+  ])
   static let arrowDown = Lucide(name: "ArrowDown", elements: [
     .path("M12 5v14"),
     .path("m19 12-7 7-7-7"),
+  ])
+  static let arrowDownToLine = Lucide(name: "ArrowDownToLine", elements: [
+    .path("M12 17V3"),
+    .path("m6 11 6 6 6-6"),
+    .path("M19 21H5"),
   ])
   static let arrowDownUp = Lucide(name: "ArrowDownUp", elements: [
     .path("m3 16 4 4 4-4"),
@@ -119,6 +129,9 @@ extension Lucide {
     .path("M12 7v14"),
     .path("M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"),
   ])
+  static let bookmark = Lucide(name: "Bookmark", elements: [
+    .path("M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z"),
+  ])
   static let bot = Lucide(name: "Bot", elements: [
     .path("M12 8V4H8"),
     .rect(x: 4, y: 8, width: 16, height: 12, rx: 2, ry: 2),
@@ -150,6 +163,12 @@ extension Lucide {
     .path("M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"),
     .rect(x: 2, y: 6, width: 20, height: 14, rx: 2, ry: 2),
   ])
+  static let brushCleaning = Lucide(name: "BrushCleaning", elements: [
+    .path("m16 22-1-4"),
+    .path("M19 14a1 1 0 0 0 1-1v-1a2 2 0 0 0-2-2h-3a1 1 0 0 1-1-1V4a2 2 0 0 0-4 0v5a1 1 0 0 1-1 1H6a2 2 0 0 0-2 2v1a1 1 0 0 0 1 1"),
+    .path("M19 14H5l-1.973 6.767A1 1 0 0 0 4 22h16a1 1 0 0 0 .973-1.233z"),
+    .path("m8 22 1-4"),
+  ])
   static let building2 = Lucide(name: "Building2", elements: [
     .path("M10 12h4"),
     .path("M10 8h4"),
@@ -177,11 +196,27 @@ extension Lucide {
     .path("M12 18h.01"),
     .path("M16 18h.01"),
   ])
+  static let camera = Lucide(name: "Camera", elements: [
+    .path("M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"),
+    .circle(cx: 12, cy: 13, r: 3),
+  ])
+  static let cameraOff = Lucide(name: "CameraOff", elements: [
+    .path("M14.564 14.558a3 3 0 1 1-4.122-4.121"),
+    .path("m2 2 20 20"),
+    .path("M20 20H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 .819-.175"),
+    .path("M9.695 4.024A2 2 0 0 1 10.004 4h3.993a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v7.344"),
+  ])
   static let caseSensitive = Lucide(name: "CaseSensitive", elements: [
     .path("m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16"),
     .path("M22 9v7"),
     .path("M3.304 13h6.392"),
     .circle(cx: 18.5, cy: 12.5, r: 3.5),
+  ])
+  static let chartColumn = Lucide(name: "ChartColumn", elements: [
+    .path("M3 3v16a2 2 0 0 0 2 2h16"),
+    .path("M18 17V9"),
+    .path("M13 17V5"),
+    .path("M8 17v-3"),
   ])
   static let check = Lucide(name: "Check", elements: [
     .path("M20 6 9 17l-5-5"),
@@ -221,6 +256,11 @@ extension Lucide {
     .circle(cx: 12, cy: 12, r: 10),
     .line(x1: 12, y1: 8, x2: 12, y2: 12),
     .line(x1: 12, y1: 16, x2: 12.01, y2: 16),
+  ])
+  static let circleArrowUp = Lucide(name: "CircleArrowUp", elements: [
+    .circle(cx: 12, cy: 12, r: 10),
+    .path("m16 12-4-4-4 4"),
+    .path("M12 16V8"),
   ])
   static let circleCheck = Lucide(name: "CircleCheck", elements: [
     .circle(cx: 12, cy: 12, r: 10),
@@ -263,6 +303,10 @@ extension Lucide {
     .circle(cx: 12, cy: 12, r: 10),
     .line(x1: 9, y1: 15, x2: 15, y2: 9),
   ])
+  static let circleStop = Lucide(name: "CircleStop", elements: [
+    .circle(cx: 12, cy: 12, r: 10),
+    .rect(x: 9, y: 9, width: 6, height: 6, rx: 1, ry: 1),
+  ])
   static let circleUserRound = Lucide(name: "CircleUserRound", elements: [
     .path("M17.925 20.056a6 6 0 0 0-11.851.001"),
     .circle(cx: 12, cy: 11, r: 4),
@@ -276,6 +320,14 @@ extension Lucide {
   static let clipboard = Lucide(name: "Clipboard", elements: [
     .rect(x: 8, y: 2, width: 8, height: 4, rx: 1, ry: 1),
     .path("M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"),
+  ])
+  static let clipboardList = Lucide(name: "ClipboardList", elements: [
+    .rect(x: 8, y: 2, width: 8, height: 4, rx: 1, ry: 1),
+    .path("M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"),
+    .path("M12 11h4"),
+    .path("M12 16h4"),
+    .path("M8 11h.01"),
+    .path("M8 16h.01"),
   ])
   static let clipboardPaste = Lucide(name: "ClipboardPaste", elements: [
     .path("M11 14h10"),
@@ -296,6 +348,9 @@ extension Lucide {
     .path("M4.636 5.235a10 10 0 0 1 .891-.857"),
     .path("M8.644 21.42a10 10 0 0 0 7.631-.38"),
   ])
+  static let cloud = Lucide(name: "Cloud", elements: [
+    .path("M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"),
+  ])
   static let cloudOff = Lucide(name: "CloudOff", elements: [
     .path("M10.94 5.274A7 7 0 0 1 15.71 10h1.79a4.5 4.5 0 0 1 4.222 6.057"),
     .path("M18.796 18.81A4.5 4.5 0 0 1 17.5 19H9A7 7 0 0 1 5.79 5.78"),
@@ -315,13 +370,51 @@ extension Lucide {
     .path("m6 8-4 4 4 4"),
     .path("m14.5 4-5 16"),
   ])
+  static let codeXml = Lucide(name: "CodeXml", elements: [
+    .path("m18 16 4-4-4-4"),
+    .path("m6 8-4 4 4 4"),
+    .path("m14.5 4-5 16"),
+  ])
+  static let coffee = Lucide(name: "Coffee", elements: [
+    .path("M10 2v2"),
+    .path("M14 2v2"),
+    .path("M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"),
+    .path("M6 2v2"),
+  ])
   static let columns2 = Lucide(name: "Columns2", elements: [
     .rect(x: 3, y: 3, width: 18, height: 18, rx: 2, ry: 2),
     .path("M12 3v18"),
   ])
+  static let compass = Lucide(name: "Compass", elements: [
+    .circle(cx: 12, cy: 12, r: 10),
+    .path("m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"),
+  ])
+  static let contact = Lucide(name: "Contact", elements: [
+    .path("M16 2v2"),
+    .path("M7 22v-2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2"),
+    .path("M8 2v2"),
+    .circle(cx: 12, cy: 11, r: 3),
+    .rect(x: 3, y: 4, width: 18, height: 18, rx: 2, ry: 2),
+  ])
   static let copy = Lucide(name: "Copy", elements: [
     .rect(x: 8, y: 8, width: 14, height: 14, rx: 2, ry: 2),
     .path("M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"),
+  ])
+  static let copyPlus = Lucide(name: "CopyPlus", elements: [
+    .line(x1: 15, y1: 12, x2: 15, y2: 18),
+    .line(x1: 12, y1: 15, x2: 18, y2: 15),
+    .rect(x: 8, y: 8, width: 14, height: 14, rx: 2, ry: 2),
+    .path("M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"),
+  ])
+  static let copyX = Lucide(name: "CopyX", elements: [
+    .line(x1: 12, y1: 12, x2: 18, y2: 18),
+    .line(x1: 12, y1: 18, x2: 18, y2: 12),
+    .rect(x: 8, y: 8, width: 14, height: 14, rx: 2, ry: 2),
+    .path("M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"),
+  ])
+  static let cornerDownLeft = Lucide(name: "CornerDownLeft", elements: [
+    .path("M20 4v7a4 4 0 0 1-4 4H4"),
+    .path("m9 10-5 5 5 5"),
   ])
   static let cornerDownRight = Lucide(name: "CornerDownRight", elements: [
     .path("m15 10 5 5-5 5"),
@@ -348,10 +441,22 @@ extension Lucide {
     .path("M3 5V19A9 3 0 0 0 21 19V5"),
     .path("M3 12A9 3 0 0 0 21 12"),
   ])
+  static let delete = Lucide(name: "Delete", elements: [
+    .path("M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"),
+    .path("m12 9 6 6"),
+    .path("m18 9-6 6"),
+  ])
   static let download = Lucide(name: "Download", elements: [
     .path("M12 15V3"),
     .path("M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"),
     .path("m7 10 5 5 5-5"),
+  ])
+  static let dumbbell = Lucide(name: "Dumbbell", elements: [
+    .path("M17.596 12.768a2 2 0 1 0 2.829-2.829l-1.768-1.767a2 2 0 0 0 2.828-2.829l-2.828-2.828a2 2 0 0 0-2.829 2.828l-1.767-1.768a2 2 0 1 0-2.829 2.829z"),
+    .path("m2.5 21.5 1.4-1.4"),
+    .path("m20.1 3.9 1.4-1.4"),
+    .path("M5.343 21.485a2 2 0 1 0 2.829-2.828l1.767 1.768a2 2 0 1 0 2.829-2.829l-6.364-6.364a2 2 0 1 0-2.829 2.829l1.768 1.767a2 2 0 0 0-2.828 2.829z"),
+    .path("m9.6 14.4 4.8-4.8"),
   ])
   static let edit3 = Lucide(name: "Edit3", elements: [
     .path("M13 21h8"),
@@ -385,11 +490,23 @@ extension Lucide {
     .path("M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"),
     .path("M14 2v5a1 1 0 0 0 1 1h5"),
   ])
+  static let fileClock = Lucide(name: "FileClock", elements: [
+    .path("M16 22h2a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v2.85"),
+    .path("M14 2v5a1 1 0 0 0 1 1h5"),
+    .path("M8 14v2.2l1.6 1"),
+    .circle(cx: 8, cy: 16, r: 6),
+  ])
   static let fileCode2 = Lucide(name: "FileCode2", elements: [
     .path("M4 12.15V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2h-3.35"),
     .path("M14 2v5a1 1 0 0 0 1 1h5"),
     .path("m5 16-3 3 3 3"),
     .path("m9 22 3-3-3-3"),
+  ])
+  static let fileDiff = Lucide(name: "FileDiff", elements: [
+    .path("M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"),
+    .path("M9 10h6"),
+    .path("M12 13V7"),
+    .path("M9 17h6"),
   ])
   static let fileMinus2 = Lucide(name: "FileMinus2", elements: [
     .path("M20 14V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12"),
@@ -426,6 +543,32 @@ extension Lucide {
     .path("M12 12v6"),
     .path("m15 15-3-3-3 3"),
   ])
+  static let files = Lucide(name: "Files", elements: [
+    .path("M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8"),
+    .path("M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z"),
+    .path("M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1"),
+  ])
+  static let film = Lucide(name: "Film", elements: [
+    .rect(x: 3, y: 3, width: 18, height: 18, rx: 2, ry: 2),
+    .path("M7 3v18"),
+    .path("M3 7.5h4"),
+    .path("M3 12h18"),
+    .path("M3 16.5h4"),
+    .path("M17 3v18"),
+    .path("M17 7.5h4"),
+    .path("M17 16.5h4"),
+  ])
+  static let flag = Lucide(name: "Flag", elements: [
+    .path("M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"),
+  ])
+  static let flame = Lucide(name: "Flame", elements: [
+    .path("M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"),
+  ])
+  static let flaskConical = Lucide(name: "FlaskConical", elements: [
+    .path("M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"),
+    .path("M6.453 15h11.094"),
+    .path("M8.5 2h7"),
+  ])
   static let folder = Lucide(name: "Folder", elements: [
     .path("M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"),
   ])
@@ -434,6 +577,17 @@ extension Lucide {
     .path("M9 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v5"),
     .circle(cx: 13, cy: 12, r: 2),
     .circle(cx: 20, cy: 19, r: 2),
+  ])
+  static let folderInput = Lucide(name: "FolderInput", elements: [
+    .path("M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1"),
+    .path("M2 13h10"),
+    .path("m9 16 3-3-3-3"),
+  ])
+  static let folderKanban = Lucide(name: "FolderKanban", elements: [
+    .path("M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"),
+    .path("M8 10v4"),
+    .path("M12 10v2"),
+    .path("M16 10v6"),
   ])
   static let folderOpen = Lucide(name: "FolderOpen", elements: [
     .path("m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"),
@@ -449,9 +603,32 @@ extension Lucide {
     .path("M3 5a2 2 0 0 0 2 2h3"),
     .path("M3 3v13a2 2 0 0 0 2 2h3"),
   ])
+  static let folders = Lucide(name: "Folders", elements: [
+    .path("M20 5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h2.5a1.5 1.5 0 0 1 1.2.6l.6.8a1.5 1.5 0 0 0 1.2.6z"),
+    .path("M3 8.268a2 2 0 0 0-1 1.738V19a2 2 0 0 0 2 2h11a2 2 0 0 0 1.732-1"),
+  ])
+  static let gamepad2 = Lucide(name: "Gamepad2", elements: [
+    .line(x1: 6, y1: 11, x2: 10, y2: 11),
+    .line(x1: 8, y1: 9, x2: 8, y2: 13),
+    .line(x1: 15, y1: 12, x2: 15.01, y2: 12),
+    .line(x1: 18, y1: 10, x2: 18.01, y2: 10),
+    .path("M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"),
+  ])
+  static let gamepadDirectional = Lucide(name: "GamepadDirectional", elements: [
+    .path("M11.146 15.854a1.207 1.207 0 0 1 1.708 0l1.56 1.56A2 2 0 0 1 15 18.828V21a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-2.172a2 2 0 0 1 .586-1.414z"),
+    .path("M18.828 15a2 2 0 0 1-1.414-.586l-1.56-1.56a1.207 1.207 0 0 1 0-1.708l1.56-1.56A2 2 0 0 1 18.828 9H21a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1z"),
+    .path("M6.586 14.414A2 2 0 0 1 5.172 15H3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h2.172a2 2 0 0 1 1.414.586l1.56 1.56a1.207 1.207 0 0 1 0 1.708z"),
+    .path("M9 3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2.172a2 2 0 0 1-.586 1.414l-1.56 1.56a1.207 1.207 0 0 1-1.708 0l-1.56-1.56A2 2 0 0 1 9 5.172z"),
+  ])
   static let gauge = Lucide(name: "Gauge", elements: [
     .path("m12 14 4-4"),
     .path("M3.34 19a10 10 0 1 1 17.32 0"),
+  ])
+  static let gift = Lucide(name: "Gift", elements: [
+    .path("M12 7v14"),
+    .path("M20 11v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8"),
+    .path("M7.5 7a1 1 0 0 1 0-5A4.8 8 0 0 1 12 7a4.8 8 0 0 1 4.5-5 1 1 0 0 1 0 5"),
+    .rect(x: 3, y: 7, width: 18, height: 4, rx: 1, ry: 1),
   ])
   static let gitBranch = Lucide(name: "GitBranch", elements: [
     .path("M15 6a9 9 0 0 0-9 9V3"),
@@ -513,6 +690,11 @@ extension Lucide {
     .path("M20.561 10.222a9 9 0 1 1-12.55-5.29"),
     .path("M8.002 9.997a5 5 0 1 0 8.9 2.02"),
   ])
+  static let graduationCap = Lucide(name: "GraduationCap", elements: [
+    .path("M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"),
+    .path("M22 10v6"),
+    .path("M6 12.5V16a6 3 0 0 0 12 0v-3.5"),
+  ])
   static let gripVertical = Lucide(name: "GripVertical", elements: [
     .circle(cx: 9, cy: 12, r: 1),
     .circle(cx: 9, cy: 5, r: 1),
@@ -533,6 +715,11 @@ extension Lucide {
     .line(x1: 10, y1: 3, x2: 8, y2: 21),
     .line(x1: 16, y1: 3, x2: 14, y2: 21),
   ])
+  static let heading = Lucide(name: "Heading", elements: [
+    .path("M6 12h12"),
+    .path("M6 20V4"),
+    .path("M18 20V4"),
+  ])
   static let heading1 = Lucide(name: "Heading1", elements: [
     .path("M4 12h8"),
     .path("M4 18V6"),
@@ -551,6 +738,16 @@ extension Lucide {
     .path("M12 18V6"),
     .path("M17.5 10.5c1.7-1 3.5 0 3.5 1.5a2 2 0 0 1-2 2"),
     .path("M17 17.5c2 1.5 4 .3 4-1.5a2 2 0 0 0-2-2"),
+  ])
+  static let headphones = Lucide(name: "Headphones", elements: [
+    .path("M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"),
+  ])
+  static let heart = Lucide(name: "Heart", elements: [
+    .path("M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"),
+  ])
+  static let heartPulse = Lucide(name: "HeartPulse", elements: [
+    .path("M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"),
+    .path("M3.22 13H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"),
   ])
   static let history = Lucide(name: "History", elements: [
     .path("M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"),
@@ -576,6 +773,14 @@ extension Lucide {
     .rect(x: 3, y: 3, width: 18, height: 18, rx: 2, ry: 2),
     .circle(cx: 9, cy: 9, r: 2),
     .path("m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"),
+  ])
+  static let imageOff = Lucide(name: "ImageOff", elements: [
+    .line(x1: 2, y1: 2, x2: 22, y2: 22),
+    .path("M10.41 10.41a2 2 0 1 1-2.83-2.83"),
+    .line(x1: 13.5, y1: 13.5, x2: 6, y2: 21),
+    .line(x1: 18, y1: 12, x2: 21, y2: 15),
+    .path("M3.59 3.59A1.99 1.99 0 0 0 3 5v14a2 2 0 0 0 2 2h14c.55 0 1.052-.22 1.41-.59"),
+    .path("M21 15V5a2 2 0 0 0-2-2H9"),
   ])
   static let imagePlus = Lucide(name: "ImagePlus", elements: [
     .path("M16 5h6"),
@@ -624,6 +829,34 @@ extension Lucide {
     .path("M8 12h.01"),
     .rect(x: 2, y: 4, width: 20, height: 16, rx: 2, ry: 2),
   ])
+  static let keyboardOff = Lucide(name: "KeyboardOff", elements: [
+    .path("M 20 4 A2 2 0 0 1 22 6"),
+    .path("M 22 6 L 22 16.41"),
+    .path("M 7 16 L 16 16"),
+    .path("M 9.69 4 L 20 4"),
+    .path("M14 8h.01"),
+    .path("M18 8h.01"),
+    .path("m2 2 20 20"),
+    .path("M20 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2"),
+    .path("M6 8h.01"),
+    .path("M8 12h.01"),
+  ])
+  static let landmark = Lucide(name: "Landmark", elements: [
+    .path("M10 18v-7"),
+    .path("M11.12 2.198a2 2 0 0 1 1.76.006l7.866 3.847c.476.233.31.949-.22.949H3.474c-.53 0-.695-.716-.22-.949z"),
+    .path("M14 18v-7"),
+    .path("M18 18v-7"),
+    .path("M3 22h18"),
+    .path("M6 18v-7"),
+  ])
+  static let languages = Lucide(name: "Languages", elements: [
+    .path("m5 8 6 6"),
+    .path("m4 14 6-6 2-3"),
+    .path("M2 5h12"),
+    .path("M7 2h1"),
+    .path("m22 22-5-10-5 10"),
+    .path("M14 18h6"),
+  ])
   static let laptop = Lucide(name: "Laptop", elements: [
     .path("M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z"),
     .path("M20.054 15.987H3.946"),
@@ -646,6 +879,15 @@ extension Lucide {
     .path("M14 9h7"),
     .path("M14 15h7"),
     .path("M14 20h7"),
+  ])
+  static let layoutTemplate = Lucide(name: "LayoutTemplate", elements: [
+    .rect(x: 3, y: 3, width: 18, height: 7, rx: 1, ry: 1),
+    .rect(x: 3, y: 14, width: 9, height: 7, rx: 1, ry: 1),
+    .rect(x: 16, y: 14, width: 5, height: 7, rx: 1, ry: 1),
+  ])
+  static let leaf = Lucide(name: "Leaf", elements: [
+    .path("M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"),
+    .path("M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"),
   ])
   static let lifeBuoy = Lucide(name: "LifeBuoy", elements: [
     .circle(cx: 12, cy: 12, r: 10),
@@ -717,6 +959,13 @@ extension Lucide {
     .path("m3 17 2 2 4-4"),
     .rect(x: 3, y: 4, width: 6, height: 6, rx: 1, ry: 1),
   ])
+  static let listTree = Lucide(name: "ListTree", elements: [
+    .path("M8 5h13"),
+    .path("M13 12h8"),
+    .path("M13 19h8"),
+    .path("M3 10a2 2 0 0 0 2 2h3"),
+    .path("M3 5v12a2 2 0 0 0 2 2h3"),
+  ])
   static let loaderCircle = Lucide(name: "LoaderCircle", elements: [
     .path("M21 12a9 9 0 1 1-6.219-8.56"),
   ])
@@ -729,9 +978,32 @@ extension Lucide {
     .rect(x: 3, y: 10, width: 18, height: 12, rx: 2, ry: 2),
     .path("M7 10V7a5 5 0 0 1 10 0v3"),
   ])
+  static let lockOpen = Lucide(name: "LockOpen", elements: [
+    .rect(x: 3, y: 11, width: 18, height: 11, rx: 2, ry: 2),
+    .path("M7 11V7a5 5 0 0 1 9.9-1"),
+  ])
+  static let logIn = Lucide(name: "LogIn", elements: [
+    .path("m10 17 5-5-5-5"),
+    .path("M15 12H3"),
+    .path("M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"),
+  ])
+  static let logOut = Lucide(name: "LogOut", elements: [
+    .path("m16 17 5-5-5-5"),
+    .path("M21 12H9"),
+    .path("M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"),
+  ])
   static let mail = Lucide(name: "Mail", elements: [
     .path("m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"),
     .rect(x: 2, y: 4, width: 20, height: 16, rx: 2, ry: 2),
+  ])
+  static let mapPin = Lucide(name: "MapPin", elements: [
+    .path("M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"),
+    .circle(cx: 12, cy: 10, r: 3),
+  ])
+  static let mapPinned = Lucide(name: "MapPinned", elements: [
+    .path("M18 8c0 3.613-3.869 7.429-5.393 8.795a1 1 0 0 1-1.214 0C9.87 15.429 6 11.613 6 8a6 6 0 0 1 12 0"),
+    .circle(cx: 12, cy: 8, r: 2),
+    .path("M8.714 14h-3.71a1 1 0 0 0-.948.683l-2.004 6A1 1 0 0 0 3 22h18a1 1 0 0 0 .948-1.316l-2-6a1 1 0 0 0-.949-.684h-3.712"),
   ])
   static let maximize2 = Lucide(name: "Maximize2", elements: [
     .path("M15 3h6v6"),
@@ -739,8 +1011,18 @@ extension Lucide {
     .path("m3 21 7-7"),
     .path("M9 21H3v-6"),
   ])
+  static let megaphone = Lucide(name: "Megaphone", elements: [
+    .path("M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"),
+    .path("M6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14"),
+    .path("M8 6v8"),
+  ])
   static let messageCircle = Lucide(name: "MessageCircle", elements: [
     .path("M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"),
+  ])
+  static let messageCircleQuestion = Lucide(name: "MessageCircleQuestion", elements: [
+    .path("M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"),
+    .path("M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"),
+    .path("M12 17h.01"),
   ])
   static let messageSquare = Lucide(name: "MessageSquare", elements: [
     .path("M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"),
@@ -767,6 +1049,10 @@ extension Lucide {
     .path("M12 15h.01"),
     .path("M12 7v4"),
   ])
+  static let messagesSquare = Lucide(name: "MessagesSquare", elements: [
+    .path("M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"),
+    .path("M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"),
+  ])
   static let mic = Lucide(name: "Mic", elements: [
     .path("M12 19v3"),
     .path("M19 10v2a7 7 0 0 1-14 0v-2"),
@@ -780,6 +1066,12 @@ extension Lucide {
     .line(x1: 8, y1: 21, x2: 16, y2: 21),
     .line(x1: 12, y1: 17, x2: 12, y2: 21),
   ])
+  static let monitorSmartphone = Lucide(name: "MonitorSmartphone", elements: [
+    .path("M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8"),
+    .path("M10 19v-3.96 3.15"),
+    .path("M7 19h5"),
+    .rect(x: 16, y: 12, width: 6, height: 10, rx: 2, ry: 2),
+  ])
   static let moon = Lucide(name: "Moon", elements: [
     .path("M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"),
   ])
@@ -787,6 +1079,35 @@ extension Lucide {
     .circle(cx: 12, cy: 12, r: 1),
     .circle(cx: 19, cy: 12, r: 1),
     .circle(cx: 5, cy: 12, r: 1),
+  ])
+  static let mountain = Lucide(name: "Mountain", elements: [
+    .path("m8 3 4 8 5-5 5 15H2L8 3z"),
+  ])
+  static let music = Lucide(name: "Music", elements: [
+    .path("M9 18V5l12-2v13"),
+    .circle(cx: 6, cy: 18, r: 3),
+    .circle(cx: 18, cy: 16, r: 3),
+  ])
+  static let network = Lucide(name: "Network", elements: [
+    .rect(x: 16, y: 16, width: 6, height: 6, rx: 1, ry: 1),
+    .rect(x: 2, y: 16, width: 6, height: 6, rx: 1, ry: 1),
+    .rect(x: 9, y: 2, width: 6, height: 6, rx: 1, ry: 1),
+    .path("M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"),
+    .path("M12 12V8"),
+  ])
+  static let newspaper = Lucide(name: "Newspaper", elements: [
+    .path("M15 18h-5"),
+    .path("M18 14h-8"),
+    .path("M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2"),
+    .rect(x: 10, y: 6, width: 8, height: 4, rx: 1, ry: 1),
+  ])
+  static let notebook = Lucide(name: "Notebook", elements: [
+    .path("M2 6h4"),
+    .path("M2 10h4"),
+    .path("M2 14h4"),
+    .path("M2 18h4"),
+    .rect(x: 4, y: 2, width: 16, height: 20, rx: 2, ry: 2),
+    .path("M16 2v20"),
   ])
   static let notebookPen = Lucide(name: "NotebookPen", elements: [
     .path("M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"),
@@ -824,12 +1145,27 @@ extension Lucide {
     .path("M9 3v18"),
     .path("m14 9 3 3-3 3"),
   ])
+  static let panelsTopLeft = Lucide(name: "PanelsTopLeft", elements: [
+    .rect(x: 3, y: 3, width: 18, height: 18, rx: 2, ry: 2),
+    .path("M3 9h18"),
+    .path("M9 21V9"),
+  ])
   static let paperclip = Lucide(name: "Paperclip", elements: [
     .path("m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"),
   ])
   static let pause = Lucide(name: "Pause", elements: [
     .rect(x: 14, y: 3, width: 5, height: 18, rx: 1, ry: 1),
     .rect(x: 5, y: 3, width: 5, height: 18, rx: 1, ry: 1),
+  ])
+  static let penLine = Lucide(name: "PenLine", elements: [
+    .path("M13 21h8"),
+    .path("M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"),
+  ])
+  static let penTool = Lucide(name: "PenTool", elements: [
+    .path("M15.707 21.293a1 1 0 0 1-1.414 0l-1.586-1.586a1 1 0 0 1 0-1.414l5.586-5.586a1 1 0 0 1 1.414 0l1.586 1.586a1 1 0 0 1 0 1.414z"),
+    .path("m18 13-1.375-6.874a1 1 0 0 0-.746-.776L3.235 2.028a1 1 0 0 0-1.207 1.207L5.35 15.879a1 1 0 0 0 .776.746L13 18"),
+    .path("m2.3 2.3 7.286 7.286"),
+    .circle(cx: 11, cy: 11, r: 2),
   ])
   static let pencil = Lucide(name: "Pencil", elements: [
     .path("M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"),
@@ -863,6 +1199,9 @@ extension Lucide {
     .path("m2 2 20 20"),
     .path("M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11"),
   ])
+  static let plane = Lucide(name: "Plane", elements: [
+    .path("M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"),
+  ])
   static let play = Lucide(name: "Play", elements: [
     .path("M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"),
   ])
@@ -882,6 +1221,9 @@ extension Lucide {
     .path("M12 2v4"),
     .path("m2 2 20 20"),
   ])
+  static let puzzle = Lucide(name: "Puzzle", elements: [
+    .path("M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"),
+  ])
   static let qrCode = Lucide(name: "QrCode", elements: [
     .rect(x: 3, y: 3, width: 5, height: 5, rx: 1, ry: 1),
     .rect(x: 16, y: 3, width: 5, height: 5, rx: 1, ry: 1),
@@ -899,6 +1241,13 @@ extension Lucide {
   static let quote = Lucide(name: "Quote", elements: [
     .path("M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"),
     .path("M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"),
+  ])
+  static let radio = Lucide(name: "Radio", elements: [
+    .path("M16.247 7.761a6 6 0 0 1 0 8.478"),
+    .path("M19.075 4.933a10 10 0 0 1 0 14.134"),
+    .path("M4.925 19.067a10 10 0 0 1 0-14.134"),
+    .path("M7.753 16.239a6 6 0 0 1 0-8.478"),
+    .circle(cx: 12, cy: 12, r: 2),
   ])
   static let refreshCw = Lucide(name: "RefreshCw", elements: [
     .path("M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"),
@@ -933,6 +1282,16 @@ extension Lucide {
     .path("M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"),
     .path("M7 3v4a1 1 0 0 0 1 1h7"),
   ])
+  static let scanQrCode = Lucide(name: "ScanQrCode", elements: [
+    .path("M17 12v4a1 1 0 0 1-1 1h-4"),
+    .path("M17 3h2a2 2 0 0 1 2 2v2"),
+    .path("M17 8V7"),
+    .path("M21 17v2a2 2 0 0 1-2 2h-2"),
+    .path("M3 7V5a2 2 0 0 1 2-2h2"),
+    .path("M7 17h.01"),
+    .path("M7 21H5a2 2 0 0 1-2-2v-2"),
+    .rect(x: 7, y: 7, width: 5, height: 5, rx: 1, ry: 1),
+  ])
   static let scrollText = Lucide(name: "ScrollText", elements: [
     .path("M15 12h-5"),
     .path("M15 8h-5"),
@@ -963,6 +1322,12 @@ extension Lucide {
     .path("M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"),
     .circle(cx: 12, cy: 12, r: 3),
   ])
+  static let settings2 = Lucide(name: "Settings2", elements: [
+    .path("M14 17H5"),
+    .path("M19 7h-9"),
+    .circle(cx: 17, cy: 17, r: 3),
+    .circle(cx: 7, cy: 7, r: 3),
+  ])
   static let shapes = Lucide(name: "Shapes", elements: [
     .path("M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z"),
     .rect(x: 3, y: 14, width: 7, height: 7, rx: 1, ry: 1),
@@ -992,6 +1357,10 @@ extension Lucide {
     .path("M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"),
     .path("m9 12 2 2 4-4"),
   ])
+  static let shieldMinus = Lucide(name: "ShieldMinus", elements: [
+    .path("M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"),
+    .path("M9 12h6"),
+  ])
   static let shieldOff = Lucide(name: "ShieldOff", elements: [
     .path("m2 2 20 20"),
     .path("M5 5a1 1 0 0 0-1 1v7c0 5 3.5 7.5 7.67 8.94a1 1 0 0 0 .67.01c2.35-.82 4.48-1.97 5.9-3.71"),
@@ -1001,6 +1370,21 @@ extension Lucide {
     .path("M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"),
     .path("M9.1 9a3 3 0 0 1 5.82 1c0 2-3 3-3 3"),
     .path("M12 17h.01"),
+  ])
+  static let shieldX = Lucide(name: "ShieldX", elements: [
+    .path("M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"),
+    .path("m14.5 9.5-5 5"),
+    .path("m9.5 9.5 5 5"),
+  ])
+  static let shoppingBag = Lucide(name: "ShoppingBag", elements: [
+    .path("M16 10a4 4 0 0 1-8 0"),
+    .path("M3.103 6.034h17.794"),
+    .path("M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z"),
+  ])
+  static let shoppingCart = Lucide(name: "ShoppingCart", elements: [
+    .circle(cx: 8, cy: 21, r: 1),
+    .circle(cx: 19, cy: 21, r: 1),
+    .path("M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"),
   ])
   static let shuffle = Lucide(name: "Shuffle", elements: [
     .path("m18 14 4 4-4 4"),
@@ -1047,10 +1431,17 @@ extension Lucide {
     .rect(x: 3, y: 3, width: 18, height: 18, rx: 2, ry: 2),
     .path("m10 8 4 4-4 4"),
   ])
+  static let squarePen = Lucide(name: "SquarePen", elements: [
+    .path("M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"),
+    .path("M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"),
+  ])
   static let squareTerminal = Lucide(name: "SquareTerminal", elements: [
     .path("m7 11 2-2-2-2"),
     .path("M11 13h4"),
     .rect(x: 3, y: 3, width: 18, height: 18, rx: 2, ry: 2),
+  ])
+  static let star = Lucide(name: "Star", elements: [
+    .path("M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"),
   ])
   static let stickyNote = Lucide(name: "StickyNote", elements: [
     .path("M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z"),
@@ -1061,12 +1452,41 @@ extension Lucide {
     .path("M14 12a4 4 0 0 1 0 8H6"),
     .line(x1: 4, y1: 12, x2: 20, y2: 12),
   ])
+  static let sun = Lucide(name: "Sun", elements: [
+    .circle(cx: 12, cy: 12, r: 4),
+    .path("M12 2v2"),
+    .path("M12 20v2"),
+    .path("m4.93 4.93 1.41 1.41"),
+    .path("m17.66 17.66 1.41 1.41"),
+    .path("M2 12h2"),
+    .path("M20 12h2"),
+    .path("m6.34 17.66-1.41 1.41"),
+    .path("m19.07 4.93-1.41 1.41"),
+  ])
   static let sunMoon = Lucide(name: "SunMoon", elements: [
     .path("M12 2v2"),
     .path("M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715"),
     .path("M16 12a4 4 0 0 0-4-4"),
     .path("m19 5-1.256 1.256"),
     .path("M20 12h2"),
+  ])
+  static let tag = Lucide(name: "Tag", elements: [
+    .path("M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"),
+    .circle(cx: 7.5, cy: 7.5, r: 0.5),
+  ])
+  static let target = Lucide(name: "Target", elements: [
+    .circle(cx: 12, cy: 12, r: 10),
+    .circle(cx: 12, cy: 12, r: 6),
+    .circle(cx: 12, cy: 12, r: 2),
+  ])
+  static let telescope = Lucide(name: "Telescope", elements: [
+    .path("m10.065 12.493-6.18 1.318a.934.934 0 0 1-1.108-.702l-.537-2.15a1.07 1.07 0 0 1 .691-1.265l13.504-4.44"),
+    .path("m13.56 11.747 4.332-.924"),
+    .path("m16 21-3.105-6.21"),
+    .path("M16.485 5.94a2 2 0 0 1 1.455-2.425l1.09-.272a1 1 0 0 1 1.212.727l1.515 6.06a1 1 0 0 1-.727 1.213l-1.09.272a2 2 0 0 1-2.425-1.455z"),
+    .path("m6.158 8.633 1.114 4.456"),
+    .path("m8 21 3.105-6.21"),
+    .circle(cx: 12, cy: 13, r: 2),
   ])
   static let terminal = Lucide(name: "Terminal", elements: [
     .path("M12 19h8"),
@@ -1107,10 +1527,29 @@ extension Lucide {
     .path("M3 6h18"),
     .path("M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"),
   ])
+  static let trendingUp = Lucide(name: "TrendingUp", elements: [
+    .path("M16 7h6v6"),
+    .path("m22 7-8.5 8.5-5-5L2 17"),
+  ])
   static let triangleAlert = Lucide(name: "TriangleAlert", elements: [
     .path("m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"),
     .path("M12 9v4"),
     .path("M12 17h.01"),
+  ])
+  static let trophy = Lucide(name: "Trophy", elements: [
+    .path("M10 14.66v1.626a2 2 0 0 1-.976 1.696A5 5 0 0 0 7 21.978"),
+    .path("M14 14.66v1.626a2 2 0 0 0 .976 1.696A5 5 0 0 1 17 21.978"),
+    .path("M18 9h1.5a1 1 0 0 0 0-5H18"),
+    .path("M4 22h16"),
+    .path("M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z"),
+    .path("M6 9H4.5a1 1 0 0 1 0-5H6"),
+  ])
+  static let truck = Lucide(name: "Truck", elements: [
+    .path("M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"),
+    .path("M15 18H9"),
+    .path("M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"),
+    .circle(cx: 17, cy: 18, r: 2),
+    .circle(cx: 7, cy: 18, r: 2),
   ])
   static let undo2 = Lucide(name: "Undo2", elements: [
     .path("M9 14 4 9l5-5"),
@@ -1134,6 +1573,19 @@ extension Lucide {
     .line(x1: 16, y1: 19, x2: 16, y2: 22),
     .line(x1: 19, y1: 16, x2: 22, y2: 16),
   ])
+  static let unplug = Lucide(name: "Unplug", elements: [
+    .path("m19 5 3-3"),
+    .path("m2 22 3-3"),
+    .path("M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"),
+    .path("M7.5 13.5 10 11"),
+    .path("M10.5 16.5 13 14"),
+    .path("m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z"),
+  ])
+  static let upload = Lucide(name: "Upload", elements: [
+    .path("M12 3v12"),
+    .path("m17 8-5-5-5 5"),
+    .path("M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"),
+  ])
   static let user = Lucide(name: "User", elements: [
     .path("M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"),
     .circle(cx: 12, cy: 7, r: 4),
@@ -1142,6 +1594,11 @@ extension Lucide {
     .circle(cx: 12, cy: 12, r: 10),
     .circle(cx: 12, cy: 10, r: 3),
     .path("M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"),
+  ])
+  static let userMinus = Lucide(name: "UserMinus", elements: [
+    .path("M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"),
+    .circle(cx: 9, cy: 7, r: 4),
+    .line(x1: 22, y1: 11, x2: 16, y2: 11),
   ])
   static let userPlus = Lucide(name: "UserPlus", elements: [
     .path("M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"),
@@ -1158,6 +1615,10 @@ extension Lucide {
     .path("M16 3.128a4 4 0 0 1 0 7.744"),
     .path("M22 21v-2a4 4 0 0 0-3-3.87"),
     .circle(cx: 9, cy: 7, r: 4),
+  ])
+  static let wallet = Lucide(name: "Wallet", elements: [
+    .path("M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"),
+    .path("M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"),
   ])
   static let webhook = Lucide(name: "Webhook", elements: [
     .path("M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2"),

@@ -25,8 +25,8 @@ final class BotGroupTranscriptCell: UITableViewCell {
 
   override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
     let kind = Kind(rawValue: reuseIdentifier ?? "") ?? .activity
-    owner = kind == .owner ? UserMessageView(allowsRewind: false) : nil
-    reply = kind == .reply ? AnswerView(allowsFork: false) : nil
+    owner = kind == .owner ? UserMessageView() : nil
+    reply = kind == .reply ? AnswerView() : nil
     activity = kind == .activity ? ActivityRowView() : nil
     super.init(style: style, reuseIdentifier: reuseIdentifier)
     selectionStyle = .none
@@ -69,7 +69,7 @@ final class BotGroupTranscriptCell: UITableViewCell {
 
   func configure(
     _ row: BotGroupTranscriptRow, width: CGFloat, showsAuthor: Bool, bot: Bot?, scale: CGFloat, measuring: Bool = false,
-    openURL: ((URL) -> Void)? = nil, openPath: ((String) -> Void)? = nil, scrollToTop: (() -> Void)? = nil
+    openURL: ((URL) -> Void)? = nil, openPath: ((String) -> Void)? = nil
   ) {
     header.isHidden = !showsAuthor
     switch row.content {
@@ -89,7 +89,6 @@ final class BotGroupTranscriptCell: UITableViewCell {
       reply?.measures = measuring
       reply?.onOpenURL = openURL
       reply?.onOpenPath = openPath
-      reply?.onScrollToTop = scrollToTop
       reply?.show(markdown: text, id: row.id, at: time, streaming: false, width: width, scale: scale)
     case let .activity(event):
       activity?.show(icon: event.icon, text: event.label, running: false, opens: false)

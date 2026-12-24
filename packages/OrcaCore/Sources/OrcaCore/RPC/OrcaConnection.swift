@@ -29,10 +29,12 @@ public enum ConnectionState: Sendable, Equatable {
 }
 
 /// A refusal the host answered with: `{ ok: false, error }`.
-public struct RPCError: Error, Sendable, Equatable {
+public struct RPCError: LocalizedError, Sendable, Equatable {
   public let code: String
   public let message: String
   public let data: JSONValue?
+
+  public var errorDescription: String? { message.isEmpty ? code : message }
 }
 
 public enum ConnectionError: Error, Sendable, Equatable {
@@ -40,6 +42,8 @@ public enum ConnectionError: Error, Sendable, Equatable {
   case timedOut(method: String)
   /// The socket went away with the request written; the host may or may not have run it.
   case interrupted
+  /// The request never reached a socket, so asking again is safe.
+  case notSent
   case closed
   case authenticationRejected
   case handshakeFailed
@@ -91,17 +95,37 @@ public actor OrcaConnection {
     public var hostPublicKeyB64: String
     /// Capability strings this client asks the host to honour for this socket.
     public var clientCapabilities: [String]
+    /// This phone's own key for the host. Once active it signs in instead of the token.
+    public var deviceKey: DeviceKey?
+    /// The host revoked this device's key; only pairing again recovers.
+    public var onDeviceKeyRevoked: (@Sendable (DeviceKey) -> Void)?
     public var requestTimeout: Duration = .seconds(30)
+    public var connectTimeout: Duration = .seconds(12)
     public var handshakeTimeout: Duration = .seconds(10)
-    public var livenessIdle: Duration = .seconds(20)
-    public var livenessProbeTimeout: Duration = .seconds(8)
-    public var missedProbeLimit = 3
+    public var relayOpenTimeout: Duration = .seconds(30)
+    public var relayHelloTimeout: Duration = .seconds(12)
+    public var relayHandshakeTimeout: Duration = .seconds(35)
+    public var liveness = LivenessTiming.direct
+    public var relayLiveness = LivenessTiming.relay
+    /// After a resume or a network change one short probe decides, instead of three patient ones.
+    public var decisiveProbeTimeout: Duration = .seconds(4)
+    public var lanResumeProbeTimeout: Duration = .milliseconds(1500)
+    /// A dial this old when the phone moves or wakes is waiting on a network that is gone.
+    public var staleDialAge: Duration = .seconds(2)
+    public var networkFollowUp: Duration = .seconds(4)
     public var authRejectionLimit = 3
     public var reconnectBaseDelay: Duration = .milliseconds(500)
     public var relay: RelayEndpoint?
     public var relayCredential: RelayCredentialSource?
     /// The relay assignment or credentials changed and must be saved with the host.
     public var onRelayUpdate: (@Sendable (RelayEndpoint, RelayCredentialBundle) -> Void)?
+    /// A host paired without a relay may gain one later. The install in progress is saved through
+    /// `onRelayInstall` before the host hears of it; without that callback no install is attempted.
+    public var relayInstall: RelayCredentialBundle.Pending?
+    public var onRelayInstall: (@Sendable (RelayCredentialBundle.Pending?) async -> Bool)?
+    /// The path that last worked on the network the phone is on now, and where to note the next one.
+    public var rememberedPath: (@Sendable () -> ConnectionPath?)?
+    public var onPathConnected: (@Sendable (ConnectionPath) -> Void)?
     /// How long a direct dial may take before the relay is tried, when there is one.
     public var directTimeoutWithRelay: Duration = .seconds(4)
 
@@ -139,6 +163,7 @@ public actor OrcaConnection {
     let yield: @Sendable (InboundFrame) -> Void
     let finish: @Sendable (Error?) -> Void
     let receivesBinary: Bool
+    let replays: Bool
     var sent = false
     var answered = false
     var subscriptionId: String?
@@ -157,10 +182,39 @@ public actor OrcaConnection {
   private var relayCredential: RelayCredentialSource?
   /// Skip refused versions during automatic retries until the user explicitly retries.
   private var rejectedRelayVersions: Set<Int> = []
+  private var pendingRelayRefused = false
+  private var inviteLookups = 0
+  private var relayPacing = RelayPacing()
+  private var relayReachability = RelayReachabilityLatch()
+  /// Checks a refused relay credential again now and then, so a relay-only phone can recover.
+  private var refusalRetry: Task<Void, Never>?
+  private var schedule: ReconnectSchedule { ReconnectSchedule(base: configuration.reconnectBaseDelay) }
+  /// Failed rounds since the last connection that lasted.
+  private var attempt = 0
+  /// This socket signed in with the device key, so its requests carry no token.
+  private var keyAuthenticated = false
+  /// A downgraded host refused the key but still takes the token.
+  private var keyRefused = false
+  /// Which host process answered last; it changes when the desktop restarts.
+  public private(set) var runtimeId: String?
+  private var parked = false
+  /// The user hung up; only the user dials again.
+  private var held = false
+  private var resumedAt: ContinuousClock.Instant?
+  private var networkHintAt: ContinuousClock.Instant?
+  private var networkFollowUpTask: Task<Void, Never>?
+  private var dialStartedAt: ContinuousClock.Instant?
+  private var connectedAt: ContinuousClock.Instant?
+  private var lastFocusProbeAt: ContinuousClock.Instant?
+  private var healthObservers: [Int: AsyncStream<ConnectionHealth>.Continuation] = [:]
+  public private(set) var health = ConnectionHealth()
   /// A route edit invalidates the remaining candidates, even during a handshake or cell lookup.
   private var needsReplan = false
+  private var preferDirectOnce = false
   /// The socket being tried, distinct from the last authenticated path.
-  private var dialingPath: ConnectionPath?
+  private var dialingPath: ConnectionPath? {
+    didSet { publishHealth() }
+  }
   private var handshakeRead: OnceResult<WebSocketMessage>?
   /// One completion per authenticated socket. Closing the path need not wait for its next frame.
   private var sessionEnd: OnceResult<Void>?
@@ -183,7 +237,6 @@ public actor OrcaConnection {
   private var logObservers: [Int: AsyncStream<ConnectionLogEntry>.Continuation] = [:]
   /// How far the socket being dialed got, so a failure can say which step timed out.
   private var dialStage = DialStage.opening
-  private var dialAttempt = 0
   private enum DialStage { case opening, handshaking, open }
 
   /// The newest events kept for Network diagnostics.
@@ -199,6 +252,7 @@ public actor OrcaConnection {
     self.relay = configuration.relay
     self.relayCredential = configuration.relayCredential
     self.lastInboundAt = clock.now
+    relayPacing.base = configuration.reconnectBaseDelay
   }
 
   /// The relay credentials as they stand now, for pairing to save.
@@ -213,10 +267,14 @@ public actor OrcaConnection {
 
   /// Starts dialing. Safe to call again; a closed connection stays closed.
   public func start() {
-    guard runTask == nil, !closed else {
+    guard runTask == nil, !closed, !held else {
       return
     }
     record(.info, "Mobile client session started", code: .clientSessionStarted)
+    if configuration.deviceKey?.state == .revoked {
+      failAuthentication()
+      return
+    }
     runTask = Task { await self.run() }
   }
 
@@ -227,6 +285,8 @@ public actor OrcaConnection {
     closed = true
     runTask?.cancel()
     backoffTask?.cancel()
+    refusalRetry?.cancel()
+    networkFollowUpTask?.cancel()
     handshakeRead?.resolve(.failure(ConnectionError.closed))
     sessionEnd?.resolve(.failure(ConnectionError.closed))
     socket?.close()
@@ -245,21 +305,141 @@ public actor OrcaConnection {
     for (_, observer) in logObservers {
       observer.finish()
     }
+    for (_, observer) in healthObservers {
+      observer.finish()
+    }
+  }
+
+  private func failAuthentication() {
+    closed = true
+    setState(.authFailed)
+    failPending(ConnectionError.authenticationRejected)
+    for (_, entry) in streams {
+      entry.finish(ConnectionError.authenticationRejected)
+    }
+    streams.removeAll()
   }
 
   /// Wake a backoff. Only a user-initiated retry should reconsider a previously refused credential.
   public func nudge(retryRelay: Bool = false) {
+    if retryRelay {
+      relayPacing.lift()
+    }
     if retryRelay, state != .connected, !closed {
       // The fallback has no remaining relay candidate, so it can otherwise block Reconnect for 10s.
       let retryPreferred = configuration.connectionMode == .relayPreferred
         && dialingPath == .direct && !relayRoutes().isEmpty
-      if retryPreferred || !rejectedRelayVersions.isEmpty {
-        rejectedRelayVersions.removeAll()
+      if retryPreferred || !rejectedRelayVersions.isEmpty || pendingRelayRefused {
+        forgetRelayRefusals()
         replan()
         return
       }
     }
     backoffTask?.cancel()
+  }
+
+  /// The phone woke or moved: check an open socket at once, and stop waiting on a dead dial or a backoff.
+  public func revive(_ reason: RevivalReason) {
+    guard !closed, !held else {
+      return
+    }
+    let now = clock.now
+    switch reason {
+    case .focus:
+      break
+    case .appResume:
+      resumedAt = now
+      record(.info, "App resumed", code: .appResumed)
+    case .networkChange:
+      record(.info, "Network changed", code: .networkChanged)
+    }
+    if reason != .focus {
+      relayPacing.lift()
+    }
+    if state == .connected {
+      probeAfter(reason)
+      return
+    }
+    if reason == .appResume, connectedAt != nil {
+      setAttempt(0)
+    }
+    if reason == .networkChange {
+      let quiet = networkHintAt.map { now - $0 >= .seconds(30) } ?? true
+      if quiet {
+        networkHintAt = now
+        redialNow()
+      }
+      // Hints come in bursts while the phone settles on a network; one later look covers the rest.
+      if networkFollowUpTask == nil {
+        networkFollowUpTask = Task { [weak self, delay = configuration.networkFollowUp] in
+          guard (try? await Task.sleep(for: delay)) != nil else { return }
+          await self?.followUpNetworkHint()
+        }
+      }
+      return
+    }
+    redialNow(staleDialsToo: reason == .appResume)
+  }
+
+  private func followUpNetworkHint() {
+    networkFollowUpTask = nil
+    if state != .connected {
+      redialNow()
+    }
+  }
+
+  private func redialNow(staleDialsToo: Bool = true) {
+    if let dialStartedAt, staleDialsToo, clock.now - dialStartedAt >= configuration.staleDialAge {
+      replan(startingOver: false)
+    } else {
+      backoffTask?.cancel()
+    }
+  }
+
+  private func probeAfter(_ reason: RevivalReason) {
+    guard let end = sessionEnd else {
+      return
+    }
+    let lan = path == .direct && !HostEndpoint.isTailscale(configuration.endpoint)
+    let timeout: Duration
+    var misses = 1
+    switch reason {
+    case .appResume:
+      timeout = lan ? configuration.lanResumeProbeTimeout : configuration.decisiveProbeTimeout
+    case .networkChange:
+      timeout = configuration.decisiveProbeTimeout
+      misses = lan ? 1 : 2
+    case .focus:
+      if let last = lastFocusProbeAt, clock.now - last < .seconds(10) { return }
+      lastFocusProbeAt = clock.now
+      timeout = path == .relay ? configuration.relayLiveness.probeTimeout : configuration.liveness.probeTimeout
+      misses = path == .relay ? configuration.relayLiveness.missedLimit : configuration.liveness.missedLimit
+    }
+    Task { await self.probe(timeout: timeout, misses: misses, until: end) }
+  }
+
+  /// Parked while the app is about to be suspended: nothing redials, and a relay socket, which the relay
+  /// would keep carrying for nobody, is let go. Unparking dials again at once.
+  public func setParked(_ parked: Bool) {
+    guard self.parked != parked, !closed else {
+      return
+    }
+    self.parked = parked
+    if parked {
+      if state == .connected, path == .relay {
+        sessionEnd?.resolve(.failure(ConnectionError.interrupted))
+        socket?.close()
+      }
+    } else {
+      backoffTask?.cancel()
+    }
+  }
+
+  private func forgetRelayRefusals() {
+    rejectedRelayVersions.removeAll()
+    pendingRelayRefused = false
+    refusalRetry?.cancel()
+    refusalRetry = nil
   }
 
   /// Edit the direct address without changing the current routing policy.
@@ -275,7 +455,8 @@ public actor OrcaConnection {
     }
     if configuration.connectionMode != mode, mode != .automatic {
       // Explicitly selecting Relay should give it a new attempt, just like tapping Reconnect.
-      rejectedRelayVersions.removeAll()
+      forgetRelayRefusals()
+      relayPacing.lift()
     }
     configuration.endpoint = endpoint
     configuration.connectionMode = mode
@@ -288,13 +469,26 @@ public actor OrcaConnection {
     replan()
   }
 
-  private func replan() {
+  /// Leaves the relay for a direct address another socket just signed in at.
+  func returnToDirect() {
+    guard state == .connected, path == .relay, pending.isEmpty, !closed else {
+      return
+    }
+    preferDirectOnce = true
+    replan()
+  }
+
+  /// `startingOver` when the user changed something; a dial cut short by the network still counts its failures.
+  private func replan(startingOver: Bool = true) {
     if state == .relayUnavailable {
       setState(.connecting)
       start()
       return
     }
     needsReplan = true
+    if startingOver {
+      setAttempt(0)
+    }
     if state == .connected {
       setState(.connecting)
     }
@@ -322,10 +516,19 @@ public actor OrcaConnection {
   /// A dial or open socket that ended: which step it reached says what went wrong.
   private func recordFailure(_ error: Error, path: ConnectionLogEntry.Path) {
     switch (dialStage, error) {
+    case (_, let suspended as DialSuspended):
+      record(
+        .warn, dialStage == .opening ? "WebSocket connect interrupted" : "Handshake interrupted",
+        "Connection deadline delayed for \(suspended.late.components.seconds / 60)m; app may have been suspended",
+        code: .suspendedDial, path: path)
     case (.opening, ConnectionError.handshakeFailed):
       record(.warn, "WebSocket connect timeout", HostEndpoint.display(configuration.endpoint), code: .connectTimeout, path: path)
     case (.handshaking, ConnectionError.handshakeFailed):
       record(.warn, "Handshake timeout", "The desktop did not finish the encrypted handshake", code: .handshakeTimeout, path: path)
+    case (.open, let closed as WebSocketClosedError) where path == .relay:
+      record(
+        .error, "Active relay session failed", "Close code \(closed.code); reconnect scheduled", code: .relaySessionFailed, path: path,
+        relayCloseCode: closed.code)
     case (_, let closed as WebSocketClosedError):
       record(.warn, "WebSocket closed", "Close code \(closed.code); reconnect scheduled", code: .socketClosed, path: path)
     default:
@@ -333,8 +536,50 @@ public actor OrcaConnection {
     }
   }
 
+  /// A deadline that fired long after it was due: the app slept through the dial.
+  private struct DialSuspended: Error {
+    let late: Duration
+  }
+
+  /// The attempts, path being dialed and relay verdict, now and after every change.
+  public func healthUpdates() -> AsyncStream<ConnectionHealth> {
+    let id = nextCounter()
+    let (stream, continuation) = AsyncStream<ConnectionHealth>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    continuation.yield(health)
+    healthObservers[id] = continuation
+    continuation.onTermination = { [weak self] _ in
+      Task { await self?.removeHealthObserver(id) }
+    }
+    return stream
+  }
+
+  private func removeHealthObserver(_ id: Int) {
+    healthObservers[id] = nil
+  }
+
+  private func setAttempt(_ value: Int) {
+    attempt = value
+    publishHealth()
+  }
+
+  private func publishHealth() {
+    let next = ConnectionHealth(
+      // Between dials the last one still says which way the host is being tried.
+      pendingPath: state == .connected ? nil : dialingPath ?? health.pendingPath,
+      reconnectAttempts: attempt, relay: relayReachability.reported)
+    guard next != health else {
+      return
+    }
+    health = next
+    for (_, observer) in healthObservers {
+      observer.yield(next)
+    }
+  }
+
   private static func describe(_ error: Error) -> String {
-    (error as? LocalizedError)?.errorDescription ?? String(describing: error)
+    // The log stays in the official client's English; the app words these for the screen.
+    if error is ConnectionError { return String(describing: error) }
+    return (error as? LocalizedError)?.errorDescription ?? String(describing: error)
   }
 
   private func removeLogObserver(_ id: Int) {
@@ -343,10 +588,11 @@ public actor OrcaConnection {
 
   private func record(
     _ level: ConnectionLogEntry.Level, _ message: String, _ detail: String? = nil, code: ConnectionLogEntry.Code? = nil,
-    path: ConnectionLogEntry.Path? = nil, relayCloseCode: Int? = nil
+    path: ConnectionLogEntry.Path? = nil, relayCloseCode: Int? = nil, relayCredentialRejected: Bool = false
   ) {
     let entry = ConnectionLogEntry(
-      id: nextCounter(), level: level, message: message, detail: detail, code: code, path: path, relayCloseCode: relayCloseCode)
+      id: nextCounter(), level: level, message: message, detail: detail, code: code, path: path, relayCloseCode: relayCloseCode,
+      relayCredentialRejected: relayCredentialRejected)
     log.append(entry)
     if log.count > Self.logLimit {
       log.removeFirst(log.count - Self.logLimit)
@@ -396,7 +642,113 @@ public actor OrcaConnection {
     let timeout = timeout ?? configuration.requestTimeout
     let deadline = clock.now + timeout
     try await waitUntilConnected(timeout: timeout, method: method)
-    return try await perform(method, params, timeout: max(deadline - clock.now, .seconds(1)))
+    let id = nextRequestId()
+    do {
+      return try await perform(method, params, id: id, timeout: max(deadline - clock.now, .seconds(1)))
+    } catch let error as RPCError where error.code == StagedReply.code {
+      // The reply is larger than one frame; the host keeps it to be read in parts, in the same time.
+      return try await readStagedReply(error, to: id, method: method, deadline: deadline)
+    }
+  }
+
+  private func readStagedReply(
+    _ error: RPCError, to id: String, method: String, deadline: ContinuousClock.Instant
+  ) async throws -> JSONValue {
+    var reader = try StagedReply(error.data)
+    while !reader.isComplete {
+      let remaining = deadline - clock.now
+      guard remaining > .zero else {
+        throw ConnectionError.timedOut(method: method)
+      }
+      let part = try await perform(
+        StagedReply.readMethod, ["replyId": .string(reader.replyId), "offset": .number(Double(reader.offset))], timeout: remaining)
+      try reader.append(part)
+    }
+    return try reader.result(for: id)
+  }
+
+  /// Offers this phone's key to the host over the open, token-authenticated socket. Returns the device id it was given.
+  /// The proof covers this socket's transcript, so it is made and written in one actor turn.
+  func registerDeviceKey(_ key: DeviceKey, label: String) async throws -> String {
+    guard state == .connected, let transcriptHashB64 = e2ee?.transcriptHashB64 else {
+      throw ConnectionError.notSent
+    }
+    let reply = try await perform(
+      "pairing.registerDeviceKey",
+      [
+        "devicePublicKeyB64": .string(key.publicKeyB64),
+        "deviceProofB64": .string(try key.proof(.register, transcriptHashB64: transcriptHashB64)),
+        "deviceLabel": .string(label),
+      ], timeout: configuration.requestTimeout)
+    guard let deviceId = reply["deviceId"]?.stringValue, !deviceId.isEmpty else {
+      throw ConnectionError.handshakeFailed
+    }
+    return deviceId
+  }
+
+  /// The key the next socket signs in with.
+  func adoptDeviceKey(_ key: DeviceKey) {
+    configuration.deviceKey = key
+    keyRefused = false
+  }
+
+  /// Dials again once nothing is waiting for a reply on this socket, to sign in with a new credential.
+  func reconnectWhenIdle() async {
+    let end = sessionEnd
+    while state == .connected, sessionEnd === end {
+      if pending.isEmpty {
+        replan()
+        return
+      }
+      guard (try? await Task.sleep(for: .seconds(1))) != nil else {
+        return
+      }
+    }
+  }
+
+  /// Hangs up at the user's word and stays down until `connect()`.
+  func disconnect() {
+    guard !held, !closed else {
+      return
+    }
+    held = true
+    if runTask == nil {
+      setState(.disconnected)
+      return
+    }
+    replan()
+  }
+
+  func connect() {
+    guard held else {
+      return
+    }
+    held = false
+    if runTask == nil {
+      start()
+    }
+  }
+
+  /// The device id this socket signed in with; nil on a token socket.
+  var authenticatedDeviceId: String? {
+    keyAuthenticated && state == .connected ? configuration.deviceKey?.deviceId : nil
+  }
+
+  /// One round trip on the open socket.
+  func sampleRoundTrip(timeout: Duration = .seconds(2)) async -> Duration? {
+    let start = clock.now
+    guard state == .connected, (try? await perform("status.get", ["probe": true], timeout: timeout)) != nil else {
+      return nil
+    }
+    return clock.now - start
+  }
+
+  /// As `request`, but fails at once without an open socket: for input that must not land late.
+  public func requestIfConnected(_ method: String, _ params: JSONValue? = nil, timeout: Duration? = nil) async throws -> JSONValue {
+    guard state == .connected else {
+      throw ConnectionError.interrupted
+    }
+    return try await perform(method, params, timeout: timeout ?? configuration.requestTimeout)
   }
 
   /// Opens a streaming request. Every reply to it is yielded until the host ends it or the consumer stops.
@@ -419,21 +771,25 @@ public actor OrcaConnection {
   }
 
   /// Opens a streaming request that also receives the socket's binary frames, in arrival order with its replies.
-  public func subscribeWithBinary(_ method: String, _ params: JSONValue? = nil, release: StreamRelease = .none) -> RPCBinarySubscription {
+  /// With `replays` off a drop ends it with `ConnectionError.interrupted` after the last frame, for a consumer
+  /// whose next request depends on how far it got. One opened while disconnected still goes out on connecting.
+  public func subscribeWithBinary(
+    _ method: String, _ params: JSONValue? = nil, release: StreamRelease = .none, replays: Bool = true
+  ) -> RPCBinarySubscription {
     let id = nextRequestId()
     let (stream, continuation) = AsyncThrowingStream<InboundFrame, Error>.makeStream()
     continuation.onTermination = { [weak self] _ in
       Task { await self?.dropStream(id) }
     }
     open(
-      id, method, params, release, receivesBinary: true,
+      id, method, params, release, receivesBinary: true, replays: replays,
       yield: { continuation.yield($0) },
       finish: { continuation.finish(throwing: $0) })
     return RPCBinarySubscription(requestId: id, frames: stream)
   }
 
   private func open(
-    _ id: String, _ method: String, _ params: JSONValue?, _ release: StreamRelease, receivesBinary: Bool,
+    _ id: String, _ method: String, _ params: JSONValue?, _ release: StreamRelease, receivesBinary: Bool, replays: Bool = true,
     yield: @escaping @Sendable (InboundFrame) -> Void, finish: @escaping @Sendable (Error?) -> Void
   ) {
     if closed {
@@ -441,7 +797,7 @@ public actor OrcaConnection {
       return
     }
     streams[id] = StreamEntry(
-      method: method, params: params, release: release, yield: yield, finish: finish, receivesBinary: receivesBinary)
+      method: method, params: params, release: release, yield: yield, finish: finish, receivesBinary: receivesBinary, replays: replays)
     if state == .connected {
       streams[id]?.sent = write(frame(id: id, method: method, params: params))
     }
@@ -471,65 +827,96 @@ public actor OrcaConnection {
   // MARK: Run loop
 
   private func run() async {
-    var attempt = 0
     var authRejections = 0
     while !closed {
       needsReplan = false
+      if held {
+        setState(.disconnected)
+        failPending(ConnectionError.closed)
+        runTask = nil
+        return
+      }
       var routes = plannedRoutes()
-      if routes.isEmpty, configuration.connectionMode == .relayOnly {
+      let relayHeld = relayPacing.isHeld(at: clock.now) && !relayRoutes().isEmpty
+      if routes.isEmpty, configuration.connectionMode == .relayOnly, !relayHeld {
         // No amount of backoff can provide a missing, expired or refused credential.
         setState(.relayUnavailable)
         failPending(RelayError.noUsableCredential)
         runTask = nil
+        if !rejectedRelayVersions.isEmpty || pendingRelayRefused {
+          scheduleRefusalRetry()
+        }
         return
       }
       setState(attempt == 0 ? .connecting : .reconnecting(attempt: attempt))
-      dialAttempt = attempt
       reachedConnected = false
       var resolvedDirector = false
       while !routes.isEmpty, !closed, !reachedConnected, !needsReplan {
         let route = routes.removeFirst()
         do {
-          try await runSession(route, quickDirect: routes.contains { $0.isRelay })
+          try await runSession(route, quickDirect: routes.contains { $0.isRelay } || relayHeld)
         } catch where needsReplan || closed {
           break
-        } catch ConnectionError.authenticationRejected {
-          record(.warn, "Authentication rejected", "The desktop refused this device's token", code: .authenticationRejected)
-          authRejections += 1
-          if authRejections >= configuration.authRejectionLimit {
-            closed = true
-            setState(.authFailed)
-            failPending(ConnectionError.authenticationRejected)
-            for (_, entry) in streams {
-              entry.finish(ConnectionError.authenticationRejected)
+        } catch let rejection as AuthRejection {
+          switch rejection.disposition(for: usableDeviceKey) {
+          case .retry:
+            record(.warn, "Authentication deferred", "The desktop could not read its device list", path: route.isRelay ? .relay : directLogPath)
+          case .useToken:
+            record(.warn, "Device key refused; using the device token", rejection.code)
+            keyRefused = true
+            routes.insert(route, at: 0)
+          case .revoked:
+            record(.warn, "Device revoked", "The desktop removed this device", code: .authenticationRejected)
+            if var key = configuration.deviceKey {
+              key.state = .revoked
+              configuration.deviceKey = key
+              configuration.onDeviceKeyRevoked?(key)
             }
-            streams.removeAll()
+            failAuthentication()
             return
+          case .reject:
+            record(.warn, "Authentication rejected", "The desktop refused this device's token", code: .authenticationRejected)
+            authRejections += 1
+            if authRejections >= configuration.authRejectionLimit {
+              failAuthentication()
+              return
+            }
           }
         } catch let error where route.isRelay && !reachedConnected {
           // A cell's refusal says what to try next.
           let code = Self.relayCode(of: error)
           record(
             .warn, "Relay: cell dial failed", code.map { "Close code \($0)" } ?? Self.describe(error), code: .relayDialFailed,
-            path: .relay, relayCloseCode: code)
-          if code == RelayCloseCode.badCredential.rawValue, let version = route.relayVersion {
-            rejectedRelayVersions.insert(version)
+            path: .relay, relayCloseCode: code ?? (error is RelayError ? nil : 1006),
+            relayCredentialRejected: error is RelayError && code == RelayCloseCode.badCredential.rawValue)
+          noteRelayFailure(error)
+          if code == RelayCloseCode.badCredential.rawValue, let credential = route.relayCredential, credential != .invite {
+            refuse(credential)
             continue
           }
           routes.removeAll { $0.isRelay }
           let moved = code == RelayCloseCode.wrongCell.rawValue || code == RelayCloseCode.draining.rawValue || code == nil
-          if moved, !resolvedDirector, let token = route.relayToken, route.relayVersion != nil, await resolveCell(token: token) {
-            resolvedDirector = true
-            routes.insert(route, at: 0)
+          if moved, !resolvedDirector, let token = route.relayToken {
+            let found = route.relayCredential == .invite ? await resolveInviteCell(token: token) : await resolveCell(token: token)
+            if found {
+              resolvedDirector = true
+              routes.insert(route, at: 0)
+            }
           }
         } catch {
           // Any other failure is a dropped or refused socket: try the next path, then redial.
           recordFailure(error, path: route.isRelay ? .relay : directLogPath)
+          if route.isRelay, Self.namesSignOut(error) {
+            relayReachability.record(.signedOut, explicit: true)
+          }
         }
       }
       if reachedConnected {
-        attempt = 0
         authRejections = 0
+        // A relay session that keeps dying young is still failing; only one that lasted starts over.
+        if path == .direct || connectedAt.map({ clock.now - $0 >= .seconds(30) }) == true {
+          setAttempt(0)
+        }
       }
       // Writes on the old socket have an unknown outcome and must not be replayed. Requests that
       // are still waiting for their first socket can follow a route edit within their original deadline.
@@ -540,6 +927,11 @@ public actor OrcaConnection {
           streams[id] = nil
           continue
         }
+        if !entry.replays, entry.sent {
+          streams[id] = nil
+          entry.finish(ConnectionError.interrupted)
+          continue
+        }
         streams[id]?.sent = false
         streams[id]?.answered = false
         streams[id]?.subscriptionId = nil
@@ -548,18 +940,46 @@ public actor OrcaConnection {
         return
       }
       if needsReplan {
-        attempt = 0
         continue
       }
-      attempt += 1
+      setAttempt(attempt + 1)
       setState(.reconnecting(attempt: attempt))
-      await backoff(attempt)
+      if reachedConnected, !parked, let resumed = resumedAt, clock.now - resumed < .seconds(5) {
+        // The socket had died while the app slept; waiting adds nothing.
+        resumedAt = nil
+        continue
+      }
+      await backoff()
     }
   }
 
-  private func backoff(_ attempt: Int) async {
-    // 0.5s, 1s, 2s … capped at 15s, with jitter so several hosts do not redial in step.
-    let delay = min(.seconds(15), configuration.reconnectBaseDelay * Int(pow(2, Double(min(attempt, 10) - 1)))) * Double.random(in: 0.8...1.2)
+  private func backoff() async {
+    while parked, !closed, !needsReplan {
+      let pause = Task { _ = try? await Task.sleep(for: .seconds(3600)) }
+      backoffTask = pause
+      await pause.value
+      backoffTask = nil
+      if !parked {
+        return
+      }
+    }
+    let now = clock.now
+    // Jitter keeps several hosts from redialing in step.
+    let tailscale = HostEndpoint.isTailscale(configuration.endpoint)
+    var delay = schedule.delay(attempt: attempt, dormantTailnet: tailscale && connectedAt == nil) * Double.random(in: 0.8...1.2)
+    if let hint = networkHintAt, now - hint < .seconds(10) {
+      // The first dial after joining a network often runs before it carries traffic.
+      delay = min(delay, configuration.reconnectBaseDelay * 4)
+    }
+    if !relayRoutes().isEmpty {
+      // The relay keeps its own pace, which outlasts and undercuts the direct schedule.
+      let held = relayPacing.notBefore.map { max($0 - now, .zero) }
+      if configuration.connectionMode == .relayOnly {
+        delay = max(held ?? .zero, min(delay, schedule.base * 60))
+      } else {
+        delay = min(delay, max(held ?? schedule.base * 60, configuration.reconnectBaseDelay))
+      }
+    }
     let milliseconds = delay.components.seconds * 1000 + delay.components.attoseconds / 1_000_000_000_000_000
     record(.info, "Reconnect scheduled in \(milliseconds)ms", "Attempt \(attempt)", code: .retryScheduled)
     let task = Task {
@@ -570,9 +990,78 @@ public actor OrcaConnection {
     backoffTask = nil
   }
 
+  /// What a failed relay dial says about the desktop, and how soon the relay is worth another.
+  private func noteRelayFailure(_ error: Error) {
+    let now = clock.now
+    defer { publishHealth() }
+    if Self.namesSignOut(error) {
+      relayReachability.record(.signedOut, explicit: true)
+      relayPacing.hostOffline(attachTimeout: false, at: now)
+      return
+    }
+    switch Self.relayCode(of: error) {
+    case RelayCloseCode.hostOffline.rawValue:
+      let reason = (error as? WebSocketClosedError)?.reason
+      relayReachability.record(.hostOffline)
+      relayPacing.hostOffline(attachTimeout: reason == "attach-timeout", at: now)
+    case RelayCloseCode.badCredential.rawValue:
+      // Only a refusal inside the relay's hello is about the credential; a bare close proves nothing.
+      relayReachability.record(error is RelayError ? .credentialRefused : .connecting, explicit: error is RelayError)
+    case nil where !(error is RelayError) && dialStage == .opening:
+      relayReachability.record(.unreachable)
+    default:
+      relayReachability.record(.connecting)
+    }
+  }
+
+  private static func namesSignOut(_ error: Error) -> Bool {
+    (error as? WebSocketClosedError)?.reason == "signed-out"
+  }
+
+  private func refuse(_ credential: Route.RelayCredentialKind) {
+    switch credential {
+    case .invite: break
+    case .version(let version): rejectedRelayVersions.insert(version)
+    case .pending: pendingRelayRefused = true
+    }
+    if relayRoutes().isEmpty {
+      scheduleRefusalRetry()
+    }
+  }
+
+  private func scheduleRefusalRetry() {
+    guard refusalRetry == nil else {
+      return
+    }
+    let delay = relayPacing.refusedDelay()
+    refusalRetry = Task { [weak self] in
+      guard (try? await Task.sleep(for: delay)) != nil else { return }
+      await self?.retryRefusedRelay()
+    }
+  }
+
+  private func retryRefusedRelay() {
+    refusalRetry = nil
+    guard !closed, state != .connected else {
+      return
+    }
+    rejectedRelayVersions.removeAll()
+    pendingRelayRefused = false
+    if state == .relayUnavailable {
+      replan()
+    }
+  }
+
   private enum Route {
+    enum RelayCredentialKind: Equatable {
+      case invite
+      case version(Int)
+      /// Its install may have been committed without this phone hearing so.
+      case pending
+    }
+
     case direct(URL)
-    case relay(token: String, version: Int?)
+    case relay(token: String, credential: RelayCredentialKind)
 
     var isRelay: Bool {
       if case .relay = self {
@@ -588,9 +1077,9 @@ public actor OrcaConnection {
       return nil
     }
 
-    var relayVersion: Int? {
-      if case .relay(_, let version) = self {
-        return version
+    var relayCredential: RelayCredentialKind? {
+      if case .relay(_, let credential) = self {
+        return credential
       }
       return nil
     }
@@ -603,18 +1092,23 @@ public actor OrcaConnection {
     }
     switch relayCredential {
     case .invite(let token):
-      return [.relay(token: token, version: nil)]
+      return [.relay(token: token, credential: .invite)]
     case .resume(let bundle):
-      return bundle.usable(nowMs: Date().timeIntervalSince1970 * 1000)
+      var routes = bundle.usable(nowMs: Date().timeIntervalSince1970 * 1000)
         .filter { !rejectedRelayVersions.contains($0.version) }
-        .map { .relay(token: $0.token, version: $0.version) }
+        .map { Route.relay(token: $0.token, credential: .version($0.version)) }
+      if let pending = bundle.pending, !pendingRelayRefused, routes.isEmpty {
+        routes.append(.relay(token: pending.token, credential: .pending))
+      }
+      return routes
     }
   }
 
   /// Build the eligible paths afresh on every round. No direct fallback is added in relay-only mode.
   private func plannedRoutes() -> [Route] {
-    let relayed = relayRoutes()
-    if relayed.isEmpty {
+    var relayed = relayRoutes()
+    let hasRelay = !relayed.isEmpty
+    if !hasRelay {
       let reason: String
       if !rejectedRelayVersions.isEmpty {
         reason = "Credential refused. Tap Reconnect to retry."
@@ -627,14 +1121,23 @@ public actor OrcaConnection {
       record(level, "Relay skipped", reason, path: .relay)
     }
     var direct: [Route] = []
-    if configuration.connectionMode != .relayOnly, let url = URL(string: configuration.endpoint),
+    // Older desktops advertised link-local and loopback addresses, which no phone can reach.
+    let undialable = hasRelay && (HostEndpoint.isLinkLocal(configuration.endpoint) || HostEndpoint.isLoopback(configuration.endpoint))
+    if configuration.connectionMode != .relayOnly, !undialable, let url = URL(string: configuration.endpoint),
       ["ws", "wss"].contains(url.scheme?.lowercased() ?? "")
     {
       direct = [.direct(url)]
     }
+    if relayPacing.isHeld(at: clock.now) {
+      relayed = []
+    }
+    let directFirst = preferDirectOnce
+    preferDirectOnce = false
     switch configuration.connectionMode {
     case .automatic:
-      return path == .relay ? relayed + direct : direct + relayed
+      // What worked on this network last leads; without a memory of it, what worked last at all.
+      let last = configuration.rememberedPath?() ?? path
+      return last == .relay && !directFirst ? relayed + direct : direct + relayed
     case .relayPreferred:
       return relayed + direct
     case .relayOnly:
@@ -655,15 +1158,59 @@ public actor OrcaConnection {
 
   /// Asks the director where the host is served now. True when it named a different cell.
   private func resolveCell(token: String) async -> Bool {
-    guard let current = relay, let resolved = try? await director.resolve(current, resumeToken: token),
-      !closed, !needsReplan, resolved != current
-    else {
+    guard let current = relay else {
+      return false
+    }
+    let resolved: RelayEndpoint
+    do {
+      resolved = try await director.resolve(current, resumeToken: token)
+    } catch {
+      if case RelayError.directorRefused(let status, let retryAfter) = error {
+        if let retryAfter { relayPacing.pause(.seconds(retryAfter), at: clock.now) }
+        record(
+          .warn, "Relay: finding the host's cell failed",
+          "relay director resolve failed (\(status))" + (retryAfter.map { "; retry-after=\(Int($0 * 1000))ms" } ?? ""),
+          code: .relayDialFailed, path: .relay)
+        if status == 401 {
+          relayReachability.record(.credentialRefused)
+          publishHealth()
+        }
+      }
+      return false
+    }
+    guard !closed, !needsReplan, resolved != current else {
       return false
     }
     relay = resolved
     if case .resume(let bundle) = relayCredential {
       configuration.onRelayUpdate?(resolved, bundle)
     }
+    return true
+  }
+
+  /// An invite is not a resume token, so its cell is asked for over the director's own socket
+  /// (pairing/mobile-relay-invite-director.ts). Only a strictly newer assignment counts.
+  private func resolveInviteCell(token: String) async -> Bool {
+    guard let current = relay, inviteLookups < 3, let url = current.connectURL(base: current.directorUrl) else {
+      return false
+    }
+    inviteLookups += 1
+    let socket = dialer.dial(url)
+    self.socket = socket
+    defer {
+      socket.close()
+      self.socket = nil
+    }
+    send(.text(RelayHandshake.auth(credential: token)), on: socket)
+    guard case .text(let text)? = try? await receive(on: socket, opening: .seconds(5), reply: .seconds(5)),
+      let reply = JSONValue.parse(text), reply["type"]?.stringValue == "relay-moved",
+      let cellUrl = reply["cellUrl"]?.stringValue, HTTPRelayDirector.isOrigin(cellUrl),
+      let epoch = reply["assignmentEpoch"]?.intValue, epoch > current.assignmentEpoch
+    else {
+      return false
+    }
+    relay?.cellUrl = cellUrl
+    relay?.assignmentEpoch = epoch
     return true
   }
 
@@ -685,7 +1232,7 @@ public actor OrcaConnection {
     if route.isRelay {
       record(.info, "Relay: dialing cell", url.host, path: .relay)
     } else {
-      record(.info, dialAttempt > 0 ? "Reconnecting (attempt \(dialAttempt + 1))" : "Opening WebSocket", HostEndpoint.display(configuration.endpoint))
+      record(.info, attempt > 0 ? "Reconnecting (attempt \(attempt + 1))" : "Opening WebSocket", HostEndpoint.display(configuration.endpoint))
     }
     let session = try E2EEV2ClientSession(
       desktopPublicKeyB64: configuration.hostPublicKeyB64, transport: transport,
@@ -693,8 +1240,14 @@ public actor OrcaConnection {
     dialingPath = route.isRelay ? .relay : .direct
     let socket = dialer.dial(url)
     self.socket = socket
-    let handshakeTimeout = route.isRelay || !quickDirect ? configuration.handshakeTimeout : configuration.directTimeoutWithRelay
-    let deadline = ContinuousClock.now + handshakeTimeout
+    dialStartedAt = clock.now
+    let budget: DialBudget
+    if route.isRelay {
+      budget = DialBudget(open: configuration.relayOpenTimeout, reply: configuration.relayHandshakeTimeout)
+    } else {
+      budget = DialBudget(
+        open: quickDirect ? configuration.directTimeoutWithRelay : configuration.connectTimeout, reply: configuration.handshakeTimeout)
+    }
     var background: [Task<Void, Never>] = []
     defer {
       for task in background {
@@ -703,46 +1256,67 @@ public actor OrcaConnection {
       socket.close()
       sessionEnd = nil
       dialingPath = nil
+      dialStartedAt = nil
+      keyAuthenticated = false
       self.socket = nil
       self.e2ee = nil
     }
 
-    if case .relay(let token, let version) = route {
+    var opening: Duration? = budget.open
+    if case .relay(let token, let credential) = route {
       // The cell checks the relay credential in the clear; everything after it is end to end.
       send(.text(RelayHandshake.auth(credential: token)), on: socket)
       let hello: RelayHandshake.Hello
       do {
-        guard case .text(let text) = try await receive(on: socket, by: deadline) else {
+        guard case .text(let text) = try await receive(on: socket, opening: opening, reply: configuration.relayHelloTimeout) else {
           throw RelayError.invalidHello
         }
         hello = try RelayHandshake.readHello(text)
-      } catch let closed as WebSocketClosedError {
-        throw RelayError.closed(code: closed.code)
       }
-      guard hello.kind == (version == nil ? "invite" : "resume") else {
+      guard hello.kind == (credential == .invite ? "invite" : "resume") else {
         throw RelayError.invalidHello
       }
+      opening = nil
+      dialStage = .handshaking
       record(.success, "Relay: cell accepted credential", "Starting E2EE handshake", path: .relay)
     }
     send(.text(session.helloText), on: socket)
     record(.info, "Sent e2ee_hello (v2)", "Awaiting server e2ee_ready")
     setState(.handshaking)
-    guard case .text(let ready) = try await receive(on: socket, by: deadline), session.acceptReady(ready) else {
+    guard case .text(let ready) = try await receive(on: socket, opening: opening, reply: budget.reply) else {
+      throw ConnectionError.handshakeFailed
+    }
+    guard session.acceptReady(ready) else {
+      if session.isFromAnotherHost(ready) {
+        // A reused address can lead to someone else's Orca, so this never counts against the pairing.
+        record(
+          .warn, "Host key mismatch", "Another Orca answered at this address, or this one was reinstalled; pair again if it repeats",
+          path: route.isRelay ? .relay : directLogPath)
+      }
       throw ConnectionError.handshakeFailed
     }
     dialStage = .handshaking
-    record(.success, "Received e2ee_ready (v2)", "Sending device token")
-    send(.text(try session.sealTokenAuth(deviceToken: configuration.deviceToken)), on: socket)
-    guard case .text(let sealedReply) = try await receive(on: socket, by: deadline),
-      let reply = session.openText(sealedReply)
-    else {
+    let key = usableDeviceKey
+    record(.success, "Received e2ee_ready (v2)", key == nil ? "Sending device token" : "Signing in with the device key")
+    if let key {
+      send(.text(try session.sealDeviceKeyAuth(key)), on: socket)
+    } else {
+      send(.text(try session.sealTokenAuth(deviceToken: configuration.deviceToken)), on: socket)
+    }
+    let sealedReply: WebSocketMessage
+    do {
+      sealedReply = try await receive(on: socket, opening: nil, reply: budget.reply)
+    } catch let closed as WebSocketClosedError where closed.code == Self.unauthorizedCloseCode {
+      throw AuthRejection()
+    }
+    guard case .text(let sealed) = sealedReply, let reply = session.openText(sealed) else {
       throw ConnectionError.handshakeFailed
     }
     guard session.isAuthenticatedReply(reply) else {
-      let rejected = JSONValue.parse(reply)?["type"]?.stringValue == "e2ee_error"
-      throw rejected ? ConnectionError.authenticationRejected : ConnectionError.handshakeFailed
+      throw AuthRejection(reply: reply) ?? ConnectionError.handshakeFailed as Error
     }
     e2ee = session
+    keyAuthenticated = key != nil
     lastInboundAt = clock.now
     path = route.isRelay ? .relay : .direct
     dialStage = .open
@@ -754,7 +1328,8 @@ public actor OrcaConnection {
     sessionEnd = end
     background.append(Task {
       await self.negotiateCapabilities()
-      await self.maintainRelayCredential(usedVersion: route.relayVersion, viaRelay: route.isRelay)
+      await self.maintainRelayCredential(used: route.relayCredential)
+      await self.installRelay()
     })
     background.append(Task { await self.watchLiveness(until: end) })
     // A path can disappear without the transport completing receive(), even after close(). Keep
@@ -772,7 +1347,21 @@ public actor OrcaConnection {
         end.resolve(.failure(error))
       }
     })
-    try await withCheckedThrowingContinuation { end.attach($0) }
+    do {
+      try await withCheckedThrowingContinuation { end.attach($0) }
+    } catch let closed as WebSocketClosedError where closed.code == Self.unauthorizedCloseCode {
+      throw AuthRejection()
+    }
+  }
+
+  /// The host closes with this when it no longer accepts the device.
+  static let unauthorizedCloseCode = 4001
+
+  private var usableDeviceKey: DeviceKey? {
+    guard let key = configuration.deviceKey, key.state == .active, key.deviceId != nil, !keyRefused else {
+      return nil
+    }
+    return key
   }
 
   private func negotiateCapabilities() async {
@@ -780,14 +1369,30 @@ public actor OrcaConnection {
     _ = try? await perform(
       Self.capabilityUpdateMethod,
       // Every socket of this client inflates compressed frames, so it always asks for them.
-      ["clientCapabilities": .array((configuration.clientCapabilities + [CompressedFrame.clientCapability]).map(JSONValue.string))],
+      ["clientCapabilities": .array(
+        (configuration.clientCapabilities + [CompressedFrame.clientCapability, StagedReply.clientCapability]).map(JSONValue.string))],
       timeout: .seconds(5)
     )
     guard !Task.isCancelled, e2ee != nil, !closed, !needsReplan else {
       return
     }
     reachedConnected = true
+    connectedAt = clock.now
+    networkHintAt = nil
+    networkFollowUpTask?.cancel()
+    networkFollowUpTask = nil
+    relayReachability.clear()
+    if path == .relay {
+      relayPacing.connected()
+      rejectedRelayVersions.removeAll()
+      pendingRelayRefused = false
+    } else {
+      relayPacing.lift()
+    }
+    dialStartedAt = nil
+    if let path { configuration.onPathConnected?(path) }
     setState(.connected)
+    publishHealth()
     for (_, waiter) in connectWaiters {
       waiter.resume()
     }
@@ -800,14 +1405,14 @@ public actor OrcaConnection {
   /// Keeps the relay credential alive: confirms the one just used, and replaces it a week before it lapses.
   /// Runs over whichever path connected, so a phone that only ever sees the desktop on the LAN still keeps
   /// a working relay credential for the day it leaves.
-  private func maintainRelayCredential(usedVersion: Int?, viaRelay: Bool) async {
+  private func maintainRelayCredential(used: Route.RelayCredentialKind?) async {
     guard !Task.isCancelled, state == .connected,
       case .resume(var bundle) = relayCredential, var endpoint = relay
     else {
       return
     }
     var changed = false
-    if viaRelay, let usedVersion {
+    if case .version(let usedVersion) = used {
       let reply = try? await perform(
         "pairing.getEndpoints", ["resumeConfirmReqId": .string(RelayCrypto.newRequestId("confirm"))], timeout: .seconds(10))
       guard !Task.isCancelled, state == .connected else {
@@ -864,35 +1469,128 @@ public actor OrcaConnection {
     return (bundle.installing(pending, result: installed), RelayEndpoint(endpoints["relay"]))
   }
 
-  private func watchLiveness(until end: OnceResult<Void>) async {
-    var missed = 0
-    while !Task.isCancelled {
-      guard (try? await Task.sleep(for: configuration.livenessIdle)) != nil, sessionEnd === end else {
+  /// Gives a host paired on the LAN alone a relay route once its desktop has one, without pairing again.
+  /// Mirrors mobile-relay-direct-upgrade.ts: the token is saved before the host hears its hash.
+  private func installRelay() async {
+    guard relay == nil, relayCredential == nil, path == .direct, let save = configuration.onRelayInstall else {
+      return
+    }
+    for round in 0..<2 {
+      // A desktop that is just signing in gets a minute, then the next connection asks again.
+      if round > 0, (try? await Task.sleep(for: .seconds(60))) == nil {
         return
       }
-      guard state == .connected, clock.now - lastInboundAt >= configuration.livenessIdle else {
-        missed = 0
-        continue
-      }
-      let before = lastInboundAt
-      // Older hosts ignore the probe flag and answer the full status; either reply proves liveness.
-      _ = write(frame(id: Self.livenessIdPrefix + String(nextCounter()), method: "status.get", params: ["probe": true]))
-      guard (try? await Task.sleep(for: configuration.livenessProbeTimeout)) != nil, sessionEnd === end else {
+      guard !Task.isCancelled, state == .connected, relay == nil else {
         return
       }
-      if lastInboundAt != before {
-        missed = 0
-        continue
-      }
-      missed += 1
-      if missed >= configuration.missedProbeLimit {
-        record(
-          .warn, "Connection health check failed", "\(missed) liveness probes unanswered", code: .livenessTimeout,
-          path: path == .relay ? .relay : directLogPath)
-        end.resolve(.failure(ConnectionError.interrupted))
+      do {
+        if try await tryInstallRelay(save) {
+          return
+        }
+      } catch let error as RPCError where error.isMethodUnavailable {
+        if configuration.relayInstall != nil {
+          configuration.relayInstall = nil
+          _ = await save(nil)
+        }
+        return
+      } catch {
+        // A lost reply leaves the saved install to be reconciled on the next connection.
         return
       }
     }
+  }
+
+  /// False when the desktop has no relay yet.
+  private func tryInstallRelay(_ save: @Sendable (RelayCredentialBundle.Pending?) async -> Bool) async throws -> Bool {
+    var params: JSONValue = [:]
+    if let saved = configuration.relayInstall { params = ["installReqId": .string(saved.reqId)] }
+    var endpoints = try await perform("pairing.getEndpoints", params, timeout: .seconds(15))
+    if endpoints["installStatus"]?["state"]?.stringValue != "committed" || configuration.relayInstall == nil {
+      guard RelayEndpoint(endpoints["relay"]) != nil else {
+        return false
+      }
+      if configuration.relayInstall == nil {
+        let token = RelayCrypto.newToken()
+        let pending = RelayCredentialBundle.Pending(token: token, hash: RelayCrypto.hash(token), reqId: RelayCrypto.newRequestId("install"))
+        guard await save(pending) else {
+          return true
+        }
+        configuration.relayInstall = pending
+      }
+      guard let pending = configuration.relayInstall else {
+        return true
+      }
+      let installed = try await perform(
+        "pairing.provisionRelay", ["reqId": .string(pending.reqId), "newResumeTokenHash": .string(pending.hash)], timeout: .seconds(15))
+      guard installed["reqId"]?.stringValue == pending.reqId, installed["authorizationMode"]?.stringValue == "authenticated-direct" else {
+        throw RelayError.noUsableCredential
+      }
+      endpoints = try await perform("pairing.getEndpoints", ["installReqId": .string(pending.reqId)], timeout: .seconds(15))
+    }
+    guard let pending = configuration.relayInstall, endpoints["installStatus"]?["state"]?.stringValue == "committed",
+      let result = endpoints["installStatus"]?["result"], result["reqId"]?.stringValue == pending.reqId,
+      let endpoint = RelayEndpoint(endpoints["relay"])
+    else {
+      throw RelayError.noUsableCredential
+    }
+    configuration.relayInstall = nil
+    saveRelay(endpoint, RelayCredentialBundle(installed: pending, result: result))
+    record(.success, "Relay access installed", "This desktop can now be reached away from its network", path: .relay)
+    return true
+  }
+
+  private func watchLiveness(until end: OnceResult<Void>) async {
+    let timing = path == .relay ? configuration.relayLiveness : configuration.liveness
+    while !Task.isCancelled {
+      let quiet = clock.now - lastInboundAt
+      // A caller waiting on a reply hears about a dead link sooner than an idle screen.
+      let allowed = pending.isEmpty ? timing.idle : min(timing.idle, .seconds(4))
+      guard quiet >= allowed else {
+        guard (try? await Task.sleep(for: min(allowed - quiet, .seconds(4)))) != nil, sessionEnd === end else {
+          return
+        }
+        continue
+      }
+      if state == .connected {
+        guard await probe(timeout: timing.probeTimeout, misses: timing.missedLimit, patient: true, until: end) else {
+          return
+        }
+      } else if (try? await Task.sleep(for: min(timing.idle, .seconds(4)))) == nil || sessionEnd !== end {
+        return
+      }
+    }
+  }
+
+  /// Asks the host for a sign of life and ends the session after `misses` silent waits. False once it is over.
+  /// `patient` probes, sent on a timer, forgive a relay link that is still busy with a request.
+  @discardableResult
+  private func probe(timeout: Duration, misses: Int, patient: Bool = false, until end: OnceResult<Void>) async -> Bool {
+    var missed = 0
+    while sessionEnd === end, state == .connected {
+      let before = lastInboundAt
+      let sentAt = clock.now
+      // Older hosts ignore the probe flag and answer the full status; either reply proves liveness.
+      _ = write(frame(id: Self.livenessIdPrefix + String(nextCounter()), method: "status.get", params: ["probe": true]))
+      guard (try? await Task.sleep(for: timeout)) != nil, sessionEnd === end else {
+        return false
+      }
+      if lastInboundAt != before {
+        return true
+      }
+      let silent = clock.now - lastInboundAt
+      if LivenessTiming.wasSuspended(waited: clock.now - sentAt, for: timeout) { continue }
+      if patient, path == .relay, !pending.isEmpty, silent < configuration.requestTimeout { continue }
+      missed += 1
+      if missed >= misses {
+        record(
+          .warn, "Connection health check failed",
+          "\(missed) liveness probes unanswered; last heard \(silent.components.seconds)s ago", code: .livenessTimeout,
+          path: path == .relay ? .relay : directLogPath)
+        end.resolve(.failure(ConnectionError.interrupted))
+        return false
+      }
+    }
+    return false
   }
 
   // MARK: Inbound
@@ -937,6 +1635,9 @@ public actor OrcaConnection {
     guard let reply = JSONValue.parse(text), let id = reply["id"]?.stringValue else {
       return
     }
+    if let answering = reply["_meta"]?["runtimeId"]?.stringValue {
+      runtimeId = answering
+    }
     if id.hasPrefix(Self.livenessIdPrefix) {
       return
     }
@@ -944,15 +1645,11 @@ public actor OrcaConnection {
     if reply["ok"]?.boolValue == true {
       outcome = .success(reply["result"] ?? .null)
     } else {
-      let error = RPCError(
-        code: reply["error"]?["code"]?.stringValue ?? "unknown",
-        message: reply["error"]?["message"]?.stringValue ?? "",
-        data: reply["error"]?["data"]
-      )
+      let error = RPCError(reply: reply)
       outcome = .failure(error)
       if error.code == "unauthorized" {
         settle(id, outcome)
-        throw ConnectionError.authenticationRejected
+        throw AuthRejection(code: error.code)
       }
     }
 
@@ -991,10 +1688,10 @@ public actor OrcaConnection {
 
   // MARK: Outbound
 
-  private func perform(_ method: String, _ params: JSONValue?, timeout: Duration) async throws -> JSONValue {
+  private func perform(_ method: String, _ params: JSONValue?, id: String? = nil, timeout: Duration) async throws -> JSONValue {
     // A task can be cancelled after its connection waiter was resumed but before it gets actor time.
     try Task.checkCancellation()
-    let id = nextRequestId()
+    let id = id ?? nextRequestId()
     return try await withCheckedThrowingContinuation { continuation in
       let timer = Task { [weak self] in
         guard (try? await Task.sleep(for: timeout)) != nil else {
@@ -1004,7 +1701,7 @@ public actor OrcaConnection {
       }
       pending[id] = PendingRequest(continuation: continuation, timer: timer)
       if !write(frame(id: id, method: method, params: params)) {
-        settle(id, .failure(ConnectionError.interrupted))
+        settle(id, .failure(ConnectionError.notSent))
       }
     }
   }
@@ -1024,8 +1721,10 @@ public actor OrcaConnection {
     guard includingWaiters else {
       return
     }
+    // These were never written, whatever happened to the ones that were.
+    let unsent = error as? ConnectionError == .interrupted ? ConnectionError.notSent : error
     for (_, waiter) in connectWaiters {
-      waiter.resume(throwing: error)
+      waiter.resume(throwing: unsent)
     }
     connectWaiters.removeAll()
   }
@@ -1044,6 +1743,13 @@ public actor OrcaConnection {
     }
     if closed {
       throw state == .authFailed ? ConnectionError.authenticationRejected : ConnectionError.closed
+    }
+    if held {
+      throw ConnectionError.notSent
+    }
+    if attempt >= ReconnectSchedule.attemptLimit, backoffTask != nil {
+      // The next dial may be minutes away; say so now rather than when the request times out.
+      throw ConnectionError.notSent
     }
     let id = nextCounter()
     let timer = Task { [weak self] in
@@ -1069,11 +1775,10 @@ public actor OrcaConnection {
   }
 
   private func frame(id: String, method: String, params: JSONValue?) -> JSONValue {
-    var object: [String: JSONValue] = [
-      "id": .string(id),
-      "deviceToken": .string(configuration.deviceToken),
-      "method": .string(method),
-    ]
+    var object: [String: JSONValue] = ["id": .string(id), "method": .string(method)]
+    if !keyAuthenticated {
+      object["deviceToken"] = .string(configuration.deviceToken)
+    }
     if let params {
       object["params"] = params
     }
@@ -1093,10 +1798,11 @@ public actor OrcaConnection {
     return true
   }
 
-  /// One handshake read that gives up at `deadline`. A socket dialled to an address that never answers
+  /// One handshake read that gives up when its time is over: `opening` for the socket to open, when that is
+  /// still to come, then `reply` for the host to answer. A socket dialled to an address that never answers
   /// neither delivers nor fails a read, even once closed, so the read is raced against the clock here.
   private func receive(
-    on socket: any WebSocketTransport, by deadline: ContinuousClock.Instant
+    on socket: any WebSocketTransport, opening: Duration?, reply: Duration
   ) async throws -> WebSocketMessage {
     let outcome = OnceResult<WebSocketMessage>()
     handshakeRead = outcome
@@ -1108,10 +1814,19 @@ public actor OrcaConnection {
       }
     }
     let timeout = Task {
+      var deadline = ContinuousClock.now + (opening ?? reply)
       guard (try? await Task.sleep(until: deadline)) != nil else {
         return
       }
-      if outcome.resolve(.failure(ConnectionError.handshakeFailed)) {
+      if opening != nil, let openedAt = socket.openedAt {
+        self.noteOpened()
+        deadline = max(deadline, openedAt + reply)
+        guard (try? await Task.sleep(until: deadline)) != nil else {
+          return
+        }
+      }
+      let late = ContinuousClock.now - deadline
+      if outcome.resolve(.failure(late > .seconds(60) ? DialSuspended(late: late) : ConnectionError.handshakeFailed)) {
         socket.close()
       }
     }
@@ -1127,6 +1842,12 @@ public actor OrcaConnection {
       throw ConnectionError.interrupted
     }
     return message
+  }
+
+  private func noteOpened() {
+    if dialStage == .opening {
+      dialStage = .handshaking
+    }
   }
 
   /// Queues a handshake frame without waiting for the system to confirm it. A socket to an address that

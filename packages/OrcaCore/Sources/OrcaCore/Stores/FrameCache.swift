@@ -13,9 +13,20 @@ public final class FrameCache: @unchecked Sendable {
   /// Past this, the oldest frames after the snapshot go first.
   private let maxBytes: Int
 
+  private static var folder: URL {
+    FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("orca-streams", isDirectory: true)
+  }
+
+  /// Drops every record whose name holds `text`, such as all of one host's.
+  public static func removeAll(containing text: String) {
+    let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+    for file in files where file.lastPathComponent.localizedCaseInsensitiveContains(text) {
+      try? FileManager.default.removeItem(at: file)
+    }
+  }
+
   public init(name: String, maxBytes: Int = 3 * 1024 * 1024) {
-    let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-      .appendingPathComponent("orca-streams", isDirectory: true)
+    let folder = Self.folder
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let safe = name.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" }
     url = folder.appendingPathComponent(String(safe) + ".json")
@@ -52,6 +63,16 @@ public final class FrameCache: @unchecked Sendable {
     if schedule {
       DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) { [weak self] in self?.flush() }
     }
+  }
+
+  /// Forgets what is kept, here and on disk.
+  public func remove() {
+    lock.withLock {
+      frames = []
+      bytes = 0
+      dirty = false
+    }
+    try? FileManager.default.removeItem(at: url)
   }
 
   private func flush() {

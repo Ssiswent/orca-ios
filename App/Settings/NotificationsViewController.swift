@@ -36,7 +36,7 @@ final class NotificationsViewController: SettingsPageViewController {
       .toggle(
         title: String(localized: "settings.notificationSettingsScreen.enableNotifications", defaultValue: "Enable notifications"),
         isOn: on, enabled: !blocked
-      ) { [weak self] isOn in self?.change { $0.enabled = isOn } }
+      ) { [weak self] isOn in self?.setEnabled(isOn) }
     ]
     if blocked {
       first.append(
@@ -54,27 +54,21 @@ final class NotificationsViewController: SettingsPageViewController {
       rows: first)
 
     func row(_ title: String, _ hint: String?, _ isOn: Bool, _ set: @escaping (inout PushCenter.Settings, Bool) -> Void) -> Row {
-      .toggle(title: title, subtitle: hint, isOn: isOn, enabled: on) { [weak self] value in self?.change { set(&$0, value) } }
+      .toggle(title: title, subtitle: hint, isOn: isOn) { [weak self] value in self?.change { set(&$0, value) } }
     }
     let delivery = Section(
       footer: String(
-        localized: "notifications.notificationDeliverySection.footer",
-        defaultValue:
-          "Alert types follow each paired desktop’s notification settings. Notifications pause after 7 days without using this app; open it and reconnect to resume."
-      ),
+        localized: "notifications.notificationDeliverySection.pauseFooter",
+        defaultValue: "Alerts pause after 7 days without opening this app."),
       rows: [
         row(
-          String(localized: "notifications.notificationDeliverySection.onlyWhenAway", defaultValue: "Only when away from desktop"),
-          String(
-            localized: "notifications.notificationDeliverySection.onlyWhenAwayHint",
-            defaultValue: "After 3 minutes without keyboard or mouse activity, or when locked."),
+          String(localized: "notifications.notificationDeliverySection.onlyWhenAwayFromComputer", defaultValue: "Only when I’m away"),
+          String(localized: "notifications.notificationDeliverySection.awayHint", defaultValue: "Idle for 3 minutes or locked"),
           settings.filter.onlyWhenDesktopAway
         ) { $0.filter.onlyWhenDesktopAway = $1 },
         row(
           String(localized: "notifications.notificationDeliverySection.onlyWhenAgentNeedsInput", defaultValue: "Only when an agent needs me"),
-          String(
-            localized: "notifications.notificationDeliverySection.onlyWhenAgentNeedsInputHint",
-            defaultValue: "Permission requests and questions. Skips finished agents."),
+          String(localized: "notifications.notificationDeliverySection.needsMeHint", defaultValue: "Permissions and questions only"),
           settings.filter.onlyWhenAgentNeedsInput
         ) { $0.filter.onlyWhenAgentNeedsInput = $1 },
         row(
@@ -82,10 +76,7 @@ final class NotificationsViewController: SettingsPageViewController {
           settings.filter.sound
         ) { $0.filter.sound = $1 },
         row(
-          String(localized: "notifications.notificationDeliverySection.suppressWhileFocused", defaultValue: "Suppress while focused"),
-          String(
-            localized: "notifications.notificationDeliverySection.suppressWhileFocusedHint",
-            defaultValue: "Skip alerts for the workspace open on this phone."),
+          String(localized: "notifications.notificationDeliverySection.notWhileViewing", defaultValue: "Not for the workspace I’m viewing"), nil,
           settings.suppressWhileViewing
         ) { $0.suppressWhileViewing = $1 },
       ])
@@ -114,7 +105,37 @@ final class NotificationsViewController: SettingsPageViewController {
           navigates: true
         ) { [weak self] in self?.navigationController?.pushViewController(TroubleshootingViewController(), animated: true) },
       ])
-    sections = [header, delivery, trouble]
+    // Desktops whose Orca can't send to a phone, each leading to its update.
+    let outdated = AppModel.shared.orderedHosts.compactMap { AppModel.shared.session(for: $0.id) }.filter {
+      $0.connectionState == .connected && $0.status?.supports(HostCapability.remotePush) == false
+    }
+    let update = Section(
+      rows: outdated.map {
+        HostUpdateNotice.row(
+          $0,
+          feature: String(
+            localized: "settings.nativeNotificationDeliverySettings.needsNewerOrca",
+            defaultValue: "Notifications on this phone need a newer version."), from: self)
+      })
+    sections = on ? [header] + (outdated.isEmpty ? [] : [update]) + [delivery, trouble] : [header, trouble]
+  }
+
+  /// Turning it on asks the system first, and stays off when that is refused.
+  private func setEnabled(_ enabled: Bool) {
+    guard enabled else {
+      change { $0.enabled = false }
+      return
+    }
+    Task {
+      let granted = await PushCenter.shared.requestPermissionIfNeeded()
+      change { $0.enabled = granted }
+      refreshPermission()
+    }
+  }
+
+  override func updateProperties() {
+    super.updateProperties()
+    rebuild()
   }
 
   private func change(_ edit: (inout PushCenter.Settings) -> Void) {
@@ -176,15 +197,20 @@ final class NotificationsViewController: SettingsPageViewController {
       throw TestFailure(
         message: String(localized: "settings.notificationDisplayTest.connectDesktop", defaultValue: "Connect a desktop and try again."))
     }
-    var unavailable = String(
-      localized: "settings.notificationDisplayTest.unsupportedHost",
-      defaultValue: "This desktop does not support push notifications. Update it to receive push.")
-    var liveFallback = true
+    if !PushCenter.shared.hasToken {
+      return try await localTest(
+        reason: String(localized: "settings.notificationDisplayTest.noToken", defaultValue: "No push token is available on this phone."),
+        liveFallback: true)
+    }
+    var clockSkew: String?
+    var pending: String?
+    var refused = false
     for session in connected {
-      let result: (accepted: Bool, reason: String?)
+      let result: PushTestResult
       do {
+        if let status = session.status, !status.supports(HostCapability.remotePush) { continue }
         result = try await session.api.testPush()
-      } catch let error as RPCError where error.code == "forbidden" || error.code == "method_not_found" {
+      } catch let error as RPCError where error.code == "forbidden" || error.isMethodUnavailable {
         continue
       } catch {
         throw TestFailure(
@@ -194,13 +220,17 @@ final class NotificationsViewController: SettingsPageViewController {
         return String(
           localized: "settings.notificationDisplayTest.accepted", defaultValue: "Accepted by Orca’s push service. Check for the notification.")
       }
+      // Another desktop may still deliver; what is remembered here only says why none did.
+      if let skew = result.clockSkewSeconds {
+        clockSkew = Self.clockSkewLine(host: session.name, seconds: abs(skew))
+        continue
+      }
       switch result.reason {
       case "not_registered":
-        // Another desktop may still deliver; this one only says why none did.
-        unavailable = String(
+        refused = refused || PushCenter.shared.refusedBy.contains(session.host.id)
+        pending = String(
           localized: "settings.notificationDisplayTest.registrationPending",
           defaultValue: "Push registration is not ready on this desktop. Try again shortly.")
-        liveFallback = false
       case "rate_limited":
         throw TestFailure(
           message: String(localized: "settings.notificationDisplayTest.rateLimited", defaultValue: "Too many notifications. Try again later."))
@@ -210,7 +240,29 @@ final class NotificationsViewController: SettingsPageViewController {
             localized: "settings.notificationDisplayTest.pushServiceFailed", defaultValue: "Could not send through Orca’s push service. Try again."))
       }
     }
-    return try await localTest(reason: unavailable, liveFallback: liveFallback)
+    let unsupported = String(
+      localized: "settings.notificationDisplayTest.unsupportedHost",
+      defaultValue: "This desktop does not support push notifications. Update it to receive push.")
+    return try await localTest(
+      reason: clockSkew ?? pending ?? unsupported, liveFallback: refused || (clockSkew == nil && pending == nil))
+  }
+
+  private static func clockSkewLine(host: String, seconds: Int) -> String {
+    if seconds < 120 {
+      return String(
+        format: String(
+          localized: "settings.notificationDisplayTest.hostClockSkew",
+          defaultValue:
+            "The clock on %1$@ is off by %2$@ seconds, so Orca’s push service refused it. Set its clock to the correct time and try again."),
+        host, String(seconds))
+    }
+    let duration = Duration.seconds(seconds).formatted(.units(allowed: [.days, .hours, .minutes, .seconds], width: .narrow, maximumUnitCount: 2))
+    return String(
+      format: String(
+        localized: "settings.notificationDisplayTest.hostClockSkewDuration",
+        defaultValue:
+          "The clock on %1$@ is off by %2$@, so Orca’s push service refused it. Set its clock to the correct time and try again."),
+      host, duration)
   }
 
   private func localTest(reason: String, liveFallback: Bool) async throws -> String {

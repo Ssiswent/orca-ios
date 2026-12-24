@@ -137,6 +137,7 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
       self?.attachmentError = error
       self?.updateControls()
     }
+    composer.dictationHost = { [session] in (session.api, nil) }
     composer.onAttachmentEdit = { [weak self] in
       self?.attachmentError = nil
       self?.updateControls()
@@ -610,10 +611,6 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
         guard let self else { return }
         if remote { ChatLinkHandler.showUnavailable(from: self) }
         else { openPath(path, from: senderWorktree) }
-      }, scrollToTop: measuring ? nil : { [weak self] in
-        guard let self, let current = lines.firstIndex(where: { $0.id == row.id }) else { return }
-        followsTail = false
-        table.scrollToRow(at: IndexPath(row: current + (showsEarlier ? 1 : 0), section: 0), at: .top, animated: !UIAccessibility.isReduceMotionEnabled)
       })
   }
 
@@ -698,4 +695,8 @@ extension BotGroupViewController: PHPickerViewControllerDelegate, UIImagePickerC
       await Task.detached { urls.compactMap { AttachmentIntake.attachment(fromFile: $0) } }.value
     }
   }
+}
+
+extension BotGroupViewController: LaunchPlaceProviding {
+  var launchPlace: URL? { openLink(session, ["group": group.id]) }
 }

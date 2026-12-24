@@ -17,6 +17,8 @@ public struct Bot: Sendable, Equatable, Identifiable {
   /// The bot's Home Chat session, when it has one.
   public var chatSessionId: String?
   public var createdAt: Double?
+  /// The record as the host lists it, for what only a few pages read.
+  public var raw: JSONValue
 
   init?(_ json: JSONValue) {
     guard let id = json["id"]?.stringValue, !id.isEmpty, let workspace = json["folderWorkspaceId"]?.stringValue else {
@@ -32,6 +34,7 @@ public struct Bot: Sendable, Equatable, Identifiable {
     agent = json["agent"]?.stringValue ?? ""
     chatSessionId = json["chatSessionId"]?.stringValue
     createdAt = json["createdAt"]?.doubleValue
+    raw = json
   }
 
   /// The bot's home as the workspace list names it: folder workspaces are listed as `folder:<id>`.
@@ -51,6 +54,8 @@ public struct BotsListing: Sendable, Equatable {
   public var bots: [Bot]
   /// Each bot's Needs you items that are not stale.
   public var needsYou: [String: Int]
+  /// Orca Cloud's sign-in on that computer: `signed-out` pauses the connectors that go through it.
+  public var connectorStatus: String?
 
   public init() {
     enabled = false
@@ -67,6 +72,7 @@ public struct BotsListing: Sendable, Equatable {
       for (key, value) in entries { if let count = value.intValue, count >= 0 { counts[key] = count } }
     }
     needsYou = counts
+    connectorStatus = json["connectorStatus"]?.stringValue
   }
 }
 

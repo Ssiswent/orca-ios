@@ -1,6 +1,7 @@
 import Litext
 import MarkdownParser
 import MarkdownView
+import OrcaCore
 import UIKit
 
 /// An answer's Markdown, drawn by MarkdownView (FlowDown's renderer): headings, lists, tables, quotes and
@@ -59,6 +60,9 @@ final class ChatAnswerMarkdownView: UIView {
   /// Words that arrive in one piece (or a big jump) type out over a moment, as ChatGPT's do, instead of
   /// landing as a block. Set by the chat for replies arriving now, not for history scrolled to.
   var reveals = false
+
+  /// Drawn as an aside, in the quiet colour; set before the first `show`.
+  var isMuted = false
 
   /// A copy that never shows, kept to measure rows before they do: its words land whole and at once, so
   /// the height read right after `show` is the final one.
@@ -120,7 +124,12 @@ final class ChatAnswerMarkdownView: UIView {
     if themeChanged {
       themeKey = settings
       appliedTypeScale = typeScale
-      markdown.theme = Self.theme(settings, scale: typeScale)
+      var theme = Self.theme(settings, scale: typeScale)
+      if isMuted {
+        theme.colors.body = Palette.textMuted
+        theme.colors.code = Palette.textSecondary
+      }
+      markdown.theme = theme
     }
     let animates = streaming && !measures
     let first = markdown.streamIdentity != AnyHashable(identity)
@@ -131,7 +140,7 @@ final class ChatAnswerMarkdownView: UIView {
     markdown.streamIdentity = identity
     markdown.isStreaming = animates
     shown = text
-    let content = MarkdownContent(markdown: Self.linkingPaths(text), theme: markdown.theme, isStreaming: streaming)
+    let content = MarkdownContent(markdown: AnswerSegment.breakingLines(Self.linkingPaths(text)), theme: markdown.theme, isStreaming: streaming)
     if first || !animates {
       markdown.setContentImmediately(content)
     } else {

@@ -62,6 +62,30 @@ final class ConversationMoves {
     }
   }
 
+  /// "Copy & start new chat": the message waits in the new chat's composer.
+  func startChat(agent: String, text: String, images: [OutgoingAttachment]) {
+    guard !running else {
+      say(
+        String(
+          format: String(
+            localized: "chat.newChat.busy",
+            defaultValue: "Another chat or terminal is opening. Wait, then try starting the %1$@ chat again."), Self.name(agent)))
+      return
+    }
+    run { [self] in
+      do {
+        let created = try await session.api.createChat(agent: agent, worktree: selector)
+        ChatDraftStore.save(created, text: text, attachments: images)
+        focus(created, nil)
+        Toast.shared.show(String(localized: "chat.newChat.draftAdded", defaultValue: "Message added to the new chat."))
+      } catch let failure as ChatCreateFailure {
+        say(Self.message(failure))
+      } catch {
+        say((error as? RPCError)?.message ?? error.localizedDescription)
+      }
+    }
+  }
+
   // MARK: Terminal and chat
 
   /// What the tab on screen can continue as.
@@ -158,7 +182,7 @@ final class ConversationMoves {
         let id = try await api.continueInChat(
           conversation, tab: tab, worktreeId: worktreeId, status: session.status,
           current: { [weak self] in await self?.tabs().first { $0.id == tab.id } },
-          close: { (try? await api.closeTab(tab.id, worktree: selector, terminal: conversation.handle)) == true })
+          close: { (try? await api.closeTab(tab.id, worktree: selector, terminal: conversation.handle))?.closed == true })
         focus(id, nil)
       } catch let failure as ContinueInChatFailure {
         say(Self.message(failure, agent: conversation.agent))

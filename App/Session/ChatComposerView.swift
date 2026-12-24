@@ -583,6 +583,8 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     }
     if reading > 0 { return }
     UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    // Words still on their way would land in the emptied field.
+    if isDictating { Dictation.shared.cancel() }
     let outgoing = attachments
     if groupPlaceholder == nil {
       textView.text = ""
@@ -613,6 +615,12 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     textView.becomeFirstResponder()
   }
 
+  /// Gives a message back to the field, after anything already written there.
+  func restore(_ message: String) {
+    let typed = textView.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    setText(typed.isEmpty ? message : typed + "\n\n" + message)
+  }
+
   /// Puts text in the field (a rewound message, ready to edit), with the keyboard up.
   func setText(_ value: String) {
     textView.text = value
@@ -622,28 +630,39 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
 
   // MARK: Dictation
 
+  /// The computer dictation may use, and the workspace whose names it should spell; set by the chat.
+  var dictationHost: (() -> (api: HostAPI, worktreeId: String?))?
+  private var isDictating = false
+
   /// Tap to listen, tap again to stop; the words land after whatever was typed.
   private func toggleDictation() {
     let dictation = Dictation.shared
-    if dictation.isListening {
-      dictation.stop()
+    if isDictating {
+      if dictation.isFinishing { dictation.cancel() } else { dictation.stop() }
       return
     }
     dictationBase = textView.text.isEmpty || textView.text.hasSuffix(" ") || textView.text.hasSuffix("\n") ? textView.text : textView.text + " "
+    let host = dictationHost?()
+    dictation.start(
+      api: host?.api, worktreeId: host?.worktreeId,
+      onText: { [weak self] text in
+        guard let self else { return }
+        self.textView.text = self.dictationBase + text
+        self.refresh()
+      },
+      onEnd: { [weak self] failure in
+        guard let self else { return }
+        self.isDictating = false
+        self.setListening(false)
+        guard let failure else { return }
+        if failure.needsSetup {
+          self.offerDictationSetup(failure.message, on: host?.api)
+        } else {
+          self.onError?(failure.message)
+        }
+      })
+    isDictating = true
     setListening(true)
-    Task {
-      let refusal = await dictation.start(
-        onText: { [weak self] text in
-          guard let self else { return }
-          self.textView.text = self.dictationBase + text
-          self.refresh()
-        },
-        onEnd: { [weak self] in self?.setListening(false) })
-      if let refusal {
-        setListening(false)
-        onError?(refusal)
-      }
-    }
   }
 
   private func setListening(_ listening: Bool) {

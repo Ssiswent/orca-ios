@@ -45,7 +45,7 @@ final class BrowserTabViewController: UIViewController, WorkspaceContent, UIGest
   private var hasFrame = false
   /// Why no frames come, and whether trying again could help.
   private var problem: (text: String, canReconnect: Bool)?
-  private var focusesAddress: Bool
+  private var focusesAddress = false
   private var foregroundObservers: [NSObjectProtocol] = []
 
   private lazy var queue = BrowserInputQueue { [weak self] step in await self?.type(step) ?? true }
@@ -77,14 +77,13 @@ final class BrowserTabViewController: UIViewController, WorkspaceContent, UIGest
   private var asked: (id: String, alert: UIAlertController)?
 
   init(
-    api: HostAPI, worktreeId: String, tab: BrowserTabState, capabilities: Set<String>?, hostPlatform: String?, focusesAddress: Bool = false
+    api: HostAPI, worktreeId: String, tab: BrowserTabState, capabilities: Set<String>?, hostPlatform: String?
   ) {
     self.api = api
     self.worktreeId = worktreeId
     self.page = tab
     self.url = tab.url
     self.capabilities = capabilities
-    self.focusesAddress = focusesAddress
     keyboard = BrowserPageKeyboard(hostPlatform: hostPlatform)
     super.init(nibName: nil, bundle: nil)
   }
@@ -174,7 +173,12 @@ final class BrowserTabViewController: UIViewController, WorkspaceContent, UIGest
     focusAddressIfNew()
   }
 
-  /// A tab just opened here is blank until told where to go.
+  /// Opens the address as soon as the page takes one, as a new blank tab wants.
+  func editAddress() {
+    focusesAddress = true
+    focusAddressIfNew()
+  }
+
   private func focusAddressIfNew() {
     guard focusesAddress, !controlsDisabled, view.window != nil else { return }
     focusesAddress = false
@@ -217,10 +221,10 @@ final class BrowserTabViewController: UIViewController, WorkspaceContent, UIGest
         title: String(localized: "browser.pageMenu.desktopSite", defaultValue: "Desktop site"), image: Lucide.monitor.image(size: 18),
         state: viewMode == .web ? .on : .off
       ) { [weak self] _ in self?.select(self?.viewMode == .web ? .mobile : .web) })
-    if supports(BrowserCapability.hardReload) {
+    if supports(HostCapability.hardReload) {
       pageItems.append(
         UIAction(
-          title: String(localized: "orcaios.browser.hardReload", defaultValue: "Hard reload"), image: Lucide.refreshCw.image(size: 18)
+          title: String(localized: "session.browserTabActionSheet.hardReload", defaultValue: "Hard reload"), image: Lucide.refreshCw.image(size: 18)
         ) { [weak self] _ in self?.navigate("browser.reload", ["ignoreCache": true]) })
     }
     var link: [UIMenuElement] = []

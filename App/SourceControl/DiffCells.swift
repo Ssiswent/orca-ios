@@ -1,3 +1,4 @@
+import OrcaCore
 import UIKit
 
 /// One diff line: its line number, a +/- sign and the text, wrapped, on the added/removed tint.
@@ -64,6 +65,21 @@ final class DiffLineCell: UITableViewCell {
 
   enum Note { case current, stale }
 
+  /// A line of a diff in the chat. Without known numbers the gutter closes.
+  func configure(_ kind: ChatEdit.Line.Kind, number: Int?, text: NSAttributedString, numberWidth: Int) {
+    configure(
+      LineDiff.Line(
+        kind: kind == .added ? .added : kind == .removed ? .removed : .context, oldNumber: number, newNumber: number, text: text.string),
+      numberWidth: numberWidth, note: nil, selected: false, onNote: {})
+    accessibilityTraits = .staticText
+    if kind == .gap {
+      textLine.text = "⋯"
+      textLine.textColor = Palette.textMuted
+      accessibilityLabel = String(localized: "chat.diffCard.diffGap", defaultValue: "Lines not shown")
+    } else if text.length > 0 {
+      textLine.attributedText = text
+    }
+  }
   func configure(_ line: LineDiff.Line, numberWidth: Int, note: Note?, selected: Bool, onNote: @escaping () -> Void) {
     self.onNote = onNote
     noteButton.isHidden = note == nil

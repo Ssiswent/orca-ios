@@ -3,31 +3,15 @@ import UIKit
 
 /// What a tool call is, as the official transcript classifies it (native-chat-tool-icon.ts): it picks the
 /// run's icon and the words of its one-line summary.
-enum ToolCategory: CaseIterable {
-  case read, search, listFiles, command, fileChange, webSearch, browser, integration, subagent, plan, other
+typealias ToolCategory = ToolLine.Category
 
+extension ToolLine.Category {
   /// Asking the person is its own row (the question), never a counted call (isNativeChatAskCall).
   static func isAsk(_ call: TranscriptItem.ToolCall) -> Bool {
     ["askuserquestion", "ask_user_question", "request_user_input", "askuser"].contains(call.name.lowercased())
   }
 
-  static func of(_ call: TranscriptItem.ToolCall) -> ToolCategory {
-    let word = call.name.trimmingCharacters(in: .whitespaces).lowercased()
-    if word.hasPrefix("mcp__") { return .integration }
-    if ["bash", "shell", "exec", "local_shell", "exec_command", "run_command", "command"].contains(word) {
-      return (call.input["command"]?.stringValue ?? "").contains("orca browser") ? .browser : .command
-    }
-    if TranscriptItem.ToolCall.isWebSearch(name: word) { return .webSearch }
-    switch word {
-    case "read", "read_file", "view": return .read
-    case "search", "grep", "glob": return .search
-    case "list", "ls": return .listFiles
-    case "diff", "edit", "multiedit", "write", "notebookedit", "apply_patch", "str_replace_based_edit_tool": return .fileChange
-    case "task", "agent", "subagent": return .subagent
-    case "todowrite", "update_plan": return .plan
-    default: return .other
-    }
-  }
+  static func of(_ call: TranscriptItem.ToolCall) -> ToolCategory { call.category }
 
   var icon: Lucide {
     switch self {
@@ -90,9 +74,15 @@ enum ToolCategory: CaseIterable {
     case 1: return clauses[0]
     case 2: return String(format: word("pair", "%1$@ and %2$@"), clauses[0], clauses[1])
     default:
-      let head = clauses.dropLast().joined(separator: word("separator", ", "))
+      let head = clauses.dropLast().joined(separator: Self.separator)
       return String(format: word("list", "%1$@, and %2$@"), head, clauses.last!)
     }
+  }
+
+  /// The catalogs put a space after the Chinese mark, which already has its own.
+  private static var separator: String {
+    let mark = word("separator", ", ")
+    return mark.hasPrefix("、") ? "、" : mark
   }
 
   /// The icon a run shows: its one shared category's, else the generic wrench.
@@ -138,34 +128,99 @@ final class TimelineRails {
   }
 }
 
+/// What an activity line shows: its mark, its words, and its state or time at the end.
+struct ActivityLook: Equatable {
+  enum Badge: Equatable { case failed, passed, working, idle, asks }
+  enum Value: Equatable {
+    case text(String, failed: Bool)
+    /// Epoch ms.
+    case time(Double)
+    /// Counts from the first; stands still once it has an end.
+    case clock(from: Double, to: Double?)
+  }
+
+  var icon: Lucide
+  /// Another agent's own mark, in the icon's place.
+  var agent: String?
+  var text: String
+  var detail: String?
+  var failure: String?
+  var running: Bool
+  var attention = false
+  var opens = true
+  var expanded = false
+  var badge: Badge?
+  /// How many messages the row stands for.
+  var count = 0
+  var value: Value?
+  /// The person's words with an answer, under the line.
+  var note: String?
+  /// Not taken by the agent yet.
+  var dimmed = false
+  /// One of an opened group's rows.
+  var indented = false
+}
+
 final class ActivityRowView: UIView {
   private var rails: TimelineRails?
   private let icon = LucideView(.wrench, size: 15, strokeWidth: 2, color: Palette.textMuted)
+  private let logo = UIImageView()
+  private let badge = EventBadgeView()
   private let label = TextLabel(size: ChatProse.metaSize, color: Palette.textSecondary, lines: 1)
   private let detail = TextLabel(size: ChatProse.metaSize, color: Palette.textMuted, lines: 1)
+  /// What went wrong, in the failure colour.
+  private let mark = TextLabel(size: ChatProse.metaSize, color: Palette.statusRed, lines: 1)
+  private let value = TextLabel(size: ChatProse.metaSize - 1, color: Palette.textMuted, lines: 1, tabular: true)
+  private let note = TextLabel(size: ChatProse.metaSize, color: Palette.textPrimary, lines: 0)
+  private let noteBox = UIStackView()
   private let spinner = UIActivityIndicatorView(style: .medium)
   private let chevron = LucideView(.chevronRight, size: 13, strokeWidth: 2, color: Palette.textMuted)
-
-  var wrapsText = false
+  private let endChevron = LucideView(.chevronRight, size: 13, strokeWidth: 2, color: Palette.textMuted)
+  private let row: UIStackView
+  private var leading: NSLayoutConstraint!
+  private var clock: Timer?
+  private var counting: (from: Double, to: Double?)?
 
   init() {
+    row = UIStackView(arrangedSubviews: [spinner, icon, logo, label, detail, mark, chevron, UIView(), value, endChevron])
     super.init(frame: .zero)
     spinner.transform = CGAffineTransform(scaleX: 0.65, y: 0.65)
     spinner.hidesWhenStopped = true
+    logo.contentMode = .scaleAspectFit
+    logo.tintColor = Palette.textSecondary
+    logo.setContentHuggingPriority(.required, for: .horizontal)
     detail.lineBreakMode = .byTruncatingTail
     detail.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    // A long sentence gives way before what went wrong or its time does.
     label.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
-    let row = UIStackView(arrangedSubviews: [spinner, icon, label, detail, chevron, UIView()])
+    mark.setContentCompressionResistancePriority(.required, for: .horizontal)
+    value.setContentCompressionResistancePriority(.required, for: .horizontal)
+    value.setContentHuggingPriority(.required, for: .horizontal)
     row.spacing = Spacing.sm
     row.alignment = .center
     row.setCustomSpacing(4, after: spinner)
-    row.translatesAutoresizingMaskIntoConstraints = false
-    addSubview(row)
+    row.setCustomSpacing(4, after: value)
+    row.isUserInteractionEnabled = false
+    noteBox.isLayoutMarginsRelativeArrangement = true
+    noteBox.directionalLayoutMargins = .init(top: 0, leading: 23, bottom: 0, trailing: 0)
+    noteBox.addArrangedSubview(note)
+    let column = UIStackView(arrangedSubviews: [row, noteBox])
+    column.axis = .vertical
+    column.spacing = Spacing.xs
+    column.translatesAutoresizingMaskIntoConstraints = false
+    badge.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(column)
+    addSubview(badge)
+    leading = column.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg)
     NSLayoutConstraint.activate([
-      row.topAnchor.constraint(equalTo: topAnchor, constant: 7),
-      row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -7),
-      row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg),
-      row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg),
+      column.topAnchor.constraint(equalTo: topAnchor, constant: 7),
+      column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -7),
+      leading,
+      column.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg),
+      logo.widthAnchor.constraint(equalToConstant: 15),
+      logo.heightAnchor.constraint(equalToConstant: 15),
+      badge.centerXAnchor.constraint(equalTo: column.leadingAnchor, constant: 14),
+      badge.centerYAnchor.constraint(equalTo: row.centerYAnchor, constant: 7),
     ])
     rails = TimelineRails(in: self, iconSize: 15, centeredOn: row.centerYAnchor)
   }
@@ -175,249 +230,243 @@ final class ActivityRowView: UIView {
   /// Joins this row to the activity above and below it.
   func connect(up: Bool, down: Bool) { rails?.show(up: up, down: down) }
 
-  func show(icon glyph: Lucide, text: String, detail extra: String? = nil, running: Bool, attention: Bool = false, opens: Bool = true, expanded: Bool = false) {
-    icon.icon = glyph
-    icon.color = attention ? Palette.statusAmber : Palette.textMuted
+  var wrapsText = false
+
+  func show(icon: Lucide, text: String, running: Bool, opens: Bool = true) {
+    show(ActivityLook(icon: icon, text: text, running: running, opens: opens))
+  }
+
+  func show(_ look: ActivityLook) {
+    // A reused row changes shape at once: a stack that hides a view inside the list's own animation can leave
+    // it drawn where it was.
+    UIView.performWithoutAnimation { draw(look) }
+  }
+
+  private func draw(_ look: ActivityLook) {
     label.numberOfLines = wrapsText ? 0 : 1
-    label.font = .systemFont(ofSize: ChatProse.metaSize)
-    label.text = text
-    label.textColor = attention ? Palette.statusAmber : Palette.textSecondary
-    detail.text = extra
-    detail.isHidden = (extra ?? "").isEmpty
+    leading.constant = look.indented ? Spacing.lg + 23 : Spacing.lg
+    let picture = look.agent.flatMap { AgentMark.icon(for: $0)?.image(size: 15) ?? AgentMark.logo(for: $0, size: 15) }
+    logo.image = picture
+    logo.setHidden(picture == nil || look.running)
+    icon.icon = look.icon
+    icon.color = look.attention ? Palette.statusAmber : look.failure != nil ? Palette.statusRed : Palette.textMuted
     // A running line swaps its icon for the spinner, in the same slot.
-    if running { spinner.startAnimating() } else { spinner.stopAnimating() }
-    icon.isHidden = running
-    chevron.isHidden = !opens
-    chevron.transform = expanded ? CGAffineTransform(rotationAngle: .pi / 2) : .identity
-    accessibilityLabel = [text, extra].compactMap { $0 }.joined(separator: ", ")
-    accessibilityTraits = opens ? .button : .staticText
+    icon.setHidden(look.running || picture != nil)
+    if look.running { spinner.startAnimating() } else { spinner.stopAnimating() }
+    badge.show(look.running ? nil : look.badge, count: look.count)
+    mark.text = look.failure
+    mark.setHidden(look.failure == nil)
+    label.text = look.text
+    label.textColor = look.attention ? Palette.statusAmber : Palette.textSecondary
+    detail.text = look.detail
+    detail.setHidden((look.detail ?? "").isEmpty)
+    note.text = look.note
+    noteBox.setHidden((look.note ?? "").isEmpty)
+    show(look.value)
+    let atEnd = look.value != nil
+    chevron.setHidden(!look.opens || atEnd)
+    endChevron.setHidden(!look.opens || !atEnd)
+    for view in [chevron, endChevron] { view.transform = look.expanded ? CGAffineTransform(rotationAngle: .pi / 2) : .identity }
+    row.alpha = look.dimmed ? 0.55 : 1
+    accessibilityLabel = [look.text, look.detail, look.failure, look.badge?.words, value.isHidden ? nil : value.text, look.note]
+      .compactMap { $0 }.joined(separator: ", ")
+    accessibilityTraits = look.opens ? .button : .staticText
     isAccessibilityElement = true
+  }
+
+  private func show(_ kind: ActivityLook.Value?) {
+    counting = nil
+    value.setHidden(kind == nil)
+    value.textColor = Palette.textMuted
+    switch kind {
+    case .text(let words, let failed):
+      value.text = words
+      value.textColor = failed ? Palette.statusRed : Palette.textMuted
+    case .time(let at): value.text = MessageClock.short(at)
+    case .clock(let from, let to):
+      counting = (from, to)
+      count()
+    case nil: value.text = nil
+    }
+    runClock()
+  }
+
+  private func count() {
+    guard let (from, to) = counting else { return }
+    value.text = WorkSummaryView.duration(max(1, Int(((to ?? Date().timeIntervalSince1970 * 1000) - from) / 1000)))
+  }
+
+  private func runClock() {
+    let runs = window != nil && counting != nil && counting?.to == nil
+    if !runs {
+      clock?.invalidate()
+      clock = nil
+    } else if clock == nil {
+      let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.count() } }
+      RunLoop.main.add(timer, forMode: .common)
+      clock = timer
+    }
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    runClock()
+  }
+}
+
+private extension UIView {
+  /// A stack view counts each change, so the same value set twice inside an animation sticks.
+  func setHidden(_ hidden: Bool) {
+    if isHidden != hidden { isHidden = hidden }
+  }
+}
+
+extension ActivityLook.Badge {
+  var words: String? {
+    switch self {
+    case .failed: String(localized: "chat.eventRow.failed", defaultValue: "Failed")
+    case .working: String(localized: "chat.eventRow.running", defaultValue: "Running")
+    case .idle: String(localized: "components.native-chat.workerDock.idle", defaultValue: "Idle")
+    case .asks: String(localized: "components.native-chat.workerDock.coordinator", defaultValue: "Waiting on coordinator")
+    case .passed: nil
+    }
+  }
+}
+
+/// A state at the corner of a row's mark, or how many messages it stands for.
+private final class EventBadgeView: UIView {
+  private let disc = UIView()
+  private let glyph = LucideView(.x, size: 6, strokeWidth: 4, color: Palette.bgBase)
+  private let number = TextLabel(size: 8, weight: .semibold, color: Palette.bgBase, alignment: .center)
+
+  init() {
+    super.init(frame: .zero)
+    isUserInteractionEnabled = false
+    // A ring of the page's own colour cuts it out of the mark behind it.
+    backgroundColor = Palette.bgBase
+    layer.cornerRadius = 5.5
+    disc.layer.cornerRadius = 4.5
+    for view in [disc, glyph, number] as [UIView] {
+      view.translatesAutoresizingMaskIntoConstraints = false
+      addSubview(view)
+    }
+    NSLayoutConstraint.activate([
+      heightAnchor.constraint(equalToConstant: 11),
+      widthAnchor.constraint(greaterThanOrEqualToConstant: 11),
+      disc.topAnchor.constraint(equalTo: topAnchor, constant: 1),
+      disc.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -1),
+      disc.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 1),
+      disc.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -1),
+      glyph.centerXAnchor.constraint(equalTo: disc.centerXAnchor),
+      glyph.centerYAnchor.constraint(equalTo: disc.centerYAnchor),
+      number.centerYAnchor.constraint(equalTo: disc.centerYAnchor),
+      number.leadingAnchor.constraint(equalTo: disc.leadingAnchor, constant: 2),
+      number.trailingAnchor.constraint(equalTo: disc.trailingAnchor, constant: -2),
+    ])
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func show(_ badge: ActivityLook.Badge?, count: Int) {
+    isHidden = badge == nil && count < 2
+    let counts = count > 1
+    number.isHidden = !counts
+    number.text = counts ? "\(count)" : ""
+    glyph.isHidden = counts || (badge != .failed && badge != .passed)
+    glyph.icon = badge == .passed ? .check : .x
+    disc.layer.borderWidth = !counts && badge == .idle ? 1.5 : 0
+    disc.layer.borderColor = Palette.textMuted.resolvedColor(with: traitCollection).cgColor
+    disc.backgroundColor =
+      switch badge {
+      case _ where counts: Palette.textMuted
+      case .failed: Palette.statusRed
+      case .passed: Palette.statusGreen
+      case .working, .asks: Palette.statusAmber
+      case .idle, nil: .clear
+      }
   }
 }
 
 /// A finished thought, opened in place under its row: the muted reasoning text.
 final class ThoughtTextView: UIView {
-  private let label = TextLabel(size: ChatProse.metaSize, color: Palette.textMuted, lines: 0)
+  /// The row should re-measure: a streaming thought grew a line.
+  var onHeightChange: (() -> Void)?
+  var onOpenURL: ((URL) -> Void)? { didSet { body.onOpenURL = onOpenURL } }
+  var onOpenPath: ((String) -> Void)? { didSet { body.onOpenPath = onOpenPath } }
+
+  private let body = ChatAnswerMarkdownView()
+  private let scroll = UIScrollView()
+  private lazy var height = scroll.heightAnchor.constraint(equalToConstant: 0)
+  private var identity: String?
+  /// Past this it scrolls in place: a long thought still being written must not run away with the chat.
+  private static let tallest: CGFloat = 240
+  private static let leading = Spacing.lg + 23
 
   init() {
     super.init(frame: .zero)
     let rule = UIView()
     rule.backgroundColor = Palette.borderSubtle
     rule.translatesAutoresizingMaskIntoConstraints = false
+    scroll.translatesAutoresizingMaskIntoConstraints = false
+    scroll.showsHorizontalScrollIndicator = false
     addSubview(rule)
-    addSubview(label)
+    addSubview(scroll)
+    scroll.addSubview(body)
+    body.isMuted = true
+    body.onHeightChange = { [weak self] in self?.grew() }
+    height.priority = .init(999)
     NSLayoutConstraint.activate([
       rule.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg + 7),
       rule.widthAnchor.constraint(equalToConstant: 1),
       rule.topAnchor.constraint(equalTo: topAnchor),
       rule.bottomAnchor.constraint(equalTo: bottomAnchor),
-      label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg + 23),
-      label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg),
-      label.topAnchor.constraint(equalTo: topAnchor, constant: 2),
-      label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
+      scroll.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.leading),
+      scroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg),
+      scroll.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+      scroll.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
+      height,
     ])
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  /// The row should re-measure: a streaming thought grew a line.
-  var onHeightChange: (() -> Void)?
-  private var identity: String?
-  private var full: [Character] = []
-  private var shown = 0
-  private var link: CADisplayLink?
-  private var lastHeight: CGFloat = 0
 
   /// Reasoning arrives in pieces that start and end with blank lines; drawn as is, the gaps between pieces
-  /// pile up. Each piece shows trimmed, with at most one blank line between its paragraphs. While the thought
-  /// is still being written, what arrives types out over a moment instead of landing as a block.
-  func show(_ text: String, id: String, streaming: Bool) {
-    let target = Array(
-      text.trimmingCharacters(in: .whitespacesAndNewlines)
-        .replacingOccurrences(of: "\n[ \t]*(\n[ \t]*)+", with: "\n\n", options: .regularExpression))
-    let grew = id == identity && target.count > shown && target.starts(with: full.prefix(shown))
+  /// pile up. While the thought is still being written, what arrives types out over a moment.
+  func show(_ text: String, id: String, streaming: Bool, measuring: Bool, width: CGFloat) {
+    let words = text.replacingOccurrences(of: "\n[ \t]*(\n[ \t]*)+", with: "\n\n", options: .regularExpression)
+    if id != identity { scroll.contentOffset = .zero }
     identity = id
-    full = target
-    if streaming && grew {
-      if link == nil {
-        let link = CADisplayLink(target: self, selector: #selector(step))
-        link.add(to: .main, forMode: .common)
-        self.link = link
-      }
-    } else {
-      stop()
-      shown = full.count
-      label.text = String(full)
-    }
+    body.measures = measuring
+    body.reveals = streaming && !measuring
+    body.setWidth(width - Self.leading - Spacing.lg)
+    body.show(words, streaming: streaming, identity: id, scale: 12 / 13)
+    fit()
   }
 
-  @objc private func step() {
-    let remaining = full.count - shown
-    guard remaining > 0, window != nil else {
-      stop()
-      shown = full.count
-      label.text = String(full)
-      return
-    }
-    // About a third of a second for whatever is pending, never slower than a couple of characters a frame.
-    shown += max(2, Int((Double(remaining) / 20).rounded(.up)))
-    shown = min(shown, full.count)
-    label.text = String(full.prefix(shown))
-    let height = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height
-    if abs(height - lastHeight) > 0.5 {
-      lastHeight = height
-      invalidateIntrinsicContentSize()
-      onHeightChange?()
-    }
-    if shown == full.count { stop() }
+  private func grew() {
+    let before = height.constant
+    let follows = scroll.contentOffset.y >= scroll.contentSize.height - scroll.bounds.height - 24
+    fit()
+    if follows, scroll.contentSize.height > height.constant { scroll.contentOffset.y = scroll.contentSize.height - height.constant }
+    if abs(before - height.constant) > 0.5 { onHeightChange?() }
   }
 
-  private func stop() {
-    link?.invalidate()
-    link = nil
-  }
-}
-
-/// The files a turn changed (MobileNativeChatTurnDiffRollup): a count with its +/−, then a row per file
-/// that opens its patch.
-final class ChangedFilesView: UIView {
-  struct File {
-    let path: String
-    let patch: String
-    let truncated: Bool
-    var added: Int { patch.split(separator: "\n", omittingEmptySubsequences: false).filter { $0.hasPrefix("+") && !$0.hasPrefix("+++") }.count }
-    var removed: Int { patch.split(separator: "\n", omittingEmptySubsequences: false).filter { $0.hasPrefix("-") && !$0.hasPrefix("---") }.count }
+  private func fit() {
+    let natural = body.intrinsicContentSize.height
+    height.constant = min(natural, Self.tallest)
+    scroll.isScrollEnabled = natural > Self.tallest
+    layoutBody(natural)
   }
 
-  var onOpen: ((File) -> Void)?
-  private let stack = UIStackView()
-
-  init() {
-    super.init(frame: .zero)
-    let card = UIView()
-    card.layer.cornerRadius = Radius.surface
-    card.layer.cornerCurve = .continuous
-    card.layer.borderWidth = 1
-    card.layer.borderColor = Palette.borderSubtle.cgColor
-    card.translatesAutoresizingMaskIntoConstraints = false
-    stack.axis = .vertical
-    stack.translatesAutoresizingMaskIntoConstraints = false
-    card.addSubview(stack)
-    addSubview(card)
-    NSLayoutConstraint.activate([
-      card.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.sm),
-      card.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Spacing.sm),
-      card.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg),
-      card.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg),
-      stack.topAnchor.constraint(equalTo: card.topAnchor, constant: Spacing.sm),
-      stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Spacing.sm),
-      stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Spacing.md),
-      stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Spacing.md),
-    ])
+  private func layoutBody(_ natural: CGFloat) {
+    guard scroll.bounds.width > 0 else { return }
+    body.frame = CGRect(x: 0, y: 0, width: scroll.bounds.width, height: natural)
+    scroll.contentSize = body.frame.size
   }
 
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  override func traitCollectionDidChange(_ previous: UITraitCollection?) {
-    super.traitCollectionDidChange(previous)
-    stack.superview?.layer.borderColor = Palette.borderSubtle.cgColor
-  }
-
-  func show(_ files: [File]) {
-    stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-    let added = files.reduce(0) { $0 + $1.added }
-    let removed = files.reduce(0) { $0 + $1.removed }
-    let title = TextLabel(
-      String(
-        format: String(localized: "components.native-chat.turnDiff.changedFiles", defaultValue: "%lld changed files"), files.count),
-      size: ChatProse.metaSize, color: Palette.textSecondary)
-    let head = UIStackView(arrangedSubviews: [title, Self.counts(added, removed)])
-    if files.contains(where: \.truncated) {
-      head.addArrangedSubview(
-        TextLabel(
-          String(localized: "components.native-chat.turnDiff.partial", defaultValue: "Partial diff"), size: ChatProse.metaSize,
-          color: Palette.textMuted))
-    }
-    head.addArrangedSubview(UIView())
-    head.spacing = Spacing.sm
-    head.alignment = .center
-    head.heightAnchor.constraint(greaterThanOrEqualToConstant: 32).isActive = true
-    stack.addArrangedSubview(head)
-    for file in files {
-      let name = (file.path as NSString).lastPathComponent
-      let folder = (file.path as NSString).deletingLastPathComponent
-      let chevron = LucideView(.chevronRight, size: 13, strokeWidth: 2, color: Palette.textMuted)
-      let nameLabel = TextLabel(name, size: ChatProse.metaSize, color: Palette.textPrimary, lines: 1)
-      let folderLabel = TextLabel(folder, size: ChatProse.metaSize, color: Palette.textMuted, lines: 1)
-      folderLabel.lineBreakMode = .byTruncatingHead
-      folderLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-      let row = UIStackView(arrangedSubviews: [chevron, nameLabel, folderLabel, UIView(), Self.counts(file.added, file.removed)])
-      row.spacing = Spacing.sm
-      row.alignment = .center
-      row.heightAnchor.constraint(greaterThanOrEqualToConstant: 34).isActive = true
-      let tap = UIButton(type: .custom)
-      tap.addAction(UIAction { [weak self] _ in self?.onOpen?(file) }, for: .primaryActionTriggered)
-      tap.accessibilityLabel = file.path
-      tap.translatesAutoresizingMaskIntoConstraints = false
-      row.addSubview(tap)
-      tap.pin(to: row)
-      stack.addArrangedSubview(row)
-    }
-  }
-
-  private static func counts(_ added: Int, _ removed: Int) -> UIView {
-    let plus = TextLabel("+\(added)", size: ChatProse.metaSize, color: Palette.statusGreen, tabular: true)
-    let minus = TextLabel("−\(removed)", size: ChatProse.metaSize, color: Palette.statusRed, tabular: true)
-    let row = UIStackView(arrangedSubviews: [plus, minus])
-    row.spacing = 6
-    return row
-  }
-}
-
-/// A file's patch from the changed-files card: coloured +/− lines, monospaced, scrolling both ways.
-final class PatchSheetController: UIViewController {
-  private let file: ChangedFilesView.File
-
-  init(file: ChangedFilesView.File) {
-    self.file = file
-    super.init(nibName: nil, bundle: nil)
-    title = (file.path as NSString).lastPathComponent
-  }
-
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  static func sheet(_ file: ChangedFilesView.File) -> UIViewController {
-    let navigation = UINavigationController(rootViewController: PatchSheetController(file: file))
-    if let sheet = navigation.sheetPresentationController {
-      sheet.detents = [.large()]
-      sheet.prefersGrabberVisible = true
-    }
-    return navigation
-  }
-
-  override func viewDidLoad() {
-    super.viewDidLoad()
-    view.backgroundColor = Palette.bgBase
-    navigationItem.subtitle = file.path
-    navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
-      self?.dismiss(animated: true)
-    })
-    let text = UITextView()
-    text.isEditable = false
-    text.backgroundColor = .clear
-    text.textContainerInset = UIEdgeInsets(top: Spacing.md, left: Spacing.md, bottom: Spacing.xl, right: Spacing.md)
-    let output = NSMutableAttributedString()
-    let font = UIFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-    for line in file.patch.split(separator: "\n", omittingEmptySubsequences: false) {
-      let color: UIColor =
-        line.hasPrefix("+") ? Palette.statusGreen : line.hasPrefix("-") ? Palette.statusRed : line.hasPrefix("@@") ? Palette.accentBlue
-        : Palette.textSecondary
-      output.append(NSAttributedString(string: line + "\n", attributes: [.font: font, .foregroundColor: color]))
-    }
-    text.attributedText = output
-    text.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(text)
-    text.pin(to: view)
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    layoutBody(body.intrinsicContentSize.height)
   }
 }
 
