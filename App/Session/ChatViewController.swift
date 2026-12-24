@@ -484,7 +484,7 @@ final class ChatViewController: UIViewController {
       if stale { collection.performBatchUpdates(nil) }
     } else {
       // Whatever changes above the reader (an older page read in, a row resized), the row they are on stays put.
-      let anchor = followsBottom ? nil : heldAnchor
+      let anchor = followsBottom ? visibleAnchor() : heldAnchor
       dataSource.apply(snapshot, animatingDifferences: false)
       collection.layoutIfNeeded()
       if readLiveHeights() || stale {
@@ -1121,17 +1121,16 @@ final class ChatViewController: UIViewController {
   /// After the rows were laid out again: at the end if the reader follows it, else the row they were on
   /// back where it was. The offset is assigned rather than scrolled to, which leaves a fling running.
   private func hold(_ anchor: (line: ChatLine, y: CGFloat)?) {
-    if followsBottom {
-      followBottom()
-      return
-    }
+    // At a new width every row is another height: the end is where it is, with nothing to glide from.
+    if followsBottom, isResizing { return scrollToBottom(animated: false) }
     if let anchor, let indexPath = dataSource.indexPath(for: anchor.line),
       let frame = collection.layoutAttributesForItem(at: indexPath)?.frame
     {
       let target = frame.minY - anchor.y
       if abs(target - collection.contentOffset.y) > 0.5 { collection.contentOffset.y = target }
     }
-    clampOffset()
+    // Only what grew at the end is glided to; rows that came in above are already made up for.
+    if followsBottom { followBottom() } else { clampOffset() }
   }
 
   /// Heights changed: lays the rows out again without moving what the reader is looking at.
@@ -1145,7 +1144,7 @@ final class ChatViewController: UIViewController {
   private func relayout() {
     guard isViewLoaded, dataSource != nil else { return }
     measureNear()
-    let anchor = followsBottom ? nil : heldAnchor
+    let anchor = followsBottom ? visibleAnchor() : heldAnchor
     collection.collectionViewLayout.invalidateLayout()
     collection.layoutIfNeeded()
     hold(anchor)
@@ -2144,6 +2143,9 @@ final class ChatViewController: UIViewController {
     model.watchWorkers()
     if followsBottom { scrollToBottom(animated: false) }
     if !model.isTerminalChat { watchSendTip() }
+    // Turning or folding the phone moves the page to another column, and it appears again.
+    guard !hasSettled else { return }
+    hasSettled = true
     // What was there on opening just shows; what arrives after fades in.
     DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
       self?.fadesNewLines = true
@@ -2259,6 +2261,7 @@ final class ChatViewController: UIViewController {
   }
   /// Set by a tap that opens or closes a row; the next change to the list animates.
   private var animatesNextChange = false
+  private var hasSettled = false
   private var fadesNewLines = false
 
   func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
