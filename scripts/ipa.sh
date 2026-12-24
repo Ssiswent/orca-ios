@@ -16,9 +16,11 @@ if ! swift test --package-path packages/OrcaCore -c release -Xswiftc -enable-tes
 fi
 rm -f "$tests"
 xcodegen --quiet
+# About names the commit, to tell one build of a version from another.
+commit="${ORCA_COMMIT:-$(git rev-parse --short HEAD 2>/dev/null || true)}"
 log="$(mktemp)"
 if ! xcodebuild -project Orca.xcodeproj -scheme Orca -configuration Release -destination 'generic/platform=iOS' \
-  -derivedDataPath "$derived" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= build > "$log" 2>&1; then
+  -derivedDataPath "$derived" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= ORCA_COMMIT="$commit" build > "$log" 2>&1; then
   grep -E "error: |BUILD FAILED" "$log" | sort -u
   exit 1
 fi

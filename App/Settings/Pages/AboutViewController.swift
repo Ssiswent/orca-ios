@@ -17,7 +17,9 @@ final class AboutViewController: SettingsPageViewController {
     let version = info?["CFBundleShortVersionString"] as? String ?? "?.?.?"
     let build = info?["CFBundleVersion"] as? String
     // app/about.tsx: `v1.2.3 (45)`, or `v1.2.3` without a build number.
-    versionLabel.text = build.map { "v\(version) (\($0))" } ?? "v\(version)"
+    let shown = build.map { "v\(version) (\($0))" } ?? "v\(version)"
+    let commit = info?["OrcaCommit"] as? String ?? ""
+    versionLabel.text = commit.isEmpty ? shown : "\(shown) · \(commit)"
     rebuild()
   }
 
