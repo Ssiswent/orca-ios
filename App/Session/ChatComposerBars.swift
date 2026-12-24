@@ -79,6 +79,8 @@ final class ChatLineBar: ChatTrayCard {
     closing = { [weak self] in self?.onClose?() }
     close.isHidden = !closes
     action.setContentCompressionResistancePriority(.required, for: .horizontal)
+    // The words take the spare width, not the button: its title belongs at the edge.
+    action.setContentHuggingPriority(.required, for: .horizontal)
     action.addAction(UIAction { [weak self] _ in self?.onAction?() }, for: .primaryActionTriggered)
     let row = UIStackView(arrangedSubviews: [label, action, close])
     row.alignment = .center
