@@ -131,6 +131,7 @@ final class ChatViewController: UIViewController {
       UIAction { [weak self] _ in
         guard let self else { return }
         self.collection.setContentOffset(self.collection.contentOffset, animated: false)
+        self.unpin()
         self.followsBottom = true
         self.scrollToBottom(animated: true)
       }, for: .primaryActionTriggered)
@@ -183,6 +184,7 @@ final class ChatViewController: UIViewController {
       self.setQuote(nil)
       ChatDraftStore.save(self.model.sessionId, text: "", attachments: [])
       self.followsBottom = true
+      self.expectPin()
       Task {
         if let refusal = await self.model.submit(text: text, attachments: attachments, queue: queue) { self.say(refusal) }
       }
@@ -300,10 +302,11 @@ final class ChatViewController: UIViewController {
       heights.removeAll()
       relayout()
     }
-    if collection.contentInset.bottom != bottom {
-      collection.contentInset.bottom = bottom
+    if tailInset != bottom {
+      tailInset = bottom
       collection.verticalScrollIndicatorInsets.bottom = bottom
-      if followsBottom { scrollToBottom(animated: false) }
+      fitPinRoom()
+      if followsBottom, !isPinning { scrollToBottom(animated: false) }
     }
   }
 
@@ -346,6 +349,7 @@ final class ChatViewController: UIViewController {
       }
       hold(anchor)
     }
+    pinSentMessage()
     if olderPending, projection.lines.first != firstLine {
       olderPending = false
       // Still near the top: the next page now, not when the reader hits the edge.
@@ -354,6 +358,7 @@ final class ChatViewController: UIViewController {
     if !model.isTerminalChat { composer.setWorking(model.isWorking) }
     // A turn's end moves the goal's time and status; read them again.
     if !model.isTerminalChat, lastWorking == true, !model.isWorking {
+      settlePin()
       Task { await model.refreshOptions() }
       buzzPending = true
       DispatchQueue.main.async { [weak self] in self?.buzzIfDone() }
@@ -1717,10 +1722,111 @@ final class ChatViewController: UIViewController {
     }
   }
 
-  private var bottomOffset: CGFloat {
+  // MARK: Pin a sent message
+
+  /// What sits over the list's tail: the composer, the docked strips, the safe area.
+  private var tailInset: CGFloat = 0
+  /// The newest message of the person's eases to the top of the view when sent, and its reply streams in
+  /// under it, instead of being pushed up by it (mobile-native-chat-send-pin.ts).
+  private var isPinned = false
+  /// A send whose row hasn't drawn yet: the newest one before it, and when it was sent.
+  private var pinExpected: (after: ChatLine?, at: Date)?
+  /// The pinned row is easing to its place.
+  private var isPinning = false
+
+  private var newestOwnLine: ChatLine? {
+    projection.lines.last { line in
+      switch line {
+      case .user, .pending: true
+      default: false
+      }
+    }
+  }
+
+  private func expectPin() {
+    pinExpected = (newestOwnLine, .now)
+  }
+
+  /// The scroll offset that puts the pinned message under the top of the view.
+  private var pinOffset: CGFloat? {
+    guard isPinned, let line = newestOwnLine, let indexPath = dataSource.indexPath(for: line),
+      let frame = collection.layoutAttributesForItem(at: indexPath)?.frame
+    else { return nil }
+    return max(-collection.adjustedContentInset.top, frame.minY - collection.adjustedContentInset.top)
+  }
+
+  private func pinSentMessage() {
+    if let expected = pinExpected {
+      if let line = newestOwnLine, line != expected.after {
+        pinExpected = nil
+        // The first message of a chat is at the top already.
+        isPinned = true
+        fitPinRoom()
+        easeToPin()
+        return
+      }
+      // It went to the queue, or a command took it: nothing to pin.
+      if Date().timeIntervalSince(expected.at) > 4 { pinExpected = nil }
+    }
+    // The last of a reply can land after its turn's end.
+    if !model.isWorking { settlePin() }
+    fitPinRoom()
+    updateToBottomButton()
+  }
+
+  private func easeToPin() {
+    guard let target = pinOffset, followsBottom else { return }
+    stopFollowing()
+    let distance = abs(target - collection.contentOffset.y)
+    guard view.window != nil, distance > 1, !UIAccessibility.isReduceMotionEnabled else {
+      collection.contentOffset.y = target
+      return
+    }
+    isPinning = true
+    let duration = 0.2 + 0.25 * min(1, distance / max(1, collection.bounds.height))
+    UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseInOut, .allowUserInteraction]) {
+      self.collection.contentOffset.y = target
+    } completion: { _ in
+      self.isPinning = false
+      // Its row may have been replaced by the journal's own meanwhile.
+      if self.followsBottom { self.settleAtBottom() }
+    }
+  }
+
+  /// Room below the last row, so the pinned message can reach the top before its reply fills the view.
+  private func fitPinRoom() {
+    let end = collection.contentSize.height + tailInset + view.safeAreaInsets.bottom - collection.bounds.height
+    let room = max(0, (pinOffset ?? -.greatestFiniteMagnitude) - end)
+    let inset = tailInset + room
+    if abs(collection.contentInset.bottom - inset) > 0.5 { collection.contentInset.bottom = inset }
+  }
+
+  /// The reply ended. One that fits stays where it is; a longer one is the reader's to scroll.
+  private func settlePin() {
+    guard isPinned, let top = pinOffset else { return }
+    if plainEnd > top + 1 {
+      if followsBottom { followsBottom = plainEnd - collection.contentOffset.y <= 1 }
+      isPinned = false
+      fitPinRoom()
+    }
+  }
+
+  private func unpin() {
+    isPinned = false
+    pinExpected = nil
+    fitPinRoom()
+  }
+
+  /// Where the last row sits over the composer.
+  private var plainEnd: CGFloat {
     max(
       -collection.adjustedContentInset.top,
-      collection.contentSize.height + collection.adjustedContentInset.bottom - collection.bounds.height)
+      collection.contentSize.height + tailInset + view.safeAreaInsets.bottom - collection.bounds.height)
+  }
+
+  /// Where following the chat keeps the view: its end, or the message pinned at the top.
+  private var bottomOffset: CGFloat {
+    pinOffset ?? plainEnd
   }
 
   private func scrollToBottom(animated: Bool) {
@@ -1734,6 +1840,8 @@ final class ChatViewController: UIViewController {
 
   private func settleAtBottom() {
     collection.layoutIfNeeded()
+    fitPinRoom()
+    guard !isPinning else { return }
     let target = bottomOffset
     if abs(target - collection.contentOffset.y) > 0.5 { collection.contentOffset.y = target }
   }
@@ -1742,6 +1850,8 @@ final class ChatViewController: UIViewController {
   /// time, so the text rises instead of stepping; anything bigger, or the list getting shorter, lands at once.
   private func followBottom() {
     collection.layoutIfNeeded()
+    fitPinRoom()
+    guard !isPinning else { return }
     let gap = bottomOffset - collection.contentOffset.y
     guard fadesNewLines, view.window != nil, !UIAccessibility.isReduceMotionEnabled,
       gap > 0.5, gap < collection.bounds.height * 0.6
@@ -1944,10 +2054,12 @@ final class ChatViewController: UIViewController {
     }
   }
 
-  private var distanceFromBottom: CGFloat { bottomOffset - collection.contentOffset.y }
+  private var distanceFromBottom: CGFloat { plainEnd - collection.contentOffset.y }
+  /// Reaching the end by hand follows it again, except while a sent message holds the view.
+  private var resumesFollowing: Bool { distanceFromBottom <= 1 && !(isPinned && model.isWorking) }
 
   private func updateToBottomButton() {
-    let show = !followsBottom && distanceFromBottom > 80
+    let show = (!followsBottom || isPinned) && distanceFromBottom > 80
     guard (toBottom.alpha > 0) != show else { return }
     UIView.animate(withDuration: 0.2) { self.toBottom.alpha = show ? 1 : 0 }
   }
@@ -1967,6 +2079,7 @@ extension ChatViewController: UICollectionViewDelegateFlowLayout {
 
   func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
     followsBottom = false
+    isPinning = false
     stopFollowing()
   }
 
@@ -1995,17 +2108,17 @@ extension ChatViewController: UICollectionViewDelegateFlowLayout {
   /// The transcript got shorter under a reader scrolled past its new end (a fresh snapshot, rows folding):
   /// back to the end, rather than a screen of nothing.
   private func clampOffset() {
-    let end = bottomOffset
+    let end = max(plainEnd, pinOffset ?? -.greatestFiniteMagnitude)
     if collection.contentOffset.y > end + 1 { collection.contentOffset.y = end }
   }
 
   func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-    if distanceFromBottom <= 1 { followsBottom = true }
+    if resumesFollowing { followsBottom = true }
     updateToBottomButton()
   }
 
   func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
-    if !decelerate, distanceFromBottom <= 1 { followsBottom = true }
+    if !decelerate, resumesFollowing { followsBottom = true }
   }
 
   func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {

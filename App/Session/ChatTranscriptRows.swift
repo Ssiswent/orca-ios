@@ -736,7 +736,6 @@ final class UserMessageView: UIView {
     text.isHidden = parts.body.isEmpty
     let long = width.map { Self.folds(parts.body, width: $0, scale: scale) } ?? false
     text.numberOfLines = long && !open ? Self.foldedLines : 0
-    text.lineBreakMode = .byTruncatingTail
     fold.isHidden = !long && whole != .available && whole != .loading && whole != .failed
     fold.isEnabled = whole != .loading
     fold.configuration?.title =
