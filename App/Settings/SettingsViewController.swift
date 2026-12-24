@@ -29,6 +29,11 @@ final class SettingsViewController: UITableViewController {
     sections = [
       [
         Row(
+          icon: .monitor, title: String(localized: "diagnostics.useTroubleshootDiagnostics.hosts", defaultValue: "Hosts"),
+          opens: { HostsSettingsViewController() })
+      ],
+      [
+        Row(
           icon: .sunMoon, title: String(localized: "settings.menuItems.appearance", defaultValue: "Appearance"),
           opens: { AppearanceViewController() }),
         Row(

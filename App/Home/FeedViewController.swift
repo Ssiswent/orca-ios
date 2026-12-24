@@ -264,37 +264,11 @@ extension FeedViewController: UICollectionViewDelegate {
     _ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint
   ) -> UIContextMenuConfiguration? {
     guard let indexPath = indexPaths.first, case .host(let id) = dataSource.itemIdentifier(for: indexPath),
-      let host = model.hosts.first(where: { $0.id == id })
+      let session = model.session(for: id)
     else { return nil }
     return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-      let reconnect = UIAction(
-        title: String(localized: "hostScreen.hostListActionSheetActions.reconnect", defaultValue: "Reconnect"),
-        image: UIImage(systemName: "arrow.clockwise")
-      ) { _ in
-        self?.model.session(for: id)?.nudge(retryRelay: true)
-      }
-      let remove = UIAction(
-        title: String(localized: "common.remove", defaultValue: "Remove"),
-        image: UIImage(systemName: "trash"), attributes: .destructive
-      ) { _ in self?.confirmRemove(host) }
-      return UIMenu(children: [reconnect, remove])
+      self.map { HostActions.menu(for: session, from: $0) }
     }
-  }
-
-  private func confirmRemove(_ host: PairedHost) {
-    let name = model.session(for: host.id)?.name ?? host.name
-    let alert = UIAlertController(
-      title: String(
-        format: String(localized: "home.screen.removeHostMessage", defaultValue: "Remove \"%1$@\"? You can re-pair later."),
-        name),
-      message: nil, preferredStyle: .alert)
-    alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
-    alert.addAction(
-      UIAlertAction(title: String(localized: "common.remove", defaultValue: "Remove"), style: .destructive) {
-        [weak self] _ in
-        Task { try? await self?.model.remove(host.id) }
-      })
-    present(alert, animated: true)
   }
 }
 

@@ -222,6 +222,11 @@ extension Lucide {
     .line(x1: 12, y1: 8, x2: 12, y2: 12),
     .line(x1: 12, y1: 16, x2: 12.01, y2: 16),
   ])
+  static let circleArrowUp = Lucide(name: "CircleArrowUp", elements: [
+    .circle(cx: 12, cy: 12, r: 10),
+    .path("m16 12-4-4-4 4"),
+    .path("M12 16V8"),
+  ])
   static let circleCheck = Lucide(name: "CircleCheck", elements: [
     .circle(cx: 12, cy: 12, r: 10),
     .path("m9 12 2 2 4-4"),

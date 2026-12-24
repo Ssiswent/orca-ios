@@ -31,6 +31,10 @@ public enum HostCapability {
   public static let providerSwitch = "accounts.phone-provider-switch.v1"
   public static let antigravityAccounts = "accounts.antigravity-native.v1"
   public static let ticketExchange = "pairing.ticket-exchange.v1"
+  /// Phones may call `updater.*`; installing also needs the remote-control capability.
+  public static let updaterFromPhone = "updater.mobile.v1"
+  public static let updaterRemoteControl = "updater.remote-control.v1"
+  public static let agentCLIUpdates = "agent-cli-update.mobile.v1"
   public static let terminalQueryReply = "terminal.query-reply-input.v1"
 }
 
@@ -47,6 +51,7 @@ public enum ClientCapability {
     "agent.launch.unstarted-tab.v1",
     "terminal.host-pane-respawn.v1",
     "accounts.usage-updates.v1",
+    "agent-cli-update.finish-event.v1",
   ]
 }
 

@@ -105,7 +105,19 @@ final class NotificationsViewController: SettingsPageViewController {
           navigates: true
         ) { [weak self] in self?.navigationController?.pushViewController(TroubleshootingViewController(), animated: true) },
       ])
-    sections = on ? [header, delivery, trouble] : [header, trouble]
+    // Desktops whose Orca can't send to a phone, each leading to its update.
+    let outdated = AppModel.shared.orderedHosts.compactMap { AppModel.shared.session(for: $0.id) }.filter {
+      $0.connectionState == .connected && $0.status?.supports(HostCapability.remotePush) == false
+    }
+    let update = Section(
+      rows: outdated.map {
+        HostUpdateNotice.row(
+          $0,
+          feature: String(
+            localized: "settings.nativeNotificationDeliverySettings.needsNewerOrca",
+            defaultValue: "Notifications on this phone need a newer version."), from: self)
+      })
+    sections = on ? [header] + (outdated.isEmpty ? [] : [update]) + [delivery, trouble] : [header, trouble]
   }
 
   /// Turning it on asks the system first, and stays off when that is refused.
@@ -119,6 +131,11 @@ final class NotificationsViewController: SettingsPageViewController {
       change { $0.enabled = granted }
       refreshPermission()
     }
+  }
+
+  override func updateProperties() {
+    super.updateProperties()
+    rebuild()
   }
 
   private func change(_ edit: (inout PushCenter.Settings) -> Void) {

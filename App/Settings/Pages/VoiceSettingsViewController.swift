@@ -9,6 +9,8 @@ final class VoiceSettingsViewController: SettingsPageViewController {
   private var setup: DictationSetup?
   private var loading = false
   private var loadError: String?
+  /// The desktop's Orca predates voice settings from a phone.
+  private var hostTooOld = false
   private var changeError: String?
   private var phone = PhoneSpeech.Status.checking
   private var phoneCheck: Task<Void, Never>?
@@ -108,9 +110,13 @@ final class VoiceSettingsViewController: SettingsPageViewController {
         if epoch == self.epoch {
           setup = next
           loadError = nil
+          hostTooOld = false
         }
       } catch {
-        if epoch == self.epoch { loadError = Self.message(error) }
+        if epoch == self.epoch {
+          loadError = Self.message(error)
+          hostTooOld = (error as? RPCError).map { $0.isMethodUnavailable || $0.message.contains("not available to mobile clients") } ?? false
+        }
       }
       loading = false
       rebuild()
@@ -185,6 +191,15 @@ final class VoiceSettingsViewController: SettingsPageViewController {
         sections.append(
           Section(rows: [
             .spinner(String(localized: "settings.voiceSettingsScreen.loading", defaultValue: "Loading voice settings…"))
+          ]))
+      } else if hostTooOld {
+        sections.append(
+          Section(rows: [
+            HostUpdateNotice.row(
+              session,
+              feature: String(
+                localized: "settings.voiceSettingsScreen.hostUpdateFeature", defaultValue: "Voice settings need a newer version."),
+              from: self)
           ]))
       } else {
         sections.append(

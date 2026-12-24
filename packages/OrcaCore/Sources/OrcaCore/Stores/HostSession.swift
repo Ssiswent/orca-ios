@@ -56,6 +56,10 @@ public final class HostSession {
   /// The user hung up on this desktop; it stays down until they connect again.
   public private(set) var isHeldByUser = false
 
+  /// The desktop's own Orca update, and its agent CLIs', as this phone follows them.
+  @ObservationIgnored public private(set) lazy var orcaUpdate = HostOrcaUpdate(connection: api.connection)
+  @ObservationIgnored public private(set) lazy var agentCLIUpdates = HostAgentCLIUpdates(connection: api.connection)
+
   @ObservationIgnored private var health = ConnectionHealth()
   @ObservationIgnored private var calm = CalmConnection()
   @ObservationIgnored private var calmTimer: Task<Void, Never>?
@@ -215,6 +219,11 @@ public final class HostSession {
     eventObservers.removeAll()
     let connection = api.connection
     Task { await connection.close() }
+  }
+
+  /// Asks the desktop about itself again, for a screen waiting on what it can do.
+  public func readStatus() async {
+    if let status = try? await api.status() { self.status = status }
   }
 
   /// A manual Reconnect can recheck relay credentials. Foreground refreshes just wake backoff.
@@ -400,6 +409,8 @@ public final class HostSession {
             case "ready", "worktreesChanged", "reposChanged", "worktreeRowsChanged", "agentListChanged", "workspaceMetadataSet",
               "botsChanged":
               self.scheduleRefresh()
+            case "agentCliUpdateFinished":
+              if let agent = event["agent"]?.stringValue { self.agentCLIUpdates.finished(agent) }
             default:
               break
             }
