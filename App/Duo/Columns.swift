@@ -154,7 +154,11 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
   func splitViewControllerDidCollapse(_ svc: UISplitViewController) {
     if let foldedStack, foldedStack.map(ObjectIdentifier.init) != list.viewControllers.map(ObjectIdentifier.init) {
       // Out of the second column before they join the list's stack: a page has one parent.
-      if foldedStack.count > list.viewControllers.count { setViewController(EmptyDetailViewController(), for: .secondary) }
+      if foldedStack.count > list.viewControllers.count {
+        let left = viewController(for: .secondary)?.navigationController
+        setViewController(EmptyDetailViewController(), for: .secondary)
+        settle(left)
+      }
       list.setViewControllers(foldedStack, animated: false)
     }
     foldedStack = nil
@@ -171,6 +175,13 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     return .oneBesideSecondary
   }
 
+  /// A stack lets go of its old page on its next layout. Left until then, a page that has moved hears "gone" after
+  /// "here", and its title view is pulled out of the bar it moved to.
+  private func settle(_ stack: UINavigationController?) {
+    stack?.view.setNeedsLayout()
+    stack?.view.layoutIfNeeded()
+  }
+
   func splitViewControllerDidExpand(_ svc: UISplitViewController) {
     defer {
       movingColumns = false
@@ -184,6 +195,7 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     else { return }
     let moved = Array(stack[index...])
     list.setViewControllers(Array(stack[..<index]), animated: false)
+    settle(list)
     setViewController(moved[0], for: .secondary)
     if moved.count > 1, let navigation = moved[0].navigationController {
       navigation.setViewControllers(moved, animated: false)
