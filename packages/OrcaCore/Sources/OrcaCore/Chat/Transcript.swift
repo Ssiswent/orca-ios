@@ -472,6 +472,13 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
   public var mail: AgentMail?
   /// An answered question or approval: who answered what.
   public var receipt: PromptReceipt?
+  /// How a thought ended; nil when the host kept no record, or for any other row.
+  public var reasoning: Reasoning?
+  public struct Reasoning: Sendable, Equatable {
+    public var isCompleted: Bool
+    /// Epoch ms.
+    public var completedAt: Double?
+  }
   /// The turn this row belongs to; nil on the message that opens one.
   public var turnItemId: String?
   /// On a status row that marks a change of agent or model.
@@ -498,10 +505,13 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     producerKind = json["producerKind"]?.stringValue
     let rawBody = json["body"]
     notice = ChatNotice(itemId: id, body)
-    card = ChatCard(body)
+    card = ChatCard(itemId: id, body)
     mailIds = ChatCard.mailIds(body["from"])
     mail = AgentMail(body)
     receipt = PromptReceipt(body)
+    if body["role"]?.stringValue == "reasoning", let state = body["state"]?.stringValue {
+      reasoning = Reasoning(isCompleted: state == "completed", completedAt: state == "completed" ? body["completedAt"]?.doubleValue : nil)
+    }
     turnItemId = json["turnScope"]?["kind"]?.stringValue == "turn" ? json["turnScope"]?["turnItemId"]?.stringValue : nil
     harnessSwitch = HarnessSwitch(rawBody?["harnessSwitch"])
     clearsContext = rawBody?["contextClear"] != nil && rawBody?["contextClear"] != .null

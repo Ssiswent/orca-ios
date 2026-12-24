@@ -457,12 +457,10 @@ struct ChatProjection {
     foldSubagents(openRuns)
     mergeMail(workers)
     arrangeCards(scope)
-    // Thought seconds: from a group's first item to whatever follows it.
-    for (key, group) in thoughts {
-      guard let first = group.items.first, let last = group.items.last else { continue }
-      let end = items.values.filter { $0.sequence > last.sequence || ($0.sequence == last.sequence && $0.sequenceIndex > last.sequenceIndex) }
-        .map(\.observedAt).min() ?? last.observedAt
-      thoughts[key]?.seconds = max(1, Int((end - first.observedAt) / 1000))
+    // Only the host knows how long a thought took; one it didn't time claims nothing.
+    for (key, group) in thoughts where !group.live {
+      let spans = group.items.compactMap { item in item.reasoning?.completedAt.map { max(0, $0 - item.observedAt) } }
+      if spans.count == group.items.count { thoughts[key]?.seconds = max(1, Int(spans.reduce(0, +) / 1000)) }
     }
   }
 

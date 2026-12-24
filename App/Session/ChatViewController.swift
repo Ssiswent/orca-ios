@@ -1077,7 +1077,7 @@ final class ChatViewController: UIViewController {
           // Consecutive thoughts read as one "Thought" line.
           while index + 1 < items.count, case .message(let next) = items[index + 1].body, next.role == "reasoning" { index += 1 }
           let live = model.isWorking && index == items.count - 1
-          lines.append((live ? String(localized: "chat.turnStatus.thinking", defaultValue: "Thinking") : "Thought", .muted))
+          lines.append((live ? String(localized: "chat.turnStatus.thinking", defaultValue: "Thinking") : String(localized: "orcaios.chat.thought", defaultValue: "Thought"), .muted))
         }
       case .message(let message) where message.agentSenders != nil:
         lines.append((mailNames(item.mail?.senders ?? []) + " · " + Self.plain(item.mail?.text ?? message.text), .body))
@@ -1424,7 +1424,10 @@ final class ChatViewController: UIViewController {
       guard let group = projection.thoughts[key] else { return nil }
       let text = group.live
         ? String(localized: "chat.turnStatus.thinking", defaultValue: "Thinking")
-        : String(format: String(localized: "orcaios.chat.thoughtFor", defaultValue: "Thought for %1$@"), WorkSummaryView.duration(group.seconds ?? 1))
+        : group.seconds.map { String(format: String(localized: "orcaios.chat.thoughtFor", defaultValue: "Thought for %1$@"), WorkSummaryView.duration($0)) }
+          ?? (group.items.contains { $0.reasoning == nil }
+            ? String(localized: "orcaios.chat.reasoning", defaultValue: "Reasoning")
+            : String(localized: "orcaios.chat.thought", defaultValue: "Thought"))
       // While it thinks, its newest words stream beside it; settled, it folds to its time.
       let latest = group.live ? group.items.last.flatMap(Self.latestThought) : nil
       return ActivityLook(
@@ -1592,8 +1595,10 @@ final class ChatViewController: UIViewController {
     }
     let thoughtText = registration(ThoughtTextView.init) { [weak self] view, line, measuring in
       guard let self, case .thoughtText(let id) = line, let item = self.projection.items[id], case .message(let message) = item.body else { return }
-      view.show(message.text, id: id, streaming: message.isStreaming && !measuring)
       view.onHeightChange = { [weak self] in self?.rowGrew() }
+      view.onOpenURL = { [weak self] in self?.open($0) }
+      view.onOpenPath = { [weak self] in self?.onOpenPath?($0) }
+      view.show(message.text, id: id, streaming: message.isStreaming, measuring: measuring, width: self.collection.bounds.width)
     }
     let files = registration(ChangedFilesView.init) { [weak self] view, line, _ in
       guard let self, case .files(let key) = line, let list = self.projection.files[key] else { return }

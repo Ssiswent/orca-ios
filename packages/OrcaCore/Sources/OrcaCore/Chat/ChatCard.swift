@@ -27,12 +27,20 @@ public enum ChatCard: Sendable, Equatable {
   case toolAdded(BotToolAdded)
   case googleSetup(GoogleSetupCard)
   case composioSetup(ComposioSetupCard)
+  case ciResult(CIResultEvent)
+  case goalEvent(PiGoalEvent)
+  /// A browser task Codex finished, by its title.
+  case browserDone(String)
   /// A setup card newer than this build.
   case unknownSetup(composio: Bool)
 
-  init?(_ body: JSONValue) {
+  init?(itemId: String, _ body: JSONValue) {
     switch body["kind"]?.stringValue {
     case "message":
+      if let title = codexBrowserCompletion(itemId: itemId, body) {
+        self = .browserDone(title)
+        return
+      }
       switch body["origin"]?.stringValue {
       case "card-answer": self = .hidden
       case "automation-run":
@@ -58,6 +66,14 @@ public enum ChatCard: Sendable, Equatable {
       guard let added = BotToolAdded(body) else { return nil }
       self = .toolAdded(added)
     case "status":
+      if let event = CIResultEvent(itemId: itemId, body) {
+        self = .ciResult(event)
+        return
+      }
+      if let event = PiGoalEvent(body) {
+        self = .goalEvent(event)
+        return
+      }
       guard let card = Self.status(body) else { return nil }
       self = card
     default: return nil

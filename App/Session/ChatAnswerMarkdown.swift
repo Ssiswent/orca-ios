@@ -61,6 +61,9 @@ final class ChatAnswerMarkdownView: UIView {
   /// landing as a block. Set by the chat for replies arriving now, not for history scrolled to.
   var reveals = false
 
+  /// Drawn as an aside, in the quiet colour; set before the first `show`.
+  var isMuted = false
+
   /// A copy that never shows, kept to measure rows before they do: its words land whole and at once, so
   /// the height read right after `show` is the final one.
   var measures = false
@@ -121,7 +124,12 @@ final class ChatAnswerMarkdownView: UIView {
     if themeChanged {
       themeKey = settings
       appliedTypeScale = typeScale
-      markdown.theme = Self.theme(settings, scale: typeScale)
+      var theme = Self.theme(settings, scale: typeScale)
+      if isMuted {
+        theme.colors.body = Palette.textMuted
+        theme.colors.code = Palette.textSecondary
+      }
+      markdown.theme = theme
     }
     let animates = streaming && !measures
     let first = markdown.streamIdentity != AnyHashable(identity)

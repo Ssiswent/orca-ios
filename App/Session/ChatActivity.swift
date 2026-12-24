@@ -389,84 +389,84 @@ private final class EventBadgeView: UIView {
 
 /// A finished thought, opened in place under its row: the muted reasoning text.
 final class ThoughtTextView: UIView {
-  private let label = TextLabel(size: ChatProse.metaSize, color: Palette.textMuted, lines: 0)
+  /// The row should re-measure: a streaming thought grew a line.
+  var onHeightChange: (() -> Void)?
+  var onOpenURL: ((URL) -> Void)? { didSet { body.onOpenURL = onOpenURL } }
+  var onOpenPath: ((String) -> Void)? { didSet { body.onOpenPath = onOpenPath } }
+
+  private let body = ChatAnswerMarkdownView()
+  private let scroll = UIScrollView()
+  private lazy var height = scroll.heightAnchor.constraint(equalToConstant: 0)
+  private var identity: String?
+  /// Past this it scrolls in place: a long thought still being written must not run away with the chat.
+  private static let tallest: CGFloat = 240
+  private static let leading = Spacing.lg + 23
 
   init() {
     super.init(frame: .zero)
     let rule = UIView()
     rule.backgroundColor = Palette.borderSubtle
     rule.translatesAutoresizingMaskIntoConstraints = false
+    scroll.translatesAutoresizingMaskIntoConstraints = false
+    scroll.showsHorizontalScrollIndicator = false
     addSubview(rule)
-    addSubview(label)
+    addSubview(scroll)
+    scroll.addSubview(body)
+    body.isMuted = true
+    body.onHeightChange = { [weak self] in self?.grew() }
+    height.priority = .init(999)
     NSLayoutConstraint.activate([
       rule.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg + 7),
       rule.widthAnchor.constraint(equalToConstant: 1),
       rule.topAnchor.constraint(equalTo: topAnchor),
       rule.bottomAnchor.constraint(equalTo: bottomAnchor),
-      label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg + 23),
-      label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg),
-      label.topAnchor.constraint(equalTo: topAnchor, constant: 2),
-      label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
+      scroll.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.leading),
+      scroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg),
+      scroll.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+      scroll.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
+      height,
     ])
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  /// The row should re-measure: a streaming thought grew a line.
-  var onHeightChange: (() -> Void)?
-  private var identity: String?
-  private var full: [Character] = []
-  private var shown = 0
-  private var link: CADisplayLink?
-  private var lastHeight: CGFloat = 0
-
   /// Reasoning arrives in pieces that start and end with blank lines; drawn as is, the gaps between pieces
-  /// pile up. Each piece shows trimmed, with at most one blank line between its paragraphs. While the thought
-  /// is still being written, what arrives types out over a moment instead of landing as a block.
-  func show(_ text: String, id: String, streaming: Bool) {
-    let target = Array(
-      text.trimmingCharacters(in: .whitespacesAndNewlines)
-        .replacingOccurrences(of: "\n[ \t]*(\n[ \t]*)+", with: "\n\n", options: .regularExpression))
-    let grew = id == identity && target.count > shown && target.starts(with: full.prefix(shown))
+  /// pile up. While the thought is still being written, what arrives types out over a moment.
+  func show(_ text: String, id: String, streaming: Bool, measuring: Bool, width: CGFloat) {
+    let words = text.replacingOccurrences(of: "\n[ \t]*(\n[ \t]*)+", with: "\n\n", options: .regularExpression)
+    if id != identity { scroll.contentOffset = .zero }
     identity = id
-    full = target
-    if streaming && grew {
-      if link == nil {
-        let link = CADisplayLink(target: self, selector: #selector(step))
-        link.add(to: .main, forMode: .common)
-        self.link = link
-      }
-    } else {
-      stop()
-      shown = full.count
-      label.text = String(full)
-    }
+    body.measures = measuring
+    body.reveals = streaming && !measuring
+    body.setWidth(width - Self.leading - Spacing.lg)
+    body.show(words, streaming: streaming, identity: id, scale: 12 / 13)
+    fit()
   }
 
-  @objc private func step() {
-    let remaining = full.count - shown
-    guard remaining > 0, window != nil else {
-      stop()
-      shown = full.count
-      label.text = String(full)
-      return
-    }
-    // About a third of a second for whatever is pending, never slower than a couple of characters a frame.
-    shown += max(2, Int((Double(remaining) / 20).rounded(.up)))
-    shown = min(shown, full.count)
-    label.text = String(full.prefix(shown))
-    let height = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height
-    if abs(height - lastHeight) > 0.5 {
-      lastHeight = height
-      invalidateIntrinsicContentSize()
-      onHeightChange?()
-    }
-    if shown == full.count { stop() }
+  private func grew() {
+    let before = height.constant
+    let follows = scroll.contentOffset.y >= scroll.contentSize.height - scroll.bounds.height - 24
+    fit()
+    if follows, scroll.contentSize.height > height.constant { scroll.contentOffset.y = scroll.contentSize.height - height.constant }
+    if abs(before - height.constant) > 0.5 { onHeightChange?() }
   }
 
-  private func stop() {
-    link?.invalidate()
-    link = nil
+  private func fit() {
+    let natural = body.intrinsicContentSize.height
+    height.constant = min(natural, Self.tallest)
+    scroll.isScrollEnabled = natural > Self.tallest
+    layoutBody(natural)
+  }
+
+  private func layoutBody(_ natural: CGFloat) {
+    guard scroll.bounds.width > 0 else { return }
+    body.frame = CGRect(x: 0, y: 0, width: scroll.bounds.width, height: natural)
+    scroll.contentSize = body.frame.size
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    layoutBody(body.intrinsicContentSize.height)
   }
 }
 

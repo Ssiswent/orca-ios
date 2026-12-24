@@ -39,7 +39,9 @@
         "expanded": "Expanded",
         "collapsed": "Collapsed",
         "subagentSteps": "What it did",
-        "mailQuestion": "question"
+        "mailQuestion": "question",
+        "reasoning": "Reasoning",
+        "thought": "Thought"
       },
       "dictation": {
         "denied": "Allow Microphone and Speech Recognition for Orca in Settings.",
@@ -302,7 +304,9 @@
           "webhookCall": "Webhook call",
           "workflowFinished": "Workflow run finished"
         },
-        "wrote": "{{actor}} wrote"
+        "wrote": "{{actor}} wrote",
+        "openPullRequest": "Open pull request",
+        "openCommit": "Open commit"
       }
     },
     "chat": {
@@ -388,7 +392,9 @@
         "expanded": "已展开",
         "collapsed": "已收起",
         "subagentSteps": "它做了什么",
-        "mailQuestion": "提问"
+        "mailQuestion": "提问",
+        "reasoning": "推理",
+        "thought": "已思考"
       },
       "dictation": {
         "denied": "请在“设置”中允许 Orca 使用麦克风和语音识别。",
@@ -650,7 +656,9 @@
           "webhookCall": "Webhook 调用",
           "workflowFinished": "工作流运行已完成"
         },
-        "wrote": "{{actor}} 写道"
+        "wrote": "{{actor}} 写道",
+        "openPullRequest": "打开拉取请求",
+        "openCommit": "打开提交"
       }
     },
     "overrides": {
@@ -816,6 +824,19 @@
       "tidyUpOff": {
         "meta": "最近 {{count}} 次整理都失败了",
         "title": "整理已关闭"
+      },
+      "piGoal": {
+        "label": "目标",
+        "status": {
+          "active": "进行中",
+          "continuation": "继续中",
+          "paused": "已暂停",
+          "resumed": "已恢复",
+          "cleared": "已清除",
+          "budgetLimited": "已达预算",
+          "complete": "已达成"
+        },
+        "tokenUsage": "{{used}} / {{budget}} 个词元"
       }
     },
     "home": {
@@ -881,7 +902,9 @@
         "expanded": "已展開",
         "collapsed": "已收合",
         "subagentSteps": "它做了什麼",
-        "mailQuestion": "提問"
+        "mailQuestion": "提問",
+        "reasoning": "推理",
+        "thought": "已思考"
       },
       "dictation": {
         "denied": "請在「設定」中允許 Orca 使用麥克風和語音辨識。",
@@ -1143,7 +1166,9 @@
           "webhookCall": "Webhook 呼叫",
           "workflowFinished": "工作流程執行已完成"
         },
-        "wrote": "{{actor}} 寫道"
+        "wrote": "{{actor}} 寫道",
+        "openPullRequest": "開啟拉取請求",
+        "openCommit": "開啟提交"
       }
     },
     "chat": {
@@ -1252,6 +1277,19 @@
       },
       "card": {
         "copyLink": "複製連結"
+      },
+      "piGoal": {
+        "label": "目標",
+        "status": {
+          "active": "進行中",
+          "continuation": "繼續中",
+          "paused": "已暫停",
+          "resumed": "已恢復",
+          "cleared": "已清除",
+          "budgetLimited": "已達預算",
+          "complete": "已達成"
+        },
+        "tokenUsage": "{{used}} / {{budget}} 個詞元"
       }
     },
     "home": {

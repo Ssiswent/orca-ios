@@ -100,6 +100,19 @@ extension ChatViewController {
     case .googleSetup(let setup): return googleLook(item, setup)
     case .composioSetup(let setup): return composioLook(item, setup)
     case .unknownSetup(let composio): return finishOnComputer(composio: composio)
+    case .ciResult(let event):
+      let lead = event.failed
+        ? String(localized: "chat.ciResultLine.failingLead", defaultValue: "CI failing on")
+        : String(localized: "chat.ciResultLine.greenLead", defaultValue: "CI green on")
+      return Look(
+        mark: .icon(.gitPullRequest), tone: event.failed ? .red : .green, title: "\(lead) \(event.repo)#\(event.number)",
+        preview: String(localized: "chat.ciResultLine.at", defaultValue: "at") + " " + event.shortSha, opens: true)
+    case .goalEvent(let event):
+      return Look(
+        mark: .icon(.goal), tone: event.kind == .complete ? .green : .muted,
+        title: "\(PiGoalWords.goal) · \(PiGoalWords.status(event.kind))",
+        preview: event.objective.map(AgentMail.firstLine) ?? event.usage.map(PiGoalWords.usage), opens: event.objective != nil || event.usage != nil)
+    case .browserDone(let title): return Look(mark: .icon(.globe), title: title)
     case .itemNote, .hidden, nil: return hostSentence(item)
     }
   }
@@ -156,6 +169,11 @@ extension ChatViewController {
     case .toolAdded(let added): pressTool(item.id, added, action, source)
     case .googleSetup(let setup): pressGoogle(item, setup, action, source)
     case .composioSetup(let setup): pressComposio(item, setup, action, source)
+    case .ciResult(let event): openCIResult(event, at: item.observedAt)
+    case .goalEvent(let event):
+      openSheet("\(PiGoalWords.goal) · \(PiGoalWords.status(event.kind))", subtitle: event.usage.map(PiGoalWords.usage), at: item.observedAt) {
+        [.init(event.objective.map { [.text($0)] } ?? [.text(PiGoalWords.status(event.kind))])]
+      }
     case .unknownSetup(let composio): openSheet(finishOnComputer(composio: composio).title, at: item.observedAt) { [.init([.text(Self.hostText(item))])] }
     default:
       let text = Self.hostText(item)
@@ -176,6 +194,26 @@ extension ChatViewController {
   func copy(_ text: String) {
     UIPasteboard.general.string = text
     Toast.shared.show(String(localized: "chat.botCards.webhook.copied", defaultValue: "Copied"))
+  }
+
+  // MARK: Events
+
+  private func openCIResult(_ event: CIResultEvent, at: Double) {
+    let state = event.failed
+      ? String(localized: "chat.ciResultLine.failingLead", defaultValue: "CI failing on")
+      : String(localized: "chat.ciResultLine.greenLead", defaultValue: "CI green on")
+    openSheet("\(event.repo)#\(event.number)", subtitle: state.trimmingCharacters(in: CharacterSet(charactersIn: ":：")), at: event.at ?? at) {
+      [
+        .init([
+          .action(String(localized: "orcaios.card.openPullRequest", defaultValue: "Open pull request")) { [weak self] _ in
+            if let url = event.pullRequestURL { self?.afterSheet { self?.open(url) } }
+          },
+          .action(String(localized: "orcaios.card.openCommit", defaultValue: "Open commit") + " " + event.shortSha) { [weak self] _ in
+            if let url = event.commitURL { self?.afterSheet { self?.open(url) } }
+          },
+        ])
+      ]
+    }
   }
 
   // MARK: Automation runs
@@ -779,5 +817,30 @@ extension ChatViewController {
       "first", "retry",
       words: { _ in String(localized: "bots.firstScreen.retryFailed", defaultValue: "Could not try again. Try in a moment.") }
     ) { try await store.api.retryBotKickoff(botId: botId) }
+  }
+}
+
+private enum PiGoalWords {
+  static var goal: String { String(localized: "chat.piGoal.label", defaultValue: "Goal") }
+
+  static func status(_ kind: PiGoalEvent.Kind) -> String {
+    switch kind {
+    case .active: String(localized: "chat.piGoal.status.active", defaultValue: "active")
+    case .continuation: String(localized: "chat.piGoal.status.continuation", defaultValue: "continuing")
+    case .paused: String(localized: "chat.piGoal.status.paused", defaultValue: "paused")
+    case .resumed: String(localized: "chat.piGoal.status.resumed", defaultValue: "resumed")
+    case .cleared: String(localized: "chat.piGoal.status.cleared", defaultValue: "cleared")
+    case .budgetLimited: String(localized: "chat.piGoal.status.budgetLimited", defaultValue: "budget reached")
+    case .complete: String(localized: "chat.piGoal.status.complete", defaultValue: "achieved")
+    }
+  }
+
+  static func usage(_ usage: PiGoalEvent.Usage) -> String {
+    switch usage {
+    case .tokens(let used, let budget):
+      String(
+        format: String(localized: "chat.piGoal.tokenUsage", defaultValue: "%1$@ / %2$@ tokens"), PiGoalEvent.tokens(used), PiGoalEvent.tokens(budget))
+    case .seconds(let seconds): Duration.seconds(seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2))
+    }
   }
 }
