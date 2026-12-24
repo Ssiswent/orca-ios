@@ -10,6 +10,17 @@ struct ChatOutage: Equatable {
 
   /// `savedAt`: when the chat on screen was kept, while the computer hasn't confirmed it.
   init?(_ session: HostSession, savedAt: Date?) {
+    var session = session
+    if let server = session.server, let computer = session.computer {
+      if computer.connectionState == .connected {
+        guard let text = Self.outage(of: server, state: session.connectionState) else { return nil }
+        self.text = text
+        // The phone can't start or redial a server; its desktop does.
+        canReconnect = false
+        return
+      }
+      session = computer
+    }
     let host = session.name
     switch session.verdict {
     case .connected: return nil
@@ -31,6 +42,22 @@ struct ChatOutage: Equatable {
         } ?? String(format: String(localized: "connection.connectionHealth.hostOffline", defaultValue: "%1$@ is offline"), host)
       canReconnect = true
     }
+  }
+
+  private static func outage(of server: RelayedServer, state: ConnectionState) -> String? {
+    guard state != .connected else { return nil }
+    let name = server.label.isEmpty ? String(localized: "chat.hostOutage.server", defaultValue: "The server") : server.label
+    let format =
+      switch server.reach {
+      case .stopped: String(localized: "chat.hostOutage.stopped", defaultValue: "%1$@ is stopped. Start it on your computer.")
+      case .unavailable:
+        String(
+          localized: "chat.hostOutage.unavailable",
+          defaultValue: "%1$@ isn't available from your phone. Open one of its projects on your computer.")
+      case nil where state == .disconnected: String(localized: "connection.connectionHealth.hostOffline", defaultValue: "%1$@ is offline")
+      case nil: String(localized: "chat.hostOutage.reconnecting", defaultValue: "%1$@ is reconnecting…")
+      }
+    return String(format: format, name)
   }
 
   /// The time today, "yesterday, 9:41", a weekday within the week, else the date (offline-as-of-time.ts).

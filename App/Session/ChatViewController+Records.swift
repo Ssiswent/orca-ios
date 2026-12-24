@@ -429,7 +429,7 @@ extension ChatViewController {
     return kept.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
-  private func canOpen(_ sender: AgentMail.Sender) -> Bool { onOpenChat != nil && sender.sessionId != nil }
+  private func canOpen(_ sender: AgentMail.Sender) -> Bool { onOpenSender != nil && sender.canOpen }
 
   func openMail(_ item: TranscriptItem) {
     guard let mail = item.mail else { return }
@@ -440,10 +440,15 @@ extension ChatViewController {
     let opened = mail.senders.first?.sessionId ?? worker?.sessionId
     let several = Set(mail.senders.map(\.address)).count > 1
     var links = detailLinks
-    links.follow = { [weak self] id in
-      if let session = id ?? opened { self?.onOpenChat?(session) }
+    let person = mail.senders.first.flatMap { canOpen($0) ? $0 : nil }
+    links.follow = { [weak self] address in
+      if let sender = address.flatMap({ address in mail.senders.first { $0.address == address } }) ?? person {
+        self?.onOpenSender?(sender, mail.letters.filter { $0.sender.address == sender.address }.map(\.id))
+      } else if let opened {
+        self?.onOpenChat?(opened)
+      }
     }
-    let opensChat = onOpenChat != nil && opened != nil && !several
+    let opensChat = (person != nil || (onOpenChat != nil && opened != nil)) && !several
     let model = model
     let waits = projection.untakenMail.contains(item.id)
     let title: String
@@ -461,7 +466,7 @@ extension ChatViewController {
             .link(
               String(
                 format: String(localized: "chat.agentMessage.open", defaultValue: "Open %1$@"), sender.shownName ?? Self.unnamed(shown.heading)),
-              id: sender.sessionId ?? ""))
+              id: sender.address))
         }
       }
       if !paths.isEmpty { parts.append(.images(paths)) }

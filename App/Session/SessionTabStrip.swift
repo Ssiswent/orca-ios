@@ -43,6 +43,8 @@ final class SessionTabStrip: UIView {
   private var states: [String: AgentListState] = [:]
   /// A bot's Home chat, which has no ×.
   private var homeId: String?
+  /// Pictures that stand in for a tab's icon.
+  private var marks: [String: UIImage] = [:]
   private var widths: [NSLayoutConstraint] = []
 
   /// The narrowest a chip gets before the strip scrolls instead.
@@ -105,10 +107,10 @@ final class SessionTabStrip: UIView {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   /// `agentState`: the shown tab's, which the page knows better than the list; `states`: every tab's.
-  func show(tabs: [SessionTab], shownId: String?, agentState: String?, states: [String: AgentListState], homeId: String?) {
+  func show(tabs: [SessionTab], shownId: String?, agentState: String?, states: [String: AgentListState], homeId: String?, marks: [String: UIImage]) {
     guard
       tabs != self.tabs || shownId != self.shownId || agentState != self.agentState || states != self.states
-        || homeId != self.homeId
+        || homeId != self.homeId || marks != self.marks
     else { return }
     let moved = shownId != self.shownId || tabs.map(\.id) != self.tabs.map(\.id)
     let same = tabs.map(\.id) == self.tabs.map(\.id)
@@ -117,6 +119,7 @@ final class SessionTabStrip: UIView {
     self.agentState = agentState
     self.states = states
     self.homeId = homeId
+    self.marks = marks
     if same, chips.arrangedSubviews.count == tabs.count {
       for (chip, tab) in zip(chips.arrangedSubviews.compactMap { $0 as? TabChip }, tabs) { configure(chip, tab) }
     } else {
@@ -153,7 +156,8 @@ final class SessionTabStrip: UIView {
     // The workspace's state stands in for the shown tab's on a host that doesn't say it tab by tab.
     let state = shown && (states[tab.id] == nil || tab.chatSessionId != nil) ? agentState : states[tab.id]?.rawValue
     chip.show(
-      id: tab.id, title: title, mark: AgentMark.icon(for: agent), logo: AgentMark.logo(for: agent, size: 14), icon: tab.icon,
+      id: tab.id, title: title, mark: marks[tab.id] == nil ? AgentMark.icon(for: agent) : nil,
+      logo: marks[tab.id] ?? AgentMark.logo(for: agent, size: 14), icon: tab.icon,
       shown: shown, filled: shown && tabs.count > 1, state: state, unread: tab.unread && !shown, isPath: tab.titleIsPath,
       closable: tab.id != homeId, terminalAppearance: terminalAppearance)
   }

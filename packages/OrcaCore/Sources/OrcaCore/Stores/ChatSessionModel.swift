@@ -317,7 +317,7 @@ public final class ChatSessionModel {
   // MARK: Stream
 
   /// The last frames this session showed, kept across launches (`FrameCache`).
-  @ObservationIgnored private lazy var cache = FrameCache(name: "chat-" + sessionId)
+  @ObservationIgnored private lazy var cache = api.answers?.cache("chat-" + sessionId) ?? FrameCache(name: "chat-" + sessionId)
 
   @ObservationIgnored private lazy var reader = ChatStreamReader(api: api, sessionId: sessionId)
 

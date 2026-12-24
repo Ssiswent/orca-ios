@@ -51,11 +51,19 @@ final class AppModel {
       credentialsUnavailable = true
     }
     loaded = true
-    for host in hosts { startSession(for: host) }
+    let fresh = hosts.filter { sessions[$0.id] == nil }.map(makeSession)
+    let turns = Set(admitted())
+    for session in fresh {
+      if !turns.contains(session.host.id) { session.waitForTurn() }
+      session.start()
+    }
     network.start { [weak self] in
       guard let self, foreground else { return }
       for session in sessions.values { session.revive(.networkChange) }
     }
+    if !credentialsUnavailable { recoverPairing() }
+    // Two weeks without a write means nothing here has been opened in as long.
+    Task.detached(priority: .background) { FrameCache.removeStale() }
   }
 
   /// Hosts in the official Computers order: the most recently connected first.
@@ -64,19 +72,71 @@ final class AppModel {
     return hosts.sorted { seen($0) > seen($1) }
   }
 
-  func session(for id: PairedHost.ID) -> HostSession? { sessions[id] }
+  /// Also finds a server behind a desktop, by the id of its own that links and saved places carry.
+  func session(for id: PairedHost.ID) -> HostSession? {
+    sessions[id] ?? sessions.values.lazy.compactMap { $0.serverSession(id: id) }.first
+  }
+
+  /// The computer, or the server behind one, that `link` leads to.
+  func session(over link: HostLink) -> HostSession? {
+    sessions.values.lazy.flatMap { [$0] + $0.openServerSessions }.first { $0.api.connection === link }
+  }
 
   /// Pairs with the desktop that showed `offer`; re-pairing the same desktop renews its entry in place.
   func pair(_ offer: PairingOffer, onLog: (@Sendable (ConnectionLogEntry) -> Void)? = nil) async throws -> PairedHost {
-    let paired = try await PairingFlow.pair(
-      offer, name: nextHostName, deviceLabel: Self.deviceLabel, onLog: onLog)
+    // One left unfinished may be of this very desktop; a new code doesn't wait on it for long.
+    await settlePairing(within: .seconds(8))
+    let paired: PairedHost
+    do {
+      paired = try await PairingFlow.pair(
+        offer, name: nextHostName, deviceLabel: Self.deviceLabel, journals: journals, onLog: onLog)
+    } catch {
+      if !Task.isCancelled { recoverPairing() }
+      throw error
+    }
     try Task.checkCancellation()
+    let host = try await adopt(paired)
+    if let journal = try? await journals.load(), journal.offer.publicKeyB64 == paired.publicKeyB64 { try? await journals.clear(journal.id) }
+    return host
+  }
+
+  private func adopt(_ paired: PairedHost) async throws -> PairedHost {
     hosts = try await store.add(paired)
     guard let host = hosts.first(where: { $0.publicKeyB64 == paired.publicKeyB64 }) else { return paired }
     sessions.removeValue(forKey: host.id)?.stop()
     PushCenter.shared.forget(host.id)
     startSession(for: host)
     return host
+  }
+
+  @ObservationIgnored private let journals = PairingJournalStore()
+  @ObservationIgnored private var recovery: Task<Void, Never>?
+
+  /// Finishes a pairing cut off midway: by a kill, or by a connection that dropped once the desktop had agreed.
+  private func recoverPairing() {
+    guard recovery == nil else { return }
+    recovery = Task {
+      defer { recovery = nil }
+      guard let journal = try? await journals.load() else { return }
+      if hosts.contains(where: { $0.publicKeyB64 == journal.offer.publicKeyB64 && $0.pairedAt >= journal.startedAt }) {
+        try? await journals.clear(journal.id)
+        return
+      }
+      switch await PairingFlow.recover(journal, in: journals, deviceLabel: Self.deviceLabel) {
+      case .recovered(let host):
+        // A code scanned since then took its place.
+        guard (try? await journals.load())?.id == journal.id, (try? await adopt(host)) != nil else { return }
+        try? await journals.clear(journal.id)
+      case .abandoned: try? await journals.clear(journal.id)
+      case .deferred: break
+      }
+    }
+  }
+
+  private func settlePairing(within limit: Duration) async {
+    recoverPairing()
+    let deadline = ContinuousClock.now + limit
+    while recovery != nil, ContinuousClock.now < deadline, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
   }
 
   /// "Host 2" for a desktop that gives no name of its own (host-name-identity.ts).
@@ -90,11 +150,13 @@ final class AppModel {
   func remove(_ id: PairedHost.ID) async throws {
     // The desktop hears that this phone wants no more alerts while the connection can still say so.
     await PushCenter.shared.unregister(removed: id)
+    let kept = sessions[id]?.savedIds ?? [id]
     hosts = try await store.remove(id)
     sessions.removeValue(forKey: id)?.stop()
+    takeTurns()
     // A removed host's history goes with it, as the official discardConnectionLogs.
     PersistedConnectionLog.shared.discard(hostId: id.uuidString)
-    FrameCache.removeAll(containing: id.uuidString)
+    for id in kept { FrameCache.removeAll(containing: id.uuidString) }
     HostPathMemory(hostId: id).forget()
   }
 
@@ -113,6 +175,7 @@ final class AppModel {
       Task { await load() }
     }
     setForeground(true)
+    if loaded, !credentialsUnavailable { recoverPairing() }
     let reason: RevivalReason = leftForeground ? .appResume : .focus
     leftForeground = false
     for session in sessions.values {
@@ -140,8 +203,31 @@ final class AppModel {
     DeviceLabel.resolve(deviceName: UIDevice.current.name, isPad: UIDevice.current.userInterfaceIdiom == .pad)
   }
 
+  // MARK: Whose turn it is to be dialed
+
+  @ObservationIgnored private var autoConnect = AutoConnect()
+  @ObservationIgnored private var turnsQueued = false
+
+  private func admitted() -> [PairedHost.ID] {
+    autoConnect.admit(sessions.values.compactMap(\.turn), online: network.online)
+  }
+
+  /// Dials the next desktop when one in front of it isn't answering. One already dialed stays so.
+  private func takeTurns() {
+    guard !turnsQueued else { return }
+    turnsQueued = true
+    Task {
+      turnsQueued = false
+      for id in admitted() where sessions[id]?.isWaiting == true { sessions[id]?.connect() }
+    }
+  }
+
   private func startSession(for host: PairedHost) {
     guard sessions[host.id] == nil else { return }
+    makeSession(for: host).start()
+  }
+
+  private func makeSession(for host: PairedHost) -> HostSession {
     let (id, pairedAt, store) = (host.id, host.pairedAt, store)
     let session = HostSession(host: host, clientId: clientId, deviceLabel: Self.deviceLabel) { [weak self] edit in
       guard let updated = try? await store.change(id, pairedAt: pairedAt, edit) else { return false }
@@ -150,7 +236,8 @@ final class AppModel {
     }
     sessions[host.id] = session
     session.setForeground(foreground)
-    session.start()
+    session.onConnectionChange = { [weak self] in self?.takeTurns() }
+    return session
   }
 
   private func adopt(_ updated: [PairedHost], for id: PairedHost.ID) {
@@ -166,6 +253,8 @@ final class NetworkWatcher {
   private let monitor = NWPathMonitor()
   private var last: State?
   private var started = false
+  /// True until the system says otherwise.
+  var online: Bool { last?.online ?? true }
 
   private struct State: Equatable {
     var online: Bool

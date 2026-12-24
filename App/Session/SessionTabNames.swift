@@ -121,21 +121,32 @@ enum TabCloseWords {
   }
 }
 
-/// Why the host couldn't bring a chat's tab back.
-enum ChatRefusalWords {
-  static func text(_ reason: String, agent: String?) -> String {
-    guard let agent else { return generic(reason) }
+/// Why a chat couldn't be opened (mobile-structured-session-open-message.ts).
+enum ChatOpenWords {
+  static func text(_ failure: ChatOpenFailure, agent: String?) -> String {
+    switch failure.reason {
+    case .gone where failure.wasTerminal:
+      return String(localized: "session.structuredOpen.paneUnavailable", defaultValue: "Agent's pane is no longer available.")
+    case .worktreeRemoved:
+      return String(localized: "session.structuredOpen.worktreeDeleted", defaultValue: "The worktree was deleted.")
+    case .folderRemoved:
+      return String(localized: "session.structuredOpen.folderWorkspaceRemoved", defaultValue: "The folder workspace was removed.")
+    case .projectRemoved:
+      return String(localized: "session.structuredOpen.projectRemoved", defaultValue: "The project was removed from Orca.")
+    default: break
+    }
+    guard let agent, agent != "unknown", !agent.isEmpty else { return generic(failure.reason) }
     let format =
-      switch reason {
-      case "gone":
+      switch failure.reason {
+      case .gone:
         String(
           localized: "session.structuredOpen.gone",
           defaultValue: "%1$@'s chat is no longer on this host, so it cannot be reopened here.")
-      case "unsupported":
+      case .unsupported:
         String(
           localized: "session.structuredOpen.unsupported",
           defaultValue: "%1$@'s chat can't be reopened until Orca is updated.")
-      case "unreachable":
+      case .unreachable:
         String(
           localized: "session.structuredOpen.unreachable",
           defaultValue: "%1$@'s chat is not available yet. Retry in a moment.")
@@ -147,17 +158,17 @@ enum ChatRefusalWords {
     return String(format: format, NewWorkspaceViewController.agentNames[agent] ?? agent)
   }
 
-  private static func generic(_ reason: String) -> String {
+  private static func generic(_ reason: ChatOpenFailure.Reason) -> String {
     switch reason {
-    case "gone":
+    case .gone:
       String(
         localized: "session.structuredOpen.goneGeneric",
         defaultValue: "Agent's chat is no longer on this host, so it cannot be reopened here.")
-    case "unsupported":
+    case .unsupported:
       String(
         localized: "session.structuredOpen.unsupportedGeneric",
         defaultValue: "Agent's chat can't be reopened until Orca is updated.")
-    case "unreachable":
+    case .unreachable:
       String(
         localized: "session.structuredOpen.unreachableGeneric",
         defaultValue: "Agent's chat is not available yet. Retry in a moment.")

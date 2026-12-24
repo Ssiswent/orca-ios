@@ -13,7 +13,7 @@ extension TerminalTabController {
     let col = Int(point.x * scale / cellPixels.width)
     let row = Int(point.y * scale / cellPixels.height)
     let screen = TerminalScreenText(session.readViewportText() ?? "", cols: grid.cols, rows: grid.rows)
-    if let uri = writtenLink(row: row, col: col, on: screen) {
+    if let uri = writtenLink(row: row, col: col, on: screen) ?? printedLink(at: point, row: row, on: screen) {
       if let url = URL(string: uri), url.isFileURL {
         openPath(url.path(percentEncoded: false), at: point)
       } else if let url = URL(string: uri) {
@@ -42,6 +42,20 @@ extension TerminalTabController {
       return nil
     }
     return link.uri
+  }
+
+  /// A hyperlink printed since (OSC 8), which only the emulator knows: it names the link under a pointer held with
+  /// Command. It also finds addresses in plain text, which are read here instead.
+  private func printedLink(at point: CGPoint, row: Int, on screen: TerminalScreenText) -> String? {
+    guard let surface = terminal.surface, screen.rows.indices.contains(row) else { return nil }
+    hoveredLink = nil
+    // Shift keeps the pointer from a program that follows the mouse.
+    surface.sendMousePos(x: point.x, y: point.y, modifiers: surface.isMouseCaptured ? [.super_, .shift] : .super_)
+    let link = hoveredLink
+    surface.sendMousePos(x: -1, y: -1, modifiers: [])
+    hoveredLink = nil
+    guard let link, !screen.text(row: row, from: 0, to: .max).contains(link) else { return nil }
+    return link
   }
 
   /// Notes what the links on screen read, just after a snapshot is drawn.

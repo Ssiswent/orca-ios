@@ -12,6 +12,8 @@ public struct BrowserTabState: Sendable, Equatable {
   /// The host's certificate challenge for this page, while a certificate stops it.
   public var certificateFailure: BrowserCertificateFailure?
   public var profileId: String?
+  /// The page's icon, an image in the address itself or one the phone can fetch.
+  public var faviconUrl: String?
 
   public init(_ json: JSONValue) {
     pageId = json["browserPageId"]?.stringValue
@@ -22,6 +24,9 @@ public struct BrowserTabState: Sendable, Equatable {
     loadError = json["loadError"].flatMap(BrowserLoadError.init)
     certificateFailure = json["certificateFailure"].flatMap(BrowserCertificateFailure.init)
     profileId = json["browserProfileId"]?.stringValue
+    faviconUrl = json["faviconUrl"]?.stringValue.flatMap { address in
+      ["data:image/", "http://", "https://"].contains { address.hasPrefix($0) } ? address : nil
+    }
   }
 }
 

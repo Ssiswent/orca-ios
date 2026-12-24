@@ -14,6 +14,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     UNUserNotificationCenter.current().delegate = PushCenter.shared
     CrashReports.shared.start()
     AppStallLog.shared.start()
+    Announcer.followCopies()
     return true
   }
 
@@ -155,20 +156,32 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.openWorkspace(url, attempt: attempt + 1) }
     }
     // Opened from a notification at launch, the paired desktops are still loading: try again shortly.
-    guard let session = AppModel.shared.session(for: hostId) else {
+    guard let computer = AppModel.shared.session(for: hostId) else {
       if attempt < 20 { retry() }
       return
     }
-    let worktreeId = item("worktree")
+    // A server behind it may only be listed once it connects; one it no longer lists leaves its own page.
+    let server = item("server")
+    let behind = server.flatMap(computer.session(forServer:))
+    if server != nil, behind == nil, attempt < 20 {
+      computer.connect()
+      retry()
+      return
+    }
+    let session = behind ?? computer
+    let reachable = server == nil || behind != nil
+    if behind != nil { session.connect() }
+    let worktreeId = reachable ? item("worktree") : nil
     // Already looking at it (the banner came while it was open, or the app was left on it): stay, on the
     // tab that raised it.
-    if let worktreeId, PushCenter.isViewing(hostId: hostId, worktreeId: worktreeId) {
+    if let worktreeId, PushCenter.isViewing(hostId: (session.computer ?? session).host.id, worktreeId: worktreeId, server: session.server?.id) {
       if let pane = item("pane") { SessionViewController.visible?.focus(sessionId: nil, paneKey: pane) }
       return
     }
     // A group's room opens from the desktop's list of groups, which arrives after it connects.
-    let group = item("group").flatMap { id in session.botGroups.first { $0.id == id } }
-    if item("group") != nil, group == nil, attempt < 20 {
+    let groupId = reachable ? item("group") : nil
+    let group = groupId.flatMap { id in session.botGroups.first { $0.id == id } }
+    if groupId != nil, group == nil, attempt < 20 {
       retry()
       return
     }
@@ -186,6 +199,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       } else {
         nil
       }
+    if session.server != nil { navigation.pushViewController(HostViewController(session: session.computer ?? computer), animated: false) }
     navigation.pushViewController(HostViewController(session: session), animated: destination == nil)
     if let destination { navigation.pushViewController(destination, animated: true) }
   }

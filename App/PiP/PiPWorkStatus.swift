@@ -197,14 +197,14 @@ final class PiPAgentTelemetry {
   }
 
   private final class Stream {
-    let connection: OrcaConnection
+    let connection: HostLink
     var metrics = AgentActivityMetrics()
     var webSearch = PiPWebSearchIndicator()
     var task: Task<Void, Never>?
     private var catchingUp = false
     private var hadSnapshot = false
 
-    init(connection: OrcaConnection) { self.connection = connection }
+    init(connection: HostLink) { self.connection = connection }
 
     func apply(_ frame: JSONValue) -> Bool {
       let before = metrics.reading(agentId: nil, includeChildTokenFloor: true)

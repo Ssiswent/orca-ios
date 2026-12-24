@@ -15,6 +15,8 @@ private final class ExplorerState {
   private var hasRepository = false
   private var marksReadAt: Date?
   private var ignoredReadAt: [String: Date] = [:]
+  /// Settings › Appearance › Compact folders: a folder opened here, and the one at the end of its single-folder run.
+  var runs: [String: String] = [:]
   /// Goes up with every change to the workspace's files; a page that read an earlier one reads again.
   private(set) var revision = 0
 
@@ -35,6 +37,7 @@ private final class ExplorerState {
   func changed() {
     revision += 1
     marksReadAt = nil
+    runs = [:]
   }
 
   /// Git's status, and which of a folder's rows it ignores. True when something may look different.
@@ -127,7 +130,9 @@ final class FileExplorerViewController: UITableViewController, UISearchResultsUp
   private let state: ExplorerState
   private var session: HostSession { state.session }
   private var worktreeId: String { state.worktreeId }
-  private let path: String
+  /// The folder listed; past `first` when compact folders follow a run.
+  private var path: String
+  private let first: String
   private var entries: [FileDirEntry] = []
   private var total = 0
   private var hasMore = false
@@ -139,6 +144,7 @@ final class FileExplorerViewController: UITableViewController, UISearchResultsUp
   private var seenUploads: (rows: [FileUploads.Row], landed: Int) = ([], 0)
   private var sections: [Section] = []
   private var marksTask: Task<Void, Never>?
+  private lazy var refreshLine = RefreshLine(over: view)
 
   private var query = ""
   private var names: (query: String, paths: [String])?
@@ -155,14 +161,14 @@ final class FileExplorerViewController: UITableViewController, UISearchResultsUp
   private init(state: ExplorerState, path: String) {
     self.state = state
     self.path = path
+    first = path
     super.init(style: .insetGrouped)
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   private static let pageSize = 500
-  /// Never listed, as on the desktop (explorer/file-tree.ts).
-  private static let hiddenNames: Set = [".git", "node_modules"]
+  private static let hiddenNames = FilePaths.hiddenNames
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -170,9 +176,7 @@ final class FileExplorerViewController: UITableViewController, UISearchResultsUp
       title = String(localized: "files.fileExplorerPanel.title", defaultValue: "Files")
       navigationItem.subtitle = session.worktree(id: worktreeId)?.displayName
     } else {
-      title = FilePaths.name(path)
-      let parent = FilePaths.parent(path)
-      navigationItem.subtitle = parent.isEmpty ? nil : parent
+      showPlace()
     }
     navigationItem.largeTitleDisplayMode = .never
     navigationItem.backButtonDisplayMode = .minimal
@@ -197,7 +201,18 @@ final class FileExplorerViewController: UITableViewController, UISearchResultsUp
 
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
-    if isLoaded, seenRevision != state.revision { reload() } else { readMarks() }
+    if isLoaded, seenRevision != state.revision {
+      reload()
+    } else {
+      if !state.runs.isEmpty { tableView.reloadData() }
+      readMarks()
+    }
+  }
+
+  private func showPlace() {
+    let parent = FilePaths.parent(first)
+    title = parent.isEmpty ? path : String(path.dropFirst(parent.count + 1))
+    navigationItem.subtitle = parent.isEmpty ? nil : parent
   }
 
   override func viewDidAppear(_ animated: Bool) {
@@ -305,6 +320,17 @@ final class FileExplorerViewController: UITableViewController, UISearchResultsUp
   }
 
   private func show(_ entries: [FileDirEntry], total: Int?, hasMore: Bool) {
+    if CompactFolders.isOn, !path.isEmpty, query.isEmpty, state.uploads.rows(in: path, worktreeId: worktreeId).isEmpty,
+      let only = FilePaths.onlyFolder(in: entries, hasMore: hasMore)
+    {
+      path = FilePaths.child(path, only)
+      state.runs[first] = path
+      self.entries = []
+      showPlace()
+      reload()
+      return
+    }
+    if path != first { state.runs[first] = path }
     self.entries = entries
     self.total = total ?? entries.count
     self.hasMore = hasMore
@@ -448,6 +474,7 @@ final class FileExplorerViewController: UITableViewController, UISearchResultsUp
   }
 
   private func updateEmptyState() {
+    refreshLine.set(isLoading && isLoaded && refreshControl?.isRefreshing != true)
     guard sections.isEmpty else {
       contentUnavailableConfiguration = nil
       return
@@ -513,8 +540,10 @@ final class FileExplorerViewController: UITableViewController, UISearchResultsUp
     case .upload(let upload): show(upload, in: cell)
     case .more: showMore(in: cell)
     case .entry(let entry):
+      let child = FilePaths.child(path, entry.name)
+      let end = state.runs[child] ?? child
       show(
-        name: entry.name, path: FilePaths.child(path, entry.name), isDirectory: entry.isDirectory, isSymlink: entry.isSymlink,
+        name: path.isEmpty ? end : String(end.dropFirst(path.count + 1)), path: child, isDirectory: entry.isDirectory, isSymlink: entry.isSymlink,
         folder: nil, in: cell)
     case .found(let path, let isDirectory):
       show(
@@ -755,7 +784,9 @@ final class FileExplorerViewController: UITableViewController, UISearchResultsUp
     let target: String
     let isDirectory: Bool
     switch sections[indexPath.section].rows[indexPath.row] {
-    case .entry(let entry): (target, isDirectory) = (FilePaths.child(path, entry.name), entry.isDirectory)
+    case .entry(let entry):
+      let child = FilePaths.child(path, entry.name)
+      (target, isDirectory) = (state.runs[child] ?? child, entry.isDirectory)
     case .found(let path, let directory): (target, isDirectory) = (path, directory)
     case .upload, .more, .line: return nil
     }
@@ -1094,5 +1125,14 @@ enum FileState {
     config.button.title = String(localized: "common.offline.reconnect", defaultValue: "Reconnect")
     config.buttonProperties.primaryAction = UIAction { [weak session] _ in session?.nudge(retryRelay: true) }
     return config
+  }
+}
+
+/// Whether a folder holding only another folder shares its row (file-explorer-compact-folders-preference.ts).
+enum CompactFolders {
+  private static let key = "orca.fileExplorerCompactFolders"
+  static var isOn: Bool {
+    get { UserDefaults.standard.bool(forKey: key) }
+    set { UserDefaults.standard.set(newValue, forKey: key) }
   }
 }

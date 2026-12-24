@@ -640,10 +640,11 @@ final class LockableTerminalView: TerminalView {
         }
 
         /// The library's tap path calls this after the tap's click has been
-        /// sent; only the keyboard raise/dismiss is ours to swallow. On
-        /// Catalyst there is no software keyboard and no such member.
+        /// sent. A tap raises the keyboard and never lowers it; the toolbar
+        /// has a key for that. On Catalyst there is no software keyboard and
+        /// no such member.
         override func toggleSoftwareKeyboard() {
-            guard !isSoftwareKeyboardLocked else { return }
+            guard !isSoftwareKeyboardLocked, !isFirstResponder else { return }
             super.toggleSoftwareKeyboard()
         }
     #endif

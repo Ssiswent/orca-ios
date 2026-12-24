@@ -358,7 +358,7 @@ extension SessionViewController {
 extension SessionViewController {
   func openTabs() {
     let sheet = SessionTabsSheet(workspaceName: title, places: places()) { [weak self] in
-      SessionTabsSheet.Content(tabs: self?.listedTabs ?? [], shownId: self?.shownTabId, homeId: self?.homeTabId)
+      SessionTabsSheet.Content(tabs: self?.listedTabs ?? [], shownId: self?.shownTabId, homeId: self?.homeTabId, marks: self?.tabMarks ?? [:])
     } workspaces: { [weak self] in
       guard let self else { return [] }
       return OtherWorkspace.rows(self.session.worktrees, current: self.worktreeId, now: self.now)
@@ -371,6 +371,13 @@ extension SessionViewController {
     sheet.onWorkspace = { [weak self] in self?.open($0) }
     tabsSheet = sheet
     present(sheet.sheet(), animated: true)
+  }
+
+  /// Pictures for the tabs that have one of their own.
+  var tabMarks: [String: UIImage] {
+    var pictures = listedTabs.reduce(into: [String: UIImage]()) { $0[$1.id] = marks.image(for: $1) }
+    if let bot, let homeTabId { pictures[homeTabId] = marks.image(for: bot, session: session) }
+    return pictures
   }
 
   private func places() -> [SessionTabsSheet.Place] {
@@ -400,6 +407,12 @@ extension SessionViewController {
         title: String(localized: "session.sidebar.files", defaultValue: "Files"), icon: .folder,
         open: { [weak self] in self?.openFiles() }),
     ]
+      + (hasChecks
+        ? [
+          .init(
+            title: String(localized: "session.headerMoreActionsSheet.checks", defaultValue: "Checks"), icon: .listChecks,
+            open: { [weak self] in self?.openChecks() })
+        ] : [])
   }
 
   /// Another workspace on this computer, on the agent that waits there; one already under this page comes back up.

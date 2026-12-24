@@ -75,7 +75,9 @@ final class AgentHome {
   /// Reads every connected desktop again and tries the others now.
   static func refresh() async {
     let sessions = Array(AppModel.shared.sessions.values)
-    for session in sessions where session.connectionState != .connected { session.nudge(retryRelay: true) }
+    for session in sessions where session.connectionState != .connected && !session.isHeldByUser {
+      session.nudge(retryRelay: true)
+    }
     let reads = sessions.filter { $0.connectionState == .connected }.map { session in Task { await session.refresh() } }
     for read in reads { await read.value }
   }

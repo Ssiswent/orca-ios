@@ -112,6 +112,7 @@ extension TerminalTabController {
     let caret = terminal.caretRect(for: terminal.beginningOfDocument)
     grid.cursorX = min(size.cols, max(0, Int((caret.minX * scale / cellPixels.width + 0.05).rounded(.down))))
     grid.cursorY = min(size.rows - 1, max(0, Int((caret.maxY * scale / cellPixels.height - 0.5).rounded(.down))))
+    grid.markDim(dimText)
     return grid
   }
 }

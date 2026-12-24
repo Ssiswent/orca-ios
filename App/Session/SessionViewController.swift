@@ -69,6 +69,7 @@ final class SessionViewController: UIViewController, DetailPage {
   private static let floatingWorkspaceId = "global-floating-terminal"
   /// A chat the host says it brought back, asked for only once.
   private var revealedSessionId: String?
+  private var openTask: Task<Void, Never>?
   /// The title for a workspace the list doesn't carry, such as the Floating Workspace.
   var fallbackTitle: String?
   private let terminals: TerminalPanesController
@@ -100,6 +101,7 @@ final class SessionViewController: UIViewController, DetailPage {
 
   override func viewDidLoad() {
     super.viewDidLoad()
+    session.connect()
     LastVisitedWorkspace.record(worktreeId, on: session)
     view.backgroundColor = Palette.bgBase
     navigationItem.largeTitleDisplayMode = .never
@@ -308,6 +310,7 @@ final class SessionViewController: UIViewController, DetailPage {
     }
     updateStrip()
     refreshBodyState()
+    guardUnsavedNote()
     prefetchNewTabAgents()
     if let tab = tabs.tabs.first(where: { $0.id == shownTabId }), case .terminal(nil) = tab.kind { startTerminal(of: tab) }
     if session.connectionState != .connected {
@@ -515,12 +518,34 @@ final class SessionViewController: UIViewController, DetailPage {
     tabs.tabs.filter { tab in tab.chatSessionId.map(sideSessions.contains) != true }
   }
 
+  /// Whether the repo's pull requests have checks to show; asked once per page, again after a lost answer.
+  private(set) var hasChecks = false
+  private var checksRead: Task<Void, Never>?
+
+  private func readHasChecks() {
+    guard checksRead == nil, session.connectionState == .connected, worktreeId != Worktree.floatingId,
+      !worktreeId.hasPrefix("folder:"), session.worktree(id: worktreeId)?.isFolderWorkspace != true
+    else { return }
+    checksRead = Task { [weak self, api = session.api, worktreeId] in
+      let has = await api.hasReviewPage(worktreeId: worktreeId)
+      self?.hasChecks = has == true
+      if has == nil, self?.session.connectionState != .connected { self?.checksRead = nil }
+    }
+  }
+
+  private(set) lazy var marks: TabMarks = {
+    let marks = TabMarks()
+    marks.onLoad = { [weak self] in self?.updateStrip() }
+    return marks
+  }()
+
   private func updateStrip() {
+    readHasChecks()
     let listed = listedTabs
     let now = Date().timeIntervalSince1970 * 1000
     strip.show(
       tabs: listed, shownId: shownTabId, agentState: shownState(session.worktree(id: worktreeId)),
-      states: listed.reduce(into: [:]) { $0[$1.id] = $1.state(now: now) }, homeId: homeTabId)
+      states: listed.reduce(into: [:]) { $0[$1.id] = $1.state(now: now) }, homeId: homeTabId, marks: tabMarks)
     updateTabsButton(listed, now: now)
     tabsSheet?.reload()
     let shown = listed.first { $0.id == shownTabId }
@@ -636,6 +661,7 @@ final class SessionViewController: UIViewController, DetailPage {
           chat.onSignInAccount = { [weak self] agent in self?.signInAccount(agent) }
         }
         chat.onOpenChat = { [weak self] sessionId in self?.openChat(sessionId) }
+        chat.onOpenSender = { [weak self] sender, messageIds in self?.openSender(sender, messageIds: messageIds) }
         chat.links.openWeb = { [weak self] in self?.openLink($0, at: $1, $2) }
         chat.onOpenBotPage = { [weak self] botId, page in self?.openBotPage(botId, page) }
         chat.onGoogleSignIn = { [weak self] run in self?.signInToGoogle(run) }
@@ -722,6 +748,8 @@ final class SessionViewController: UIViewController, DetailPage {
       current.removeFromParent()
     }
     addChild(next)
+    // A chat has a text size of its own (Settings › Chat), and its answers are drawn in it.
+    if next is ChatViewController { next.traitOverrides.preferredContentSizeCategory = .large }
     content.addSubview(next.view)
     next.view.translatesAutoresizingMaskIntoConstraints = false
     let chat = (next as? ChatViewController)?.edgeScrollView
@@ -980,6 +1008,11 @@ final class SessionViewController: UIViewController, DetailPage {
       FolderSourceControlViewController.page(session: session, worktreeId: worktreeId), animated: true)
   }
 
+  func openChecks() {
+    navigationController?.pushViewController(
+      SourceControlViewController(session: session, worktreeId: worktreeId, showsPullRequest: true), animated: true)
+  }
+
   func openFiles() {
     navigationController?.pushViewController(FileExplorerViewController(session: session, worktreeId: worktreeId), animated: true)
   }
@@ -1002,18 +1035,49 @@ final class SessionViewController: UIViewController, DetailPage {
       pick(tab)
       return
     }
-    Task {
-      switch await session.api.revealChat(sessionId) {
-      case .shown(let workspaceId) where workspaceId == worktreeId:
-        revealedSessionId = sessionId
-        focus(sessionId: sessionId, paneKey: nil)
-      case .shown(let workspaceId):
-        navigationController?.pushViewController(
-          SessionViewController(session: session, worktreeId: workspaceId, sessionId: sessionId), animated: true)
-      case .refused(let reason):
-        let agent = session.worktrees.lazy.flatMap(\.agents).first { $0.orcaSessionId == sessionId }?.agentType
-        tell(ChatRefusalWords.text(reason, agent: agent))
-      }
+    open(agent: session.worktrees.lazy.flatMap(\.agents).first { $0.orcaSessionId == sessionId }?.agentType) { api in
+      try await api.openChat(sessionId)
+    }
+  }
+
+  /// Whoever sent a message between agents: its chat, its terminal, or the group it answers in.
+  func openSender(_ sender: AgentMail.Sender, messageIds: [String]) {
+    if let tab = sender.sessionId.flatMap({ tabs.agentTab(sessionId: $0, paneKey: nil) }) {
+      pick(tab)
+      return
+    }
+    open(agent: sender.shownName) { api in try await api.openSender(sender, messageIds: messageIds) }
+  }
+
+  private func open(agent: String?, _ find: @escaping (HostAPI) async throws -> ChatPlace) {
+    guard openTask == nil else { return }
+    openTask = Task {
+      defer { openTask = nil }
+      do {
+        let place = try await find(session.api)
+        // Left while the host looked: the page the user is on now stays.
+        guard navigationController?.topViewController === self else { return }
+        switch place {
+        case .chat(let workspaceId, let sessionId) where workspaceId == worktreeId:
+          revealedSessionId = sessionId
+          focus(sessionId: sessionId, paneKey: nil)
+        case .terminal(let workspaceId, let paneKey) where workspaceId == worktreeId:
+          focus(sessionId: nil, paneKey: paneKey)
+        case .chat(let workspaceId, let sessionId):
+          navigationController?.pushViewController(
+            SessionViewController(session: session, worktreeId: workspaceId, sessionId: sessionId), animated: true)
+        case .terminal(let workspaceId, let paneKey):
+          navigationController?.pushViewController(
+            SessionViewController(session: session, worktreeId: workspaceId, paneKey: paneKey), animated: true)
+        case .room(let group, let threadId):
+          navigationController?.pushViewController(
+            BotGroupViewController(session: session, group: group, threadId: threadId), animated: true)
+        }
+      } catch let failure as ChatOpenFailure {
+        guard navigationController?.topViewController === self else { return }
+        if failure.reason == .unsupported { return HostUpdateNotice.toast(session, from: self) }
+        tell(ChatOpenWords.text(failure, agent: agent))
+      } catch {}
     }
   }
 
@@ -1056,7 +1120,7 @@ final class SessionViewController: UIViewController, DetailPage {
     apply(hostTabs, cached: !tabsLoaded)
     guard focusSessionId != nil, tabs.agentTab(sessionId: sessionId, paneKey: nil) == nil else { return }
     let api = session.api
-    run { _ = try await api.revealChat(sessionId: sessionId) }
+    run { try await api.revealChat(sessionId) }
   }
 
   /// Starts the bot's Home Chat if it has none, and shows it unless another tab was picked meanwhile.
@@ -1213,8 +1277,10 @@ final class SessionViewController: UIViewController, DetailPage {
 
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-    PushCenter.viewing = (hostKey: session.host.id.uuidString, worktreeId: worktreeId, executionHost: nil)
+    PushCenter.viewing = (
+      hostKey: (session.computer ?? session).host.id.uuidString, worktreeId: worktreeId, executionHost: session.server?.id)
     Self.visible = self
+    setBackSwipe(navigationItem.backAction == nil)
     PiPCenter.shared.attachTranscript(to: view) { [weak self] in self?.pipFrame() }
     watchTitleSwipes(true)
     markShownRead()
@@ -1250,8 +1316,59 @@ final class SessionViewController: UIViewController, DetailPage {
     return nil
   }
 
+  // MARK: Leaving with an unsaved note
+
+  private func guardUnsavedNote() {
+    let name = (current as? FilePreviewViewController)?.unsavedName
+    guard (name != nil) != (navigationItem.backAction != nil) else { return }
+    navigationItem.backAction = name == nil ? nil : UIAction { [weak self] _ in self?.askAboutUnsavedNote() }
+    if viewIfLoaded?.window != nil { setBackSwipe(name == nil) }
+  }
+
+  /// A swipe back would leave without asking.
+  private func setBackSwipe(_ enabled: Bool) {
+    navigationController?.interactivePopGestureRecognizer?.isEnabled = enabled
+    navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = enabled
+  }
+
+  /// MobileSessionLeaveDraftsSheet.tsx; one note, as only the tab on screen holds unsaved text here.
+  private func askAboutUnsavedNote() {
+    guard let note = current as? FilePreviewViewController, let name = note.unsavedName else {
+      navigationController?.popViewController(animated: true)
+      return
+    }
+    let alert = UIAlertController(
+      title: String(format: String(localized: "session.sheets.saveChangesTo", defaultValue: "Save changes to %1$@?"), name),
+      message: String(localized: "session.sheets.editsOnPhone", defaultValue: "Your edits are only on this phone."),
+      preferredStyle: .alert)
+    let save = UIAlertAction(title: String(localized: "common.save", defaultValue: "Save"), style: .default) { [weak self] _ in
+      Task {
+        let saved = await note.saveBeforeLeaving()
+        guard let self, self.navigationController?.topViewController === self else { return }
+        guard saved else {
+          Toast.shared.show(
+            String(format: String(localized: "session.useMarkdownActions.saveNoteFailed", defaultValue: "Couldn't save %1$@"), name),
+            kind: .error)
+          return
+        }
+        self.navigationController?.popViewController(animated: true)
+      }
+    }
+    alert.addAction(save)
+    alert.addAction(
+      UIAlertAction(title: String(localized: "session.sheets.dontSave", defaultValue: "Don’t save"), style: .destructive) {
+        [weak self] _ in
+        note.dropUnsaved()
+        self?.navigationController?.popViewController(animated: true)
+      })
+    alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
+    alert.preferredAction = save
+    present(alert, animated: true)
+  }
+
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
+    setBackSwipe(true)
     workspaceVisible = false
     updateNavigationAppearance()
     if PushCenter.viewing?.worktreeId == worktreeId { PushCenter.viewing = nil }

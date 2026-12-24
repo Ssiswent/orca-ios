@@ -44,24 +44,22 @@ final class AgentHistoryActions {
   /// The session's chat comes back as a tab; one that isn't a chat continues in a new terminal.
   func resume(_ item: AgentHistorySession, from presenter: UIViewController) {
     run(item, from: presenter) { [self] in
-      if item.isGroupMember, let sessionId = item.structuredSessionId {
-        guard let room = try await session.api.groupRoom(ofSession: sessionId) else {
-          throw Refusal(Self.message(.gone, agent: item.agentLabel))
-        }
-        guard presenter.viewIfLoaded?.window != nil else { return }
-        presenter.navigationController?.pushViewController(
-          BotGroupViewController(session: session, group: room.group, threadId: room.threadId), animated: true)
-        return
-      }
       if let sessionId = item.structuredSessionId {
         do {
-          let chat = try await session.api.revealChat(sessionId: sessionId)
-          open(AgentPlace(worktreeId: chat.worktreeId, sessionId: chat.sessionId), from: presenter)
+          switch try await session.api.openChat(sessionId) {
+          case .chat(let worktreeId, let sessionId): open(AgentPlace(worktreeId: worktreeId, sessionId: sessionId), from: presenter)
+          case .terminal(let worktreeId, let paneKey): open(AgentPlace(worktreeId: worktreeId, paneKey: paneKey), from: presenter)
+          case .room(let group, let threadId):
+            guard presenter.viewIfLoaded?.window != nil else { return }
+            presenter.navigationController?.pushViewController(
+              BotGroupViewController(session: session, group: group, threadId: threadId), animated: true)
+          }
           return
-        } catch ReopenChatFailure.unsupported where !item.sessionId.isEmpty && !item.resumeCommand.isEmpty {
-          // Nothing opened on the host: the terminal can still take it.
-        } catch let failure as ReopenChatFailure {
-          throw Refusal(Self.message(failure, agent: item.agentLabel))
+        } catch let error as ChatOpenFailure {
+          // Nothing opened on the host: the terminal can still take it, unless it answers in a group.
+          let terminalTakesIt =
+            error.reason == .unsupported && !item.isGroupMember && !item.sessionId.isEmpty && !item.resumeCommand.isEmpty
+          guard terminalTakesIt else { throw Refusal(ChatOpenWords.text(error, agent: item.agent)) }
         }
       }
       guard !item.sessionId.isEmpty else {
@@ -257,28 +255,6 @@ final class AgentHistoryActions {
       return text.isEmpty
         ? String(localized: "session.agentLaunch.startFailed", defaultValue: "Couldn't start the agent.") : text
     }
-  }
-
-  private static func message(_ failure: ReopenChatFailure, agent: String) -> String {
-    let format =
-      switch failure {
-      case .gone:
-        String(
-          localized: "session.structuredOpen.gone",
-          defaultValue: "%1$@'s chat is no longer on this host, so it cannot be reopened here.")
-      case .worktreeRemoved: String(localized: "session.structuredOpen.worktreeDeleted", defaultValue: "The worktree was deleted.")
-      case .folderRemoved:
-        String(localized: "session.structuredOpen.folderWorkspaceRemoved", defaultValue: "The folder workspace was removed.")
-      case .projectRemoved:
-        String(localized: "session.structuredOpen.projectRemoved", defaultValue: "The project was removed from Orca.")
-      case .unsupported:
-        String(
-          localized: "session.structuredOpen.unsupported", defaultValue: "%1$@'s chat can't be reopened until Orca is updated.")
-      case .unreachable:
-        String(
-          localized: "session.structuredOpen.unreachable", defaultValue: "%1$@'s chat is not available yet. Retry in a moment.")
-      }
-    return String(format: format, agent)
   }
 
   /// The host answers a refused resume with a bare code.

@@ -92,6 +92,16 @@ public struct MarkdownTabDocument: Sendable, Equatable {
 }
 
 public enum FilePaths {
+  /// Never listed, as on the desktop (explorer/file-tree.ts).
+  public static let hiddenNames: Set = [".git", "node_modules"]
+
+  /// The one folder a listing holds, so the two can share a row. A link is left alone: it may lead back here.
+  public static func onlyFolder(in entries: [FileDirEntry], hasMore: Bool) -> String? {
+    let shown = entries.filter { !hiddenNames.contains($0.name) }
+    guard !hasMore, shown.count == 1, let only = shown.first, only.isDirectory, !only.isSymlink else { return nil }
+    return only.name
+  }
+
   public static func parent(_ path: String) -> String {
     path.lastIndex(of: "/").map { String(path[..<$0]) } ?? ""
   }

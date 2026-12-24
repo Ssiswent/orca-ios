@@ -122,20 +122,28 @@ public enum ClientCapability {
     "bots.persistent-needs-you.v1",
     "items.wait-ended.v1",
     "bots.chat-tree-connector-origins.v1",
+    "mobile.relay-host-rows-changed-event.v1",
   ]
 }
 
 /// The application-level calls, typed. One per paired host, over its connection.
 /// See `docs/protocol/rpc-surface.md` for the wire shapes.
 public struct HostAPI: Sendable {
-  public let connection: OrcaConnection
+  public let connection: HostLink
   /// Names the phone as a terminal viewer and input driver: this install's id, or the id the host gave
   /// this device when it signs in with its own key, by which the host names that socket.
   public let clientId: String
+  /// Where answers worth showing again are kept; nil keeps none.
+  public let answers: HostAnswers?
 
-  public init(connection: OrcaConnection, clientId: String) {
-    self.connection = connection
+  public init(connection: OrcaConnection, clientId: String, answers: HostAnswers? = nil) {
+    self.init(link: HostLink(connection), clientId: clientId, answers: answers)
+  }
+
+  init(link: HostLink, clientId: String, answers: HostAnswers?) {
+    connection = link
     self.clientId = clientId
+    self.answers = answers
   }
 
   var client: JSONValue {
@@ -241,28 +249,6 @@ public struct HostAPI: Sendable {
   public func detectAgents(worktreeId: String) async throws -> [String] {
     let reply = try await connection.request("preflight.detectAgents", ["worktreeId": .string(worktreeId)], timeout: .seconds(30))
     return Self.agentIds(reply)
-  }
-
-  public enum ChatReveal: Sendable, Equatable {
-    case shown(workspaceId: String)
-    /// `gone`, `unknown`, `unsupported` or `unreachable`.
-    case refused(String)
-  }
-
-  /// Brings a chat with no tab back as one, wherever on this host it lives (`agentSession.reveal`).
-  public func revealChat(_ sessionId: String) async -> ChatReveal {
-    do {
-      let reply = try await connection.request(
-        "agentSession.reveal", ["sessionId": .string(sessionId), "navigation": "caller"], timeout: .seconds(15))
-      if reply["ok"]?.boolValue == true, let workspace = reply["workspaceId"]?.stringValue { return .shown(workspaceId: workspace) }
-      let code = reply["refusal"]?["code"]?.stringValue ?? ""
-      let reason = ["agent_session_identity_required": "gone", "structured_agent_session_unsupported": "unsupported"][code]
-      return .refused(reason ?? "unknown")
-    } catch let error as RPCError where ["method_not_found", "forbidden", "invalid_argument"].contains(error.code) {
-      return .refused("unsupported")
-    } catch {
-      return .refused("unreachable")
-    }
   }
 
   /// A new Markdown note opened as a tab, as the official New tab sheet makes one: `untitled.md`, or the first

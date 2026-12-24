@@ -13,6 +13,8 @@ if (!mobileDir) {
 }
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..')
 const LOCALES = { en: 'en', zh: 'zh-Hans', 'zh-Hant': 'zh-Hant' }
+// Only what the official catalogs translate. A key they lack shows its English, and nothing is reported.
+const OFFICIAL_ONLY = ['de', 'es', 'fr', 'ja', 'ko', 'pt', 'ru', 'tr']
 const PLURAL = /_(zero|one|two|few|many|other)$/
 
 function flatten(object, prefix = '', out = {}) {
@@ -31,10 +33,11 @@ function files(dir, extensions) {
 }
 
 const extra = JSON.parse(readFileSync(path.join(root, 'scripts/strings-extra.json'), 'utf8'))
+const officialTexts = (file) => flatten(JSON.parse(readFileSync(path.join(mobileDir, 'src/i18n/locales', `${file}.json`), 'utf8')))
 const catalogs = {}
 for (const [file, locale] of Object.entries(LOCALES)) {
   const { overrides = {}, ...own } = extra[file] ?? {}
-  const official = flatten(JSON.parse(readFileSync(path.join(mobileDir, 'src/i18n/locales', `${file}.json`), 'utf8')))
+  const official = officialTexts(file)
   catalogs[locale] = { ...flatten(own), ...official, ...flatten(overrides) }
   if (locale === 'zh-Hans') for (const [key, text] of Object.entries(catalogs[locale])) catalogs[locale][key] = named(text)
 }
@@ -76,9 +79,15 @@ function toFormat(text, order) {
 const out = path.join(root, 'App/Resources/Localizable.xcstrings')
 const catalog = JSON.parse(readFileSync(out, 'utf8'))
 const used = new Set()
-for (const dir of ['App', 'Shared', 'Widgets']) {
+// Keys and key prefixes looked up by hand (Bundle.localizedString), and anything else that reads like one.
+const literals = new Set()
+const prefixes = new Set()
+for (const dir of ['App', 'Shared', 'Widgets', 'packages/OrcaCore/Sources']) {
   for (const file of files(path.join(root, dir), /\.swift$/)) {
-    for (const [, key] of readFileSync(file, 'utf8').matchAll(/localized:\s*"([a-zA-Z][\w]*(?:\.[\w-]+)+)"/g)) used.add(key)
+    const source = readFileSync(file, 'utf8')
+    for (const [, key] of source.matchAll(/localized:\s*"([a-zA-Z][\w]*(?:\.[\w-]+)+)"/g)) used.add(key)
+    for (const [, key] of source.matchAll(/"([a-zA-Z]\w*(?:\.[\w-]+)+)"/g)) literals.add(key)
+    for (const [, prefix] of source.matchAll(/"([a-zA-Z]\w*(?:\.[\w-]+)*\.)\\\(/g)) prefixes.add(prefix)
   }
 }
 // Host sentences are matched against these whole groups at run time (App/Session/HostText.swift), not named one by one.
@@ -86,6 +95,28 @@ const GROUPS = ['session.failure.', 'hostCopy.', 'chat.restartNote.', 'chat.host
 for (const key of Object.keys(catalogs.en)) {
   if (GROUPS.some((group) => key.startsWith(group))) used.add(key.replace(PLURAL, ''))
 }
+// One key's translations, their placeholders numbered as the English orders them.
+function localized(key, english, byLocale) {
+  const order = []
+  toFormat(english, order)
+  const localizations = {}
+  for (const [locale, texts] of Object.entries(byLocale)) {
+    const unit = (value) => ({ stringUnit: { state: 'translated', value: toFormat(value, [...order]) } })
+    if (texts[key] !== undefined && texts[`${key}_other`] === undefined) {
+      localizations[locale] = unit(texts[key])
+      continue
+    }
+    const forms = Object.keys(texts).filter((form) => form.replace(PLURAL, '') === key && PLURAL.test(form))
+    if (forms.length === 0) continue
+    const plural = Object.fromEntries(forms.map((form) => [PLURAL.exec(form)[1], unit(texts[form])]))
+    const values = Object.values(plural).map((form) => form.stringUnit.value)
+    localizations[locale] =
+      values.length === 1 || values.some((value) => !/%\d+\$lld/.test(value))
+        ? (plural.other ?? Object.values(plural)[0]) : { variations: { plural } }
+  }
+  return localizations
+}
+
 // --refresh takes the official app's words of today for the keys already there.
 const refresh = flag === '--refresh'
 const missing = []
@@ -103,23 +134,7 @@ for (const key of [...used].sort()) {
     if (!known) missing.push(key)
     continue
   }
-  const order = []
-  toFormat(english, order)
-  const localizations = {}
-  for (const [locale, texts] of Object.entries(catalogs)) {
-    const unit = (value) => ({ stringUnit: { state: 'translated', value: toFormat(value, [...order]) } })
-    if (texts[key] !== undefined && texts[`${key}_other`] === undefined) {
-      localizations[locale] = unit(texts[key])
-      continue
-    }
-    const forms = Object.keys(texts).filter((form) => form.replace(PLURAL, '') === key && PLURAL.test(form))
-    if (forms.length === 0) continue
-    const plural = Object.fromEntries(forms.map((form) => [PLURAL.exec(form)[1], unit(texts[form])]))
-    const values = Object.values(plural).map((form) => form.stringUnit.value)
-    localizations[locale] =
-      values.length === 1 || values.some((value) => !/%\d+\$lld/.test(value))
-        ? (plural.other ?? Object.values(plural)[0]) : { variations: { plural } }
-  }
+  const localizations = localized(key, english, catalogs)
   for (const locale of Object.keys(catalogs)) if (!localizations[locale] && !filled(locale)) missing.push(`${key} (${locale})`)
   if (known) {
     const stale = (locale) => refresh && JSON.stringify(known.localizations?.[locale]) !== JSON.stringify(localizations[locale])
@@ -133,9 +148,31 @@ for (const key of [...used].sort()) {
   catalog.strings[key] = { extractionState: 'manual', localizations }
   added += 1
 }
+
+// The other languages follow the English this app shows: a translation of a different sentence, one naming a value the
+// code does not pass, would crash or mislead, so that key stays English.
+const others = Object.fromEntries(OFFICIAL_ONLY.map((locale) => [locale, officialTexts(locale)]))
+const values = (localization) =>
+  localization?.variations ? Object.values(localization.variations.plural).map((form) => form.stringUnit.value) : [localization?.stringUnit?.value ?? '']
+const placeholders = (localization) => new Set(values(localization).flatMap((value) => value.match(/%\d+\$(?:@|lld)/g) ?? []))
+let translated = 0
+for (const [key, entry] of Object.entries(catalog.strings)) {
+  if (!used.has(key) && !literals.has(key) && ![...prefixes].some((prefix) => key.startsWith(prefix))) continue
+  if (OFFICIAL_ONLY.every((locale) => entry.localizations?.[locale])) continue
+  const english = catalogs.en[key] ?? catalogs.en[`${key}_other`]
+  if (english === undefined) continue
+  const { en, ...found } = localized(key, english, { en: catalogs.en, ...others })
+  const passed = placeholders(entry.localizations?.en)
+  if (placeholders(en).size !== passed.size || [...placeholders(en)].some((one) => !passed.has(one))) continue
+  for (const [locale, localization] of Object.entries(found)) {
+    if (entry.localizations[locale] || [...placeholders(localization)].some((one) => !passed.has(one))) continue
+    entry.localizations[locale] = localization
+    translated += 1
+  }
+}
 catalog.strings = Object.fromEntries(Object.entries(catalog.strings).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
 writeFileSync(out, JSON.stringify(catalog, null, 2) + '\n')
-console.log(`added ${added} keys`)
+console.log(`added ${added} keys, ${translated} translations in other languages`)
 if (missing.length) {
   console.error(`no text for:\n  ${missing.join('\n  ')}`)
   process.exitCode = 1

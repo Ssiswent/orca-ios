@@ -42,7 +42,7 @@ public final class HostDictation {
   public var onLimit: (() -> Void)?
   public var onFailure: ((DictationFailure) -> Void)?
 
-  private let connection: OrcaConnection
+  private let connection: HostLink
   private let worktreeId: String?
   private let id = UUID().uuidString.lowercased()
   private var pending = Data()

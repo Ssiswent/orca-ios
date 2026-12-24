@@ -9,6 +9,7 @@ final class HostViewController: UIViewController {
     case project(String)
     /// A lane that isn't a project: `pinned`, `all`, `status:<id>`, `pr:<state>` or `project-group:<id>`.
     case lane(String)
+    case servers
   }
 
   private enum Item: Hashable {
@@ -16,6 +17,7 @@ final class HostViewController: UIViewController {
     case worktree(String)
     /// The quiet workspaces a section folds away.
     case more(Section)
+    case server(String)
   }
 
   private let session: HostSession
@@ -29,6 +31,8 @@ final class HostViewController: UIViewController {
   private var placements: [String: WorkspacePlan.Row] = [:]
   private var planned: [Section: WorkspacePlan.Section] = [:]
   private var query = ""
+  private var serversFolded = false
+  private lazy var refreshLine = RefreshLine(over: view)
   private var workspaceView: WorkspaceView { session.workspaceView }
   private var create: UIBarButtonItem!
   private var filter: UIBarButtonItem!
@@ -45,6 +49,7 @@ final class HostViewController: UIViewController {
 
   override func viewDidLoad() {
     super.viewDidLoad()
+    session.connect()
     view.backgroundColor = Palette.bgBase
     navigationItem.largeTitleDisplayMode = .always
     navigationItem.rightBarButtonItem = UIBarButtonItem(
@@ -123,6 +128,8 @@ final class HostViewController: UIViewController {
     super.updateProperties()
     title = session.name
     let status = HostConnectionPresentation(session)
+    // Rows from last time, while the desktop is being asked for its own.
+    refreshLine.set(status.connected && !session.hasLiveWorktrees && !session.worktrees.isEmpty && session.loadError == nil)
     let subtitle = NSMutableAttributedString(
       string: "● ", attributes: [.foregroundColor: status.dot, .font: UIFont.systemFont(ofSize: 11)])
     let line: String
@@ -228,7 +235,15 @@ final class HostViewController: UIViewController {
         snapshot.appendItems([.more(id)], toSection: id)
       }
     }
-    showState(rows: visibleWorktrees.count + (botRows?.count ?? 0), sections: plan.sections.count + (botRows?.count ?? 0))
+    let servers = HostServers.shown(session).filter { query.isEmpty || $0.label.range(of: query, options: Self.searchOptions) != nil }
+    // Until the desktop's own list is there, a page stands in for it.
+    let listsServers = !servers.isEmpty && (session.hasLiveWorktrees || !session.worktrees.isEmpty)
+    if listsServers {
+      snapshot.appendSections([.servers])
+      if !serversFolded { snapshot.appendItems(servers.map { .server($0.id) }, toSection: .servers) }
+    }
+    let others = (botRows?.count ?? 0) + (listsServers ? servers.count : 0)
+    showState(rows: visibleWorktrees.count + others, sections: plan.sections.count + others)
     snapshot.reconfigureItems(snapshot.itemIdentifiers)
     dataSource.apply(snapshot, animatingDifferences: view.window != nil) { [weak self] in self?.refreshHeaders() }
   }
@@ -240,6 +255,11 @@ final class HostViewController: UIViewController {
     if let wall {
       collection.isHidden = true
       contentUnavailableConfiguration = wall
+      return
+    }
+    if let notice = HostServers.notice(session) {
+      collection.isHidden = false
+      contentUnavailableConfiguration = notice
       return
     }
     let state = WorkspaceListState.select(
@@ -355,7 +375,7 @@ final class HostViewController: UIViewController {
         let rows = self?.collection.numberOfItems(inSection: indexPath.section) ?? 0
         // No line under a section's last row, as the official list.
         let last = indexPath.item == rows - 1
-        configuration.bottomSeparatorVisibility = section == .bots || last ? .hidden : .visible
+        configuration.bottomSeparatorVisibility = section == .bots || section == .servers || last ? .hidden : .visible
         configuration.topSeparatorVisibility = .hidden
         return configuration
       }
@@ -404,11 +424,24 @@ final class HostViewController: UIViewController {
       background.backgroundColor = Palette.bgBase
       cell.backgroundConfiguration = background
     }
+    let serverCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [weak self] cell, _, id in
+      guard let self, let server = self.session.servers.first(where: { $0.id == id }) else { return }
+      cell.contentConfiguration = HostServers.row(server, on: self.session)
+      var background = UIBackgroundConfiguration.listCell()
+      background.backgroundColor = Palette.bgBase
+      cell.backgroundConfiguration = background
+    }
     let configureHeader = { [weak self] (header: WorkspaceSectionHeader, indexPath: IndexPath) in
       guard let self, let section = self.dataSource.sectionIdentifier(for: indexPath.section) else { return }
       switch section {
       case .bots:
         header.configureBots(self.bots.summary, add: self.bots.addMenu()) { [weak self] in self?.bots.toggleSection() }
+      case .servers:
+        header.configure(title: String(localized: "orcaios.host.servers", defaultValue: "Servers"), collapsed: self.serversFolded) {
+          [weak self] in
+          self?.serversFolded.toggle()
+          self?.applySnapshot()
+        }
       case .project(let repoId):
         let name = self.session.repo(id: repoId)?.displayName ?? self.session.worktrees.first { $0.repoId == repoId }?.repo ?? repoId
         header.configure(
@@ -442,6 +475,7 @@ final class HostViewController: UIViewController {
       case .bots(let row): collection.dequeueConfiguredReusableCell(using: botCell, for: indexPath, item: row)
       case .worktree(let id): collection.dequeueConfiguredReusableCell(using: worktreeCell, for: indexPath, item: id)
       case .more(let section): collection.dequeueConfiguredReusableCell(using: moreCell, for: indexPath, item: section)
+      case .server(let id): collection.dequeueConfiguredReusableCell(using: serverCell, for: indexPath, item: id)
       }
     }
     dataSource.supplementaryViewProvider = { collection, _, indexPath in
@@ -467,6 +501,7 @@ final class HostViewController: UIViewController {
   private static func foldKey(_ section: Section) -> String {
     switch section {
     case .bots: "bots"
+    case .servers: "servers"
     case .project(let id): "repo:\(id)"
     case .lane(let key): WorkspacePlan.foldKey(key)
     }
@@ -536,7 +571,10 @@ final class HostViewController: UIViewController {
         needsConnection: false
       ) { $0.push(NetworkDiagnosticsViewController(session: $0.session)) },
     ]
-    var groups = [UIMenu(options: .displayInline, children: navigation), UIMenu(options: .displayInline, children: host)]
+    var groups = [UIMenu(options: .displayInline, children: navigation)]
+    // A server has no saved pairing to edit or hang up on; its desktop has.
+    guard session.server == nil else { return UIMenu(children: groups) }
+    groups.append(UIMenu(options: .displayInline, children: host))
     // The official header offers Reconnect beside the status line during an outage; the bar's subtitle can't hold a button.
     var link: [UIMenuElement] = []
     if !connected, session.connectionState != .authFailed {
@@ -624,6 +662,8 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
     case .more(let section):
       if unfoldedSections.remove(section) == nil { unfoldedSections.insert(section) }
       applySnapshot()
+    case .server(let id):
+      if let server = session.session(forServer: id) { push(HostViewController(session: server)) }
     default:
       break
     }
@@ -631,7 +671,7 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
 
   func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
     switch dataSource.itemIdentifier(for: indexPath) {
-    case .worktree, .more: return true
+    case .worktree, .more, .server: return true
     case .bots(let row): return bots.takesTap(row)
     default: return false
     }
@@ -644,7 +684,7 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
     let id: String
     switch item {
     case .worktree(let worktree): id = worktree
-    case .more: return nil
+    case .more, .server: return nil
     case .bots(let row):
       if let menu = bots.menu(row) {
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in menu }

@@ -124,14 +124,6 @@ extension CharacterSet {
     charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
 }
 
-public enum ReopenChatFailure: Error, Sendable, Equatable {
-  /// Nothing happened on the host, so the conversation may still be resumed in a terminal.
-  case unsupported
-  case gone, unreachable
-  /// Its workspace is gone, or the whole project with it.
-  case worktreeRemoved, folderRemoved, projectRemoved
-}
-
 extension HostAPI {
   /// Asks the host to write a new agent's first prompt from a past session (`aiVault.prepareSessionHandoffPrompt`).
   /// Nil when the session has nothing to hand off.
@@ -172,40 +164,6 @@ extension HostAPI {
       }
     }
     return nil
-  }
-
-  /// Brings a chat back as a tab, wherever it is on the host (`agentSession.reveal`). `link` is the thread a bot
-  /// link named, which the host checks still leads to this chat.
-  public func revealChat(sessionId: String, link: JSONValue? = nil) async throws -> (worktreeId: String, sessionId: String) {
-    let failure = { (code: String?, details: JSONValue?) -> ReopenChatFailure in
-      switch code {
-      case "invalid_argument", "method_not_found", "forbidden", "structured_agent_session_unsupported",
-        "runtime_compat_block":
-        .unsupported
-      case "agent_session_workspace_removed":
-        switch details?["workspaceKind"]?.stringValue {
-        case "project": .projectRemoved
-        case "folder": .folderRemoved
-        default: .worktreeRemoved
-        }
-      case "agent_session_identity_required": .gone
-      default: .unreachable
-      }
-    }
-    let reply: JSONValue
-    do {
-      var params: [String: JSONValue] = ["sessionId": .string(sessionId), "navigation": "caller"]
-      if let link { params["botLinkTarget"] = link }
-      reply = try await connection.request("agentSession.reveal", .object(params), timeout: .seconds(15))
-    } catch let error as RPCError {
-      throw failure(error.code, error.data)
-    } catch is ConnectionError {
-      throw ReopenChatFailure.unreachable
-    }
-    guard reply["ok"]?.boolValue == true, let worktreeId = reply["workspaceId"]?.stringValue else {
-      throw failure(reply["refusal"]?["code"]?.stringValue, reply["refusal"]?["details"])
-    }
-    return (worktreeId, reply["sessionId"]?.stringValue ?? sessionId)
   }
 
   /// Continues a past session in a new terminal of `worktree` and returns the pane it runs in. The host is asked

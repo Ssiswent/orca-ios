@@ -121,16 +121,17 @@ final class TerminalSettingsViewController: SettingsPageViewController {
     return hosts.map { host in
       let session = model.session(for: host.id)
       let name = session?.name ?? host.name
+      let glyph = HostsSettingsViewController.glyph(session?.machineKind)
       guard session?.connectionState == .connected else {
         return .value(
-          icon: .smartphone, title: name, value: String(localized: "app.terminalSettings.offline", defaultValue: "Offline"), enabled: false)
+          icon: glyph, title: name, value: String(localized: "app.terminalSettings.offline", defaultValue: "Offline"), enabled: false)
       }
       guard let saved = restoreMs[host.id] else {
-        return .value(icon: .smartphone, title: name, value: "…", enabled: false)
+        return .value(icon: glyph, title: name, value: "…", enabled: false)
       }
       let current = Self.nearestChoice(saved)
       return .menu(
-        icon: .smartphone, title: name, value: Self.summary(saved),
+        icon: glyph, title: name, value: Self.summary(saved),
         options: Self.restoreChoices.map { choice in
           Option(title: Self.label(choice), selected: choice == current) { [weak self] in
             self?.saveRestoreDelay(choice, for: host.id)

@@ -19,6 +19,14 @@
 		<string>en</string>
 		<string>zh-Hans</string>
 		<string>zh-Hant</string>
+		<string>de</string>
+		<string>es</string>
+		<string>fr</string>
+		<string>ja</string>
+		<string>ko</string>
+		<string>pt</string>
+		<string>ru</string>
+		<string>tr</string>
 	</array>
 	<key>CFBundleName</key>
 	<string>Orca iOS</string>

@@ -159,6 +159,8 @@ public actor OrcaConnection {
   private struct StreamEntry {
     let method: String
     var params: JSONValue?
+    /// Goes with every frame of this stream: the opening one, its replays and its release.
+    let envelope: [String: JSONValue]
     let release: StreamRelease
     let yield: @Sendable (InboundFrame) -> Void
     let finish: @Sendable (Error?) -> Void
@@ -746,23 +748,27 @@ public actor OrcaConnection {
   }
 
   /// As `request`, but fails at once without an open socket: for input that must not land late.
-  public func requestIfConnected(_ method: String, _ params: JSONValue? = nil, timeout: Duration? = nil) async throws -> JSONValue {
+  public func requestIfConnected(
+    _ method: String, _ params: JSONValue? = nil, timeout: Duration? = nil, envelope: [String: JSONValue] = [:]
+  ) async throws -> JSONValue {
     guard state == .connected else {
       throw ConnectionError.interrupted
     }
-    return try await perform(method, params, timeout: timeout ?? configuration.requestTimeout)
+    return try await perform(method, params, timeout: timeout ?? configuration.requestTimeout, envelope: envelope)
   }
 
   /// Opens a streaming request. Every reply to it is yielded until the host ends it or the consumer stops.
   /// The request is replayed after a reconnect, so a consumer sees a fresh opening reply then.
-  public func subscribe(_ method: String, _ params: JSONValue? = nil, release: StreamRelease = .none) -> RPCSubscription {
+  public func subscribe(
+    _ method: String, _ params: JSONValue? = nil, release: StreamRelease = .none, envelope: [String: JSONValue] = [:]
+  ) -> RPCSubscription {
     let id = nextRequestId()
     let (stream, continuation) = AsyncThrowingStream<JSONValue, Error>.makeStream()
     continuation.onTermination = { [weak self] _ in
       Task { await self?.dropStream(id) }
     }
     open(
-      id, method, params, release, receivesBinary: false,
+      id, method, params, envelope, release, receivesBinary: false,
       yield: { frame in
         if case .reply(let reply) = frame {
           continuation.yield(reply)
@@ -776,7 +782,8 @@ public actor OrcaConnection {
   /// With `replays` off a drop ends it with `ConnectionError.interrupted` after the last frame, for a consumer
   /// whose next request depends on how far it got. One opened while disconnected still goes out on connecting.
   public func subscribeWithBinary(
-    _ method: String, _ params: JSONValue? = nil, release: StreamRelease = .none, replays: Bool = true
+    _ method: String, _ params: JSONValue? = nil, release: StreamRelease = .none, replays: Bool = true,
+    envelope: [String: JSONValue] = [:]
   ) -> RPCBinarySubscription {
     let id = nextRequestId()
     let (stream, continuation) = AsyncThrowingStream<InboundFrame, Error>.makeStream()
@@ -784,14 +791,15 @@ public actor OrcaConnection {
       Task { await self?.dropStream(id) }
     }
     open(
-      id, method, params, release, receivesBinary: true, replays: replays,
+      id, method, params, envelope, release, receivesBinary: true, replays: replays,
       yield: { continuation.yield($0) },
       finish: { continuation.finish(throwing: $0) })
     return RPCBinarySubscription(requestId: id, frames: stream)
   }
 
   private func open(
-    _ id: String, _ method: String, _ params: JSONValue?, _ release: StreamRelease, receivesBinary: Bool, replays: Bool = true,
+    _ id: String, _ method: String, _ params: JSONValue?, _ envelope: [String: JSONValue], _ release: StreamRelease,
+    receivesBinary: Bool, replays: Bool = true,
     yield: @escaping @Sendable (InboundFrame) -> Void, finish: @escaping @Sendable (Error?) -> Void
   ) {
     if closed {
@@ -799,9 +807,10 @@ public actor OrcaConnection {
       return
     }
     streams[id] = StreamEntry(
-      method: method, params: params, release: release, yield: yield, finish: finish, receivesBinary: receivesBinary, replays: replays)
+      method: method, params: params, envelope: envelope, release: release, yield: yield, finish: finish,
+      receivesBinary: receivesBinary, replays: replays)
     if state == .connected {
-      streams[id]?.sent = write(frame(id: id, method: method, params: params))
+      streams[id]?.sent = write(frame(id: id, method: method, params: params, envelope: envelope))
     }
   }
 
@@ -822,8 +831,8 @@ public actor OrcaConnection {
 
   /// Fire-and-forget: queues a request whose reply nobody waits for. False when there is no open socket.
   @discardableResult
-  public func notify(_ method: String, _ params: JSONValue? = nil) -> Bool {
-    state == .connected && write(frame(id: nextRequestId(), method: method, params: params))
+  public func notify(_ method: String, _ params: JSONValue? = nil, envelope: [String: JSONValue] = [:]) -> Bool {
+    state == .connected && write(frame(id: nextRequestId(), method: method, params: params, envelope: envelope))
   }
 
   // MARK: Run loop
@@ -1241,6 +1250,7 @@ public actor OrcaConnection {
       relayHostId: transport == .relay ? relay?.relayHostId : nil)
     dialingPath = route.isRelay ? .relay : .direct
     let socket = dialer.dial(url)
+    session.precomputeSharedSecret()
     self.socket = socket
     dialStartedAt = clock.now
     let budget: DialBudget
@@ -1400,7 +1410,7 @@ public actor OrcaConnection {
     }
     connectWaiters.removeAll()
     for (id, entry) in streams where !entry.sent {
-      streams[id]?.sent = write(frame(id: id, method: entry.method, params: entry.params))
+      streams[id]?.sent = write(frame(id: id, method: entry.method, params: entry.params, envelope: entry.envelope))
     }
   }
 
@@ -1888,14 +1898,14 @@ public actor OrcaConnection {
         return
       }
       streams[id] = nil
-      _ = write(frame(id: nextRequestId(), method: method, params: ["subscriptionId": .string(subscriptionId)]))
+      _ = write(frame(id: nextRequestId(), method: method, params: ["subscriptionId": .string(subscriptionId)], envelope: entry.envelope))
     case .requestKeyed(let method, let afterFirstFrame, let params):
       if afterFirstFrame, !entry.answered {
         streams[id]?.cancelled = true
         return
       }
       streams[id] = nil
-      _ = write(frame(id: nextRequestId(), method: method, params: params(id)))
+      _ = write(frame(id: nextRequestId(), method: method, params: params(id), envelope: entry.envelope))
     }
   }
 

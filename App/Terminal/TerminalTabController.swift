@@ -4,13 +4,13 @@ import OrcaCore
 import SwiftUI
 import UIKit
 
-/// One terminal tab: the surface fills the tab down to its toolbar, a tap raises or lowers the keyboard, and the
+/// One terminal tab: the surface fills the tab down to its toolbar, a tap raises the keyboard, and the
 /// keys a phone lacks are on the toolbar. Ghostty draws and handles touch, keyboard and IME; the host owns the PTY.
 /// The emulator's grid is always the host PTY's grid: the phone asks for what fits above the keyboard, and
 /// frames the view to whatever the host confirms.
 final class TerminalTabController: UIViewController, WorkspaceContent, TerminalSurfaceGridResizeDelegate,
   TerminalSurfaceOpenURLHandlingDelegate, TerminalSurfaceClipboardConfirmationDelegate, TerminalSurfaceSearchDelegate,
-  TerminalSurfaceLifecycleDelegate, TerminalSurfaceScrollbarDelegate
+  TerminalSurfaceLifecycleDelegate, TerminalSurfaceScrollbarDelegate, TerminalSurfaceHoverLinkDelegate
 {
   let api: HostAPI
   let handle: String
@@ -89,6 +89,10 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
   private var colors: [String: String]?
   private var contrast: Double?
   private(set) var hostSettings = TerminalHostSettings()
+  /// Placeholders the programs drew, which typing replaces.
+  private(set) var dimText = TerminalDimText()
+  /// The link the emulator says is under the pointer.
+  var hoveredLink: String?
 
   /// Where a web link tapped in the output opens; the view is where it was.
   var onOpenLink: ((URL, UIView) -> Void)?
@@ -117,7 +121,7 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
       suppressesPixelOnlyResizes: true)
     terminal.delegate = self
     terminal.controller = ghostty
-    terminal.configuration = TerminalSurfaceOptions(backend: .inMemory(session), fontSize: fontSize)
+    terminal.configuration = surfaceOptions()
     // The toolbar carries the keys, whether or not the keyboard is up.
     terminal.inputAccessoryItems = []
     terminal.terminalColumns = { [weak self] in self?.hostGrid?.cols }
@@ -146,12 +150,30 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     updateBackground()
   }
 
-  /// The computer's own terminal preferences. A longer scrollback starts with the next terminal opened.
+  /// The computer's own terminal preferences.
   func adopt(_ settings: TerminalHostSettings) {
     guard settings != hostSettings else { return }
+    let resizesScrollback = settings.scrollbackRows != hostSettings.scrollbackRows
     hostSettings = settings
     applyAppearance()
+    guard resizesScrollback else { return }
+    // The engine sets its scrollback aside when it makes a surface, so a new one is made and the host asked for it all again.
+    terminal.configuration = surfaceOptions()
+    guard let model else { return }
+    resetEcho()
+    let isOpen = !isClosed
+    if isOpen { model.stop() }
+    model.forgetPosition()
+    if isOpen { model.start() }
   }
+
+  /// The variable reaches no program, there being none here; it is what tells the engine's view that this surface differs.
+  private func surfaceOptions() -> TerminalSurfaceOptions {
+    TerminalSurfaceOptions(
+      backend: .inMemory(session), fontSize: TerminalAppearance.fontSize, envVars: ["ORCA_SCROLLBACK": "\(hostSettings.scrollbackRows)"])
+  }
+
+  func terminalDidUpdateHoverLink(_ url: String?) { hoveredLink = url }
 
   var terminalPalette: (text: UIColor, ground: UIColor, cursor: UIColor) {
     let ground = TerminalAppearance.background(for: traitCollection, colors: colors)
@@ -314,6 +336,7 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
   }
 
   private var isClosed = false
+  private var lowering: Task<Void, Never>?
 
   /// Opened again after `close()`.
   private func resume() {
@@ -397,7 +420,10 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     snapshotDeadline?.cancel()
     session.discardPendingOutput()
     session.receiveReplay(Data("\u{1b}c\u{1b}[3J".utf8) + Data(snapshot))
+    dimText = TerminalDimText()
+    dimText.feed(snapshot)
     for chunk in heldOutput {
+      dimText.feed(chunk)
       session.receive(Data(chunk))
     }
     heldOutput = []
@@ -411,6 +437,7 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
       heldOutput.append(bytes)
     } else {
       session.receive(Data(bytes))
+      dimText.feed(bytes)
       checkEcho()
     }
   }
@@ -559,7 +586,17 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
 
   private func show(_ phase: TerminalSessionModel.Phase) {
     updateKeys()
-    if phase != .live { resetEcho() }
+    if phase != .live {
+      resetEcho()
+      // What is typed while the computer is away would not arrive. Reading the stream again takes a moment and is no such time.
+      lowering = lowering ?? Task { [weak self] in
+        guard (try? await Task.sleep(for: .seconds(1.5))) != nil else { return }
+        _ = self?.terminal.resignFirstResponder()
+      }
+    } else {
+      lowering?.cancel()
+      lowering = nil
+    }
     switch phase {
     case .connecting:
       overlay.show(.loading)

@@ -9,6 +9,14 @@ options:
     - en
     - zh-Hans
     - zh-Hant
+    - de
+    - es
+    - fr
+    - ja
+    - ko
+    - pt
+    - ru
+    - tr
 settings:
   base:
     SWIFT_VERSION: '5.0'
@@ -51,7 +59,7 @@ targets:
         CFBundleName: Orca iOS
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        CFBundleLocalizations: [en, zh-Hans, zh-Hant]
+        CFBundleLocalizations: [en, zh-Hans, zh-Hant, de, es, fr, ja, ko, pt, ru, tr]
         CADisableMinimumFrameDurationOnPhone: true
         UILaunchScreen:
           UIColorName: LaunchBackground

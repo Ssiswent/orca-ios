@@ -81,6 +81,7 @@ final class ChatViewController: UIViewController {
   var onNewChat: ((String, [OutgoingAttachment]) -> Void)?
   /// Another chat this one names, such as the one it was forked from.
   var onOpenChat: ((String) -> Void)?
+  var onOpenSender: ((AgentMail.Sender, _ messageIds: [String]) -> Void)?
   /// A file path tapped in the transcript, as written there.
   var onOpenPath: ((String) -> Void)?
   var onOpenItem: ((String) -> Void)?
