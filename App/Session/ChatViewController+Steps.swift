@@ -14,7 +14,7 @@ extension ChatViewController {
 
   private var stepLinks: ToolStepController.Links {
     .init(
-      openFile: onOpenPath.map { open in { path in open(path) } }, files: fileLinks,
+      openFile: onOpenPath == nil ? nil : { [weak self] in self?.openPath($0) }, files: fileLinks,
       openURL: { [weak self] url in self?.open(url) })
   }
 
@@ -22,14 +22,33 @@ extension ChatViewController {
     guard let call = projection.items[id]?.step else { return }
     let task = launchedTask(call)
     guard ToolStepController.hasDetail(call, task: task) else {
-      // A read with nothing else to say opens what it read.
-      if let path = call.line.filePath { onOpenPath?(path) }
+      // A read with nothing else to say opens what it read: a picture as the agent saw it, wherever the file is.
+      if let path = ChatProjection.imageReadPath(call), imageLoader != nil {
+        openImage(path, in: id)
+      } else if let path = call.line.filePath {
+        openPath(path)
+      }
       return
     }
     let model = self.model
     let load: (() async -> TranscriptItem.ToolCall?)? =
       model.isTerminalChat ? nil : { await model.fullItem(id)?.step }
     present(ToolStepController(call: call, task: task, load: load, links: stepLinks).inSheet(), animated: true)
+  }
+
+  /// A path tapped in the chat. A picture is read as the chat's own are: the computer hands those out, or a copy
+  /// it kept, where it wouldn't open the file itself (outside the workspace, or reached through a link).
+  func openPath(_ path: String) {
+    guard let loader = imageLoader, path.hasPrefix("/"), ChatProjection.isRaster(path) else {
+      onOpenPath?(path)
+      return
+    }
+    if loader.cached(path) != nil { return openImage(path) }
+    Task { [weak self] in
+      let image = await loader.image(path, again: true)
+      guard let self else { return }
+      if image != nil { self.openImage(path) } else { self.onOpenPath?(path) }
+    }
   }
 
   func openEdit(_ id: String, _ index: Int) {

@@ -1404,6 +1404,8 @@ final class ChatViewController: UIViewController {
         if message.role == "assistant" { add(Self.pictures(message.text), item.id) }
       }
     }
+    // One the chat doesn't list, such as a read still running: on its own.
+    if start == nil { all = imageSources([path]) }
     guard !all.isEmpty else { return }
     // A table opened on its own covers the chat.
     var top: UIViewController = self
@@ -1708,7 +1710,7 @@ final class ChatViewController: UIViewController {
           view.onFold = { [weak self] in self?.toggleFold(id) }
           view.onEarlier = { [weak self] in self?.openEarlier(message.asker, at: item.observedAt) }
           view.onOpenURL = { [weak self] url in self?.open(url) }
-          view.onOpenFile = { [weak self] path in self?.onOpenPath?(path) }
+          view.onOpenFile = { [weak self] path in self?.openPath(path) }
           view.moreActions = { [weak self] in self?.userActions(item, message) ?? [] }
           view.noticeActions = { [weak self] in self?.unpostedMenu(id, message.text) }
           view.onOpenImage = { [weak self] index in
@@ -1794,7 +1796,7 @@ final class ChatViewController: UIViewController {
       view.onOpenURL = { [weak self] url in self?.open(url) }
       view.onWhole = { [weak self] in self?.loadWhole(id) }
       view.moreActions = { [weak self] in self?.forkAction(id).map { [$0] } ?? [] }
-      view.onOpenPath = { [weak self] path in self?.onOpenPath?(path) }
+      view.onOpenPath = { [weak self] path in self?.openPath(path) }
       view.onQuote = { [weak self] text in self?.quote(text) }
     }
     let activity = registration(ActivityRowView.init) { [weak self] view, line, _ in
@@ -1808,7 +1810,7 @@ final class ChatViewController: UIViewController {
       guard let self, case .thoughtText(let id) = line, let item = self.projection.items[id], case .message(let message) = item.body else { return }
       view.onHeightChange = { [weak self] in self?.rowGrew() }
       view.onOpenURL = { [weak self] in self?.open($0) }
-      view.onOpenPath = { [weak self] in self?.onOpenPath?($0) }
+      view.onOpenPath = { [weak self] in self?.openPath($0) }
       view.links = self.fileLinks
       view.show(message.text, id: id, streaming: message.isStreaming, measuring: measuring, width: self.collection.bounds.width)
     }

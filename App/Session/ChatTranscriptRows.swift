@@ -660,11 +660,14 @@ struct ChatProjection {
     return paths
   }
 
-  private static func imageReadPath(_ call: TranscriptItem.ToolCall) -> String? {
-    let raster: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "heic", "tiff"]
+  static func isRaster(_ path: String) -> Bool {
+    ["png", "jpg", "jpeg", "gif", "webp", "bmp", "heic", "tiff"].contains((path as NSString).pathExtension.lowercased())
+  }
+
+  static func imageReadPath(_ call: TranscriptItem.ToolCall) -> String? {
     guard ToolCategory.of(call) == .read, call.input["command"] == nil,
       let path = ["file_path", "path"].lazy.compactMap({ call.input[$0]?.stringValue }).first, path.hasPrefix("/"),
-      raster.contains((path as NSString).pathExtension.lowercased())
+      isRaster(path)
     else { return nil }
     return path
   }

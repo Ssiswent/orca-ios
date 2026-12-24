@@ -10,7 +10,7 @@ extension ChatViewController {
 
   private var detailLinks: ChatDetailSheet.Links {
     ChatDetailSheet.Links(
-      openFile: { [weak self] in self?.onOpenPath?($0) }, files: fileLinks, openURL: { [weak self] in self?.open($0) },
+      openFile: { [weak self] in self?.openPath($0) }, files: fileLinks, openURL: { [weak self] in self?.open($0) },
       images: { [weak self] in self?.imageSources($0) ?? [] }, openImage: { [weak self] in self?.openImage($0) })
   }
 
