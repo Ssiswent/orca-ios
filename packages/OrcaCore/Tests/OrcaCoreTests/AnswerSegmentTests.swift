@@ -55,8 +55,9 @@ struct AnswerSegmentTests {
   }
 
   @Test func lineEndingsBreakWithinAParagraph() {
-    #expect(AnswerSegment.breakingLines("1\n2\n\n3") == "1\u{2028}2\n\n3")
-    #expect(AnswerSegment.breakingLines("a:\n- b\n  c\n- d") == "a:\n- b\u{2028}c\n- d")
+    #expect(AnswerSegment.breakingLines("1\n2\n\n3") == "1 \u{2028}2\n\n3")
+    #expect(AnswerSegment.breakingLines("a:\n- b\n  c\n- d") == "a:\n- b \u{2028}c\n- d")
+    #expect(AnswerSegment.breakingLines("**A.**\n**B.**") == "**A.** \u{2028}\u{200A}**B.**")
     #expect(AnswerSegment.breakingLines("# h\nx\n| a |\n|---|\n```\nq\nw\n```") == "# h\nx\n| a |\n|---|\n```\nq\nw\n```")
     #expect(AnswerSegment.breakingLines("Title\n===") == "Title\n===")
   }

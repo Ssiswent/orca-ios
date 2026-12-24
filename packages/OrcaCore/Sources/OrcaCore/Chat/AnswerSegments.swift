@@ -167,7 +167,10 @@ public enum AnswerSegment: Sendable, Equatable {
       let bare = line.trimmingCharacters(in: .whitespaces)
       let starts = bare.isEmpty || fence != nil || line.hasPrefix("    ") || bare.prefixMatch(of: /[-*+] |[-*_=]{3,}\s*$|\d+[.)] |[>#|<]|\$\$|\[\^/) != nil
       if joins, !starts {
-        out[out.count - 1] = out[out.count - 1].replacing(/[ \\]+$/, with: "") + "\u{2028}" + bare
+        // Emphasis ends and starts only next to a space, which the separator isn't: one before it, unseen, and the
+        // thinnest one after it where the line opens with a mark.
+        let opens = bare.first.map("*_~".contains) == true
+        out[out.count - 1] = out[out.count - 1].replacing(/[ \\]+$/, with: "") + " \u{2028}" + (opens ? "\u{200A}" : "") + bare
         continue
       }
       out.append(line)

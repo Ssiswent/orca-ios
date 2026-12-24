@@ -342,9 +342,7 @@ public struct AutomationResultNote: Sendable, Equatable {
     isRead = json["readWith"]?.stringValue != nil
   }
 
-  public var firstLine: String? {
-    result.split(separator: "\n").lazy.map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
-  }
+  public var firstLine: String? { AgentMail.firstLine(result).nonEmpty }
 }
 
 public struct AutomationSaved: Sendable, Equatable {

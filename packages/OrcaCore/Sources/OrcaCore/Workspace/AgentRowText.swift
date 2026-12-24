@@ -24,7 +24,7 @@ public enum AgentRowText {
         let text = line.drop(while: \.isWhitespace)
         return !text.hasPrefix("::orca-visual{") && !text.hasPrefix("::orca-webhook{")
       }
-    return oneLine(lines.joined(separator: "\n"))
+    return lines.map(plain).filter { !$0.isEmpty }.joined(separator: " ")
   }
 
   /// `tool: input`; input without a tool's name is left out.
@@ -202,13 +202,13 @@ public enum AgentAsk: Sendable, Equatable {
 extension AgentRowText {
   /// The first line with words in it, without Markdown's marks.
   public static func firstLine(_ text: String) -> String {
-    for line in text.split(whereSeparator: \.isNewline) {
-      let plain = oneLine(
-        line.replacingOccurrences(of: #"^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+|```\w*)"#, with: "", options: .regularExpression)
-          .replacingOccurrences(of: #"!?\[([^\]]*)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
-          .replacingOccurrences(of: #"\*\*|__|`"#, with: "", options: .regularExpression))
-      if !plain.isEmpty { return plain }
-    }
-    return ""
+    text.split(whereSeparator: \.isNewline).lazy.map(plain).first { !$0.isEmpty } ?? ""
+  }
+
+  private static func plain(_ line: Substring) -> String {
+    oneLine(
+      line.replacingOccurrences(of: #"^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+|```\w*)"#, with: "", options: .regularExpression)
+        .replacingOccurrences(of: #"!?\[([^\]]*)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
+        .replacingOccurrences(of: #"\*\*|__|`"#, with: "", options: .regularExpression))
   }
 }
