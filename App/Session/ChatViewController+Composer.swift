@@ -31,7 +31,6 @@ final class ChatComposerParts {
 /// Sending, queueing and answering: everything between the composer and the chat.
 extension ChatViewController {
   func setUpComposer() {
-    guard !model.isTerminalChat else { return }
     let parts = composerParts
     for card in [parts.error, parts.prompt, parts.queue, parts.editing] as [ChatTrayCard] { trays.addArrangedSubview(card) }
     setUpBars()
@@ -85,7 +84,6 @@ extension ChatViewController {
   // MARK: Draft
 
   @objc func saveDraft() {
-    guard !model.isTerminalChat else { return }
     composerParts.saving?.cancel()
     composerParts.saving = nil
     // A queued message open in the field is the host's; the draft is what it displaced.
@@ -113,7 +111,7 @@ extension ChatViewController {
       askAside(question, typed: typed, attachments: attachments)
       return
     }
-    if runCommand(typed, attachments) {
+    if !model.isTerminalChat, runCommand(typed, attachments) {
       saveDraft()
       return
     }
@@ -127,8 +125,10 @@ extension ChatViewController {
     model.followUpOverride = SendWhileWorking.current.queues
     followsBottom = true
     expectPin()
+    let opensTerminal = model.isTerminalChat && TerminalAgentCommand.opensInTerminal(text, agent: model.agent)
     Task {
       if let refusal = await model.submit(text: text, attachments: attachments, skills: skills, alternate: alternate) { say(refusal) }
+      if opensTerminal, model.terminalFailure == nil { onShowTerminal?() }
     }
   }
 
@@ -207,7 +207,7 @@ extension ChatViewController {
 
   /// Follows the model: called from `updateProperties`, which reads everything here.
   func updateTrays() {
-    guard !model.isTerminalChat, !readOnly else { return }
+    guard !readOnly else { return }
     let parts = composerParts
     // The request keeps to about two fifths of what the keyboard and the bars leave.
     parts.prompt.maxBodyHeight = max(120, (view.keyboardLayoutGuide.layoutFrame.minY - view.safeAreaInsets.top) * 0.42)
@@ -218,7 +218,11 @@ extension ChatViewController {
     if let back = model.handedBack {
       model.clearHandedBack()
       giveBack(back.text, back.attachments, skills: back.skills)
-      say(String(localized: "chat.sendError.deliveryUnconfirmedRestored", defaultValue: "Not confirmed. Restored to the box."))
+      if !model.isTerminalChat { say(String(localized: "chat.sendError.deliveryUnconfirmedRestored", defaultValue: "Not confirmed. Restored to the box.")) }
+    }
+    if let failure = model.terminalFailure {
+      model.terminalFailure = nil
+      say(Self.words(for: failure, sending: .message))
     }
     if model.queueEdit?.isLost == true { editWasLost(composer.draftText, composer.attachments, alreadySent: false) }
   }

@@ -390,6 +390,11 @@ struct ChatProjection {
             viewedImages[item.id] = message.imagePaths
             lines.append(.viewedImages(key: item.id))
           }
+        case .toolCall(let call) where call.asked != nil:
+          runKey = nil
+          thoughtKey = nil
+          lines.append(.prompt(id: item.id))
+          if Self.isWaiting(item) { waiting.append(item.id) }
         case .toolCall, .diff:
           thoughtKey = nil
           if let key = runKey {
@@ -647,6 +652,7 @@ struct ChatProjection {
   static func isWaiting(_ item: TranscriptItem) -> Bool {
     switch item.body {
     case .approval(let prompt), .question(let prompt): prompt.isPending
+    case .toolCall(let call): call.isAwaitingAnswer
     default: false
     }
   }

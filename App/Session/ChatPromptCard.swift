@@ -31,6 +31,9 @@ struct ChatPrompt: Equatable {
   var expiresAt: Date?
   /// The worker that asks, to look at before answering.
   var worker: String?
+  /// It can only be answered on the agent's own screen; `explained` says why.
+  enum InTerminal { case no, only, explained }
+  var inTerminal = InTerminal.no
 }
 
 final class ChatPromptCard: ChatTrayCard {
@@ -40,6 +43,8 @@ final class ChatPromptCard: ChatTrayCard {
     case answers([TranscriptItem.Answer])
     case cancel
     case skip
+    /// To the agent's own screen.
+    case terminal
   }
 
   /// Returns why it wasn't taken; nil once it was.
@@ -100,7 +105,8 @@ final class ChatPromptCard: ChatTrayCard {
     scroll.addSubview(body)
     scroll.keyboardDismissMode = .interactive
     let fits = scroll.heightAnchor.constraint(equalTo: body.heightAnchor)
-    fits.priority = .defaultHigh
+    // Under the words' own, or a body taller than the limit is squeezed instead of scrolled.
+    fits.priority = .defaultHigh - 1
     bodyLimit = scroll.heightAnchor.constraint(lessThanOrEqualToConstant: maxBodyHeight)
     NSLayoutConstraint.activate([
       body.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
@@ -276,7 +282,28 @@ final class ChatPromptCard: ChatTrayCard {
       open.contentHorizontalAlignment = .leading
       body.addArrangedSubview(open)
     }
-    drawChoices(approval, prompt)
+    if prompt.inTerminal != .no { drawTerminal(prompt) } else { drawChoices(approval, prompt) }
+  }
+
+  private func drawTerminal(_ prompt: ChatPrompt) {
+    if prompt.inTerminal == .explained {
+      note(String(localized: "chat.promptCard.terminalExplanation", defaultValue: "Answer this OMP question in the terminal."), color: Palette.textMuted)
+    }
+    footer.addArrangedSubview(
+      Self.button(String(localized: "chat.promptCard.answerInTerminal", defaultValue: "Answer in terminal"), style: .prominent) { [weak self] in
+        self?.respond(.terminal)
+      })
+  }
+
+  /// Every question at once, with nothing to pick.
+  private func list(_ questions: [TranscriptItem.Question]) {
+    for question in questions {
+      note(question.text, color: Palette.textPrimary)
+      for option in question.options {
+        let recommended = option.isRecommended ? "  " + String(localized: "chat.ask.recommended", defaultValue: "Recommended") : ""
+        note(["•  " + option.bareLabel + recommended, option.description].compactMap { $0 }.joined(separator: "\n"))
+      }
+    }
   }
 
   private func drawChoices(_ approval: TranscriptItem.Prompt, _ prompt: ChatPrompt) {
@@ -413,6 +440,11 @@ final class ChatPromptCard: ChatTrayCard {
 
   private func draw(_ questions: [TranscriptItem.Question], _ prompt: ChatPrompt) {
     guard questions.indices.contains(page) else { return }
+    guard prompt.inTerminal == .no else {
+      list(questions)
+      drawTerminal(prompt)
+      return
+    }
     let question = questions[page]
     if questions.count > 1 || question.header != nil {
       let step = String(format: String(localized: "chat.ask.step", defaultValue: "Step %1$@"), "\(page + 1)/\(questions.count)")

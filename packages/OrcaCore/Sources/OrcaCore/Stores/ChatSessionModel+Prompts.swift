@@ -10,7 +10,7 @@ extension ChatSessionModel {
 
   /// A question asked in passing; a prompt that holds the agent comes first.
   public var asyncQuestion: AsyncQuestion? {
-    guard !isTerminalChat, phase == .ready, waitingPrompts.isEmpty else { return nil }
+    guard isTerminalChat ? takesTerminalInput && terminalPrompt == nil : waitingPrompts.isEmpty, phase == .ready else { return nil }
     guard let asked = transcript.asyncQuestion(skippedThrough: host?.chatStatuses[sessionId]?.questionsSkippedThrough),
       asked.id != skippedQuestion
     else { return nil }

@@ -83,6 +83,8 @@ final class ChatViewController: UIViewController {
   var signedInNotice: String?
   /// A new chat with the same agent, these words and images waiting in its composer.
   var onNewChat: ((String, [OutgoingAttachment]) -> Void)?
+  /// Shows this chat's terminal in its place.
+  var onShowTerminal: (() -> Void)?
   /// Another chat this one names, such as the one it was forked from.
   var onOpenChat: ((String) -> Void)?
   var onOpenSender: ((AgentMail.Sender, _ messageIds: [String]) -> Void)?
@@ -93,7 +95,7 @@ final class ChatViewController: UIViewController {
   var place: (() -> (title: String, link: URL?))?
   /// Fork from a response: a new chat holding this one through that item.
   var onFork: ((String) -> Void)?
-  /// Read-only transcript for `/btw` answers and terminal sessions.
+  /// Read-only transcript for `/btw` answers.
   var readOnly = false
   private let emptyState = ChatEmptyStateView()
   /// `/btw question`: fork through the newest finished answer and ask there, beside this chat.
@@ -190,7 +192,7 @@ final class ChatViewController: UIViewController {
       trays.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       dock.bottomAnchor.constraint(equalTo: trays.topAnchor),
 
-      toBottom.bottomAnchor.constraint(equalTo: model.isTerminalChat ? composer.topAnchor : dock.topAnchor, constant: -Spacing.sm),
+      toBottom.bottomAnchor.constraint(equalTo: dock.topAnchor, constant: -Spacing.sm),
       suggestions.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       suggestions.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       suggestions.bottomAnchor.constraint(equalTo: composer.topAnchor),
@@ -246,6 +248,10 @@ final class ChatViewController: UIViewController {
       Task { if let refusal = await self.model.stopBackgroundTask(taskId) { self.say(refusal) } }
     }
     composer.onStop = { [weak self] in
+      if self?.model.isTerminalChat == true {
+        Task { if let self, let failure = await self.model.stopTerminal() { self.say(Self.words(for: failure, sending: .stop)) } }
+        return
+      }
       Task { if let refusal = await self?.model.stopTurn() { self?.say(refusal) } }
     }
     composer.onHeightChange = { [weak self] in self?.view.setNeedsLayout() }
@@ -267,7 +273,7 @@ final class ChatViewController: UIViewController {
       emptyState.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
       emptyState.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
       emptyState.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-      emptyState.bottomAnchor.constraint(equalTo: readOnly && !model.isTerminalChat ? view.safeAreaLayoutGuide.bottomAnchor : composer.topAnchor),
+      emptyState.bottomAnchor.constraint(equalTo: readOnly ? view.safeAreaLayoutGuide.bottomAnchor : composer.topAnchor),
     ])
     let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
     pinch.delaysTouchesBegan = false
@@ -275,13 +281,7 @@ final class ChatViewController: UIViewController {
     model.start()
     if !model.isTerminalChat { Task { await model.loadOptions() } }
     if readOnly {
-      if model.isTerminalChat {
-        let style = TerminalAppearance.interfaceStyle(for: transcriptGround)
-        let color = Palette.textPrimary.resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
-        composer.showReadOnly(String(localized: "orcaios.session.terminalChatReadOnly", defaultValue: "Read-only chat"), color: color)
-      } else {
-        composer.isHidden = true
-      }
+      composer.isHidden = true
       dock.isHidden = true
       quoteBar.isHidden = true
     }
@@ -307,7 +307,7 @@ final class ChatViewController: UIViewController {
     // The transcript scrolls under the composer; its last row stops above it.
     // The docked strips sit over the transcript's tail too.
     let top: CGFloat
-    if readOnly && !model.isTerminalChat {
+    if readOnly {
       top = view.bounds.height - view.safeAreaInsets.bottom
     } else {
       top = !dock.isHidden ? dock.frame.minY : min(trays.frame.minY, quoteBar.isHidden ? composer.frame.minY : quoteBar.frame.minY)
@@ -383,9 +383,10 @@ final class ChatViewController: UIViewController {
       // Still near the top: the next page now, not when the reader hits the edge.
       DispatchQueue.main.async { [weak self] in self?.loadOlderNearTop() }
     }
-    if !model.isTerminalChat { composer.setWorking(model.isWorking) }
+    composer.setWorking(model.isWorking)
+    if model.isTerminalChat { composer.setSendAvailable(model.takesTerminalInput) }
     // A turn's end moves the goal's time and status; read them again.
-    if !model.isTerminalChat, lastWorking == true, !model.isWorking {
+    if lastWorking == true, !model.isWorking {
       settlePin()
       Task { await model.refreshOptions() }
       buzzPending = true
@@ -1480,7 +1481,6 @@ final class ChatViewController: UIViewController {
         }
       )
     }
-    let terminalReadOnly = model.isTerminalChat
     let user = registration(UserMessageView.init) { [weak self] view, line, measuring in
       guard let self else { return }
       switch line {
@@ -1581,7 +1581,7 @@ final class ChatViewController: UIViewController {
       view.onWhole = { [weak self] in self?.loadWhole(id) }
       view.moreActions = { [weak self] in self?.forkAction(id).map { [$0] } ?? [] }
       view.onOpenPath = { [weak self] path in self?.onOpenPath?(path) }
-      if !terminalReadOnly { view.onQuote = { [weak self] text in self?.quote(text) } }
+      view.onQuote = { [weak self] text in self?.quote(text) }
     }
     let activity = registration(ActivityRowView.init) { [weak self] view, line, _ in
       guard let self else { return }
@@ -2129,7 +2129,7 @@ extension ChatViewController: UICollectionViewDelegateFlowLayout {
       if let run = projection.backgroundRuns[id] { openBackgroundRun(run) }
     case .prompt(let id):
       guard let item = projection.items[id] else { return }
-      if ChatProjection.isWaiting(item) { showPrompt(id) } else { openReceipt(item) }
+      if ChatProjection.isWaiting(item) { showPrompt(id) } else if case .toolCall = item.body { openStep(id) } else { openReceipt(item) }
     case .workerReceipt(let id):
       if let receipt = model.workerReceipts.first(where: { $0.id == id }) { openReceipt(receipt) }
     case .pending(let id):

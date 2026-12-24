@@ -134,7 +134,15 @@ public final class ChatSessionModel {
   @ObservationIgnored public let capabilities: Set<String>
   /// The SSH connection of the workspace's project, which image uploads name.
   @ObservationIgnored private let connectionId: String?
-  @ObservationIgnored private let terminalSource: TerminalChatSource?
+  @ObservationIgnored let terminalSource: TerminalChatSource?
+  /// A terminal chat's agent, as its tab reports it.
+  var terminalStatus: Worktree.Agent?
+  var hasTerminalInput = false
+  @ObservationIgnored private var inputTask: Task<Void, Never>?
+  @ObservationIgnored private var terminalRowsBefore: [String: Set<String>] = [:]
+  var answeredTerminalPrompt: (key: String, startedAt: Double?)?
+  /// Why the last message didn't go to the terminal.
+  public var terminalFailure: TerminalWriteFailure?
   @ObservationIgnored private var terminalTranscript = TerminalChatTranscript()
   @ObservationIgnored private var streamTask: Task<Void, Never>?
   @ObservationIgnored var asksTasks: [Task<Void, Never>] = []
@@ -190,13 +198,14 @@ public final class ChatSessionModel {
   }
 
   public convenience init(api: HostAPI, terminal source: TerminalChatSource) {
-    self.init(api: api, sessionId: source.sessionId, capabilities: [], connectionId: nil, terminalSource: source)
+    self.init(api: api, sessionId: source.sessionId, capabilities: [], connectionId: nil, terminalSource: source, agent: source.agent)
   }
 
   public var isTerminalChat: Bool { terminalSource != nil }
 
   deinit {
     if terminalSource != nil { streamTask?.cancel() }
+    inputTask?.cancel()
   }
 
   /// The transcript rows worth drawing, then the sends still in flight.
@@ -406,6 +415,9 @@ public final class ChatSessionModel {
     lapseTask?.cancel()
     stopWatchingAsks()
     if isTerminalChat { applyTerminal(["type": "end"]) }
+    inputTask?.cancel()
+    inputTask = nil
+    hasTerminalInput = false
     stopWatchingWorkers()
   }
 
@@ -531,6 +543,10 @@ public final class ChatSessionModel {
   public func submit(
     text: String, attachments: [OutgoingAttachment], skills: [PickedSkill] = [], alternate: Bool = false
   ) async -> ChatWriteRefusal? {
+    if isTerminalChat {
+      await sendToTerminal(text, attachments: attachments)
+      return nil
+    }
     guard isReachable, offline.isEmpty else {
       sendLater(OfflineSend(text: text, attachments: attachments, skills: skills, alternate: alternate))
       return nil
@@ -564,6 +580,7 @@ public final class ChatSessionModel {
       }
       terminalTranscript.prepend(reply, requested: page)
       terminalTranscript.update(&transcript)
+      reconcileTerminalSends()
       return
     }
     do {
@@ -583,6 +600,8 @@ public final class ChatSessionModel {
 
   private func startTerminalChat(_ source: TerminalChatSource) {
     let api = api
+    inputTask?.cancel()
+    inputTask = holdTerminalInput(source)
     streamTask = Task { [weak self] in
       var delay: Duration = .milliseconds(500)
       while !Task.isCancelled {
@@ -611,9 +630,38 @@ public final class ChatSessionModel {
     }
   }
 
+  /// The rows already there, so the same words sent twice settle one each.
+  func hold(_ send: PendingSend) {
+    pending.append(send)
+    terminalRowsBefore[send.id] = Set(transcript.items.map(\.id))
+  }
+
+  /// The agent's transcript is the only word on what was typed into its terminal.
+  func reconcileTerminalSends() {
+    guard !pending.isEmpty else { return }
+    var taken: Set<String> = []
+    pending = pending.filter { send in
+      let before = terminalRowsBefore[send.id] ?? []
+      let text = send.text.split(whereSeparator: \.isWhitespace)
+      let row = transcript.items.first { item in
+        guard !before.contains(item.id), !taken.contains(item.id), case .message(let message) = item.body, message.role == "user" else {
+          return false
+        }
+        // The agent may write a picture's place in among the words.
+        let words = message.text.split(whereSeparator: \.isWhitespace)
+        return words == text || (!send.attachments.isEmpty && (text.isEmpty || words.count > text.count && Array(words.suffix(text.count)) == text))
+      }
+      guard let row else { return true }
+      taken.insert(row.id)
+      terminalRowsBefore[send.id] = nil
+      return false
+    }
+  }
+
   private func applyTerminal(_ frame: JSONValue) {
     terminalTranscript.apply(frame)
     terminalTranscript.update(&transcript)
+    reconcileTerminalSends()
     if let error = frame["error"]?.stringValue {
       phase = .failed(error)
     } else if frame["pending"] == true || frame["type"] == "end" {
@@ -733,7 +781,10 @@ public final class ChatSessionModel {
     text: String, attachments: [OutgoingAttachment], skills: [PickedSkill] = [], queue: Bool = false, continuing: String? = nil,
     id operationId: String = AgentSessionMutation.newOperationId()
   ) async {
-    guard !isTerminalChat else { return }
+    if isTerminalChat {
+      await sendToTerminal(text, attachments: attachments, id: operationId)
+      return
+    }
     let uploads = !attachments.isEmpty
     pending.append(
       PendingSend(
@@ -780,6 +831,11 @@ public final class ChatSessionModel {
   /// Writes a send again that failed or was never confirmed. It keeps its operation id, so a host that
   /// did take it the first time doesn't take it twice.
   public func retry(_ id: String) async {
+    if isTerminalChat {
+      guard let send = discard(id) else { return }
+      await sendToTerminal(send.text, attachments: send.attachments)
+      return
+    }
     guard let send = pending.first(where: { $0.id == id }), let write = writes[id], !writing.contains(id) else { return }
     switch send.state {
     case .failed, .notUploaded, .refused, .unconfirmed: break
@@ -803,7 +859,6 @@ public final class ChatSessionModel {
   /// Uploads one attachment to the host and returns where it put it. The composer calls this as soon as
   /// something is attached, so the send itself doesn't wait on it.
   public func upload(_ attachment: OutgoingAttachment, progress: @escaping @Sendable (Double) -> Void) async throws -> String {
-    guard !isTerminalChat else { throw AttachmentError.unsupportedByHost }
     switch attachment.kind {
     case .image:
       let path = try await api.uploadImage(attachment.data, fileName: attachment.name, connectionId: connectionId, progress: progress)

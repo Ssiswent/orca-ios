@@ -13,6 +13,7 @@ extension ChatViewController {
         id: first.id, kind: asks ? .questions(prompt.questions) : .approval(prompt), title: ChatPromptCard.title(of: prompt),
         agentName: agentLabel, position: index + 1, total: waiting.count, cancel: cancelTitle(first), takesFiles: model.attachesToAnswers)
     }
+    if let prompt = model.terminalPrompt { return terminalCard(prompt) }
     if let asked = model.asyncQuestion {
       return ChatPrompt(
         id: asked.id, kind: .questions(asked.questions), title: asked.questions[0].text, agentName: agentLabel, isOptional: true)
@@ -84,7 +85,7 @@ extension ChatViewController {
       agentName: ask.from, takesWords: false)
   }
 
-  private var agentLabel: String {
+  var agentLabel: String {
     model.agent.map(Self.agentName) ?? String(localized: "session.backgroundTask.agent", defaultValue: "Agent")
   }
 
@@ -98,6 +99,10 @@ extension ChatViewController {
 
   /// Brings a request's card up from its row in the chat.
   func showPrompt(_ id: String) {
+    if model.terminalPrompt != nil {
+      composerParts.prompt.unfold()
+      return
+    }
     guard model.waitingPrompts.contains(where: { $0.id == id }) else { return }
     composerParts.preferredPrompt = id
     updateTrays()
@@ -106,6 +111,7 @@ extension ChatViewController {
 
   /// Nil once the answer was taken.
   func respond(_ prompt: ChatPrompt, _ response: ChatPromptCard.Response) async -> String? {
+    if let asked = model.terminalPrompt, prompt.id == Self.terminalCardId { return await answerTerminal(asked, response) }
     if let asked = model.asyncQuestion, asked.id == prompt.id {
       if case .answers(let answers) = response {
         await model.answer(asked, with: answers)
@@ -125,7 +131,7 @@ extension ChatViewController {
       switch response {
       case .option(let id, let words): await model.respond(to: item, optionId: id, words: words)
       case .answers(let answers): await model.answer(item, with: answers)
-      case .cancel, .skip: await model.cancelPrompt(item)
+      case .cancel, .skip, .terminal: await model.cancelPrompt(item)
       }
     guard let refusal else { return nil }
     guard refusal.code == ChatWriteRefusal.unknownOutcome else { return words(for: refusal) }

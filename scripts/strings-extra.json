@@ -46,7 +46,13 @@
         "followDesktopHint": "Uses the chat setting on the computer",
         "commandTakesNoText": "/%1$@ takes no text after it.",
         "attachmentTooLarge": "An attachment is too large to send.",
-        "attachmentsNeedUpdate": "Update Orca on the computer to attach files from a phone."
+        "attachmentsNeedUpdate": "Update Orca on the computer to attach files from a phone.",
+        "planRefineHint": "Refine plan closes the review so you can send what to change.",
+        "folderTrustTitle": "Trust this folder?",
+        "folderTrustHint": "The agent asks before it can read, edit and run files in this folder.",
+        "startupMenuTitle": "{{agent}} is waiting for a choice in the terminal",
+        "trustFolder": "Trust folder",
+        "exitAgent": "Exit"
       },
       "dictation": {
         "denied": "Allow Microphone and Speech Recognition for Orca in Settings.",
@@ -455,7 +461,13 @@
         "followDesktopHint": "使用电脑上的聊天设置",
         "commandTakesNoText": "/%1$@ 后面不能带文字",
         "attachmentTooLarge": "有附件太大，发不出去。",
-        "attachmentsNeedUpdate": "要从手机发文件，请先更新电脑上的 Orca。"
+        "attachmentsNeedUpdate": "要从手机发文件，请先更新电脑上的 Orca。",
+        "planRefineHint": "点“完善计划”会关闭审阅，之后你可以发送要改的内容。",
+        "folderTrustTitle": "信任这个文件夹？",
+        "folderTrustHint": "信任后，智能体才能读取、编辑和运行这个文件夹里的文件。",
+        "startupMenuTitle": "{{agent}} 正在终端里等你选择",
+        "trustFolder": "信任文件夹",
+        "exitAgent": "退出"
       },
       "dictation": {
         "denied": "请在“设置”中允许 Orca 使用麦克风和语音识别。",
@@ -757,6 +769,11 @@
         "githubProjectPickers": {
           "recent": "最近"
         }
+      },
+      "chat": {
+        "askRow": {
+          "questionCount": "{{value0}} 个问题"
+        }
       }
     },
     "chat": {
@@ -1016,7 +1033,13 @@
         "followDesktopHint": "使用電腦上的聊天設定",
         "commandTakesNoText": "/%1$@ 後面不能帶文字",
         "attachmentTooLarge": "有附件太大，無法傳送。",
-        "attachmentsNeedUpdate": "要從手機傳送檔案，請先更新電腦上的 Orca。"
+        "attachmentsNeedUpdate": "要從手機傳送檔案，請先更新電腦上的 Orca。",
+        "planRefineHint": "點「完善計畫」會關閉審閱，之後你可以傳送要改的內容。",
+        "folderTrustTitle": "信任這個資料夾？",
+        "folderTrustHint": "信任後，代理才能讀取、編輯和執行這個資料夾裡的檔案。",
+        "startupMenuTitle": "{{agent}} 正在終端機裡等你選擇",
+        "trustFolder": "信任資料夾",
+        "exitAgent": "結束"
       },
       "dictation": {
         "denied": "請在「設定」中允許 Orca 使用麥克風和語音辨識。",

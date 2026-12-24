@@ -67,6 +67,11 @@ extension HostAPI {
     return .object(params)
   }
 
+  /// Holds the terminal's input alone, leaving its size to whoever shows it.
+  func terminalInputParams(handle: String) -> JSONValue {
+    ["terminal": .string(handle), "client": client, "capabilities": ["terminalBinaryStream": 1, "mobileInputLeaseOnly": 1]]
+  }
+
   /// `updated`: the host took the size in place. `applied`: the PTY has it now.
   func updateTerminalViewport(handle: String, viewport: TerminalViewport, claim: Bool = false) async throws -> (updated: Bool, applied: Bool) {
     var params: [String: JSONValue] = ["terminal": .string(handle), "client": client, "viewport": viewport.json]

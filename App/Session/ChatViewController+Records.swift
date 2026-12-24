@@ -16,7 +16,23 @@ extension ChatViewController {
 
   // MARK: Questions and approvals
 
+  /// A question a terminal agent asked with a call.
+  private static func askLook(_ call: TranscriptItem.ToolCall, _ asked: [String]) -> ActivityLook {
+    let waits = call.isAwaitingAnswer
+    let subject =
+      asked.count > 1
+      ? String(format: String(localized: "chat.askRow.questionCount", defaultValue: "%1$@ questions"), String(asked.count))
+      : asked.first
+    return ActivityLook(
+      icon: waits ? .messageSquareMore : .messageCircleQuestion,
+      text: waits
+        ? String(localized: "chat.askRow.awaiting", defaultValue: "Awaiting user input:")
+        : String(localized: "chat.askRow.asked", defaultValue: "Asked:"),
+      detail: subject, running: false, attention: waits)
+  }
+
   static func promptLook(_ item: TranscriptItem) -> ActivityLook {
+    if case .toolCall(let call) = item.body, let asked = call.asked { return askLook(call, asked) }
     guard let receipt = item.receipt, !ChatProjection.isWaiting(item) else {
       let approval: Bool = { if case .approval = item.body { true } else { false } }()
       return ActivityLook(

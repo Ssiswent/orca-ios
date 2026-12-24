@@ -125,7 +125,10 @@ extension ChatViewController {
   }
 
   private func commandRows(_ query: String) -> [ChatSuggestionPanel.Row] {
-    let own = orcaCommands
+    let own =
+      model.isTerminalChat
+      ? TerminalAgentCommand.all(for: model.agent).map { ChatCommand(name: $0.name, description: $0.description, argumentHint: nil) }
+      : orcaCommands
     // A name Orca runs is Orca's; a skill has its own group.
     let agents = model.commands.filter { command in command.kind != "skill" && !own.contains { $0.name == command.name } }
     return ChatCommand.matching(query, in: own + agents).prefix(30).map { command in
