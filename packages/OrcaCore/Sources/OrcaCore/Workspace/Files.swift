@@ -147,13 +147,19 @@ extension HostAPI {
   /// relative paths all resolve. Nil when nothing is there.
   /// `chat` names the chat the path was written in (its tab and session), so the desktop can find what that
   /// agent wrote where it wrote it.
-  public func resolvePath(worktreeId: String, pathText: String, chat: (tabId: String, sessionId: String)? = nil)
-    async throws -> ResolvedPath?
-  {
+  /// `terminal` names the terminal it was printed in, with the directory its shell is in.
+  public func resolvePath(
+    worktreeId: String, pathText: String, chat: (tabId: String, sessionId: String)? = nil,
+    terminal: (handle: String, cwd: String?)? = nil
+  ) async throws -> ResolvedPath? {
     var params: [String: JSONValue] = [
       "worktree": .string("id:\(worktreeId)"), "pathText": .string(pathText), "crossWorkspace": .bool(true),
     ]
     if let chat { params["nativeChatContext"] = ["tabId": .string(chat.tabId), "sessionId": .string(chat.sessionId)] }
+    if let terminal {
+      params["terminal"] = .string(terminal.handle)
+      if let cwd = terminal.cwd { params["cwd"] = .string(cwd) }
+    }
     let result = try await connection.request("files.resolveTerminalPath", .object(params))
     guard result["exists"]?.boolValue == true else { return nil }
     let target = result["openTarget"]

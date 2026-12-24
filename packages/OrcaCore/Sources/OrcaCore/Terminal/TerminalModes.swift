@@ -14,6 +14,11 @@ public struct TerminalModes: Sendable, Equatable {
   /// SGR mouse encoding (1006), the only one safe to send from touch input.
   public private(set) var sgrMouse = false
 
+  /// The Kitty keyboard flags in force, which let a program tell Shift+Enter from Enter.
+  public var kittyFlags: Int { (alternateScreen ? alternateKitty : mainKitty).last ?? 0 }
+  /// xterm's older way to ask for the same (`CSI > 4 ; n m`).
+  public private(set) var modifyOtherKeys = 0
+
   private enum State: Sendable, Equatable {
     case ground
     case escape
@@ -21,9 +26,14 @@ public struct TerminalModes: Sendable, Equatable {
   }
 
   private var state = State.ground
-  private var isPrivate = false
+  /// The byte after `CSI` that makes the sequence private: `?`, `>`, `<` or `=`.
+  private var marker: UInt8?
+  private var hasIntermediate = false
   private var parameters: [Int] = []
   private var current: Int?
+  /// Each screen keeps its own stack; the last entry is in force.
+  private var mainKitty: [Int] = []
+  private var alternateKitty: [Int] = []
 
   public init() {}
 
@@ -32,53 +42,125 @@ public struct TerminalModes: Sendable, Equatable {
     self = TerminalModes()
   }
 
+  /// The flags the host says are in force, which a snapshot's text does not carry.
+  public mutating func adoptKittyFlags(_ flags: Int) {
+    if alternateScreen {
+      alternateKitty = flags == 0 ? [] : [flags]
+    } else {
+      mainKitty = flags == 0 ? [] : [flags]
+    }
+  }
+
   /// Scans output for mode changes. Sequences split across chunks are followed through.
   public mutating func scan(_ bytes: [UInt8]) {
-    for byte in bytes {
-      switch state {
-      case .ground:
-        if byte == 0x1b {
+    bytes.withUnsafeBufferPointer { buffer in
+      guard let base = buffer.baseAddress else { return }
+      var index = 0
+      while index < buffer.count {
+        // Nearly all output is plain text; jump to the next ESC instead of looking at each byte.
+        if state == .ground {
+          guard let found = memchr(base + index, 0x1b, buffer.count - index) else { return }
+          index = base.distance(to: found.assumingMemoryBound(to: UInt8.self)) + 1
           state = .escape
+          continue
         }
-      case .escape:
-        if byte == 0x5b {
-          state = .csi
-          isPrivate = false
-          parameters = []
-          current = nil
-        } else if byte != 0x1b {
-          state = .ground
+        step(buffer[index])
+        index += 1
+      }
+    }
+  }
+
+  private mutating func step(_ byte: UInt8) {
+    switch state {
+    case .ground:
+      break
+    case .escape:
+      switch byte {
+      case 0x5b:
+        state = .csi
+        marker = nil
+        hasIntermediate = false
+        parameters = []
+        current = nil
+      case 0x1b:
+        break
+      case 0x63:
+        // RIS, a full reset.
+        self = TerminalModes()
+      default:
+        state = .ground
+      }
+    case .csi:
+      switch byte {
+      case 0x3c...0x3f where parameters.isEmpty && current == nil && marker == nil:
+        marker = byte
+      case 0x30...0x39:
+        // Saturating: a hostile parameter must not overflow.
+        current = min((current ?? 0) * 10 + Int(byte - 0x30), 100_000)
+      case 0x3b:
+        parameters.append(current ?? 0)
+        current = nil
+      case 0x40...0x7e:
+        if let current {
+          parameters.append(current)
         }
-      case .csi:
-        switch byte {
-        case 0x3f where parameters.isEmpty && current == nil:
-          isPrivate = true
-        case 0x30...0x39:
-          // Saturating: a hostile parameter must not overflow.
-          current = min((current ?? 0) * 10 + Int(byte - 0x30), 100_000)
-        case 0x3b:
-          parameters.append(current ?? 0)
-          current = nil
-        case 0x40...0x7e:
-          if let current {
-            parameters.append(current)
-          }
-          if isPrivate, byte == 0x68 || byte == 0x6c {
-            for parameter in parameters {
-              apply(parameter, enabled: byte == 0x68)
-            }
-          }
-          state = .ground
-        case 0x1b:
-          state = .escape
-        default:
-          // Intermediates and other markers (`>`, `=`, space): not a mode change this mirror tracks.
-          if byte < 0x20 || byte == 0x3c || byte == 0x3d || byte == 0x3e {
-            isPrivate = false
-            parameters = [-1]
-          }
+        if !hasIntermediate {
+          finish(byte)
+        }
+        state = .ground
+      case 0x1b:
+        state = .escape
+      default:
+        hasIntermediate = true
+      }
+    }
+  }
+
+  private mutating func finish(_ final: UInt8) {
+    switch (marker, final) {
+    case (0x3f, 0x68), (0x3f, 0x6c):
+      for parameter in parameters {
+        apply(parameter, enabled: final == 0x68)
+      }
+    case (0x3e, 0x75):
+      let flags = parameters.first ?? 0
+      changeKitty { stack in
+        stack.append(flags)
+        // A program that only ever pushes must not grow the stack for good.
+        if stack.count > 16 { stack.removeFirst() }
+      }
+    case (0x3c, 0x75):
+      let count = max(1, parameters.first ?? 1)
+      changeKitty { $0.removeLast(min($0.count, count)) }
+    case (0x3d, 0x75):
+      let flags = parameters.first ?? 0
+      let how = parameters.count > 1 ? parameters[1] : 1
+      changeKitty { stack in
+        let old = stack.popLast() ?? 0
+        switch how {
+        case 2: stack.append(old | flags)
+        case 3: stack.append(old & ~flags)
+        default: stack.append(flags)
         }
       }
+    case (0x3e, 0x6d):
+      if parameters.isEmpty {
+        modifyOtherKeys = 0
+      } else if parameters[0] == 4 {
+        modifyOtherKeys = parameters.count > 1 ? parameters[1] : 0
+      }
+    default:
+      break
+    }
+  }
+
+  private mutating func changeKitty(_ change: (inout [Int]) -> Void) {
+    var stack = alternateScreen ? alternateKitty : mainKitty
+    change(&stack)
+    if alternateScreen {
+      alternateKitty = stack
+    } else {
+      mainKitty = stack
     }
   }
 
@@ -100,80 +182,10 @@ public struct TerminalModes: Sendable, Equatable {
   }
 }
 
-/// A key of the terminal's accessory bar.
-public enum TerminalKey: Sendable, Equatable {
-  case escape
-  case tab
-  case shiftTab
-  case enter
-  case backspace
-  case forwardDelete
-  case up
-  case down
-  case left
-  case right
-  case home
-  case end
-  case pageUp
-  case pageDown
-  /// Ctrl held with a letter or one of `@ [ \ ] ^ _ ?`.
-  case control(Character)
-
-  /// The bytes the PTY expects, which for arrows depends on the program's cursor-key mode.
-  public func encoded(modes: TerminalModes) -> String {
-    let arrowPrefix = modes.applicationCursor ? "\u{1b}O" : "\u{1b}["
-    switch self {
-    case .escape: return "\u{1b}"
-    case .tab: return "\t"
-    case .shiftTab: return "\u{1b}[Z"
-    case .enter: return "\r"
-    case .backspace: return "\u{7f}"
-    case .forwardDelete: return "\u{1b}[3~"
-    case .up: return arrowPrefix + "A"
-    case .down: return arrowPrefix + "B"
-    case .right: return arrowPrefix + "C"
-    case .left: return arrowPrefix + "D"
-    case .home: return arrowPrefix + "H"
-    case .end: return arrowPrefix + "F"
-    case .pageUp: return "\u{1b}[5~"
-    case .pageDown: return "\u{1b}[6~"
-    case .control(let character): return TerminalInput.control(character) ?? ""
-    }
-  }
-}
-
 public enum TerminalInput {
   /// 64 KiB of UTF-8 per send.
   static let pasteChunkBytes = 64 * 1024
   public static let pasteMaxBytes = 16 * 1024 * 1024
-
-  /// The control byte for Ctrl plus a character, when there is one.
-  public static func control(_ character: Character) -> String? {
-    guard let ascii = character.asciiValue else {
-      return nil
-    }
-    switch ascii {
-    case 0x40...0x5f:
-      return String(UnicodeScalar(ascii & 0x1f))
-    case 0x61...0x7a:
-      return String(UnicodeScalar(ascii & 0x1f))
-    case 0x20:
-      return "\u{00}"
-    case 0x3f:
-      return "\u{7f}"
-    default:
-      return nil
-    }
-  }
-
-  /// Text typed on the software keyboard while a modifier is latched on the accessory bar.
-  public static func applying(control: Bool, alt: Bool, to text: String) -> String {
-    var out = text
-    if control, text.count == 1, let byte = Self.control(text.first!) {
-      out = byte
-    }
-    return alt ? "\u{1b}" + out : out
-  }
 
   /// A paste as the sends that carry it: line endings as the Enter key sends them, any ESC made
   /// harmless so pasted text cannot end the bracket or run a sequence, and the bracket when the
@@ -187,6 +199,11 @@ public enum TerminalInput {
     if modes.bracketedPaste {
       body = "\u{1b}[200~" + body + "\u{1b}[201~"
     }
+    return chunks(body)
+  }
+
+  /// Split between characters, each piece within one send.
+  static func chunks(_ body: String) -> [String] {
     var chunks: [String] = []
     var current = ""
     var bytes = 0
@@ -204,12 +221,6 @@ public enum TerminalInput {
       chunks.append(current)
     }
     return chunks
-  }
-
-  /// A host path typed into an agent's prompt, as a paste followed by a space so the next word is separate.
-  public static func pathReference(_ path: String) -> String {
-    let needsQuotes = path.contains { $0.isWhitespace || "\"'\\$`!*?[]{}()<>|&;#~".contains($0) }
-    return (needsQuotes ? "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'" : path) + " "
   }
 
   /// The grid a view of this size holds: whole cells only, never fewer than 8 rows, and no fit at all

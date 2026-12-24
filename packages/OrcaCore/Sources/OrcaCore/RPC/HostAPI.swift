@@ -31,7 +31,6 @@ public enum HostCapability {
   public static let rewind = "agent-session.rewind.phone.v1"
   public static let rewindFiles = "agent-session.rewind-files.v1"
   public static let ticketExchange = "pairing.ticket-exchange.v1"
-  public static let terminalQueryReply = "terminal.query-reply-input.v1"
 }
 
 /// What this client tells the host it can read. Each string is a promise to understand a newer wire
@@ -238,13 +237,15 @@ public struct HostAPI: Sendable {
   }
 
   /// `running` is typed once the shell is ready.
-  public func createTerminalTab(worktree selector: String, running command: String? = nil) async throws {
+  /// Its terminal's handle, when the host already has one.
+  @discardableResult
+  public func createTerminalTab(worktree selector: String, running command: String? = nil) async throws -> String? {
     var params: [String: JSONValue] = ["worktree": .string(selector)]
     if let command {
-      params["startupCommand"] = .string(command)
+      params["command"] = .string(command)
       params["startupCommandDelivery"] = "shell-ready"
     }
-    _ = try await connection.request("session.tabs.createTerminal", .object(params))
+    return try await connection.request("session.tabs.createTerminal", .object(params))["tab"]?["terminal"]?.stringValue
   }
 
   /// A browser tab on a blank page (`browser.tabCreate`), shown on the desktop as the workspace's new tab.
@@ -275,7 +276,9 @@ public struct HostAPI: Sendable {
   /// Starts an agent in an existing workspace. A lost reply is replayed once under the same operation id, which the
   /// host answers with the first launch's result; still lost, the launch is `unconfirmed` and must not be repeated.
   /// `cwd` outside the workspace makes the host start a terminal rather than a chat.
-  public func launchAgent(_ agent: String, worktree selector: String, prompt: String? = nil, cwd: String? = nil) async throws
+  public func launchAgent(
+    _ agent: String, worktree selector: String, prompt: String? = nil, cwd: String? = nil, source: String = "mobile"
+  ) async throws
     -> AgentLaunchResult
   {
     var params: [String: JSONValue] = [
@@ -283,7 +286,7 @@ public struct HostAPI: Sendable {
       "operationId": .string(AgentSessionMutation.newOperationId()),
       "target": ["kind": "existing", "worktree": .string(selector)],
       "nativeChatDefault": true,
-      "launchSource": "mobile",
+      "launchSource": .string(source),
     ]
     if let cwd, !cwd.isEmpty { params["cwd"] = .string(cwd) }
     if let prompt, !prompt.isEmpty {
@@ -375,51 +378,5 @@ public struct HostAPI: Sendable {
   public func readChatImage(path: String, worktree selector: String) async throws -> Data? {
     let reply = try await connection.request("files.readChatImage", ["worktree": .string(selector), "path": .string(path)])
     return reply["content"]?.stringValue.flatMap { Data(base64Encoded: $0) }
-  }
-
-  // MARK: Terminal
-
-  public func terminal(handle: String, cols: Int, rows: Int) async -> RPCBinarySubscription {
-    await connection.subscribeWithBinary(
-      "terminal.subscribe", terminalSubscribeParams(handle: handle, cols: cols, rows: rows),
-      release: .requestKeyed(method: "terminal.unsubscribe") { [clientId] openerId in
-        ["subscriptionId": .string("\(handle):\(clientId)"), "client": ["id": .string(clientId)], "requestId": .string(openerId)]
-      })
-  }
-
-  func terminalSubscribeParams(handle: String, cols: Int, rows: Int) -> JSONValue {
-    [
-      "terminal": .string(handle),
-      "client": client,
-      // Sent so the host fits the PTY before it serialises the snapshot.
-      "viewport": ["cols": .number(Double(cols)), "rows": .number(Double(rows))],
-      "capabilities": ["terminalBinaryStream": 1],
-    ]
-  }
-
-  /// Resizes in place. The stream's replay params are updated too, so a reconnect carries the new size.
-  public func updateTerminalViewport(handle: String, subscriptionId: String, cols: Int, rows: Int) async {
-    await connection.updateReplayParams(of: subscriptionId, terminalSubscribeParams(handle: handle, cols: cols, rows: rows))
-    await connection.notify(
-      "terminal.updateViewport",
-      ["terminal": .string(handle), "client": client, "viewport": ["cols": .number(Double(cols)), "rows": .number(Double(rows))]])
-  }
-
-  /// Raw keystrokes, escape sequences included. `isQueryReply` marks bytes the emulator produced on
-  /// its own to answer a program's query, which the host orders apart from what the user typed.
-  public func sendTerminalInput(_ text: String, handle: String, isQueryReply: Bool = false) async throws {
-    var params: [String: JSONValue] = ["terminal": .string(handle), "text": .string(text), "enter": false, "client": client]
-    if isQueryReply {
-      params["inputKind"] = "query-reply"
-    }
-    _ = try await connection.request("terminal.send", .object(params))
-  }
-
-  /// `auto`: the phone drives the PTY's size while it is watching. `desktop`: the phone only looks.
-  public func setTerminalDisplayMode(_ mode: String, handle: String, cols: Int, rows: Int) async throws {
-    _ = try await connection.request(
-      "terminal.setDisplayMode",
-      ["terminal": .string(handle), "mode": .string(mode), "client": client,
-       "viewport": ["cols": .number(Double(cols)), "rows": .number(Double(rows))]])
   }
 }
