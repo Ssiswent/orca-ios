@@ -45,7 +45,6 @@ final class SessionTabStrip: UIView {
   private var homeId: String?
   /// Pictures that stand in for a tab's icon.
   private var marks: [String: UIImage] = [:]
-  private var widths: [NSLayoutConstraint] = []
 
   /// The narrowest a chip gets before the strip scrolls instead.
   private static let minimumChip: CGFloat = 112
@@ -129,7 +128,6 @@ final class SessionTabStrip: UIView {
       for (chip, tab) in zip(chips.arrangedSubviews.compactMap { $0 as? TabChip }, tabs) { configure(chip, tab) }
     } else {
       chips.arrangedSubviews.forEach { $0.removeFromSuperview() }
-      widths = []
       for tab in tabs {
         let chip = TabChip()
         chip.addAction(UIAction { [weak self, weak chip] _ in
@@ -144,9 +142,12 @@ final class SessionTabStrip: UIView {
           self.onClose?(tab, chip)
         }
         chips.addArrangedSubview(chip)
-        let width = chip.widthAnchor.constraint(equalToConstant: Self.minimumChip)
-        width.isActive = true
-        widths.append(width)
+        // Equal shares of the capsule, as Safari's tabs; past the minimum the strip scrolls.
+        let count = CGFloat(tabs.count)
+        let width = chip.widthAnchor.constraint(
+          equalTo: scroll.frameLayoutGuide.widthAnchor, multiplier: 1 / count, constant: -(count - 1) * chips.spacing / count)
+        width.priority = .defaultHigh
+        NSLayoutConstraint.activate([width, chip.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.minimumChip)])
         configure(chip, tab)
       }
       setNeedsLayout()
@@ -171,11 +172,7 @@ final class SessionTabStrip: UIView {
     super.layoutSubviews()
     // The scroll view sits deeper, and takes its new width only on its own pass.
     capsule.layoutIfNeeded()
-    // Equal shares of the capsule, as Safari's tabs; past the minimum the strip scrolls.
-    let available = scroll.bounds.width - CGFloat(max(tabs.count - 1, 0)) * chips.spacing
-    let share = tabs.isEmpty ? 0 : max(Self.minimumChip, floor(available / CGFloat(tabs.count)))
-    for width in widths where abs(width.constant - share) > 0.5 { width.constant = share }
-    if scroll.bounds.width != revealedWidth { reveal(share: share, animated: false) }
+    if scroll.bounds.width != revealedWidth { reveal(animated: false) }
   }
 
   /// The width the shown tab was last brought into view at; a strip not laid out yet, or folded open, needs it again.
@@ -183,14 +180,15 @@ final class SessionTabStrip: UIView {
 
   private func revealShown() {
     layoutIfNeeded()
-    guard scroll.bounds.width > 0, let share = widths.first?.constant else { return }
-    reveal(share: share, animated: window != nil)
+    reveal(animated: window != nil)
   }
 
   /// Worked out from the widths, as the chips themselves are laid out later.
-  private func reveal(share: CGFloat, animated: Bool) {
+  private func reveal(animated: Bool) {
     let visible = scroll.bounds.width
     guard visible > 0, let index = tabs.firstIndex(where: { $0.id == shownId }) else { return }
+    let count = CGFloat(tabs.count)
+    let share = max(Self.minimumChip, (visible - (count - 1) * chips.spacing) / count)
     revealedWidth = visible
     let start = CGFloat(index) * (share + chips.spacing)
     let end = CGFloat(tabs.count) * (share + chips.spacing) - chips.spacing
