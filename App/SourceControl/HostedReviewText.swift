@@ -164,4 +164,47 @@ enum HostedReviewText {
         localized: "sourceControl.prCreate.createdNotRefreshed",
         defaultValue: "%1$@ created, but Orca could not refresh it yet."), title)
   }
+
+  // MARK: Stacks
+
+  /// "Merge through #12 · 3 PRs"; nil for a PR outside a stack.
+  static func stackMergeLabel(_ pr: PullRequestInfo) -> String? {
+    guard let stack = pr.stack else { return nil }
+    return String.localizedStringWithFormat(
+      pr.mergeQueueRequired == true
+        ? String(localized: "pullRequest.prActionsState.queueThrough", defaultValue: "Queue through #%1$@ · %2$lld PRs")
+        : String(localized: "pullRequest.prActionsState.mergeThrough", defaultValue: "Merge through #%1$@ · %2$lld PRs"),
+      "\(pr.number)", stack.position)
+  }
+
+  /// What merging a stacked PR takes with it.
+  static func stackScope(_ pr: PullRequestInfo) -> String? {
+    guard pr.stack != nil else { return nil }
+    return pr.mergeQueueRequired == true
+      ? String(
+        localized: "pullRequest.prActionsState.queueStackMessage",
+        defaultValue: "GitHub will add this pull request and every pull request below it to the merge queue.")
+      : String(
+        localized: "pullRequest.prActionsState.mergeStackMessage",
+        defaultValue: "GitHub will merge this pull request and every pull request below it in the stack.")
+  }
+
+  /// Why a stacked PR can't merge: the lowest PR in the way.
+  static func stackHint(_ pr: PullRequestInfo) -> String? {
+    guard let stack = pr.stack else { return nil }
+    guard let blocker = stack.blocker else { return stackScope(pr) }
+    let format =
+      switch blocker.reason {
+      case .draft: String(localized: "pullRequest.prActionsState.stackDraft", defaultValue: "#%1$@ is still a draft.")
+      case .closed: String(localized: "pullRequest.prActionsState.stackClosed", defaultValue: "#%1$@ is closed.")
+      case .conflicts: String(localized: "pullRequest.prActionsState.stackConflicts", defaultValue: "#%1$@ has merge conflicts.")
+      case .changesRequested:
+        String(localized: "pullRequest.prActionsState.stackChangesRequested", defaultValue: "#%1$@ has requested changes.")
+      case .reviewRequired:
+        String(localized: "pullRequest.prActionsState.stackReviewRequired", defaultValue: "#%1$@ still needs review approval.")
+      case .behind: String(localized: "pullRequest.prActionsState.stackBehind", defaultValue: "#%1$@ must be updated.")
+      case .blocked: String(localized: "pullRequest.prActionsState.stackBlocked", defaultValue: "#%1$@ is blocked.")
+      }
+    return String(format: format, "\(blocker.number)")
+  }
 }

@@ -144,6 +144,31 @@ import Testing
     #expect(resolve(.idle, .github(try pr(["autoMergeEnabled": true]), failedChecks: 0, pendingChecks: 0)) == .autoMergeOn)
   }
 
+  @Test func stacksMergeByTheirOwnReadiness() throws {
+    func entry(_ position: Int, _ fields: [String: JSONValue] = [:]) -> JSONValue {
+      .object(fields.merging(["position": .number(Double(position)), "number": .number(Double(position * 10))]) { $1 })
+    }
+    func step(_ entries: [JSONValue], _ fields: [String: JSONValue] = [:]) throws -> (SourceControlNextStep, PullRequestInfo) {
+      let stack: JSONValue = ["number": 1, "position": 2, "size": 3, "baseRefName": "main", "entries": .array(entries)]
+      let info = try pr(fields.merging(["stack": stack]) { $1 })
+      return (
+        SourceControlNextStep.resolve(
+          local: .idle, conflictOperation: nil, hasUnresolvedConflicts: false, hasChangesToCommit: false,
+          creation: .unavailable, review: .github(info, failedChecks: 0, pendingChecks: 0)), info
+      )
+    }
+    // Every PR up to this one is listed and clear; the draft above doesn't count.
+    #expect(try step([entry(2), entry(1), entry(3, ["state": "draft"])]).0 == .merge)
+    let (blocked, info) = try step([entry(1, ["reviewDecision": "REVIEW_REQUIRED"]), entry(2)], ["mergeable": "MERGEABLE"])
+    #expect(blocked == .mergeBlocked(mergeState: "mergeable_checks_pending"))
+    #expect(info.stack?.blocker?.number == 10)
+    #expect(info.stack?.blocker?.reason == .reviewRequired)
+    // An incomplete list falls back to this PR's own state.
+    #expect(try step([entry(2)]).0 == .mergeBlocked(mergeState: "checking"))
+    #expect(try step([entry(2)], ["mergeable": "MERGEABLE"]).0 == .merge)
+    #expect(try step([entry(1), entry(2)], ["viewerCanMerge": false]).0 == .mergeBlocked(mergeState: "checking"))
+  }
+
   @Test func historyPagesAndCommitBodies() throws {
     let page = GitHistoryPage([
       "items": [

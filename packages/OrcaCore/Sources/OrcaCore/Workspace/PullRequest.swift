@@ -102,8 +102,8 @@ public struct PullRequestInfo: Sendable, Equatable {
   public var conflictFiles: [String]
   /// False where GitHub says this account may not merge.
   public var viewerCanMerge: Bool
-  /// The PR sits in a stack; GitHub merges it with every PR below, which this client leaves to the desktop.
-  public var isStacked: Bool
+  /// The GitHub stack the PR sits in; merging it merges every PR below too.
+  public var stack: PullRequestStack?
   /// `github` or `gitlab`; the same model stands for a GitLab merge request.
   public var provider = "github"
   /// The GitLab project the request lives in, sent back as the host gave it.
@@ -145,7 +145,7 @@ public struct PullRequestInfo: Sendable, Equatable {
       $0.stringValue ?? $0["path"]?.stringValue
     }
     viewerCanMerge = json["viewerCanMerge"]?.boolValue != false
-    isStacked = json["stack"]?["number"]?.intValue != nil
+    stack = PullRequestStack(json["stack"])
   }
 
   public var isOpen: Bool { state == "open" || state == "draft" }
@@ -512,6 +512,59 @@ public struct PullRequestDetails: Sendable, Equatable {
   }
 }
 
+/// A GitHub-registered stack, as far as this PR sees it (pull-request-stack-merge.ts).
+public struct PullRequestStack: Sendable, Equatable {
+  public struct Entry: Sendable, Equatable {
+    var position: Int
+    var number: Int
+    var state: String?
+    var mergeable: String?
+    var reviewDecision: String?
+    var mergeStateStatus: String?
+
+    var blocker: Reason? {
+      if state == "draft" { return .draft }
+      if state == "closed" { return .closed }
+      if mergeable == "CONFLICTING" || mergeStateStatus == "DIRTY" { return .conflicts }
+      if reviewDecision == "CHANGES_REQUESTED" { return .changesRequested }
+      if reviewDecision == "REVIEW_REQUIRED" { return .reviewRequired }
+      if mergeStateStatus == "BEHIND" { return .behind }
+      return mergeStateStatus == "BLOCKED" ? .blocked : nil
+    }
+  }
+
+  public enum Reason: Sendable, Equatable {
+    case draft, closed, conflicts, changesRequested, reviewRequired, behind, blocked
+  }
+
+  /// This PR's place from the bottom, which is how many PRs its merge takes.
+  public var position: Int
+  /// This PR and those below it, from the bottom.
+  var entries: [Entry]
+
+  init?(_ json: JSONValue?) {
+    guard json?["number"]?.intValue != nil, let position = json?["position"]?.intValue else { return nil }
+    self.position = position
+    entries = (json?["entries"]?.arrayValue ?? []).compactMap { row in
+      guard let place = row["position"]?.intValue, place <= position, let number = row["number"]?.intValue else { return nil }
+      return Entry(
+        position: place, number: number, state: row["state"]?.stringValue, mergeable: row["mergeable"]?.stringValue,
+        reviewDecision: row["reviewDecision"]?.stringValue, mergeStateStatus: row["mergeStateStatus"]?.stringValue)
+    }.sorted { $0.position < $1.position }
+  }
+
+  /// The lowest PR that keeps the stack from merging.
+  public var blocker: (reason: Reason, number: Int)? {
+    entries.lazy.compactMap { entry in entry.blocker.map { ($0, entry.number) } }.first
+  }
+
+  /// `direct` is whether the PR could merge on its own, which counts when the host didn't list the whole stack.
+  func canMerge(_ pr: PullRequestInfo, direct: Bool) -> Bool {
+    let isComplete = entries.map(\.position) == Array(1...max(1, position))
+    return pr.viewerCanMerge && blocker == nil && (isComplete || direct || pr.mergeQueueRequired == true)
+  }
+}
+
 /// Where a PR stands toward merging (pull-request-merge-state.ts).
 public struct PullRequestMergeState: Sendable, Equatable {
   /// `merged`, `closed`, `draft`, `review_required`, `changes_requested`, `conflicts`, `merge_queue`,
@@ -627,8 +680,12 @@ public enum SourceControlNextStep: Sendable, Equatable {
       if pr.hasConflicts { return .resolveConflicts(review: true) }
       if failed > 0 { return .fixChecks(failed: failed) }
       if pr.autoMergeEnabled == true { return .autoMergeOn }
-      if state.directMergeAvailable { return pr.isStacked ? .mergeBlocked(mergeState: state.kind) : .merge }
-      if state.autoMergeAction != nil, !pr.isStacked {
+      // A stack merge lands every PR below this one, so the stack's readiness replaces this PR's.
+      if let stack = pr.stack {
+        return stack.canMerge(pr, direct: state.directMergeAvailable) ? .merge : .mergeBlocked(mergeState: state.kind)
+      }
+      if state.directMergeAvailable { return .merge }
+      if state.autoMergeAction != nil {
         return .mergeWhenReady(mergeState: state.kind, pendingChecks: pending)
       }
       return .mergeBlocked(mergeState: state.kind)

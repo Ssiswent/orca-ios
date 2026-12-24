@@ -61,7 +61,7 @@ final class PullRequestMergeSheet: UITableViewController {
   override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { pr.mergeMethods.methods.count }
 
   override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-    controller.error ?? String(
+    controller.error ?? HostedReviewText.stackScope(pr) ?? String(
       format: pr.isGitLab
         ? String(
           localized: "pullRequest.gitlabMergeState.mergeConfirmMessage", defaultValue: "This will merge !%1$@ into its base branch.")

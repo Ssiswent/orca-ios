@@ -676,7 +676,8 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
       }
     case .merge:
       bar.showButton(
-        label: Self.mergeLabel(prController.pr?.mergeMethods.defaultMethod ?? "squash"), icon: .gitMerge, tone: .merge,
+        label: prController.pr.flatMap(HostedReviewText.stackMergeLabel)
+          ?? Self.mergeLabel(prController.pr?.mergeMethods.defaultMethod ?? "squash"), icon: .gitMerge, tone: .merge,
         enabled: true, loading: prController.isBusy(.merge), reason: nil
       ) { [weak self] in self?.openMergeSheet() }
     case .mergeBlocked("draft") where prController.pr.map(canMarkReady) == true:
@@ -687,7 +688,9 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     case .mergeBlocked(let mergeState):
       bar.showButton(
         label: String(localized: "sourceControl.nextStep.merge", defaultValue: "Merge"), icon: .gitMerge, tone: .merge,
-        enabled: false, loading: false, reason: Self.mergeStateHint(mergeState, gitLab: prController.isGitLab).map { (nil, $0) }
+        enabled: false, loading: false,
+        reason: (prController.pr.flatMap(HostedReviewText.stackHint)
+          ?? Self.mergeStateHint(mergeState, gitLab: prController.isGitLab)).map { (nil, $0) }
       ) {}
     case .merged:
       bar.showMerged(base: prController.pr?.baseRefName)
@@ -1063,7 +1066,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
           [weak self] _ in self?.editTitle()
         })
     }
-    if PullRequestMergeState(pr).autoMergeAction != nil {
+    if pr.stack == nil, PullRequestMergeState(pr).autoMergeAction != nil {
       let on = pr.autoMergeEnabled == true
       edit.append(
         UIAction(
