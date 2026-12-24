@@ -26,6 +26,9 @@ final class BotItemsModel {
   }
 
   @ObservationIgnored let route: BotRoute
+  /// Only what these chats took on; nil for everything.
+  @ObservationIgnored let chatIds: [String]?
+  @ObservationIgnored var marksSeen = true
   private(set) var listing: BotItemsListing?
   private(set) var closedCursor: String?
   /// The last read failed; what it read before stays up.
@@ -42,14 +45,15 @@ final class BotItemsModel {
   /// The last read of each bot, so opening its items again shows them at once.
   private static var lastRead: [String: BotItemsListing] = [:]
 
-  init(route: BotRoute) {
+  init(route: BotRoute, chatIds: [String]? = nil) {
     self.route = route
+    self.chatIds = chatIds
     listing = Self.lastRead[key]
     closedCursor = listing?.nextClosedCursor
   }
 
   private var session: HostSession { route.session }
-  private var key: String { "\(session.host.id)|\(route.botId)" }
+  private var key: String { ([session.host.id.uuidString, route.botId] + (chatIds ?? [])).joined(separator: "|") }
 
   func start() {
     guard updates == nil else { return }
@@ -77,14 +81,15 @@ final class BotItemsModel {
         queued = false
         async let chats = try? api.botChatTree(botId: botId)
         do {
-          let next = try await api.botItems(botId: botId)
+          let next = try await api.botItems(botId: botId, chatIds: chatIds)
           if seenEventId == nil { seenEventId = next.seenEventId }
           // Closed pages already read stay; the first page's own rows win over them.
           if closedPages.isEmpty { closedCursor = next.nextClosedCursor }
           if listing != next { listing = next }
           Self.lastRead[key] = next
           error = nil
-          await api.markBotItemsOpened(botId: botId)
+          // A room's list shows only some of them, so it marks none seen.
+          if marksSeen { await api.markBotItemsOpened(botId: botId) }
         } catch {
           self.error = TasksViewController.message(error)
         }
@@ -98,7 +103,7 @@ final class BotItemsModel {
   func readMoreClosed() async -> Bool {
     guard let cursor = closedCursor else { return true }
     do {
-      let page = try await session.api.botItems(botId: route.botId, closedCursor: cursor)
+      let page = try await session.api.botItems(botId: route.botId, chatIds: chatIds, closedCursor: cursor)
       closedPages += page.items.filter { !$0.status.isOpen }
       closedCursor = page.nextClosedCursor
       return true
@@ -116,28 +121,39 @@ final class BotItemsModel {
   var all: [BotItem] {
     let first = listing?.items ?? []
     let known = Set(first.map(\.uid))
-    return first + closedPages.filter { !known.contains($0.uid) }
+    let read = first + closedPages.filter { !known.contains($0.uid) }
+    guard let chatIds else { return read }
+    let chats = Set(chatIds)
+    return read.filter { $0.isIn(chats: chats) }
   }
 
   func item(_ uid: String) -> BotItem? { all.first { $0.uid == uid } }
 
   /// The items by group, each in the order its section lists them; an item answered here is left out.
-  func groups(now: Double) -> [Group: [BotItem]] {
+  func groups(now: Double) -> [Group: [BotItem]] { Self.groups([self], now: now) }
+
+  /// Several bots' items in one set of groups, each by its own bot's stale days and seen mark.
+  static func groups(_ models: [BotItemsModel], now: Double) -> [Group: [BotItem]] {
     var groups: [Group: [BotItem]] = [:]
-    for item in all {
-      let group: Group =
-        !item.status.isOpen
-        ? .closed
-        : item.isSnoozed(now: now)
-          ? .snoozed : item.isStale(days: staleDays, now: now) ? .stale : Group(rawValue: item.status.rawValue) ?? .planned
-      if group == .needsYou, BotNeedsYouAnswers.shared.hides(BotNeedsYouAnswers.key(item)) { continue }
-      groups[group, default: []].append(item)
+    var fresh = Set<String>()
+    for model in models {
+      let staleDays = model.staleDays
+      for item in model.all {
+        let group: Group =
+          !item.status.isOpen
+          ? .closed
+          : item.isSnoozed(now: now)
+            ? .snoozed : item.isStale(days: staleDays, now: now) ? .stale : Group(rawValue: item.status.rawValue) ?? .planned
+        if group == .needsYou, BotNeedsYouAnswers.shared.hides(BotNeedsYouAnswers.key(item)) { continue }
+        groups[group, default: []].append(item)
+        if model.unseen(item) { fresh.insert(item.uid) }
+      }
     }
     for (group, rows) in groups {
       groups[group] = rows.sorted { a, b in
         if group == .snoozed { return (a.snoozedUntil ?? 0, -a.number) < (b.snoozedUntil ?? 0, -b.number) }
-        let left = (unseen(a) ? 1 : 0, a.activityAt(now: now), a.number)
-        return left > (unseen(b) ? 1 : 0, b.activityAt(now: now), b.number)
+        let left = (fresh.contains(a.uid) ? 1 : 0, a.activityAt(now: now), a.number)
+        return left > (fresh.contains(b.uid) ? 1 : 0, b.activityAt(now: now), b.number)
       }
     }
     return groups
@@ -160,7 +176,8 @@ final class BotItemsModel {
           BotAsk(
             id: "chat:\(chat.id)", approval: row?.state == "blocked",
             title: chat.isHome ? String(localized: "bots.chats.home", defaultValue: "Home Chat") : chat.title,
-            line: row?.compactLine.map(MarkdownPreview.plain), worker: nil, at: chat.lastActiveAt, target: .chat(chat)))
+            line: row?.compactLine.map(MarkdownPreview.plain), worker: nil, at: chat.lastActiveAt,
+            chatId: chat.id, target: .chat(chat)))
       }
       for worker in chat.running where worker.state == .needsYou {
         let activity = worker.dispatchId.flatMap { workers["worker:\($0)"] }
@@ -169,10 +186,11 @@ final class BotItemsModel {
           BotAsk(
             id: "worker:\(worker.id)", approval: activity?.dot == "permission",
             title: item.map { "#\($0.number) \($0.title)" } ?? worker.title, line: nil,
-            worker: item == nil ? nil : worker.title, at: worker.startedAt,
+            worker: item == nil ? nil : worker.title, at: worker.startedAt, chatId: item?.originChatId ?? chat.id,
             target: worker.worktreeId == nil ? nil : .worker(worker)))
       }
     }
+    if let chatIds { asks.removeAll { !chatIds.contains($0.chatId) } }
     return asks.filter(\.approval) + asks.filter { !$0.approval }
   }
 
@@ -197,6 +215,8 @@ struct BotAsk: Equatable {
   /// The worker that asks, when the row takes its item's title.
   var worker: String?
   var at: Double
+  /// The chat it came from: its worker's item's, else the one it runs under.
+  var chatId: String
   /// What a tap opens; nil when the phone can't reach it.
   var target: Target?
 

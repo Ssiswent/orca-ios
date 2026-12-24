@@ -52,6 +52,8 @@ public struct BotGroup: Decodable, Sendable, Equatable, Identifiable {
   public struct Thread: Decodable, Sendable, Equatable, Identifiable {
     public let id: String
     public let title: String?
+    let members: [Member]?
+    let formerSessionIds: [String]?
   }
 
   public struct Latest: Decodable, Sendable, Equatable {
@@ -73,6 +75,22 @@ public struct BotGroup: Decodable, Sendable, Equatable, Identifiable {
   public let latest: Latest?
   public let replyMode: ReplyMode?
   public let sidebarOrder: Double?
+  let formerSessionIds: [String]?
+}
+
+extension BotGroup {
+  private var rooms: [(threadId: String?, sessions: [String])] {
+    [(nil, members.compactMap(\.sessionId) + (formerSessionIds ?? []))]
+      + (threads ?? []).map { ($0.id, ($0.members ?? []).compactMap(\.sessionId) + ($0.formerSessionIds ?? [])) }
+  }
+
+  /// The members' sessions in every room of the group, those that left included.
+  public var sessionIds: [String] { Set(rooms.flatMap(\.sessions)).sorted() }
+
+  /// The room a member's session belongs to: `.some(nil)` is the group's first one.
+  public func room(ofSession id: String) -> String?? {
+    rooms.first { $0.sessions.contains(id) }.map(\.threadId)
+  }
 }
 
 /// The words a new group's sheet offers (bot-group-name-suggestion.ts).

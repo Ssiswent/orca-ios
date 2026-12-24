@@ -176,3 +176,22 @@ struct BotItemPageTests {
     #expect(BotItemCommentWait(item, comment: comment, chats: chat([:])) == nil)
   }
 }
+
+@Test func closedItemsWaitForEveryBotsPages() throws {
+  func done(_ uid: String, _ at: Double) throws -> BotItem {
+    try item("done", ["uid": .string(uid), "lastActivityAt": .number(at)])
+  }
+  let a = [try done("a9", 9), try done("a5", 5)]
+  let b = [try done("b8", 8), try done("b2", 2)]
+  // The first bot may still have one from between 5 and 2.
+  #expect(BotItem.closedInTimeOrder([(a, true), (b, false)]).map(\.uid) == ["a9", "b8", "a5"])
+  #expect(BotItem.closedInTimeOrder([(a, false), (b, false)]).map(\.uid) == ["a9", "b8", "a5", "b2"])
+}
+
+@Test func handedOverItemsStayWithTheirRoom() throws {
+  let handed = try item(
+    "working", ["chat": ["id": "home", "kind": "home"], "madeBy": ["botId": "b", "name": "B", "chatId": "room"]])
+  #expect(handed.isIn(chats: ["room"]))
+  let own = try item("working", ["chat": ["id": "side", "kind": "chat"], "madeBy": ["botId": "b", "chatId": "room"]])
+  #expect(!own.isIn(chats: ["room"]))
+}

@@ -29,6 +29,13 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
   private var attachmentError: String?
   private var mentionToken: ComposerToken?
   /// The rooms are under the name (bots/MobileBotGroupRoomBar.tsx).
+  private var actionsItem: UIBarButtonItem?
+  private lazy var itemsItem: UIBarButtonItem = {
+    let item = UIBarButtonItem(
+      image: Lucide.listChecks.image(size: 20, strokeWidth: 2), primaryAction: UIAction { [weak self] _ in self?.openItems() })
+    item.accessibilityLabel = String(localized: "session.header.items", defaultValue: "Items")
+    return item
+  }()
   private lazy var titleView = BotGroupTitleView { [weak self] in self?.roomMenu() ?? [] }
   private let links = ChatLinkHandler()
   private var resolvingPath = false
@@ -359,11 +366,15 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
       }
     }))
     updateMentionSuggestions(mentionToken)
-    if navigationItem.rightBarButtonItem == nil {
+    if actionsItem == nil {
       let actions = UIBarButtonItem(image: Lucide.ellipsis.image(size: 20), style: .plain, target: nil, action: nil)
       actions.accessibilityLabel = String(localized: "bots.groups.groupActions", defaultValue: "Group actions")
       actions.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.groupMenu() ?? []) }])
-      navigationItem.rightBarButtonItem = actions
+      actionsItem = actions
+    }
+    let items = session.status?.supports(HostCapability.botItems) == true
+    if let actionsItem, navigationItem.rightBarButtonItems?.count != (items ? 2 : 1) {
+      navigationItem.rightBarButtonItems = items ? [actionsItem, itemsItem] : [actionsItem]
     }
   }
 
@@ -434,6 +445,20 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
     guard let at = stack.firstIndex(of: self) else { return }
     stack[at] = BotGroupViewController(session: session, group: group, threadId: threadId)
     navigationController.setViewControllers(stack, animated: false)
+  }
+
+  private func openItems() {
+    let items = BotGroupItemsViewController(session: session, group: group)
+    items.onOpenRoom = { [weak self] threadId in
+      guard let self, let navigationController else { return }
+      if threadId == room.threadId {
+        navigationController.popToViewController(self, animated: true)
+      } else {
+        navigationController.popToViewController(self, animated: false)
+        openRoom(threadId)
+      }
+    }
+    navigationController?.pushViewController(items, animated: true)
   }
 
   private func startThread() {

@@ -29032,6 +29032,29 @@
         }
       }
     },
+    "bots.groups.items.allClearInGroup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing needs you in %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 中暂无事项需要你"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 中暫無需要你的項目"
+          }
+        }
+      }
+    },
     "bots.groups.items.emptyBody": {
       "extractionState": "manual",
       "localizations": {
@@ -29097,6 +29120,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "機器人"
+          }
+        }
+      }
+    },
+    "bots.groups.items.filterEverywhere": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everywhere"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有位置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有位置"
+          }
+        }
+      }
+    },
+    "bots.groups.items.filterShow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show items from"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示来自以下位置的项目"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示來自以下位置的項目"
           }
         }
       }
@@ -29212,6 +29281,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "此討論串外還有 %1$lld 項"
+          }
+        }
+      }
+    },
+    "bots.groups.items.showEverywhere": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show everywhere"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示所有位置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示所有位置"
           }
         }
       }
