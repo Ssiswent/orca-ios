@@ -15,7 +15,9 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
   fileprivate var movingColumns = false
   private var hinge: Any?
   /// The list's stack as it should be once folded, noted just before the system merges the columns.
-  private var foldedStack: [UIViewController]?
+  fileprivate var foldedStack: [UIViewController]?
+  /// The open page's stack, held over the list during a turn.
+  private var inFront: UIView?
   /// The crease's centre in this view while the device is held partly open, else nil.
   private var crease: CGFloat?
   private var creaseSeen: ContinuousClock.Instant?
@@ -94,8 +96,20 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
 
   override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
     // Ahead of the turn, so the page arrives at its new width once. Turning back waits for the crease to be known.
+    let open = detailPage == nil ? nil : detailNavigation
     if Self.isUpright(size) { showOnePage(true) }
     super.viewWillTransition(to: size, with: coordinator)
+    if let open, isCollapsed, foldedStack != nil { keepInFront(open) }
+  }
+
+  /// The columns merge only once the turn is over, and until then the system shows the bare list: the open page's own
+  /// stack stays over it, already laid out for the whole screen.
+  private func keepInFront(_ open: UINavigationController) {
+    inFront = open.view
+    open.view.translatesAutoresizingMaskIntoConstraints = true
+    open.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    open.view.frame = view.bounds
+    view.addSubview(open.view)
   }
 
   private func followCrease() {
@@ -180,10 +194,13 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     let secondary = viewController(for: .secondary)
     let beside = secondary?.navigationController?.viewControllers ?? [secondary].compactMap { $0 }
     foldedStack = list.viewControllers + beside.filter { !($0 is EmptyDetailViewController) } + takeDockedPages()
+    list.updateTabBar(animated: false)
     return .primary
   }
 
   func splitViewControllerDidCollapse(_ svc: UISplitViewController) {
+    inFront?.removeFromSuperview()
+    inFront = nil
     if let foldedStack, foldedStack.map(ObjectIdentifier.init) != list.viewControllers.map(ObjectIdentifier.init) {
       // Out of the second column before they join the list's stack: a page has one parent.
       if foldedStack.count > list.viewControllers.count {
@@ -264,7 +281,8 @@ final class ListNavigationController: UINavigationController, UINavigationContro
   /// them, the stack says so itself. Side by side the list stays on screen, and so do the tabs.
   func updateTabBar(animated: Bool) {
     guard let tabBarController, let columns, tabBarController.selectedViewController === columns else { return }
-    let hidden = columns.isCollapsed && viewControllers.dropFirst().contains(where: \.hidesBottomBarWhenPushed)
+    let folded = columns.foldedStack ?? (columns.isCollapsed ? viewControllers : [])
+    let hidden = folded.dropFirst().contains(where: \.hidesBottomBarWhenPushed)
     if tabBarController.isTabBarHidden != hidden { tabBarController.setTabBarHidden(hidden, animated: animated) }
   }
 
