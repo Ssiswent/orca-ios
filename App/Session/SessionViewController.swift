@@ -310,6 +310,7 @@ final class SessionViewController: UIViewController, DetailPage {
     }
     updateStrip()
     refreshBodyState()
+    guardUnsavedNote()
     prefetchNewTabAgents()
     if let tab = tabs.tabs.first(where: { $0.id == shownTabId }), case .terminal(nil) = tab.kind { startTerminal(of: tab) }
     if session.connectionState != .connected {
@@ -1279,6 +1280,7 @@ final class SessionViewController: UIViewController, DetailPage {
     PushCenter.viewing = (
       hostKey: (session.computer ?? session).host.id.uuidString, worktreeId: worktreeId, executionHost: session.server?.id)
     Self.visible = self
+    setBackSwipe(navigationItem.backAction == nil)
     PiPCenter.shared.attachTranscript(to: view) { [weak self] in self?.pipFrame() }
     watchTitleSwipes(true)
     markShownRead()
@@ -1314,8 +1316,59 @@ final class SessionViewController: UIViewController, DetailPage {
     return nil
   }
 
+  // MARK: Leaving with an unsaved note
+
+  private func guardUnsavedNote() {
+    let name = (current as? FilePreviewViewController)?.unsavedName
+    guard (name != nil) != (navigationItem.backAction != nil) else { return }
+    navigationItem.backAction = name == nil ? nil : UIAction { [weak self] _ in self?.askAboutUnsavedNote() }
+    if viewIfLoaded?.window != nil { setBackSwipe(name == nil) }
+  }
+
+  /// A swipe back would leave without asking.
+  private func setBackSwipe(_ enabled: Bool) {
+    navigationController?.interactivePopGestureRecognizer?.isEnabled = enabled
+    navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = enabled
+  }
+
+  /// MobileSessionLeaveDraftsSheet.tsx; one note, as only the tab on screen holds unsaved text here.
+  private func askAboutUnsavedNote() {
+    guard let note = current as? FilePreviewViewController, let name = note.unsavedName else {
+      navigationController?.popViewController(animated: true)
+      return
+    }
+    let alert = UIAlertController(
+      title: String(format: String(localized: "session.sheets.saveChangesTo", defaultValue: "Save changes to %1$@?"), name),
+      message: String(localized: "session.sheets.editsOnPhone", defaultValue: "Your edits are only on this phone."),
+      preferredStyle: .alert)
+    let save = UIAlertAction(title: String(localized: "common.save", defaultValue: "Save"), style: .default) { [weak self] _ in
+      Task {
+        let saved = await note.saveBeforeLeaving()
+        guard let self, self.navigationController?.topViewController === self else { return }
+        guard saved else {
+          Toast.shared.show(
+            String(format: String(localized: "session.useMarkdownActions.saveNoteFailed", defaultValue: "Couldn't save %1$@"), name),
+            kind: .error)
+          return
+        }
+        self.navigationController?.popViewController(animated: true)
+      }
+    }
+    alert.addAction(save)
+    alert.addAction(
+      UIAlertAction(title: String(localized: "session.sheets.dontSave", defaultValue: "Don’t save"), style: .destructive) {
+        [weak self] _ in
+        note.dropUnsaved()
+        self?.navigationController?.popViewController(animated: true)
+      })
+    alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
+    alert.preferredAction = save
+    present(alert, animated: true)
+  }
+
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
+    setBackSwipe(true)
     workspaceVisible = false
     updateNavigationAppearance()
     if PushCenter.viewing?.worktreeId == worktreeId { PushCenter.viewing = nil }

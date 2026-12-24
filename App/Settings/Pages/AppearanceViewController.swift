@@ -156,6 +156,17 @@ final class AppearanceViewController: SettingsPageViewController {
           }
         }),
       Section(
+        header: String(localized: "settings.appearance.files.heading", defaultValue: "Files"),
+        footer: String(
+          localized: "settings.appearance.files.compactFoldersDescription",
+          defaultValue: "Show nested folders in one row, like src/main/kotlin."),
+        rows: [
+          .toggle(
+            title: String(localized: "settings.appearance.files.compactFolders", defaultValue: "Compact folders"),
+            isOn: CompactFolders.isOn
+          ) { CompactFolders.isOn = $0 }
+        ]),
+      Section(
         footer: String(localized: "settings.appearance.language.footer", defaultValue: "Permission prompts use the device language."),
         rows: [
           .menu(

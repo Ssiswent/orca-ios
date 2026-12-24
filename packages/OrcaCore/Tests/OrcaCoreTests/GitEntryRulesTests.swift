@@ -66,3 +66,15 @@ import Testing
     #expect(GitUpstreamStatus(["hasUpstream": true, "ahead": 2, "behind": 2])?.needsForcePush == false)
   }
 }
+
+@Suite struct CompactFolderTests {
+  @Test func aFolderHoldingOnlyAFolderSharesItsRow() {
+    let main = FileDirEntry(name: "main", isDirectory: true)
+    #expect(FilePaths.onlyFolder(in: [main], hasMore: false) == "main")
+    #expect(FilePaths.onlyFolder(in: [FileDirEntry(name: "node_modules", isDirectory: true), main], hasMore: false) == "main")
+    #expect(FilePaths.onlyFolder(in: [main], hasMore: true) == nil)
+    #expect(FilePaths.onlyFolder(in: [main, FileDirEntry(name: "a.txt", isDirectory: false)], hasMore: false) == nil)
+    #expect(FilePaths.onlyFolder(in: [FileDirEntry(name: "loop", isDirectory: true, isSymlink: true)], hasMore: false) == nil)
+    #expect(FilePaths.onlyFolder(in: [], hasMore: false) == nil)
+  }
+}

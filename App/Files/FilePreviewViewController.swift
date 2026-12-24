@@ -393,6 +393,13 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
     }
   }
 
+  /// The note's name while a session's tab holds text that reached nothing but this phone.
+  var unsavedName: String? { isEmbedded && edit?.isDirty == true ? FilePaths.name(path) : nil }
+
+  func saveBeforeLeaving() async -> Bool { await edit?.save() ?? true }
+
+  func dropUnsaved() { edit?.discard() }
+
   private func confirmLeaving() {
     let saving = edit?.isSaving == true
     let alert = UIAlertController(
