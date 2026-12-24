@@ -24,6 +24,12 @@ public enum HostCapability {
   public static let deviceKey = "pairing.device-key.v1"
   public static let deviceLabelRefresh = "pairing.device-label-refresh.v1"
   public static let remotePush = "notifications.remote-push.v1"
+  /// A phone may run Claude's or Codex's sign-in on the host.
+  public static let accountSignIn = "accounts.mobile-host-sign-in.v1"
+  public static let codexResetCredit = "accounts.codex-reset-credit.v1"
+  /// A phone may switch OpenCode, Devin and Antigravity accounts.
+  public static let providerSwitch = "accounts.phone-provider-switch.v1"
+  public static let antigravityAccounts = "accounts.antigravity-native.v1"
   public static let ticketExchange = "pairing.ticket-exchange.v1"
   public static let terminalQueryReply = "terminal.query-reply-input.v1"
 }
@@ -40,6 +46,7 @@ public enum ClientCapability {
     "agent.launch.v2",
     "agent.launch.unstarted-tab.v1",
     "terminal.host-pane-respawn.v1",
+    "accounts.usage-updates.v1",
   ]
 }
 

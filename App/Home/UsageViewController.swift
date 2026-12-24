@@ -105,7 +105,7 @@ final class UsageViewController: UIViewController {
     // Other agents the desktop reads limits for, such as Antigravity's model pools.
     for usage in accounts?.others ?? [] {
       stack.addArrangedSubview(
-        heading(HostAccountsViewController.providerName(usage.provider), aside: Self.updated(usage), top: 20))
+        heading(UsageCopy.providerName(usage.provider), aside: Self.updated(usage), top: 20))
       stack.addArrangedSubview(OtherUsageCard(usage: usage))
     }
   }
@@ -245,7 +245,7 @@ private final class AccountCard: UIView {
     column.pin(to: self, insets: UIEdgeInsets(top: 14, left: Spacing.lg, bottom: 14, right: Spacing.lg))
 
     // The active account; none set means the agent's own login.
-    let active = provider.accounts.first { $0.id == provider.activeAccountId }
+    let active = provider.accounts.first { $0.id == provider.selectedAccountId }
     let tile = UIView()
     tile.translatesAutoresizingMaskIntoConstraints = false
     tile.backgroundColor = Palette.bgRaised
@@ -303,29 +303,19 @@ private final class OtherUsageCard: UIView {
     addSubview(column)
     column.pin(to: self, insets: UIEdgeInsets(top: 14, left: Spacing.lg, bottom: 14, right: Spacing.lg))
 
-    var rows: [UsageBarRow] = usage.buckets.map { UsageBarRow(label: $0.name, window: $0.window, named: true) }
-    if let monthly = usage.monthly { rows.append(UsageBarRow(label: Self.length(monthly.windowMinutes), window: monthly)) }
-    // The rollup that repeats a weekly pool already listed is left out, as Antigravity's most-used one does.
-    let weeklyRepeats = usage.weekly.map { weekly in
-      usage.buckets.contains {
-        $0.window.windowMinutes == 10_080 && $0.window.usedPercent == weekly.usedPercent && $0.window.resetsAt == weekly.resetsAt
-      }
-    } ?? false
-    if usage.buckets.isEmpty, let session = usage.session { rows.append(UsageBarRow(label: Self.length(session.windowMinutes), window: session)) }
-    if !weeklyRepeats, let weekly = usage.weekly { rows.append(UsageBarRow(label: Self.length(weekly.windowMinutes), window: weekly)) }
-    rows.forEach(column.addArrangedSubview)
-    if let error = usage.error, !error.isEmpty {
-      column.addArrangedSubview(TextLabel(error, size: 13, color: Palette.textSecondary, lineHeight: 18, lines: 0))
+    let sections = ProviderUsage.sections(of: usage, showsEmpty: false)
+    for section in sections {
+      guard let window = section.window else { continue }
+      column.addArrangedSubview(UsageBarRow(label: UsageCopy.label(section.label), window: window, named: section.isPool))
+    }
+    if sections.isEmpty, let balance = usage.prepaidBalance { column.addArrangedSubview(PrepaidBalanceView(balance)) }
+    if let note = UsageCopy.note(for: usage) {
+      let text = [note.label, note.message].compactMap { $0 }.joined(separator: "\n")
+      column.addArrangedSubview(TextLabel(text, size: 13, color: Palette.textSecondary, lineHeight: 18, lines: 0))
     }
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  /// 5h, 7d, 30d: a window's length in the meter's short form.
-  private static func length(_ minutes: Int) -> String {
-    guard minutes > 0 else { return "7d" }
-    return minutes % 1440 == 0 ? "\(minutes / 1440)d" : "\(max(1, minutes / 60))h"
-  }
 }
 
 /// A limit window (accounts/usage/UsageBar.tsx): its name, the bar coloured by how much is used, the percent,

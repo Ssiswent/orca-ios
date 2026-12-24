@@ -84,7 +84,8 @@
       "usage": {
         "resetsInHours": "Resets in {{hours}}h {{minutes}}m",
         "resetsInMinutes": "Resets in {{minutes}}m",
-        "resetsInDays": "Resets in {{days}}d {{hours}}h"
+        "resetsInDays": "Resets in {{days}}d {{hours}}h",
+        "cached": "Cached usage"
       },
       "imageViewer": {
         "unavailable": "Couldn't load this image"
@@ -302,7 +303,8 @@
       "usage": {
         "resetsInHours": "{{hours}} 小时 {{minutes}} 分钟后重置",
         "resetsInMinutes": "{{minutes}} 分钟后重置",
-        "resetsInDays": "{{days}} 天 {{hours}} 小时后重置"
+        "resetsInDays": "{{days}} 天 {{hours}} 小时后重置",
+        "cached": "缓存的用量"
       },
       "imageViewer": {
         "unavailable": "无法加载这张图片"
@@ -541,7 +543,8 @@
       "usage": {
         "resetsInHours": "{{hours}} 小時 {{minutes}} 分鐘後重置",
         "resetsInMinutes": "{{minutes}} 分鐘後重置",
-        "resetsInDays": "{{days}} 天 {{hours}} 小時後重置"
+        "resetsInDays": "{{days}} 天 {{hours}} 小時後重置",
+        "cached": "快取的用量"
       },
       "imageViewer": {
         "unavailable": "無法載入這張圖片"
