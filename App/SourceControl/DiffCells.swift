@@ -157,7 +157,8 @@ final class DiffFoldCell: UITableViewCell {
 
   override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
     super.init(style: style, reuseIdentifier: reuseIdentifier)
-    backgroundColor = Palette.diffFoldBg
+    backgroundColor = Palette.editorSurface
+    contentView.backgroundColor = Palette.diffFoldBg
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -184,7 +185,8 @@ final class DiffRemarkCell: UITableViewCell {
 
   override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
     super.init(style: style, reuseIdentifier: reuseIdentifier)
-    backgroundColor = Palette.bgPanel
+    backgroundColor = Palette.editorSurface
+    contentView.backgroundColor = Palette.bgPanel
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
