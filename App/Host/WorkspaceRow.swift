@@ -340,7 +340,7 @@ final class WorkspaceSectionHeader: UICollectionReusableView {
     addSubview(chevron)
     addSubview(add)
     title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    leading = row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg)
+    leading = row.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: Spacing.lg)
     chevronTrailing = chevron.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -Spacing.lg)
     NSLayoutConstraint.activate([
       leading,
