@@ -138,6 +138,7 @@ extension AgentAsk {
 @MainActor
 struct AgentRowActions {
   let screen: UIViewController
+  var onOpen: ((HostSession, AgentListRow) -> Void)?
 
   /// Opens the agent's pane and marks it read, as a desktop does when a pane is shown.
   func open(_ row: AgentListRow) {
@@ -145,6 +146,7 @@ struct AgentRowActions {
     if row.unread == true {
       Task { _ = await AgentHome.shared.writes.apply(.read, to: [row]) { AppModel.shared.session(for: $0) } }
     }
+    if let onOpen { return onOpen(session, row) }
     screen.navigationController?.pushViewController(
       SessionViewController(
         session: session, worktreeId: row.worktreeId, sessionId: row.agent.orcaSessionId, paneKey: row.agent.paneKey),

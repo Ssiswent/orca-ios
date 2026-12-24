@@ -44,7 +44,7 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     view.backgroundColor = Palette.bgBase
     if #available(iOS 27.1, *) {
       // Held partly open like a book, each half of the screen is its own page: the list ends at the crease.
-      let hinge = UIHingeInteraction { [weak self] _, _ in self?.followCrease() }
+      let hinge = UIHingeInteraction { [weak self] _, _ in self?.settle() }
       view.addInteraction(hinge)
       self.hinge = hinge
     }
@@ -52,7 +52,21 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
-    followCrease()
+    settle()
+  }
+
+  private var settling = false
+
+  /// After the layout under way: a list told of its new width inside another layout keeps the rows of the old one.
+  private func settle() {
+    guard !settling else { return }
+    settling = true
+    DispatchQueue.main.async { [self] in
+      settling = false
+      followCrease()
+      // The second column's stack can sleep through a change of safe area, its page laid out for the last posture.
+      detailNavigation?.view.setNeedsLayout()
+    }
   }
 
   override func viewWillAppear(_ animated: Bool) {
@@ -62,11 +76,18 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
 
   private func followCrease() {
     var found: CGFloat?
-    if #available(iOS 27.1, *), !isCollapsed {
-      // A crease running top to bottom; one running side to side divides each column instead (the chat handles it).
-      if let region = view.reservedRegions(kind: .division).first(where: { $0.isActive && $0.frame.height > $0.frame.width }) {
-        found = region.frame.midX
+    var across: CGRect?
+    if #available(iOS 27.1, *), let region = view.reservedRegions(kind: .division).first(where: \.isActive)?.frame {
+      if region.height > region.width {
+        found = isCollapsed ? nil : region.midX
+      } else if view.bounds.contains(region) {
+        // Stood up like a laptop, a page has the whole width: what is read above the crease, what is touched below.
+        across = view.convert(region, to: nil)
       }
+    }
+    if traitCollection.crease != across {
+      traitOverrides.crease = across
+      if across != nil { traitOverrides.horizontalSizeClass = .compact } else { traitOverrides.remove(UITraitHorizontalSizeClass.self) }
     }
     guard found != crease else { return }
     crease = found
@@ -139,6 +160,7 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     defer {
       movingColumns = false
       list.updateTabBar(animated: false)
+      view.setNeedsLayout()
     }
     // Unfolded while a detail page was on top of the list: it moves beside the list with everything pushed on it.
     let stack = list.viewControllers

@@ -30,6 +30,8 @@ final class AgentsViewController: UIViewController {
       guard let self else { return }
       topPresenter.present(workspaces.optionsSheet(), animated: true)
     })
+  /// Below another page's crease: a row changes what is shown above instead of opening over it.
+  var onOpen: ((HostSession, AgentListRow) -> Void)?
   private var query = ""
   private var options = AgentsViewController.savedOptions
   private var hostFilter: UUID?
@@ -462,7 +464,7 @@ extension AgentsViewController: UICollectionViewDelegate, UISearchResultsUpdatin
     Haptics.select()
     switch item {
     case .agent(let key):
-      if let row = rows[key]?.row { AgentRowActions(screen: self).open(row) }
+      if let row = rows[key]?.row { AgentRowActions(screen: self, onOpen: onOpen).open(row) }
     case .moreWorkers(let coordinator): paging.showMoreWorkers(of: coordinator)
     case .more(let id): if let section = window.sections.first(where: { $0.id == id }) { paging.showMore(section) }
     case .clearAll: AgentRowActions.clear(list.rows.filter(Self.isFinished))

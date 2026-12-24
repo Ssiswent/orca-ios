@@ -127,11 +127,14 @@ final class BrowserTabViewController: UIViewController, WorkspaceContent, UIGest
       viewport.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       viewport.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       // Not tied to the bar: the page keeps its size while the bar rides the keyboard.
-      viewport.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -(BrowserBottomBar.height + Spacing.xs + Spacing.sm)),
       bar.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: Spacing.md),
       bar.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -Spacing.md),
-      rest,
     ])
+    creaseLayout.rest = [
+      rest, viewport.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -(BrowserBottomBar.height + Spacing.xs + Spacing.sm)),
+    ]
+    NSLayoutConstraint.activate(creaseLayout.rest)
+    registerForTraitChanges([CreaseTrait.self]) { (self: Self, _) in self.view.setNeedsLayout() }
     barOverKeyboard = bar.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor, constant: -Spacing.sm)
     keyboard.onSteps = { [weak self] in self?.queue.add($0) }
     queue.onFocusMove = { [weak self] in self?.keyboard.forget() }
@@ -152,6 +155,17 @@ final class BrowserTabViewController: UIViewController, WorkspaceContent, UIGest
   }
 
   private var barOverKeyboard: NSLayoutConstraint?
+  /// Half open like a laptop: the page above the crease, its address and buttons below it.
+  private let creaseLayout = CreaseLayout()
+
+  override func viewWillLayoutSubviews() {
+    super.viewWillLayoutSubviews()
+    creaseLayout.update(view) { band in
+      let below = bar.topAnchor.constraint(equalTo: view.topAnchor, constant: band.maxY + Spacing.sm)
+      below.priority = .defaultHigh
+      return [viewport.bottomAnchor.constraint(equalTo: view.topAnchor, constant: band.minY), below]
+    }
+  }
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
@@ -1290,4 +1304,8 @@ enum BrowserPages {
     frames.insert((key, image, metadata), at: 0)
     if frames.count > 4 { frames.removeLast() }
   }
+}
+
+extension BrowserTabViewController: CreasePage {
+  var controlsBottom: NSLayoutYAxisAnchor { bar.bottomAnchor }
 }

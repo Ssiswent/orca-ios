@@ -10,6 +10,7 @@ final class TerminalPanesController: UIViewController, WorkspaceContent {
   var onSelect: ((SessionTab.ID) -> Void)?
 
   private(set) var focused: TerminalTabController?
+  var isSplit: Bool { panes.count == 2 }
   private var tabs: [SessionTab] = []
   private var activeId: SessionTab.ID?
   private var pair: [SessionTab.ID]?

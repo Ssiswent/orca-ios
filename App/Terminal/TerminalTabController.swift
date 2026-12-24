@@ -48,7 +48,7 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
   /// and passes on what the state needs to hear.
   private let state: TerminalViewState
   let search: TerminalSearch
-  private lazy var findHost = UIHostingController(rootView: FindDock(search: search, placement: .inset(keyboardOverlap: 0)))
+  fileprivate lazy var findHost = UIHostingController(rootView: FindDock(search: search, placement: .inset(keyboardOverlap: 0)))
   private var watches: Set<AnyCancellable> = []
   /// The surface holds the session unretained, so this controller keeps it alive for the view's lifetime.
   private(set) var session: InMemoryTerminalSession!
@@ -69,6 +69,9 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
   private var toolbarSides: [NSLayoutConstraint] = []
   private var toolbarShown: [NSLayoutConstraint] = []
   private var toolbarHidden: [NSLayoutConstraint] = []
+  /// Half open like a laptop: the output above the crease, the keys below it.
+  private let creaseLayout = CreaseLayout()
+  private var findRest: NSLayoutConstraint!
 
   /// Device pixels per cell, from the surface's own metrics.
   private(set) var cellPixels = CGSize.zero
@@ -254,8 +257,9 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
       container.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
       findHost.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       findHost.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      findHost.view.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
     ])
+    findRest = findHost.view.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
+    registerForTraitChanges([CreaseTrait.self]) { (self: Self, _) in self.view.setNeedsLayout() }
     layoutToolbar()
     toolbarDidLoad()
 
@@ -275,9 +279,29 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     let hides = search.isPresented || terminal.barHiddenForHardwareKeyboard
     toolbar.isHidden = hides
     let below = !hides && !lendsToolbar
-    NSLayoutConstraint.deactivate(below ? toolbarHidden : toolbarShown)
-    NSLayoutConstraint.activate(below ? toolbarShown : toolbarHidden)
+    let rest = (below ? toolbarShown : toolbarHidden) + [findRest!]
+    NSLayoutConstraint.deactivate(creaseLayout.rest.filter { old in !rest.contains { $0 === old } })
+    creaseLayout.rest = rest
+    if creaseLayout.band == nil { NSLayoutConstraint.activate(rest) }
+    creaseKeys?.isActive = false
+    creaseKeys = creaseLayout.band.map { band in
+      let first: UIView = below ? toolbar : findHost.view
+      return first.topAnchor.constraint(equalTo: view.topAnchor, constant: band.maxY + Spacing.sm)
+    }
+    creaseKeys?.isActive = true
+    creaseFind?.isActive = false
+    creaseFind = creaseLayout.band == nil || !below ? nil : findHost.view.topAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: Spacing.xs)
+    creaseFind?.isActive = true
     if hides { closePanels() }
+  }
+
+  private var creaseKeys: NSLayoutConstraint?
+  private var creaseFind: NSLayoutConstraint?
+
+  override func viewWillLayoutSubviews() {
+    super.viewWillLayoutSubviews()
+    let moved = creaseLayout.update(view) { [container.bottomAnchor.constraint(equalTo: view.topAnchor, constant: $0.minY)] }
+    if moved { layoutToolbar() }
   }
 
   private func updateBackground() {
@@ -627,4 +651,8 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
       _ = terminal.resignFirstResponder()
     }
   }
+}
+
+extension TerminalTabController: CreasePage {
+  var controlsBottom: NSLayoutYAxisAnchor { findHost.view.bottomAnchor }
 }

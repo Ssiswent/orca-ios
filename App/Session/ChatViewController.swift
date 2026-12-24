@@ -41,6 +41,9 @@ final class ChatViewController: UIViewController {
   /// Workspace files matching a query, for @ mentions.
   var searchFiles: ((String) async -> [String])?
   private let toBottom = UIButton(configuration: .glass())
+  /// Half open like a laptop: the conversation above the crease, everything typed or answered below it.
+  private let creaseLayout = CreaseLayout()
+  private var controlsTop: NSLayoutConstraint?
   private(set) var projection = ChatProjection(rows: [], expanded: [], transcript: ChatTranscript()) {
     didSet { lineIndex = Dictionary(projection.lines.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first }) }
   }
@@ -49,6 +52,8 @@ final class ChatViewController: UIViewController {
   /// estimated, so nothing moves when a row comes on screen.
   private var heights: [ChatLine: (stamp: RowStamp, height: CGFloat)] = [:]
   private var measuredWidth: CGFloat = 0
+  /// When that width last changed: the list puts its old offset back as the columns come to rest.
+  private var widthChangedAt = ContinuousClock.now
   /// Measures a row on a copy of its view that never shows.
   private var measureRow: (ChatLine, CGFloat) -> CGFloat = { _, _ in 1 }
   /// Rows on screen whose words type out or stream: these report their own height as it grows.
@@ -183,11 +188,8 @@ final class ChatViewController: UIViewController {
       collection.topAnchor.constraint(equalTo: view.topAnchor),
       collection.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       collection.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      collection.bottomAnchor.constraint(equalTo: view.bottomAnchor),
       composer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       composer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      // Rides the keyboard; at rest it sits on the home indicator's safe area.
-      composer.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
       toBottom.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Spacing.lg),
       dock.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       dock.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -198,10 +200,8 @@ final class ChatViewController: UIViewController {
       trays.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       dock.bottomAnchor.constraint(equalTo: trays.topAnchor),
 
-      toBottom.bottomAnchor.constraint(equalTo: dock.topAnchor, constant: -Spacing.sm),
       suggestions.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       suggestions.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      suggestions.bottomAnchor.constraint(equalTo: composer.topAnchor),
       dim.topAnchor.constraint(equalTo: view.topAnchor),
       dim.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       dim.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -210,6 +210,15 @@ final class ChatViewController: UIViewController {
     dockAboveQuote = trays.bottomAnchor.constraint(equalTo: composer.topAnchor)
     dockAboveQuote?.isActive = true
     view.keyboardLayoutGuide.usesBottomSafeArea = true
+    creaseLayout.rest = [
+      collection.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      // Rides the keyboard; at rest it sits on the home indicator's safe area.
+      composer.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+      toBottom.bottomAnchor.constraint(equalTo: dock.topAnchor, constant: -Spacing.sm),
+      suggestions.bottomAnchor.constraint(equalTo: composer.topAnchor),
+    ]
+    NSLayoutConstraint.activate(creaseLayout.rest)
+    registerForTraitChanges([CreaseTrait.self]) { (self: Self, _) in self.view.setNeedsLayout() }
 
     setUpComposer()
     composer.onToken = { [weak self] token in self?.suggest(token) }
@@ -279,8 +288,10 @@ final class ChatViewController: UIViewController {
       emptyState.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
       emptyState.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
       emptyState.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-      emptyState.bottomAnchor.constraint(equalTo: readOnly ? view.safeAreaLayoutGuide.bottomAnchor : composer.topAnchor),
     ])
+    let emptyBottom = emptyState.bottomAnchor.constraint(equalTo: readOnly ? view.safeAreaLayoutGuide.bottomAnchor : composer.topAnchor)
+    emptyBottom.isActive = true
+    creaseLayout.rest.append(emptyBottom)
     let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
     pinch.delaysTouchesBegan = false
     collection.addGestureRecognizer(pinch)
@@ -308,6 +319,27 @@ final class ChatViewController: UIViewController {
     }
   }
 
+  override func viewWillLayoutSubviews() {
+    super.viewWillLayoutSubviews()
+    let moved = creaseLayout.update(view) { band in
+      let fold = view.topAnchor
+      return [
+        collection.bottomAnchor.constraint(equalTo: fold, constant: band.minY),
+        composer.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor),
+        toBottom.bottomAnchor.constraint(equalTo: fold, constant: band.minY - Spacing.sm),
+        suggestions.bottomAnchor.constraint(equalTo: fold, constant: band.minY),
+        emptyState.bottomAnchor.constraint(equalTo: fold, constant: band.minY),
+      ]
+    }
+    // The first control on show starts just below the crease; a tall one pushes up past it, never under the keyboard.
+    let first: UIView = dock.isHidden ? trays : dock
+    guard moved || (creaseLayout.band != nil && controlsTop?.firstItem !== first) else { return }
+    controlsTop?.isActive = false
+    controlsTop = creaseLayout.band.map { first.topAnchor.constraint(equalTo: view.topAnchor, constant: $0.maxY + Spacing.sm) }
+    controlsTop?.priority = .defaultHigh
+    controlsTop?.isActive = true
+  }
+
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
     // The transcript scrolls under the composer; its last row stops above it.
@@ -318,12 +350,21 @@ final class ChatViewController: UIViewController {
     } else {
       top = !dock.isHidden ? dock.frame.minY : min(trays.frame.minY, quoteBar.isHidden ? composer.frame.minY : quoteBar.frame.minY)
     }
-    let bottom = view.bounds.height - top + Spacing.sm - view.safeAreaInsets.bottom
+    // The list ends at a crease, with no controls over it.
+    let bottom = creaseLayout.band == nil ? view.bounds.height - top + Spacing.sm - view.safeAreaInsets.bottom : Spacing.sm
     // Rows wrap at the list's width: a new width measures them all again.
     if collection.bounds.width != measuredWidth {
       measuredWidth = collection.bounds.width
+      widthChangedAt = .now
       heights.removeAll()
       relayout()
+      // As the columns beside it move, the list skips that pass; asked again after the layout, it takes the new width.
+      DispatchQueue.main.async { [weak self] in
+        guard let self else { return }
+        relayout()
+        fitPinRoom()
+        if followsBottom, !isPinning { scrollToBottom(animated: false) }
+      }
     }
     if tailInset != bottom {
       tailInset = bottom
@@ -1770,7 +1811,7 @@ final class ChatViewController: UIViewController {
 
   /// Room below the last row, so the pinned message can reach the top before its reply fills the view.
   private func fitPinRoom() {
-    let end = collection.contentSize.height + tailInset + view.safeAreaInsets.bottom - collection.bounds.height
+    let end = collection.contentSize.height + tailInset + collection.safeAreaInsets.bottom - collection.bounds.height
     let room = max(0, (pinOffset ?? -.greatestFiniteMagnitude) - end)
     let inset = tailInset + room
     if abs(collection.contentInset.bottom - inset) > 0.5 { collection.contentInset.bottom = inset }
@@ -1796,7 +1837,7 @@ final class ChatViewController: UIViewController {
   private var plainEnd: CGFloat {
     max(
       -collection.adjustedContentInset.top,
-      collection.contentSize.height + tailInset + view.safeAreaInsets.bottom - collection.bounds.height)
+      collection.contentSize.height + tailInset + collection.safeAreaInsets.bottom - collection.bounds.height)
   }
 
   /// Where following the chat keeps the view: its end, or the message pinned at the top.
@@ -2109,6 +2150,11 @@ extension ChatViewController: UICollectionViewDelegateFlowLayout {
   }
 
   func scrollViewDidScroll(_ scrollView: UIScrollView) {
+    if followsBottom, !isPinning, !collection.isTracking, widthChangedAt.duration(to: .now) < .seconds(1),
+      abs(bottomOffset - collection.contentOffset.y) > 0.5
+    {
+      collection.contentOffset.y = bottomOffset
+    }
     updateToBottomButton()
     loadOlderNearTop()
   }
@@ -2268,4 +2314,8 @@ extension ChatViewController: PHPickerViewControllerDelegate, UIImagePickerContr
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
     composer.attach { await Task.detached { AttachmentIntake.read(files: urls) }.value }
   }
+}
+
+extension ChatViewController: CreasePage {
+  var controlsBottom: NSLayoutYAxisAnchor { composer.bottomAnchor }
 }

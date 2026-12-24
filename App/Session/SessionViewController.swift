@@ -7,7 +7,7 @@ final class SessionViewController: UIViewController, DetailPage {
   let session: HostSession
   let worktreeId: String
   private let strip = SessionTabStrip()
-  private let content = UIView()
+  let content = UIView()
   private let stripEdge = UIScrollEdgeElementContainerInteraction()
   private(set) var tabs = SessionTabs()
   /// The desktop's own list, before the tabs being closed here are left out of it.
@@ -20,6 +20,11 @@ final class SessionViewController: UIViewController, DetailPage {
   private(set) var shownTabId: String?
   private var chats: [String: ChatViewController] = [:]
   private(set) var current: UIViewController?
+  /// What fills the lower half while the device stands half open like a laptop (App/Duo/SessionShelf.swift).
+  var shelf: AgentsViewController?
+  var shelfTop: NSLayoutConstraint?
+  weak var shelfBelow: UIViewController?
+  var pageBottom: NSLayoutConstraint?
   private var resolvingPath = false
   private var findingAccount = false
   private var shownTabKind: SessionTab.Kind?
@@ -74,7 +79,7 @@ final class SessionViewController: UIViewController, DetailPage {
   private var openTask: Task<Void, Never>?
   /// The title for a workspace the list doesn't carry, such as the Floating Workspace.
   var fallbackTitle: String?
-  private let terminals: TerminalPanesController
+  let terminals: TerminalPanesController
 
   init(session: HostSession, worktreeId: String, sessionId: String? = nil, paneKey: String? = nil) {
     self.session = session
@@ -101,8 +106,14 @@ final class SessionViewController: UIViewController, DetailPage {
   var bot: Bot? { session.bots.bots.first { $0.homeWorktreeId == worktreeId } }
   private lazy var botTitle = BotTitleView()
 
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    followCrease()
+  }
+
   override func viewDidLoad() {
     super.viewDidLoad()
+    registerForTraitChanges([CreaseTrait.self]) { (self: Self, _) in self.view.setNeedsLayout() }
     session.connect()
     LastVisitedWorkspace.record(worktreeId, on: session)
     view.backgroundColor = Palette.bgBase
@@ -146,8 +157,9 @@ final class SessionViewController: UIViewController, DetailPage {
       strip.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
       // Under the bar and the strip: a chat scrolls beneath both and the soft edge fades it.
       content.topAnchor.constraint(equalTo: view.topAnchor),
-      content.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      content.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      // Beside a list the page still spans the screen, under it and under the bar at the side.
+      content.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+      content.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
       content.bottomAnchor.constraint(equalTo: view.bottomAnchor),
       workerStrip.topAnchor.constraint(equalTo: strip.bottomAnchor, constant: Spacing.xs),
       workerStrip.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
@@ -786,13 +798,15 @@ final class SessionViewController: UIViewController, DetailPage {
       next.view.topAnchor.constraint(equalTo: chat != nil ? content.topAnchor : strip.bottomAnchor),
       next.view.leadingAnchor.constraint(equalTo: content.leadingAnchor),
       next.view.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-      next.view.bottomAnchor.constraint(equalTo: content.bottomAnchor),
     ])
+    pageBottom = next.view.bottomAnchor.constraint(equalTo: content.bottomAnchor)
+    pageBottom?.isActive = true
     // A chat starts below the strip and scrolls under it; the strip joins the bar's soft edge.
     next.additionalSafeAreaInsets.top = chat != nil ? SessionTabStrip.height : 0
     stripEdge.scrollView = chat
     next.didMove(toParent: self)
     current = next
+    followCrease()
     noteOnScreen()
     if let page = tab?.browser?.pageId, page == pageAwaitingAddress {
       pageAwaitingAddress = nil
