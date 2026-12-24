@@ -32,6 +32,19 @@ public struct PairedHost: Sendable, Equatable, Codable, Identifiable {
     self.pairedAt = pairedAt
   }
 
+  /// The computer an agent shared with this account runs on: reached over the relay only, by its owner's grant.
+  init(sharedAgent: SharedAgent) {
+    id = sharedAgent.sessionId
+    name = sharedAgent.ownerName
+    endpoint = ""
+    deviceToken = ""
+    publicKeyB64 = sharedAgent.hostKey
+    pairedAt = .distantPast
+    relay = sharedAgent.relay
+    relayCredentials = sharedAgent.resume
+    connectionMode = .relayOnly
+  }
+
   public var connectionConfiguration: OrcaConnection.Configuration {
     var configuration = OrcaConnection.Configuration(endpoint: endpoint, deviceToken: deviceToken, hostPublicKeyB64: publicKeyB64)
     configuration.connectionMode = connectionMode

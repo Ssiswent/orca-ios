@@ -54,6 +54,15 @@ public final class FrameCache: @unchecked Sendable {
     }
   }
 
+  public func discard() {
+    lock.lock()
+    frames = []
+    bytes = 0
+    dirty = false
+    lock.unlock()
+    try? FileManager.default.removeItem(at: url)
+  }
+
   private func flush() {
     lock.lock()
     let snapshot = dirty ? frames : nil

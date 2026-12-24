@@ -138,6 +138,18 @@ public final class E2EEV2ClientSession {
     )
   }
 
+  /// The sealed auth frame of a device known by its key: a proof over this session's transcript, no token.
+  public func sealDeviceKeyAuth(_ key: DeviceKey, clientCapabilities: [String]) throws -> String {
+    guard let transcriptHashB64, let hash = Base64.decodeCanonical(transcriptHashB64, length: 32) else {
+      throw E2EEError.notReady
+    }
+    return try sealText(
+      Self.serialize([
+        "type": "e2ee_auth", "v": 2, "transcriptHashB64": transcriptHashB64, "deviceId": key.deviceId,
+        "deviceProofB64": Base64.encode(try key.proof("auth", transcriptHash: hash)), "clientCapabilities": clientCapabilities,
+      ]))
+  }
+
   /// Whether a decrypted reply is exactly this session's `e2ee_authenticated`.
   public func isAuthenticatedReply(_ plaintext: String) -> Bool {
     guard

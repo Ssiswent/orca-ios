@@ -55,6 +55,8 @@ public final class HostSession {
   static let pollInterval: Duration = .seconds(20)
 
   public private(set) var path: ConnectionPath?
+  /// Another person's computer, which answers for the one agent shared from it: its bots list and that agent's chats.
+  public let isSharedAgent: Bool
 
   /// `onRelayUpdate` receives relay assignments and credentials to save with the host.
   public init(
@@ -63,12 +65,29 @@ public final class HostSession {
     onRelayUpdate: (@Sendable (RelayEndpoint, RelayCredentialBundle) -> Void)? = nil
   ) {
     self.host = host
+    isSharedAgent = false
     self.logStore = logStore
     connectionLog = PersistedConnectionLog.merge(stored: logStore?.load(hostId: host.id.uuidString) ?? [], live: [])
     var configuration = host.connectionConfiguration
     configuration.clientCapabilities = ClientCapability.all
     configuration.onRelayUpdate = onRelayUpdate
     api = HostAPI(connection: OrcaConnection(configuration: configuration, dialer: dialer), clientId: clientId)
+    restoreFromCache()
+  }
+
+  /// The computer of an agent shared with this account, signed in to with the key its owner's Orca gave this phone.
+  public init(
+    sharedAgent: SharedAgent, clientId: String, dialer: any WebSocketDialer = URLSessionWebSocketDialer(),
+    onRelayUpdate: (@Sendable (RelayEndpoint, RelayCredentialBundle) -> Void)? = nil
+  ) {
+    host = PairedHost(sharedAgent: sharedAgent)
+    isSharedAgent = true
+    logStore = nil
+    var configuration = sharedAgent.connectionConfiguration
+    configuration.clientCapabilities = ClientCapability.all
+    configuration.onRelayUpdate = onRelayUpdate
+    api = HostAPI(connection: OrcaConnection(configuration: configuration, dialer: dialer), clientId: clientId)
+    botGroupListingState = .unavailable
     restoreFromCache()
   }
 
@@ -105,6 +124,9 @@ public final class HostSession {
     if let savedBots { saved["bots"] = savedBots }
     cache.record(.object(saved), isSnapshot: true)
   }
+
+  /// Nothing of a computer this phone can no longer reach stays on it.
+  func discardCache() { cache.discard() }
 
   public func start() {
     guard tasks.isEmpty else {
@@ -228,6 +250,7 @@ public final class HostSession {
       guard let self, !Task.isCancelled, connectionState == .connected, lastConnectedAt == connectedAt else { return }
       if let status { self.status = status }
       groupStatusPending = false
+      if isSharedAgent { return }
       if let status, !status.supports(HostCapability.botGroups) {
         markBotGroupsUnavailable()
       } else {
@@ -237,6 +260,8 @@ public final class HostSession {
       }
     }
     scheduleRefresh()
+    // The rest is the owner's.
+    if isSharedAgent { return }
     scheduleBotReads()
 
     // OrcaConnection replays open streams. Start a new one only if the host ended the old one.
@@ -360,7 +385,7 @@ public final class HostSession {
   }
 
   private func scheduleBotReads() {
-    guard connectionState == .connected else { return }
+    guard connectionState == .connected, !isSharedAgent else { return }
     botReadsQueued = true
     guard botReadsTask == nil else { return }
     let api = api
@@ -496,6 +521,19 @@ public final class HostSession {
     defer { isLoading = false }
     var catalog = catalog
     let connectedAt = lastConnectedAt
+    if isSharedAgent {
+      do {
+        let reply = try await api.botsReply()
+        guard connectionState == .connected, lastConnectedAt == connectedAt, !Task.isCancelled else { return }
+        savedBots = reply.raw
+        if reply.bots != bots { bots = reply.bots }
+        botsAvailability = .ready
+        saveToCache()
+      } catch {
+        botsAvailability = .failed
+      }
+      return
+    }
     do {
       async let repos = api.reposReply()
       async let bots = api.botsReply()

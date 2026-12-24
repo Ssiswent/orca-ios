@@ -104,6 +104,10 @@ public actor OrcaConnection {
     public var onRelayUpdate: (@Sendable (RelayEndpoint, RelayCredentialBundle) -> Void)?
     /// How long a direct dial may take before the relay is tried, when there is one.
     public var directTimeoutWithRelay: Duration = .seconds(4)
+    /// Signs in with this key instead of `deviceToken`: a host another person shared an agent from.
+    public var deviceKey: DeviceKey?
+    /// The credential to install once an invite connects, minted and saved beforehand so a retry repeats it.
+    public var pendingInstall: RelayCredentialBundle.Pending?
 
     public init(endpoint: String, deviceToken: String, hostPublicKeyB64: String, clientCapabilities: [String] = []) {
       self.endpoint = endpoint
@@ -516,6 +520,8 @@ public actor OrcaConnection {
             rejectedRelayVersions.insert(version)
             continue
           }
+          // A spent or expired invite: only a new one connects.
+          if code == RelayCloseCode.badCredential.rawValue, configuration.deviceKey != nil { relayCredential = nil }
           routes.removeAll { $0.isRelay }
           let moved = code == RelayCloseCode.wrongCell.rawValue || code == RelayCloseCode.draining.rawValue || code == nil
           if moved, !resolvedDirector, let token = route.relayToken, route.relayVersion != nil, await resolveCell(token: token) {
@@ -732,7 +738,12 @@ public actor OrcaConnection {
     }
     dialStage = .handshaking
     record(.success, "Received e2ee_ready (v2)", "Sending device token")
-    send(.text(try session.sealTokenAuth(deviceToken: configuration.deviceToken)), on: socket)
+    let auth = if let key = configuration.deviceKey {
+      try session.sealDeviceKeyAuth(key, clientCapabilities: configuration.clientCapabilities + [CompressedFrame.clientCapability])
+    } else {
+      try session.sealTokenAuth(deviceToken: configuration.deviceToken)
+    }
+    send(.text(auth), on: socket)
     guard case .text(let sealedReply) = try await receive(on: socket, by: deadline),
       let reply = session.openText(sealedReply)
     else {
@@ -801,6 +812,12 @@ public actor OrcaConnection {
   /// Runs over whichever path connected, so a phone that only ever sees the desktop on the LAN still keeps
   /// a working relay credential for the day it leaves.
   private func maintainRelayCredential(usedVersion: Int?, viaRelay: Bool) async {
+    if case .invite = relayCredential, let pending = configuration.pendingInstall, let endpoint = relay {
+      if let installed = try? await install(pending, replacing: nil), !Task.isCancelled, state == .connected {
+        saveRelay(installed.endpoint ?? endpoint, RelayCredentialBundle(installed: pending, result: installed.result))
+      }
+      return
+    }
     guard !Task.isCancelled, state == .connected,
       case .resume(var bundle) = relayCredential, var endpoint = relay
     else {
@@ -849,19 +866,25 @@ public actor OrcaConnection {
   private func rotate(
     _ bundle: RelayCredentialBundle, pending: RelayCredentialBundle.Pending
   ) async throws -> (bundle: RelayCredentialBundle, endpoint: RelayEndpoint?) {
+    let installed = try await install(pending, replacing: bundle.current.hash)
+    return (bundle.installing(pending, result: installed.result), installed.endpoint)
+  }
+
+  private func install(
+    _ pending: RelayCredentialBundle.Pending, replacing currentHash: String?
+  ) async throws -> (result: JSONValue, endpoint: RelayEndpoint?) {
     var endpoints = try await perform("pairing.getEndpoints", ["installReqId": .string(pending.reqId)], timeout: .seconds(15))
     if endpoints["installStatus"]?["state"]?.stringValue != "committed" {
-      _ = try await perform(
-        "pairing.provisionRelay",
-        ["reqId": .string(pending.reqId), "newResumeTokenHash": .string(pending.hash), "expectedCurrentHash": .string(bundle.current.hash)],
-        timeout: .seconds(15))
+      var params: [String: JSONValue] = ["reqId": .string(pending.reqId), "newResumeTokenHash": .string(pending.hash)]
+      if let currentHash { params["expectedCurrentHash"] = .string(currentHash) }
+      _ = try await perform("pairing.provisionRelay", .object(params), timeout: .seconds(15))
       endpoints = try await perform("pairing.getEndpoints", ["installReqId": .string(pending.reqId)], timeout: .seconds(15))
     }
     // Only the host's own record of the install makes the new token current.
     guard let installed = endpoints["installStatus"]?["result"], endpoints["installStatus"]?["state"]?.stringValue == "committed" else {
       throw RelayError.noUsableCredential
     }
-    return (bundle.installing(pending, result: installed), RelayEndpoint(endpoints["relay"]))
+    return (installed, RelayEndpoint(endpoints["relay"]))
   }
 
   private func watchLiveness(until end: OnceResult<Void>) async {
@@ -1066,9 +1089,10 @@ public actor OrcaConnection {
   private func frame(id: String, method: String, params: JSONValue?) -> JSONValue {
     var object: [String: JSONValue] = [
       "id": .string(id),
-      "deviceToken": .string(configuration.deviceToken),
       "method": .string(method),
     ]
+    // A socket signed in with a device key is itself the caller.
+    if configuration.deviceKey == nil { object["deviceToken"] = .string(configuration.deviceToken) }
     if let params {
       object["params"] = params
     }

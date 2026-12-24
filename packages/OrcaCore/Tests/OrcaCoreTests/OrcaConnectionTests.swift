@@ -19,6 +19,8 @@ final class FakeHost: WebSocketDialer, @unchecked Sendable {
   var directSilent = false
   /// How the relay cell answers a credential: nil accepts it as the given kind, a code refuses it.
   var relayAnswer: @Sendable (_ credential: String) -> (kind: String?, refusal: Int?) = { _ in ("resume", nil) }
+  /// Set: only a device's signed proof signs in, as on the host of a shared agent.
+  var acceptsDevice: (@Sendable (_ auth: JSONValue, _ transcriptHash: [UInt8]) -> Bool)?
   private(set) var relayCredentials: [String] = []
   private(set) var dialedURLs: [URL] = []
 
@@ -134,7 +136,8 @@ final class FakeHostSocket: WebSocketTransport, @unchecked Sendable {
       case .awaitingAuth:
         let auth = JSONValue.parse(desktop.openText(text) ?? "")
         let hash = Base64.encode(desktop.schedule!.transcriptHash)
-        if auth?["deviceToken"]?.stringValue == host.acceptedToken, auth?["transcriptHashB64"]?.stringValue == hash {
+        let signedIn = host.acceptsDevice.map { $0(auth ?? .null, desktop.schedule!.transcriptHash) }
+        if signedIn ?? (auth?["deviceToken"]?.stringValue == host.acceptedToken), auth?["transcriptHashB64"]?.stringValue == hash {
           outbox.yield(.text(desktop.sealText(#"{"type":"e2ee_authenticated","v":2,"transcriptHashB64":"\#(hash)"}"#)))
           stage = .open
         } else {
