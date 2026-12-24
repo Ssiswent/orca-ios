@@ -80,7 +80,11 @@ final class DiffLineCell: UITableViewCell {
       textLine.attributedText = text
     }
   }
-  func configure(_ line: LineDiff.Line, numberWidth: Int, note: Note?, selected: Bool, onNote: @escaping () -> Void) {
+
+  /// `code`: the line in its syntax colours, once they are worked out.
+  func configure(
+    _ line: LineDiff.Line, code: NSAttributedString? = nil, numberWidth: Int, note: Note?, selected: Bool, onNote: @escaping () -> Void
+  ) {
     self.onNote = onNote
     noteButton.isHidden = note == nil
     noteButton.configuration?.image = Lucide.messageSquare.image(size: 15, strokeWidth: 2.2)
@@ -134,9 +138,15 @@ final class DiffLineCell: UITableViewCell {
       gutter.backgroundColor = Palette.diffDeletedGutter
     case .context:
       signLabel.text = " "
-      textLine.textColor = Palette.textSecondary
+      textLine.textColor = Palette.textPrimary
       contentView.backgroundColor = Palette.editorSurface
       gutter.backgroundColor = .clear
+    }
+    if let code, code.length > 0, code.length <= 4000 {
+      let text = NSMutableAttributedString(attributedString: code)
+      text.mutableString.replaceOccurrences(of: "\t", with: "    ", range: NSRange(location: 0, length: text.length))
+      text.append(NSAttributedString(string: ending, attributes: [.font: Typography.mono(12), .foregroundColor: Palette.textMuted]))
+      textLine.attributedText = text
     }
   }
 }
@@ -223,5 +233,44 @@ final class DiffImageCell: UITableViewCell {
       equalTo: picture.widthAnchor, multiplier: min(2, image.size.height / max(1, image.size.width)))
     ratio?.priority = .init(999)
     ratio?.isActive = true
+  }
+}
+
+/// Both sides of a diff in their syntax colours, by line. Each side is coloured whole, so a string or comment that
+/// spans lines reads right.
+@MainActor
+struct DiffColours {
+  private let old: [NSAttributedString]
+  private let new: [NSAttributedString]
+
+  /// Nil when the path names no known language, or a side is too long to colour.
+  init?(original: String, modified: String, path: String) {
+    guard let language = FileMarkdownView.language(for: path), max(original.utf16.count, modified.utf16.count) <= CodeColors.limit
+    else { return nil }
+    old = Self.lines(original, language)
+    new = Self.lines(modified, language)
+  }
+
+  func text(of line: LineDiff.Line) -> NSAttributedString? {
+    let (side, number) = line.kind == .removed ? (old, line.oldNumber) : (new, line.newNumber)
+    guard let number, side.indices.contains(number - 1), side[number - 1].string == line.text else { return nil }
+    return side[number - 1]
+  }
+
+  private static func lines(_ text: String, _ language: String) -> [NSAttributedString] {
+    guard !text.isEmpty else { return [] }
+    let whole = CodeColors.render(text, language: language)
+    let string = whole.string as NSString
+    var lines: [NSAttributedString] = []
+    var start = 0
+    while start <= string.length {
+      let found = string.range(of: "\n", range: NSRange(location: start, length: string.length - start))
+      var end = found.location == NSNotFound ? string.length : found.location
+      if end > start, string.character(at: end - 1) == 13 { end -= 1 }
+      lines.append(whole.attributedSubstring(from: NSRange(location: start, length: end - start)))
+      guard found.location != NSNotFound else { break }
+      start = found.location + 1
+    }
+    return lines
   }
 }

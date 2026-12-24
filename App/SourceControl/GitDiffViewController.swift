@@ -104,6 +104,7 @@ final class GitDiffViewController: UITableViewController {
   private var prefetchTask: Task<Void, Never>?
   private var cache: [GitDiffItem: GitFileDiff] = [:]
   private var content = Content.loading
+  private var colours: DiffColours?
   /// The unstaged text on show, which a note remembers so a later edit marks it stale.
   private var contentId: String?
   private var rows: [Row] = []
@@ -342,6 +343,7 @@ final class GitDiffViewController: UITableViewController {
 
   private func show(_ diff: GitFileDiff) async {
     contentId = nil
+    colours = nil
     switch diff {
     case .text(let original, let modified):
       let ignoring = showsWhitespace == false
@@ -378,6 +380,13 @@ final class GitDiffViewController: UITableViewController {
     }
     rebuild()
     scrollToTarget()
+    guard case .text(let original, let modified) = diff else { return }
+    // The lines are up before their colours, which hold the main thread for a moment.
+    await Task.yield()
+    guard !Task.isCancelled, let drawn = DiffColours(original: original, modified: modified, path: item.path) else { return }
+    colours = drawn
+    let lines = (tableView.indexPathsForVisibleRows ?? []).filter { if case .line = rows[$0.row] { true } else { false } }
+    tableView.reconfigureRows(at: lines)
   }
 
   private static var binaryNotice: Content {
@@ -819,7 +828,7 @@ final class GitDiffViewController: UITableViewController {
         tableView.dequeueReusableCell(withIdentifier: DiffLineCell.reuseIdentifier, for: indexPath) as! DiffLineCell
       let notes = line.newNumber.map { number in notes(on: item).filter { $0.line == number } } ?? []
       cell.configure(
-        line, numberWidth: numberWidth, note: notes.isEmpty ? nil : notes.contains(where: stale) ? .stale : .current,
+        line, code: colours?.text(of: line), numberWidth: numberWidth, note: notes.isEmpty ? nil : notes.contains(where: stale) ? .stale : .current,
         selected: line.newNumber.map { selection?.contains($0) == true } ?? false
       ) { [weak self] in notes.last.map { self?.editNote($0) } }
       return cell
