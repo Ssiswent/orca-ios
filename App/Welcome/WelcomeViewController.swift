@@ -70,8 +70,8 @@ final class WelcomeViewController: UIViewController {
       // Keep the copy action out from under Continue, even when a short screen needs to scroll.
       scroll.bottomAnchor.constraint(equalTo: continueButton.topAnchor, constant: -Spacing.md),
       column.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: Spacing.xl * 2),
-      column.leadingAnchor.constraint(equalTo: scroll.frameLayoutGuide.leadingAnchor, constant: Spacing.lg + 4),
-      column.trailingAnchor.constraint(equalTo: scroll.frameLayoutGuide.trailingAnchor, constant: -Spacing.lg - 4),
+      column.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: Spacing.lg + 4),
+      column.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -Spacing.lg - 4),
       column.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -Spacing.md),
       continueButton.leadingAnchor.constraint(equalTo: scroll.leadingAnchor, constant: Spacing.lg + 4),
       continueButton.trailingAnchor.constraint(equalTo: scroll.trailingAnchor, constant: -Spacing.lg - 4),

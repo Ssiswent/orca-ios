@@ -232,13 +232,13 @@ final class PullRequestThreadViewController: UIViewController {
       scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       scroll.bottomAnchor.constraint(equalTo: replyBar.topAnchor),
-      replyBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      replyBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      replyBar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+      replyBar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
       replyBar.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
       emptyBar,
       stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: Spacing.sm),
-      stack.leadingAnchor.constraint(equalTo: scroll.frameLayoutGuide.leadingAnchor, constant: Spacing.lg),
-      stack.trailingAnchor.constraint(equalTo: scroll.frameLayoutGuide.trailingAnchor, constant: -Spacing.lg),
+      stack.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: Spacing.lg),
+      stack.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -Spacing.lg),
       stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -Spacing.xl),
     ])
     let refresh = UIRefreshControl()

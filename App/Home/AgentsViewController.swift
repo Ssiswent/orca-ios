@@ -504,7 +504,12 @@ private final class AgentSectionHeader: UICollectionReusableView {
     addSubview(line)
     label.setContentHuggingPriority(.defaultLow, for: .horizontal)
     label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    line.pin(to: self, insets: UIEdgeInsets(top: Spacing.xs, left: Spacing.xs, bottom: 7, right: Spacing.xs))
+    NSLayoutConstraint.activate([
+      line.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.xs),
+      line.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.xs),
+      line.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -Spacing.xs),
+      line.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -7),
+    ])
     addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tap)))
     isAccessibilityElement = true
   }

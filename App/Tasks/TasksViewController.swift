@@ -255,16 +255,16 @@ final class TasksViewController: UIViewController {
       table.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       table.bottomAnchor.constraint(equalTo: view.bottomAnchor),
       board.topAnchor.constraint(equalTo: table.topAnchor),
-      board.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      board.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      board.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+      board.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
       board.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
     ])
     let divider = Hairline()
     divider.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(divider)
     NSLayoutConstraint.activate([
-      divider.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      divider.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      divider.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+      divider.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
       divider.topAnchor.constraint(equalTo: table.topAnchor),
     ])
     updateChrome()

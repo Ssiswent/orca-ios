@@ -341,7 +341,7 @@ final class WorkspaceSectionHeader: UICollectionReusableView {
     addSubview(add)
     title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     leading = row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg)
-    chevronTrailing = chevron.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg)
+    chevronTrailing = chevron.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -Spacing.lg)
     NSLayoutConstraint.activate([
       leading,
       row.topAnchor.constraint(equalTo: topAnchor, constant: Spacing.lg),
@@ -349,7 +349,7 @@ final class WorkspaceSectionHeader: UICollectionReusableView {
       row.trailingAnchor.constraint(lessThanOrEqualTo: chevron.leadingAnchor, constant: -Spacing.sm),
       chevronTrailing,
       chevron.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-      add.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.sm),
+      add.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -Spacing.sm),
       add.centerYAnchor.constraint(equalTo: row.centerYAnchor),
     ])
     addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))

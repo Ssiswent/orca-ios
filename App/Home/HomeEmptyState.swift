@@ -43,8 +43,8 @@ final class HomeEmptyStateView: UIScrollView {
     NSLayoutConstraint.activate([
       content.topAnchor.constraint(equalTo: contentLayoutGuide.topAnchor),
       content.bottomAnchor.constraint(equalTo: contentLayoutGuide.bottomAnchor),
-      content.leadingAnchor.constraint(equalTo: frameLayoutGuide.leadingAnchor),
-      content.trailingAnchor.constraint(equalTo: frameLayoutGuide.trailingAnchor),
+      content.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
+      content.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
       // Centre in what the navigation and tab bars leave visible.
       content.heightAnchor.constraint(greaterThanOrEqualTo: safeAreaLayoutGuide.heightAnchor),
       column.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Spacing.xl),

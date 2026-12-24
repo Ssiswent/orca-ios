@@ -700,8 +700,8 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
     self.view.insertSubview(view, belowSubview: dock)
     NSLayoutConstraint.activate([
       view.topAnchor.constraint(equalTo: self.view.topAnchor),
-      view.leadingAnchor.constraint(equalTo: self.view.leadingAnchor),
-      view.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
+      view.leadingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.leadingAnchor),
+      view.trailingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.trailingAnchor),
     ])
     // The editor ends at the keyboard; everything else runs under the bars.
     if mode == .editing, loaded != nil {
@@ -983,8 +983,8 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
     preview.view.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(preview.view)
     NSLayoutConstraint.activate([
-      preview.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      preview.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      preview.view.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+      preview.view.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
       preview.view.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
       preview.view.bottomAnchor.constraint(equalTo: shelf.end.topAnchor),
     ])

@@ -193,8 +193,6 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     prView.addSubview(prStack)
     NSLayoutConstraint.activate([
       prStack.topAnchor.constraint(equalTo: prView.contentLayoutGuide.topAnchor, constant: Spacing.lg),
-      prStack.leadingAnchor.constraint(equalTo: prView.frameLayoutGuide.leadingAnchor, constant: Spacing.lg),
-      prStack.trailingAnchor.constraint(equalTo: prView.frameLayoutGuide.trailingAnchor, constant: -Spacing.lg),
       prStack.bottomAnchor.constraint(equalTo: prView.contentLayoutGuide.bottomAnchor, constant: -Spacing.lg),
     ])
 
@@ -207,28 +205,30 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     view.bringSubviewToFront(bar)
     NSLayoutConstraint.activate([
       accessory.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-      accessory.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      accessory.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      accessory.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+      accessory.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
       feedback.topAnchor.constraint(equalTo: accessory.bottomAnchor),
-      feedback.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      feedback.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      feedback.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+      feedback.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
       table.topAnchor.constraint(equalTo: feedback.bottomAnchor),
-      table.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      table.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      table.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+      table.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
       table.bottomAnchor.constraint(equalTo: view.bottomAnchor),
       prView.topAnchor.constraint(equalTo: feedback.bottomAnchor),
-      prView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      prView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      prView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+      prView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
       prView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      prStack.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: Spacing.lg),
+      prStack.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -Spacing.lg),
       stateView.topAnchor.constraint(equalTo: accessory.bottomAnchor),
-      stateView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      stateView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      stateView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+      stateView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
       stateView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-      cleanState.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+      cleanState.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
       cleanState.centerYAnchor.constraint(equalTo: table.centerYAnchor),
       cleanState.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: Spacing.xl),
-      bar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      bar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+      bar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
       // The bar rides the keyboard for its commit box.
       bar.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
     ])

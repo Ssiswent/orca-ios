@@ -201,6 +201,10 @@ final class ListNavigationController: UINavigationController, UINavigationContro
 
   func navigationController(_ navigationController: UINavigationController, didShow viewController: UIViewController, animated: Bool) {
     updateTabBar(animated: animated)
+    // Settings left: the page it led to goes with it.
+    if let columns, let page = columns.detailPage, !(page is DetailPage), !viewControllers.contains(where: { $0 is SettingsViewController }) {
+      columns.closeDetail()
+    }
   }
 
   /// `hidesBottomBarWhenPushed` reaches the tab bar only from a stack directly inside it; with the columns between
