@@ -60,6 +60,8 @@ final class SessionTabStrip: UIView {
     capsule.translatesAutoresizingMaskIntoConstraints = false
     scroll.showsHorizontalScrollIndicator = false
     scroll.alwaysBounceHorizontal = false
+    // Beside a list the page's safe area reaches past the strip's own leading edge.
+    scroll.contentInsetAdjustmentBehavior = .never
     scroll.translatesAutoresizingMaskIntoConstraints = false
     chips.spacing = 2
     chips.alignment = .center
@@ -167,6 +169,8 @@ final class SessionTabStrip: UIView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
+    // The scroll view sits deeper, and takes its new width only on its own pass.
+    capsule.layoutIfNeeded()
     // Equal shares of the capsule, as Safari's tabs; past the minimum the strip scrolls.
     let available = scroll.bounds.width - CGFloat(max(tabs.count - 1, 0)) * chips.spacing
     let share = tabs.isEmpty ? 0 : max(Self.minimumChip, floor(available / CGFloat(tabs.count)))
