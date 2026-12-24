@@ -189,39 +189,40 @@ extension HostAPI {
         "git.branchCompare", worktreeParams(worktreeId, ["baseRef": .string(baseRef)]), timeout: .seconds(60)))
   }
 
-  /// What the branch is compared with and rebased onto (mobile-branch-base-ref.ts).
-  public struct BranchBase: Sendable, Equatable {
-    /// The base PRs and rebases target.
-    public var base: String?
-    /// What "On this branch" compares with: the base, or the branch's upstream when the desktop is set to.
-    public var compare: String?
+  /// The branch's bases, and what else the same two reads tell.
+  public struct BranchSetup: Sendable, Equatable {
+    public var base: BranchBase
     /// The branch's pull request pushes somewhere this app doesn't know to aim a force push at.
     public var hasPushTarget: Bool
     /// The project's own word on writing messages with AI, over the desktop's.
     public var writesWithAI: Bool?
   }
 
-  /// `upstream` is the branch's upstream when the desktop compares with it, else nil.
-  public func branchBase(worktreeId: String, repoId: String, upstream: String?) async -> BranchBase {
+  /// `upstream` is the branch's upstream, used when the desktop compares with it. `review` is its PR or MR, once known.
+  public func branchSetup(
+    worktreeId: String, repoId: String, review: ReviewBase?, upstream: String? = nil, comparesUpstream: Bool = false
+  ) async -> BranchSetup {
     async let worktree = try? connection.request("worktree.show", ["worktree": .string("id:\(worktreeId)")])
     async let repos = try? connection.request("repo.list", [:])
     let (shown, list) = await (worktree?["worktree"], repos)
     let repo = (list?["repos"]?.arrayValue ?? []).first { $0["id"]?.stringValue == repoId }
-    var result = BranchBase(
-      base: nil, compare: nil, hasPushTarget: shown?["pushTarget"]?.objectValue != nil,
-      writesWithAI: repo?["sourceControlAi"]?["enabled"]?.boolValue)
-    for pinned in [shown?["baseRef"]?.stringValue, repo?["worktreeBaseRef"]?.stringValue] {
-      if let pinned, !pinned.isEmpty {
-        result.base = pinned
-        result.compare = pinned
-        return result
-      }
+    var saved = BranchBase.Saved(worktree: shown?["baseRef"]?.stringValue, repo: repo?["worktreeBaseRef"]?.stringValue)
+    if BranchBase.needsDefault(saved, review: review) {
+      let reply = try? await connection.request("repo.baseRefDefault", ["repo": .string("id:\(repoId)")])
+      saved.fallback = BranchBase.Saved.clean(reply?["defaultBaseRef"]?.stringValue)
     }
-    let fallback = try? await connection.request("repo.baseRefDefault", ["repo": .string("id:\(repoId)")])
-    result.base = fallback?["defaultBaseRef"]?.stringValue.map { $0.trimmingCharacters(in: .whitespaces) }
-      .flatMap { $0.isEmpty ? nil : $0 }
-    result.compare = upstream ?? result.base
-    return result
+    return BranchSetup(
+      base: BranchBase(saved, review: review, upstream: upstream, comparesUpstream: comparesUpstream),
+      hasPushTarget: shown?["pushTarget"]?.objectValue != nil,
+      writesWithAI: repo?["sourceControlAi"]?["enabled"]?.boolValue)
+  }
+
+  /// The compare for these bases; a review's base the host has never fetched gives way to the one before it.
+  public func gitBranchCompare(worktreeId: String, base: BranchBase) async throws -> GitBranchCompareSummary? {
+    guard let compare = base.compare else { return nil }
+    let summary = try await gitBranchCompare(worktreeId: worktreeId, baseRef: compare)
+    guard summary?.status == "invalid-base", let fallback = base.compareFallback else { return summary }
+    return try await gitBranchCompare(worktreeId: worktreeId, baseRef: fallback)
   }
 
   /// A commit's page on its host (`git.remoteCommitUrl`); nil without a remote this host can link to.
@@ -230,10 +231,14 @@ extension HostAPI {
     return reply?.stringValue.flatMap(URL.init(string:))
   }
 
-  /// The base PRs and rebases target (mobile-branch-base-ref.ts): the workspace's own, else the repo's
-  /// pinned one, else the repo's default; nil when the repo has none.
-  public func effectiveBaseRef(worktreeId: String, repoId: String) async -> String? {
-    await branchBase(worktreeId: worktreeId, repoId: repoId, upstream: nil).base
+  /// The branch's commits since its base, from the top. The host names no range for a base it lacks, such as a
+  /// PR base never fetched, and the one before it is read instead.
+  public func branchHistory(worktreeId: String, repoId: String, review: ReviewBase?) async throws -> (base: String?, page: GitHistoryPage)
+  {
+    let base = await branchSetup(worktreeId: worktreeId, repoId: repoId, review: review).base
+    let page = try await gitHistory(worktreeId: worktreeId, baseRef: base.base)
+    guard page.branch == nil, let fallback = base.compareFallback else { return (base.base, page) }
+    return (fallback, try await gitHistory(worktreeId: worktreeId, baseRef: fallback))
   }
 
   /// Rebases the branch onto its remote base (`git.rebaseFromBase`).

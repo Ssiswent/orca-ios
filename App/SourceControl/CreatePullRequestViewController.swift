@@ -218,7 +218,7 @@ final class CreatePullRequestViewController: UIViewController, UITextViewDelegat
     titleView.text = eligibility?.title?.trimmingCharacters(in: .whitespaces).nilIfEmpty ?? Self.humanize(branch)
     bodyView.text = eligibility?.body ?? ""
     Task { [weak self] in
-      guard let base = await api.effectiveBaseRef(worktreeId: worktreeId, repoId: repoId) else { return }
+      guard let base = await api.branchSetup(worktreeId: worktreeId, repoId: repoId, review: nil).base.base else { return }
       let compare = try? await api.gitBranchCompare(worktreeId: worktreeId, baseRef: base)
       let page = try? await api.gitHistory(worktreeId: worktreeId, baseRef: nil)
       guard let self, let page, let count = compare?.commitsAhead, count > 0, page.items.count >= count else { return }

@@ -64,6 +64,10 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   private var eventsTask: Task<Void, Never>?
   private var draftKey: String { "orca.commitDraft.\(session.host.id.uuidString).\(worktreeId)" }
   private var compareTask: Task<Void, Never>?
+  /// The bases the compare on show was read for; nil while a newer status waits for its own.
+  private var comparedBase: BranchBase?
+  /// The PR the bases were last resolved with.
+  private var comparedReview: ReviewBase?
   private var generatingMessage = false
   private weak var commitsPage: CommitsViewController?
 
@@ -411,7 +415,15 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
 
   /// The effective base and the branch's commits over it (`git.branchCompare`).
   private func readBranchCompare() {
+    comparedBase = nil
+    resolveBranchBase()
+  }
+
+  /// The PR names the base when the workspace has none of its own: a stacked PR is compared with the one below it.
+  private func resolveBranchBase() {
     compareTask?.cancel()
+    let review = reviewBase
+    comparedReview = review
     let api = api
     let worktreeId = worktreeId
     let repoId = worktree?.repoId ?? ""
@@ -419,18 +431,19 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     let known = settings
     compareTask = Task { [weak self] in
       let settings = await api.sourceControlSettings() ?? known
-      let base = await api.branchBase(
-        worktreeId: worktreeId, repoId: repoId,
-        upstream: settings.comparesUpstream && upstream?.hasUpstream == true ? upstream?.upstreamName : nil)
-      var summary: GitBranchCompareSummary?
-      if let compare = base.compare {
-        summary = try? await api.gitBranchCompare(worktreeId: worktreeId, baseRef: compare)
-      }
+      let setup = await api.branchSetup(
+        worktreeId: worktreeId, repoId: repoId, review: review,
+        upstream: upstream?.hasUpstream == true ? upstream?.upstreamName : nil, comparesUpstream: settings.comparesUpstream)
+      // A PR that moves no base compares nothing again.
+      guard !Task.isCancelled, self?.comparedBase != setup.base else { return }
+      let summary = try? await api.gitBranchCompare(worktreeId: worktreeId, base: setup.base)
       guard !Task.isCancelled, let self else { return }
       self.settings = settings
-      writesWithAI = base.writesWithAI ?? settings.writesWithAI
-      forcePushBlocked = base.hasPushTarget
-      baseRef = base.base
+      writesWithAI = setup.writesWithAI ?? settings.writesWithAI
+      forcePushBlocked = setup.hasPushTarget
+      if comparedBase != nil, comparedBase?.base != setup.base.base { commitsPage?.reload() }
+      comparedBase = setup.base
+      baseRef = setup.base.base
       commitsAhead = summary?.status == "ready" ? summary?.commitsAhead : nil
       branchCompare = summary
       rebuild()
@@ -1485,7 +1498,10 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   }
 
   /// The PR read moved on: its tab, the bar, and the menu.
+  private var reviewBase: ReviewBase? { prController.pr.map { ReviewBase(state: $0.state, baseRefName: $0.baseRefName) } }
+
   private func prChanged() {
+    if status != nil, !showsKept, reviewBase != comparedReview { resolveBranchBase() }
     if hubTab == .pr { buildPullRequest() }
     updateBar()
   }
@@ -1703,6 +1719,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
         },
         runRemoteStep: { [weak self] in self?.remoteStep?.run() },
         rebase: { [weak self] base in self?.rebase(onto: base) },
+        review: { [weak self] in self?.reviewBase },
         isRebasing: { [weak self] in self?.busyAction == "rebase" },
         actionError: { [weak self] in self?.notice }))
     commitsPage = page

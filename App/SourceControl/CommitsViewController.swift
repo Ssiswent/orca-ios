@@ -8,6 +8,8 @@ struct CommitsPageActions {
   var remoteStep: () -> (label: String, enabled: Bool, busy: Bool)?
   var runRemoteStep: () -> Void
   var rebase: (String) -> Void
+  /// The branch's PR when it moves the base.
+  var review: () -> ReviewBase?
   var isRebasing: () -> Bool
   /// A git action's failure, shown above the list.
   var actionError: () -> String?
@@ -67,11 +69,11 @@ final class CommitsViewController: UITableViewController {
     let current = generation
     let api = session.api
     let worktreeId = worktreeId
+    let review = actions.review()
     let repoId = session.worktree(id: worktreeId)?.repoId ?? String(worktreeId.split(separator: ":").first ?? "")
     Task { [weak self] in
-      let baseRef = await api.effectiveBaseRef(worktreeId: worktreeId, repoId: repoId)
       do {
-        let page = try await api.gitHistory(worktreeId: worktreeId, baseRef: baseRef)
+        let (baseRef, page) = try await api.branchHistory(worktreeId: worktreeId, repoId: repoId, review: review)
         guard let self, current == generation else { return }
         self.baseRef = baseRef
         items = page.items
