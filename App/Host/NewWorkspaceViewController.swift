@@ -44,8 +44,9 @@ final class NewWorkspaceViewController: UITableViewController {
 
   private static func agentChoice(_ id: String) -> Agent { Agent(id: id, title: agentNames[id] ?? id) }
 
-  private enum Section { case location, ssh, start, agent, options, branch, setup }
-  private enum Row {
+  private enum Section { case addProject, location, ssh, start, agent, options, branch, setup }
+  private enum Row: Equatable {
+    case addProject(AddProjectViewController.Choice)
     case project, runOn, ssh, start, agent, name, branchName, note, reuseBranch, newBranchName, setupRun, setupSkip
     case setupToggle, setupWait
   }
@@ -238,6 +239,11 @@ final class NewWorkspaceViewController: UITableViewController {
   }
 
   private var sections: [(section: Section, rows: [Row])] {
+    // Nothing to make a workspace in yet: the form is the ways to add a project, where the host takes one.
+    if repo == nil {
+      return AddProjectViewController.isOffered(by: session) && session.hasLiveWorktrees
+        ? [(.addProject, AddProjectViewController.Choice.allCases.map(Row.addProject))] : []
+    }
     var options: [Row] = []
     var setupRows: [Row] = []
     if optionsOpen {
@@ -276,6 +282,16 @@ final class NewWorkspaceViewController: UITableViewController {
     createButton.configuration = configuration
     createButton.isEnabled = repo != nil && !creating && !sshGated && agentCheck != .pending
     navigationItem.leftBarButtonItem?.isEnabled = !creating
+    if repo != nil || !sections.isEmpty {
+      contentUnavailableConfiguration = nil
+    } else {
+      var content = session.hasLiveWorktrees ? UIContentUnavailableConfiguration.empty() : .loading()
+      content.text =
+        session.hasLiveWorktrees
+        ? String(localized: "components.newWorktreeFormSheet.noProjectsFound", defaultValue: "No projects found")
+        : String(localized: "components.newWorktreeFormSheet.loadingProjects", defaultValue: "Loading projects…")
+      contentUnavailableConfiguration = content
+    }
     errorLabel.text = errorText
     errorLabel.isHidden = errorText == nil
     tableView.reloadData()
@@ -815,6 +831,32 @@ final class NewWorkspaceViewController: UITableViewController {
     loadRepoState()
   }
 
+  /// A project added from here is the one the form makes a workspace in.
+  private func openAddProject(_ choice: AddProjectViewController.Choice? = nil) {
+    let added: (Repo) -> Void = { [weak self] repo in
+      guard let self else { return }
+      self.select(repo)
+      self.navigationController?.popToViewController(self, animated: true)
+    }
+    push(
+      choice?.page(session: session, onAdded: added) ?? AddProjectViewController(session: session, onAdded: added), large: true)
+  }
+
+  override func updateProperties() {
+    super.updateProperties()
+    // Projects the host lists after the form opened.
+    let first = session.repos.first { !$0.isHidden }
+    let state = (session.hasLiveWorktrees, session.status?.capabilities.count)
+    guard repo == nil else { return }
+    if let first { select(first) }
+    if first != nil || state != emptyState {
+      emptyState = state
+      refresh()
+    }
+  }
+
+  private var emptyState: (Bool, Int?) = (false, nil)
+
   private func openProjects() {
     let choices = projects.map { project in
       ChoiceListViewController.Choice(
@@ -824,7 +866,12 @@ final class NewWorkspaceViewController: UITableViewController {
     push(
       ChoiceListViewController(
         title: String(localized: "components.newWorktreeModalDrawers.project", defaultValue: "Project"),
-        choices: choices
+        choices: choices,
+        action: AddProjectViewController.isOffered(by: session)
+          ? (
+            String(localized: "components.newWorktreeModalDrawers.addProject", defaultValue: "Add project…"),
+            { [weak self] in self?.openAddProject() }
+          ) : nil
       ) { [weak self] index in self?.select(projects[index]) })
   }
 
@@ -985,6 +1032,8 @@ final class NewWorkspaceViewController: UITableViewController {
   override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
     let header = tableView.dequeueReusableHeaderFooterView(withIdentifier: "header") as? FormSectionHeader
     switch sections[section].section {
+    case .addProject:
+      header?.show(String(localized: "components.newWorktreeFormSheet.noProjectsYet", defaultValue: "No projects yet"))
     case .location:
       header?.show(String(localized: "components.newWorktreeProjectTargetFields.where", defaultValue: "Where"))
     case .ssh:
@@ -1103,6 +1152,10 @@ final class NewWorkspaceViewController: UITableViewController {
     cell.isUserInteractionEnabled = true
     var enabled = true
     switch row {
+    case .addProject(let choice):
+      content.text = choice.title
+      content.image = choice.icon.image(size: 18)
+      content.imageProperties.tintColor = Palette.textSecondary
     case .project:
       content.text = String(localized: "components.newWorktreeProjectTargetFields.project", defaultValue: "Project")
       content.secondaryText =
@@ -1258,6 +1311,7 @@ final class NewWorkspaceViewController: UITableViewController {
   override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
     tableView.deselectRow(at: indexPath, animated: true)
     switch sections[indexPath.section].rows[indexPath.row] {
+    case .addProject(let choice): openAddProject(choice)
     case .project: openProjects()
     case .runOn: openRunTargets()
     case .agent: openAgents()
@@ -1584,10 +1638,13 @@ final class ChoiceListViewController: UITableViewController {
   }
 
   private let choices: [Choice]
+  /// A last row that isn't one of the choices, such as Add project….
+  private let action: (title: String, run: () -> Void)?
   private let onPick: (Int) -> Void
 
-  init(title: String, choices: [Choice], onPick: @escaping (Int) -> Void) {
+  init(title: String, choices: [Choice], action: (title: String, run: () -> Void)? = nil, onPick: @escaping (Int) -> Void) {
     self.choices = choices
+    self.action = action
     self.onPick = onPick
     super.init(style: .insetGrouped)
     self.title = title
@@ -1600,9 +1657,22 @@ final class ChoiceListViewController: UITableViewController {
     tableView.register(UITableViewCell.self, forCellReuseIdentifier: "choice")
   }
 
-  override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { choices.count }
+  override func numberOfSections(in tableView: UITableView) -> Int { action == nil ? 1 : 2 }
+
+  override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { section == 0 ? choices.count : 1 }
 
   override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+    if indexPath.section == 1 {
+      let cell = tableView.dequeueReusableCell(withIdentifier: "choice", for: indexPath)
+      var content = UIListContentConfiguration.cell()
+      content.text = action?.title
+      content.image = Lucide.plus.image(size: 18)
+      content.imageProperties.tintColor = Palette.textSecondary
+      content.imageProperties.reservedLayoutSize = CGSize(width: 22, height: 22)
+      cell.contentConfiguration = content
+      cell.accessoryType = .none
+      return cell
+    }
     let choice = choices[indexPath.row]
     let cell = tableView.dequeueReusableCell(withIdentifier: "choice", for: indexPath)
     var content = UIListContentConfiguration.subtitleCell()
@@ -1618,6 +1688,11 @@ final class ChoiceListViewController: UITableViewController {
   }
 
   override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+    if indexPath.section == 1 {
+      tableView.deselectRow(at: indexPath, animated: true)
+      action?.run()
+      return
+    }
     Haptics.select()
     onPick(indexPath.row)
     navigationController?.popViewController(animated: true)

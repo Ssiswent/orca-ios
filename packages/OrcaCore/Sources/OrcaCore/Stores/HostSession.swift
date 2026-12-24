@@ -241,6 +241,12 @@ public final class HostSession {
     try await write()
   }
 
+  /// A project just added from here shows at once; the read after it confirms it.
+  public func adopt(_ repo: Repo) {
+    if !repos.contains(where: { $0.id == repo.id }) { repos.append(repo) }
+    Task { await refresh() }
+  }
+
   /// Reads the workspace list now. Calls made while one read is running fold into a single follow-up.
   public func refresh() async {
     scheduleRefresh()
