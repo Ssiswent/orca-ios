@@ -177,7 +177,7 @@ public struct PickedSkill: Codable, Hashable, Sendable {
     self.path = path
   }
 
-  func isNamed(in text: String) -> Bool {
+  public func isNamed(in text: String) -> Bool {
     var from = text.startIndex
     while let hit = text.range(of: "$" + name, range: from..<text.endIndex) {
       let before = hit.lowerBound == text.startIndex || text[text.index(before: hit.lowerBound)].isWhitespace

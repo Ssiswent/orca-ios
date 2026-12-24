@@ -8,6 +8,9 @@ final class ChatComposerParts {
   let prompt = ChatPromptCard()
   let queue = ChatQueueView()
   let editing = ChatEditingBar()
+  let answering = ChatLineBar(closes: true, closeLabel: String(localized: "chat.question.stopAnswering", defaultValue: "Stop answering"))
+  /// The bot's question the field answers.
+  var question: AnsweredQuestion?
   let plan = ChatPlanCard()
   let context = ChatLineBar()
   let outage = ChatLineBar()
@@ -32,7 +35,7 @@ final class ChatComposerParts {
 extension ChatViewController {
   func setUpComposer() {
     let parts = composerParts
-    for card in [parts.error, parts.prompt, parts.queue, parts.editing] as [ChatTrayCard] { trays.addArrangedSubview(card) }
+    for card in [parts.error, parts.prompt, parts.queue, parts.editing, parts.answering] as [ChatTrayCard] { trays.addArrangedSubview(card) }
     setUpBars()
     parts.error.onChange = { [weak self] in self?.traysChanged() }
     parts.prompt.onChange = { [weak self] in self?.traysChanged() }
@@ -46,6 +49,8 @@ extension ChatViewController {
     parts.queue.onQueue = { [weak self] action in self?.act(onQueue: action) }
     parts.editing.onCancel = { [weak self] in self?.endEditingMessage() }
     parts.editing.isHidden = true
+    parts.answering.isHidden = true
+    parts.answering.onClose = { [weak self] in self?.stopAnswering() }
 
     model.isBotChat = isBotChat
     model.followUpOverride = SendWhileWorking.current.queues
@@ -117,6 +122,10 @@ extension ChatViewController {
     }
     let skills = composer.skills
     composer.skills = []
+    if composerParts.question != nil, !ChatCommand.isCommand(typed, in: model.commands) {
+      sendAnswer(typed, attachments, skills: skills)
+      return
+    }
     // A quote goes first, as a Markdown block quote the agent reads as quoted.
     let text = ChatQuote.wrap(quoteBar.quoted, around: typed)
     setQuote(nil)
@@ -215,6 +224,7 @@ extension ChatViewController {
     parts.prompt.show(prompt)
     parts.queue.show(queueContent(isFolded: prompt != nil))
     updateBars()
+    updateAnswering()
     if let back = model.handedBack {
       model.clearHandedBack()
       giveBack(back.text, back.attachments, skills: back.skills)
@@ -393,6 +403,7 @@ extension ChatViewController {
   // MARK: Editing a queued message
 
   private func edit(_ message: QueuedMessage) async {
+    stopAnswering()
     guard model.isReachable else {
       say(String(localized: "chat.queuedMessages.reconnectToEdit", defaultValue: "Reconnect to edit."))
       return

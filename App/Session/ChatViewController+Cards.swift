@@ -415,8 +415,11 @@ extension ChatViewController {
     (note.rows.filter { $0.act != .ask }, note.rows.filter { $0.act == .ask })
   }
 
+  /// More ready answers than this and the item's page lists them.
+  private static let mostReplies = 5
+
   private func canAnswer(_ row: BotItemNote.Row, _ state: BotQuestionState) -> Bool {
-    row.questionId != nil && state.isSingle && cards.supports("bots.item-comment-question-id.v1") && !readOnly
+    row.questionId != nil && state.isSingle && state.replies.count <= Self.mostReplies && cards.supports("bots.item-comment-question-id.v1") && !readOnly
   }
 
   private func questionLook(_ row: BotItemNote.Row, _ note: BotItemNote) -> ChatCardLook {
@@ -440,7 +443,7 @@ extension ChatViewController {
     look.problem = cards.problems[key]
     let idle = !cards.isBusy(key)
     if let state, canAnswer(row, state) {
-      let shown = state.replies.enumerated().prefix(5).sorted { $0.element.isRecommended && !$1.element.isRecommended }
+      let shown = state.replies.enumerated().sorted { $0.element.isRecommended && !$1.element.isRecommended }
       look.buttons = shown.map { index, reply in
         .init(
           id: "reply:\(index)", title: reply.label, style: reply.isRecommended ? .filled : .quiet, enabled: idle, busy: cards.isBusy(key, "reply:\(index)"))
@@ -454,7 +457,11 @@ extension ChatViewController {
     } else if opens, state != nil {
       look.buttons = [.init(id: "open", title: String(localized: "chat.question.answer", defaultValue: "Answer"), style: .filled)]
     }
-    if opens { look.buttons.append(.init(id: "open", title: String(localized: "chat.question.openInItems", defaultValue: "Open in Items"), style: .plain)) }
+    if case .chat(_?, _, _) = note.by, onOpenChat != nil, let chat = BotNoteWords.chat(note) {
+      look.buttons.append(
+        .init(id: "chat", title: String(format: String(localized: "chat.question.fromChat", defaultValue: "From %1$@"), chat), style: .plain))
+    }
+    if opens { look.buttons.append(.init(id: "item", title: String(localized: "chat.question.openInItems", defaultValue: "Open in Items"), style: .plain)) }
     look.buttons.append(.init(id: "later", title: Self.notNow, style: .plain, enabled: idle))
     return look
   }
@@ -473,53 +480,57 @@ extension ChatViewController {
     let row = asked[part - first]
     let id = "\(row.uid)#\(row.questionId ?? "")"
     switch action {
-    case "later": cards.folded.insert(id)
+    case "later":
+      cards.folded.insert(id)
+      stopAnswering(id)
+    case "item": onOpenItem?(row.uid)
+    case "chat":
+      if case .chat(let chat?, _, _) = note.by { onOpenChat?(chat) }
     case "open":
-      if cards.folded.remove(id) == nil { onOpenItem?(row.uid) }
-    case "answer":
-      let sheet = ChatCardFieldSheet(
-        .init(
-          title: String(localized: "chat.question.answer", defaultValue: "Answer"), label: row.question ?? row.title,
-          placeholder: String(localized: "chat.question.typeAnswer", defaultValue: "Type your answer"),
-          button: String(localized: "chat.botCards.webhookSetup.send", defaultValue: "Send"), long: true)
-      ) { [weak self] words in
-        do {
-          try await self?.answer(row, words, option: nil)
-          return nil
-        } catch { return self?.questionRefusal(error) }
+      if cards.folded.remove(id) != nil { return }
+      // The page holds what the card leaves out; else a tap on the card answers it here.
+      if let state = cards.questions[id], state.kind == .open, !state.hasMore, canAnswer(row, state) {
+        startAnswering(row, key: id)
+      } else {
+        onOpenItem?(row.uid)
       }
-      present(sheet.inSheet(), animated: true)
+    case "answer": startAnswering(row, key: id)
     default:
       guard action.hasPrefix("reply:"), let index = Int(action.dropFirst("reply:".count)),
         let replies = cards.questions[id]?.replies, replies.indices.contains(index)
       else { return }
       cards.press(id, action, words: { [weak self] in self?.questionRefusal($0) ?? "" }) { [weak self] in
-        try await self?.answer(row, replies[index].label, option: index)
+        try await self?.answer(row, replies[index].label, as: "option-\(index)")
+        self?.stopAnswering(id)
       }
     }
   }
 
-  private func questionRefusal(_ error: Error) -> String {
+  func questionRefusal(_ error: Error) -> String {
     if let refusal = error as? ChatCardRefusal { return refusal.words }
     if cards.host?.connectionState != .connected { return cards.words(error) }
     return String(localized: "chat.question.notSent", defaultValue: "Couldn’t send your answer. Try again.")
   }
 
   /// Reads the question again first: another device may have answered it since.
-  private func answer(_ row: BotItemNote.Row, _ words: String, option: Int?) async throws {
+  /// `once` names the press, so one sent `again` is still one answer.
+  func answer(
+    _ row: BotItemNote.Row, _ words: String, skills: [PickedSkill] = [], as once: String, again: Bool = false
+  ) async throws {
     guard let questionId = row.questionId else { return }
     let store = cards
     let key = "\(row.uid)#\(questionId)"
     if let now = try await store.api.botQuestion(uid: row.uid, questionId: questionId) {
       store.questions[key] = now
+      // It did arrive; only its reply was lost.
+      if again, case .answered(let answers) = now.kind, answers.contains(words) { return }
       guard now.kind == .open else {
         throw ChatCardRefusal(words: String(localized: "chat.question.movedOn", defaultValue: "This question was already answered."))
       }
     }
-    // The same press sent twice is one answer.
-    let request = store.supports("bots.item-comment-request-id.v1")
-      ? "chat-question:\(questionId):" + (option.map { "option-\($0)" } ?? UUID().uuidString.lowercased()) : nil
-    try await store.api.answerBotItemQuestion(uid: row.uid, questionId: questionId, text: words, requestId: request)
+    try await store.api.answerBotItemQuestion(
+      uid: row.uid, questionId: questionId, text: words, skills: store.supports("bots.item-comment-skills.v1") ? skills : [],
+      requestId: store.supports("bots.item-comment-request-id.v1") ? "chat-question:\(questionId):\(once)" : nil)
     if let now = try? await store.api.botQuestion(uid: row.uid, questionId: questionId) { store.questions[key] = now }
   }
 

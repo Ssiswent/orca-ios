@@ -184,8 +184,9 @@ extension ChatViewController {
     parts.modes.show(modes)
     parts.slack.show(model.queueEdit == nil ? model.slackMirror : nil, bot: slackBotName)
     composer.hint = parts.isSettingGoal && model.queueEdit == nil
-      ? String(localized: "chat.goal.placeholder", defaultValue: "Describe your goal, define measurable outcomes for best results") : nil
-    composer.suggestion = hasPrompt || parts.isSettingGoal || model.isWorking || !model.offline.isEmpty || model.queueEdit != nil
+      ? String(localized: "chat.goal.placeholder", defaultValue: "Describe your goal, define measurable outcomes for best results")
+      : parts.question != nil ? String(localized: "chat.question.typeAnswer", defaultValue: "Type your answer") : nil
+    composer.suggestion = hasPrompt || parts.isSettingGoal || model.isWorking || !model.offline.isEmpty || model.queueEdit != nil || parts.question != nil
       ? nil : model.transcript.promptSuggestion
     composer.isStopping = model.isStopRequested
       || (model.isStopping && !model.stopsAgain)

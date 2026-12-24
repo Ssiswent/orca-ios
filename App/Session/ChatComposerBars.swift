@@ -72,9 +72,9 @@ final class ChatLineBar: ChatTrayCard {
   var onAction: (() -> Void)?
   var onClose: (() -> Void)?
 
-  init(closes: Bool = false) {
+  init(closes: Bool = false, closeLabel: String = String(localized: "chat.sendError.dismiss", defaultValue: "Dismiss")) {
     var closing: (() -> Void)?
-    close = Self.iconButton(.x, label: String(localized: "chat.sendError.dismiss", defaultValue: "Dismiss")) { closing?() }
+    close = Self.iconButton(.x, label: closeLabel) { closing?() }
     super.init(insets: .init(top: 6, left: Spacing.lg, bottom: 6, right: 6))
     closing = { [weak self] in self?.onClose?() }
     close.isHidden = !closes
@@ -90,7 +90,8 @@ final class ChatLineBar: ChatTrayCard {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   /// Nil hides it.
-  func show(_ text: String?, color: UIColor = Palette.textSecondary, action title: String? = nil, enabled: Bool = true) {
+  func show(_ text: String?, color: UIColor = Palette.textSecondary, action title: String? = nil, enabled: Bool = true, lines: Int = 0) {
+    label.numberOfLines = lines
     label.text = text
     label.textColor = color
     action.isHidden = title == nil

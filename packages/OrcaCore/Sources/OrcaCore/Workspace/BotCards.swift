@@ -335,9 +335,13 @@ extension HostAPI {
   }
 
   /// Answers one question of an item by name, so words meant for it never answer another.
-  public func answerBotItemQuestion(uid: String, questionId: String, text: String, requestId: String?) async throws {
+  public func answerBotItemQuestion(
+    uid: String, questionId: String, text: String, skills: [PickedSkill] = [], requestId: String?
+  ) async throws {
     var params: [String: JSONValue] = ["item": .string(uid), "text": .string(text), "questionId": .string(questionId)]
     if let requestId { params["requestId"] = .string(requestId) }
+    let named = skills.filter { $0.isNamed(in: text) }
+    if !named.isEmpty { params["skills"] = .array(named.map { ["name": .string($0.name), "path": .string($0.path)] }) }
     _ = try await connection.request("bots.items.owner.comment", .object(params))
   }
 }
