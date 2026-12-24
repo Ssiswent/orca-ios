@@ -631,7 +631,7 @@ final class NewWorkspaceViewController: UITableViewController {
     let agent = groupTakesAgent ? agent.id : nil
     Task {
       do {
-        let result = try await api.createGroupWorkspace(groupId: group.id, name: name, agent: agent)
+        let result = try await api.createGroupWorkspace(groupId: group.id, name: name, agent: agent, chatOptions: session.newChatOptions(agent))
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         var notices = [result.warning].compactMap { $0 }
         if result.setupMismatch != nil {
@@ -754,7 +754,8 @@ final class NewWorkspaceViewController: UITableViewController {
                 defaultValue: "Failed to save setup startup behavior."))
           }
         }
-        let result = try await api.createWorkspace(request, support: createSupport)
+        let result = try await api.createWorkspace(
+          request, support: createSupport, chatOptions: session.newChatOptions(request.agent))
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         // A chat holds its unsent text on the phone; the desktop only fills a terminal's.
         if let chat = result.chatSessionId, let draft = request.draftPrompt {

@@ -866,11 +866,18 @@ final class ChatViewController: UIViewController {
     return Bundle.main.localizedString(forKey: "chat.sessionOptionCopy.\(id)", value: label ?? id, table: nil)
   }
 
+  /// Sets an option; a model or effort picked by hand is also what the next new chat starts with.
+  func pick(_ key: String, _ value: String) async -> ChatWriteRefusal? {
+    let refusal = await model.setOption(key, value)
+    if refusal == nil, botId == nil, let agent = model.agent, let host = model.host?.host.id {
+      NewChatModel.remember(key, value, running: model.options, agent: agent, host: host)
+    }
+    return refusal
+  }
+
   private func setOption(_ key: String, _ value: String) {
     UISelectionFeedbackGenerator().selectionChanged()
-    Task {
-      if let refusal = await model.setOption(key, value) { say(refusal) }
-    }
+    Task { if let refusal = await pick(key, value) { say(refusal) } }
   }
 
   /// A link from the transcript, where Settings › Browser says.

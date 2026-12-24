@@ -32,6 +32,56 @@ func eventually(_ what: String, _ condition: () -> Bool) async {
       api: HostAPI(connection: connection, clientId: "phone-1"), sessionId: "session-1", capabilities: capabilities, connectionId: nil)
   }
 
+  @Test func theLastPickedModelStartsTheNextChat() throws {
+    let defaults = try #require(UserDefaults(suiteName: "new-chat-model-test"))
+    defer { defaults.removePersistentDomain(forName: "new-chat-model-test") }
+    let (host, other) = (UUID(), UUID())
+    let options = ChatOptions([
+      "models": [
+        ["id": "opus", "label": "Opus", "efforts": [["id": "high", "value": "high", "label": "High"]]],
+        ["id": "haiku", "label": "Haiku"],
+      ],
+      "current": ["model": "opus", "effort": "high"],
+    ])
+    func saved(_ host: UUID) -> [String: String] { NewChatModel.options(agent: "claude", host: host, in: defaults) }
+    #expect(saved(host).isEmpty)
+    NewChatModel.remember("fastMode", "on", running: options, agent: "claude", host: host, in: defaults)
+    #expect(saved(host).isEmpty)
+    NewChatModel.remember("effort", "high", running: options, agent: "claude", host: host, in: defaults)
+    #expect(saved(host) == ["model": "opus", "effort": "high"])
+    // An effort the new model doesn't have stays behind.
+    NewChatModel.remember("model", "haiku", running: options, agent: "claude", host: host, in: defaults)
+    #expect(saved(host) == ["model": "haiku"])
+    #expect(saved(other).isEmpty)
+  }
+
+  @Test func aChatOpenedBeforeAnUpdateGainsWhatTheNewOrcaCanDo() async throws {
+    let updated = LockedBox(false)
+    let host = FakeHost { request, socket in
+      switch request["method"]?.stringValue {
+      case "status.get":
+        let gained: JSONValue = [.string(HostCapability.switchAgent), .string(HostCapability.stagedAgent)]
+        socket.succeed(request, ["capabilities": updated.get() ? gained : []])
+      default: socket.succeed(request, [:])
+      }
+    }
+    let offer = PairingOffer(endpoint: "ws://host.test:6768", deviceToken: "token", publicKeyB64: host.publicKeyB64)
+    let session = HostSession(host: PairedHost(name: "Synthetic desktop", offer: offer), clientId: "phone-1", dialer: host, logStore: nil)
+    session.start()
+    await eventually("the old Orca's status") { session.status != nil }
+    let model = ChatSessionModel(
+      api: session.api, sessionId: "session-1", capabilities: session.status?.capabilities ?? [], connectionId: nil, host: session,
+      agent: "claude")
+    #expect(!model.canSwitchAgent)
+
+    updated.set(true)
+    try #require(host.lastSocket).drop()
+    await eventually("the new Orca's status") { model.canSwitchAgent }
+    await model.hostChanged()
+    await eventually("the feed of staged agents") { host.seenRequests.contains { $0["method"] == "agentSession.subscribeStatus" } }
+    session.stop()
+  }
+
   @Test func sendsShowAtOnceAndGiveWayToTheJournal() async throws {
     let subscribeRequest = LockedBox<JSONValue?>(nil)
     let host = FakeHost { request, socket in

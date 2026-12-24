@@ -919,6 +919,12 @@ public final class HostSession {
 
   /// Which conversation each chat holds. A member not seen before means history rows read earlier are out of date.
   public var chatAssociations: Set<String> { Set(chatStatuses.values.map(\.association)) }
+  /// The model and effort a new chat with the agent starts with, for a host that takes them with the launch.
+  public func newChatOptions(_ agent: String?) -> [String: String] {
+    guard let agent, status?.supports(HostCapability.launchChatOptions) == true else { return [:] }
+    return NewChatModel.options(agent: agent, host: host.id)
+  }
+
   // MARK: Bots
 
   public func bot(id: String) -> Bot? { bots.bots.first { $0.id == id } }

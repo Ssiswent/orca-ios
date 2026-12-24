@@ -65,7 +65,9 @@ extension HostAPI {
   /// With an agent, a host that has `agent.launch.v2` gets a launch, which opens the agent as a chat when the desktop
   /// prefers chats; `worktree.create` only ever starts it in a terminal. An approved setup or an unsent draft the
   /// launch can't report or carry goes through `worktree.create`.
-  public func createWorkspace(_ request: WorkspaceCreateRequest, support: WorkspaceCreateSupport) async throws
+  public func createWorkspace(
+    _ request: WorkspaceCreateRequest, support: WorkspaceCreateSupport, chatOptions: [String: String] = [:]
+  ) async throws
     -> WorkspaceCreateResult
   {
     var route = CreateRoute.create
@@ -87,13 +89,13 @@ extension HostAPI {
       if support.replayWindow != nil {
         params["clientMutationId"] = .string(Self.createMutationId())
       }
-      var sent = try await sendCreate(route, params: params, support: support)
+      var sent = try await sendCreate(route, params: params, support: support, chatOptions: chatOptions)
       if case .launch = route, case .failure(let refusal) = sent.reply, !sent.replayed,
         refusal.isUnsupportedMethod || refusal.message.contains("agent_launch_unsupported")
       {
         // The method refusal means nothing ran; the rest of this create stays on worktree.create.
         route = .create
-        sent = try await sendCreate(route, params: params, support: support)
+        sent = try await sendCreate(route, params: params, support: support, chatOptions: chatOptions)
       }
       switch sent.reply {
       case .success(let reply):
@@ -136,15 +138,17 @@ extension HostAPI {
 
   /// A workspace on a project group's folder, with an agent or a plain terminal (group-workspace-create.ts). Never sent
   /// again: each create makes another one. No name lets the host name it after the group.
-  public func createGroupWorkspace(groupId: String, name: String, agent: String?) async throws -> WorkspaceCreateResult {
+  public func createGroupWorkspace(groupId: String, name: String, agent: String?, chatOptions: [String: String] = [:]) async throws -> WorkspaceCreateResult {
     var create: [String: JSONValue] = ["projectGroupId": .string(groupId)]
     if !name.isEmpty { create["name"] = .string(name) }
     let reply: JSONValue
     do {
       if let agent {
-        reply = try await connection.request(
-          "agent.launch", ["agent": .string(agent), "target": ["kind": "create-folder-workspace", "create": .object(create)]],
-          timeout: Self.createTimeout)
+        var params: [String: JSONValue] = [
+          "agent": .string(agent), "target": ["kind": "create-folder-workspace", "create": .object(create)],
+        ]
+        if !chatOptions.isEmpty { params["chatOptions"] = .object(chatOptions.mapValues(JSONValue.string)) }
+        reply = try await connection.request("agent.launch", .object(params), timeout: Self.createTimeout)
       } else {
         reply = try await connection.request("folderWorkspace.create", .object(create), timeout: Self.createTimeout)
       }
@@ -167,7 +171,9 @@ extension HostAPI {
 
   /// Sends one candidate. After a drop it waits up to 20 s for the connection and sends the identical request again,
   /// twice at most, while the host still knows it (replay-on-ambiguous-delivery.ts).
-  private func sendCreate(_ route: CreateRoute, params: [String: JSONValue], support: WorkspaceCreateSupport) async throws
+  private func sendCreate(
+    _ route: CreateRoute, params: [String: JSONValue], support: WorkspaceCreateSupport, chatOptions: [String: String]
+  ) async throws
     -> (reply: Result<JSONValue, RPCError>, replayed: Bool)
   {
     let method: String
@@ -180,6 +186,7 @@ extension HostAPI {
       window = replay ? .infinity : nil
       for field in Self.reservedLaunchCreateFields { body[field] = nil }
       body = ["agent": .string(agent), "target": ["kind": "create-worktree", "create": .object(body)]]
+      if !chatOptions.isEmpty { body["chatOptions"] = .object(chatOptions.mapValues(JSONValue.string)) }
       if let draft { body["prompt"] = ["text": .string(draft), "delivery": "draft"] }
       if replay { body["operationId"] = .string(AgentSessionMutation.newOperationId()) }
     case .create:

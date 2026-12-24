@@ -220,13 +220,14 @@ public struct HostAPI: Sendable {
   @discardableResult
   public func createChat(
     agent: String, worktree selector: String, forkFrom: (sessionId: String, throughItemId: String)? = nil,
-    resumeFrom: JSONValue? = nil, firstMessage: String? = nil, after tabId: String? = nil
+    resumeFrom: JSONValue? = nil, firstMessage: String? = nil, options: [String: String] = [:], after tabId: String? = nil
   ) async throws -> String {
     var fields: [String: JSONValue] = ["worktree": .string(selector), "agent": .string(agent)]
     if let forkFrom {
       fields["forkFrom"] = ["sessionId": .string(forkFrom.sessionId), "throughItemId": .string(forkFrom.throughItemId)]
     }
     if let resumeFrom { fields["resumeFrom"] = resumeFrom }
+    if !options.isEmpty { fields["options"] = .object(options.mapValues(JSONValue.string)) }
     if let firstMessage, let body = ChatMessageBody.send(text: firstMessage, filePaths: [], imagePaths: []) {
       fields["firstMessage"] = ["clientMessageId": .string(AgentSessionMutation.newOperationId()), "body": body]
     }

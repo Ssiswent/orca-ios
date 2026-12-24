@@ -295,7 +295,7 @@ extension ChatViewController {
 
   func change(_ key: String, _ value: String) {
     Haptics.select()
-    Task { if let refusal = await model.setOption(key, value) { say(refusal) } }
+    Task { if let refusal = await pick(key, value) { say(refusal) } }
   }
 
   // MARK: Commands Orca runs
@@ -384,7 +384,7 @@ extension ChatViewController {
         await model.runConversationCommand("compact", instructions: instructions)
       }
     case .goal(let change): await model.changeGoal(change)
-    case .option(let key, let value): await model.setOption(key, model.modelOrEffort(key, named: value))
+    case .option(let key, let value): await pick(key, model.modelOrEffort(key, named: value))
     case .plan(let on): await model.setOption("interactionMode", on ? "plan" : "default")
     default: nil
     }

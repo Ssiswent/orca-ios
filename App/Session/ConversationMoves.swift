@@ -75,7 +75,8 @@ final class ConversationMoves {
     }
     run { [self] in
       do {
-        let created = try await session.api.createChat(agent: agent, worktree: selector)
+        let created = try await session.api.createChat(
+          agent: agent, worktree: selector, options: session.newChatOptions(agent))
         ChatDraftStore.save(created, text: text, attachments: images)
         focus(created, nil)
         Toast.shared.show(String(localized: "chat.newChat.draftAdded", defaultValue: "Message added to the new chat."))

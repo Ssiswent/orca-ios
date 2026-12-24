@@ -132,10 +132,12 @@ extension SessionViewController {
     let after = capabilities.contains(HostCapability.launchPlacement)
       ? tabs.tabs.first { $0.id == shownTabId }?.desktopKey : nil
     pending = .launch(reservation, terminalView: terminalView)
+    var choices = AgentLaunchChoices()
+    if asChat != false { choices.options = session.newChatOptions(agent) }
     Task { [weak self, api = session.api, selector] in
       do {
         let launched = try await api.launchAgent(
-          agent, worktree: selector, asChat: asChat, chatOnly: chatOnly, reservation: reservation, after: after)
+          agent, worktree: selector, asChat: asChat, chatOnly: chatOnly, choices: choices, reservation: reservation, after: after)
         guard let self else { return }
         self.creating = false
         // A host that ignored the ids names the tab itself.
@@ -187,9 +189,10 @@ extension SessionViewController {
     let api = session.api
     let selector = selector
     let after = shownTabId
+    let chatOptions = session.newChatOptions(agent)
     if asChat, newTabAgents?.hostsChats == true, newTabAgents?.canChat(agent) == true {
       createTab { [weak self] in
-        self?.focus(sessionId: try await api.createChat(agent: agent, worktree: selector), paneKey: nil)
+        self?.focus(sessionId: try await api.createChat(agent: agent, worktree: selector, options: chatOptions), paneKey: nil)
         return nil
       }
     } else {
