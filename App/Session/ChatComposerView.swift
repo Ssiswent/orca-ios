@@ -592,7 +592,18 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     return false
   }
 
+  /// The desktop takes a message of 256 KB; past that the words go as a file, which the agent reads whole.
+  private static let longestMessage = 240 * 1024
+
+  private func fileOverlongText() {
+    guard groupPlaceholder == nil, !isEditingMessage, textView.text.utf8.count > Self.longestMessage else { return }
+    let words = textView.text ?? ""
+    fill("")
+    add([AttachmentIntake.textFile(words)])
+  }
+
   func textViewDidChange(_ textView: UITextView) {
+    if textView.markedTextRange == nil { fileOverlongText() }
     settleMentions()
     refresh()
     reportToken()
@@ -835,6 +846,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   /// Puts text in the field (a rewound message, ready to edit), with the keyboard up.
   func setText(_ value: String) {
     fill(value)
+    fileOverlongText()
     refresh()
     onDraftChange?()
     textView.becomeFirstResponder()

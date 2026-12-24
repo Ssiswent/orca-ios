@@ -851,10 +851,10 @@ private extension UIView {
 final class SelectTextController: UIViewController {
   private let text: String
 
-  init(text: String) {
+  init(text: String, title: String = String(localized: "chat.messageActionsSheet.selectText", defaultValue: "Select text")) {
     self.text = text
     super.init(nibName: nil, bundle: nil)
-    title = String(localized: "chat.messageActionsSheet.selectText", defaultValue: "Select text")
+    self.title = title
     navigationItem.rightBarButtonItem = UIBarButtonItem(
       systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
   }
@@ -960,6 +960,8 @@ final class UserMessageView: UIView {
   private let noticeIcon = LucideView(.clock, size: 13, strokeWidth: 2, color: Palette.textMuted)
   private lazy var noticeRow = UIStackView(arrangedSubviews: [noticeIcon, notice])
   private var raw = ""
+  private var readsApart = false
+  private var whole: ChatSessionModel.WholeState?
   private var time: Double?
   private var link: URL?
   /// Opens the message's image at that index in the viewer.
@@ -1007,7 +1009,10 @@ final class UserMessageView: UIView {
     earlier.configuration?.imagePlacement = .trailing
     earlier.configuration?.imagePadding = 4
     earlier.addAction(UIAction { [weak self] _ in self?.onEarlier?() }, for: .primaryActionTriggered)
-    fold.addAction(UIAction { [weak self] _ in self?.onFold?() }, for: .primaryActionTriggered)
+    fold.addAction(UIAction { [weak self] _ in
+      guard let self else { return }
+      if readsApart, ![.available, .loading, .failed].contains(whole) { read() } else { onFold?() }
+    }, for: .primaryActionTriggered)
     goalMark.spacing = Spacing.xs
     goalMark.alignment = .center
     goalMark.addArrangedSubview(LucideView(.target, size: 13, strokeWidth: 2, color: Palette.textMuted))
@@ -1053,6 +1058,9 @@ final class UserMessageView: UIView {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+  /// Too long to draw in the chat at all, which it would hold up: its first lines show, and the rest is read on a page of its own.
+  static func readsApart(_ value: String) -> Bool { value.utf8.count > 12_000 }
+
   /// Whether a message runs past the lines a folded one shows, at a row's width.
   static func folds(_ value: String, width: CGFloat, scale: CGFloat = 1) -> Bool {
     guard value.utf16.count > 120 || value.contains("\n") else { return false }
@@ -1073,6 +1081,7 @@ final class UserMessageView: UIView {
     open: Bool = false, whole: ChatSessionModel.WholeState? = nil
   ) {
     let note = problem ?? sendingStatus ?? marks.note
+    self.whole = whole
     notice.text = note
     notice.textColor = problem != nil || marks.isProblem ? Palette.statusRed : Palette.textMuted
     noticeIcon.isHidden = marks.noteIcon == nil || problem != nil
@@ -1092,27 +1101,45 @@ final class UserMessageView: UIView {
     raw = value
     self.time = time
     // A quote it opens with draws as its own block over the words.
-    let parts = ChatQuote.split(value)
+    let apart = Self.readsApart(value)
+    readsApart = apart
+    let parts = ChatQuote.split(apart ? String(value.prefix(1500)) : value)
     quoted.show(parts.quote)
-    let attached = ChatAttachmentReferences(parts.body)
+    var attached = ChatAttachmentReferences(parts.body)
+    // Files it attaches stand at either end.
+    if apart {
+      for path in ChatAttachmentReferences(String(value.suffix(1500))).paths where !attached.paths.contains(path) { attached.paths.append(path) }
+    }
     let body = attached.text
     show(files: names.isEmpty ? attached.paths.filter { !drawn.contains($0) } : names, opens: names.isEmpty)
     let base = ChatProse.bodyAttributes(color: Palette.chatForegroundStrong, scale: scale)
     text.styledText = ChatMarkdown.linkingPaths(ChatMarkdown.inline(body, color: Palette.chatForegroundStrong, base: base))
     text.isHidden = body.isEmpty
-    let long = width.map { Self.folds(body, width: $0, scale: scale) } ?? false
-    text.numberOfLines = long && !open ? Self.foldedLines : 0
+    let long = apart || width.map { Self.folds(body, width: $0, scale: scale) } ?? false
+    text.numberOfLines = apart || long && !open ? Self.foldedLines : 0
     fold.isHidden = !long && whole != .available && whole != .loading && whole != .failed
     fold.isEnabled = whole != .loading
     fold.configuration?.title =
       whole == .failed
       ? String(localized: "chat.nativeChatUserMessageFold.loadFailed", defaultValue: "Retry full message")
+      : apart && whole != .available
+        ? String(
+          format: String(localized: "orcaios.chat.readLong", defaultValue: "Show full message (%1$@ characters)"), value.utf16.count.formatted())
       : open && whole != .available
         ? String(localized: "chat.nativeChatUserMessageFold.showLess", defaultValue: "Show less")
         : String(localized: "chat.nativeChatUserMessageFold.showFullMessage", defaultValue: "Show full message")
     images.show(sources)
     // One that didn't go keeps its full colour: it is waiting on the person, not on the host.
     bubble.alpha = sending && problem == nil ? 0.6 : 1
+  }
+
+  private func read() {
+    if let owner = owningViewController { Self.read(raw, from: owner) }
+  }
+
+  static func read(_ text: String, from page: UIViewController) {
+    page.present(
+      SelectTextController(text: text, title: String(localized: "orcaios.chat.longMessage", defaultValue: "Full message")).inSheet(), animated: true)
   }
 
   /// The files it attaches, by name; one still uploading has nothing to open yet.

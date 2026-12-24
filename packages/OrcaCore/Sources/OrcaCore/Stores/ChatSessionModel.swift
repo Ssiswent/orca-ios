@@ -1020,6 +1020,11 @@ public final class ChatSessionModel {
     return transcript.item(itemId)?.shortened == true ? .available : nil
   }
 
+  /// A shortened message's words once they were read whole.
+  public func wholeText(_ itemId: String) -> String? {
+    if case .message(let message)? = wholes[itemId]?.body { message.text } else { nil }
+  }
+
   /// Reads a shortened message whole, in place of the copy the stream carried.
   public func loadWhole(_ itemId: String) async {
     guard [.available, .failed].contains(wholeState(itemId)) else { return }

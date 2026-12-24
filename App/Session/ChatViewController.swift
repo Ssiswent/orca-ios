@@ -1489,7 +1489,14 @@ final class ChatViewController: UIViewController {
 
   private func loadWhole(_ id: String) {
     followsBottom = false
-    Task { await model.loadWhole(id) }
+    Task {
+      await model.loadWhole(id)
+      // Too long for the chat even now: straight to its own page.
+      guard model.wholeState(id) == nil, view.window != nil, let text = model.wholeText(id), UserMessageView.readsApart(text),
+        model.transcript.item(id).map({ if case .message(let message) = $0.body { message.role == "user" } else { false } }) == true
+      else { return }
+      UserMessageView.read(text, from: self)
+    }
   }
 
   /// A send that neither went nor is on its way: the host refused it, or its reply never came.
