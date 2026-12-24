@@ -17,7 +17,71 @@ extension ChatViewController {
       return ChatPrompt(
         id: asked.id, kind: .questions(asked.questions), title: asked.questions[0].text, agentName: agentLabel, isOptional: true)
     }
-    return nil
+    return workerPrompt() ?? pairedServerPrompt()
+  }
+
+  /// The oldest request of this chat's workers, while the chat has none of its own.
+  private func workerPrompt() -> ChatPrompt? {
+    guard let ask = model.workerApprovals.first else { return nil }
+    let title = ask.tool.map {
+      String(format: String(localized: "chat.workerApproval.allowFor", defaultValue: "Allow %1$@ for %2$@?"), $0, ask.worker)
+    } ?? String(format: String(localized: "chat.workerApproval.title", defaultValue: "%1$@ · %2$@"), ask.worker, ask.title)
+    let options = ask.decisions.map { decision in
+      switch decision {
+      case .allow:
+        TranscriptItem.PromptOption(
+          id: decision.rawValue, label: String(localized: "chat.workerApproval.allow", defaultValue: "Allow"), intent: "allow_once")
+      case .allowForSession:
+        TranscriptItem.PromptOption(
+          id: decision.rawValue, label: String(localized: "chat.approval.allowForSession", defaultValue: "Allow for this session"),
+          intent: "allow_always")
+      case .deny:
+        TranscriptItem.PromptOption(
+          id: decision.rawValue, label: String(localized: "chat.workerApproval.deny", defaultValue: "Deny"), intent: "reject_once")
+      }
+    }
+    // Workers, not requests: one worker's helpers can each ask at once.
+    let waiting = Set(model.workerApprovals.map(\.workerKey)).count
+    return ChatPrompt(
+      id: ask.id, kind: .approval(.asked(title, detail: ask.detail, reason: ask.reason, options: options)), title: title,
+      agentName: ask.worker, takesWords: false,
+      note: waiting > 1
+        ? String(
+          format: String(localized: "chat.workerApproval.waiting", defaultValue: "%1$lld workers waiting · oldest first"), waiting) : nil,
+      expiresAt: ask.expiresAt, worker: ask.dispatchId)
+  }
+
+  private func pairedServerPrompt() -> ChatPrompt? {
+    guard let ask = model.pairedAsks.first else { return nil }
+    let once = TranscriptItem.PromptOption(
+      id: "once", label: String(localized: "chat.pairedServerAsk.once", defaultValue: "Allow once"), intent: "allow_once")
+    let title: String
+    let options: [TranscriptItem.PromptOption]
+    if ask.isServerAccess {
+      title = String(
+        format: String(localized: "chat.pairedServerAsk.serverAccess", defaultValue: "Let agents on %1$@ message bots here?"),
+        ask.server ?? String(localized: "chat.pairedServerAsk.onThisServer", defaultValue: "this server"))
+      options = [
+        once,
+        .init(id: "allow", label: String(localized: "chat.pairedServerAsk.alwaysAllow", defaultValue: "Always allow")),
+        .init(id: "not_now", label: String(localized: "chat.pairedServerAsk.notNow", defaultValue: "Not now")),
+      ]
+    } else {
+      title = String(
+        format: String(localized: "chat.pairedServerAsk.title", defaultValue: "%1$@ wants to message %2$@ on this computer"), ask.from, ask.bot)
+      options = [
+        once,
+        .init(
+          id: "always",
+          label: String(
+            format: String(localized: "chat.pairedServerAsk.always", defaultValue: "Always allow %1$@"),
+            ask.server ?? String(localized: "chat.pairedServerAsk.thisServer", defaultValue: "this server"))),
+        .init(id: "deny", label: String(localized: "chat.pairedServerAsk.deny", defaultValue: "Deny"), intent: "reject_once"),
+      ]
+    }
+    return ChatPrompt(
+      id: ask.id, kind: .approval(.asked(title, explanation: ask.words.isEmpty ? nil : ask.words, options: options)), title: title,
+      agentName: ask.from, takesWords: false)
   }
 
   private var agentLabel: String {
@@ -49,6 +113,12 @@ extension ChatViewController {
         await model.skip(asked)
       }
       return nil
+    }
+    if case .option(let id, _) = response {
+      if let ask = model.workerApprovals.first(where: { $0.id == prompt.id }), let decision = WorkerApproval.Decision(rawValue: id) {
+        return await model.answer(ask, decision)
+      }
+      if let ask = model.pairedAsks.first(where: { $0.id == prompt.id }) { return await model.answer(ask, id) }
     }
     guard let item = model.waitingPrompts.first(where: { $0.id == prompt.id }) else { return nil }
     let refusal: ChatWriteRefusal? =

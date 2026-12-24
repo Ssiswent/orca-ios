@@ -77,6 +77,12 @@ public final class ChatSessionModel {
   public internal(set) var options: ChatOptions?
   public private(set) var commands: [ChatCommand] = []
   public private(set) var workers: [ChatWorker] = []
+  /// Its workers' open permission requests, oldest first.
+  public internal(set) var workerApprovals: [WorkerApproval] = []
+  /// What agents on paired servers ask of this bot, oldest first.
+  public internal(set) var pairedAsks: [PairedServerAsk] = []
+  /// Its workers as their computer lists them: the live ones and recent failures.
+  public internal(set) var dockWorkers: [DockWorker] = []
   /// A Stop is on its way to the host.
   public private(set) var isStopping = false
   /// The stop hasn't reached the host yet.
@@ -104,6 +110,8 @@ public final class ChatSessionModel {
   @ObservationIgnored private let terminalSource: TerminalChatSource?
   @ObservationIgnored private var terminalTranscript = TerminalChatTranscript()
   @ObservationIgnored private var streamTask: Task<Void, Never>?
+  @ObservationIgnored var asksTasks: [Task<Void, Never>] = []
+  @ObservationIgnored var lapseTask: Task<Void, Never>?
   @ObservationIgnored private var workersTask: Task<Void, Never>?
 
   /// Where the host's own word on this chat is read: its agent, and the one picked for the next message.
@@ -299,6 +307,7 @@ public final class ChatSessionModel {
     }
     if offline.isEmpty { offline = store.sends() }
     watchPreferences()
+    watchAsks()
     streamTask = Task { [weak self] in
       var delay: Duration = .milliseconds(500)
       while !Task.isCancelled {
@@ -333,6 +342,8 @@ public final class ChatSessionModel {
     streamTask = nil
     preferencesTask?.cancel()
     preferencesTask = nil
+    lapseTask?.cancel()
+    stopWatchingAsks()
     if isTerminalChat { applyTerminal(["type": "end"]) }
     stopWatchingWorkers()
   }

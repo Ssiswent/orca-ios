@@ -34,6 +34,9 @@ extension ChatViewController {
     parts.error.onChange = { [weak self] in self?.traysChanged() }
     parts.prompt.onChange = { [weak self] in self?.traysChanged() }
     parts.prompt.onOpenURL = { [weak self] url in self.map { $0.links.open(url, from: $0, anchor: $0.composerParts.prompt) } }
+    parts.prompt.onOpenWorker = { [weak self] prompt in
+      if let worker = prompt.worker { self?.openWorker(worker, name: prompt.agentName) }
+    }
     parts.prompt.onRespond = { [weak self] prompt, response in await self?.respond(prompt, response) }
     parts.prompt.onAttach = { [weak self] anchor in await self?.pickAnswerFiles(from: anchor) ?? [] }
     parts.queue.onRow = { [weak self] id, action in self?.act(on: id, action) }

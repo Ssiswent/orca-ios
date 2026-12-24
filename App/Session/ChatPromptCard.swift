@@ -23,6 +23,14 @@ struct ChatPrompt: Equatable {
   /// A question that holds nothing up: it can be left for later.
   var isOptional = false
   var takesFiles = false
+  /// Turning it down can carry words.
+  var takesWords = true
+  /// Said under the request.
+  var note: String?
+  /// When the asking agent decides by itself.
+  var expiresAt: Date?
+  /// The worker that asks, to look at before answering.
+  var worker: String?
 }
 
 final class ChatPromptCard: ChatTrayCard {
@@ -37,6 +45,7 @@ final class ChatPromptCard: ChatTrayCard {
   /// Returns why it wasn't taken; nil once it was.
   var onRespond: ((ChatPrompt, Response) async -> String?)?
   var onOpenURL: ((URL) -> Void)?
+  var onOpenWorker: ((ChatPrompt) -> Void)?
   /// Picks a file for the words of a question: uploads it and returns its host path and name.
   var onAttach: ((_ from: UIView) async -> [(path: String, name: String)])?
   var onChange: (() -> Void)?
@@ -258,6 +267,15 @@ final class ChatPromptCard: ChatTrayCard {
       toggle.contentHorizontalAlignment = .leading
       body.addArrangedSubview(toggle)
     }
+    if let words = prompt.note { note(words, color: Palette.textMuted) }
+    if let expiresAt = prompt.expiresAt { body.addArrangedSubview(CountdownLabel(until: expiresAt)) }
+    if prompt.worker != nil {
+      let open = Self.button(String(localized: "chat.workerApproval.openWorker", defaultValue: "Open worker"), style: .plain) { [weak self] in
+        self?.onOpenWorker?(prompt)
+      }
+      open.contentHorizontalAlignment = .leading
+      body.addArrangedSubview(open)
+    }
     drawChoices(approval, prompt)
   }
 
@@ -274,7 +292,7 @@ final class ChatPromptCard: ChatTrayCard {
       return
     default: break
     }
-    if let decline = approval.declineOption {
+    if prompt.takesWords, let decline = approval.declineOption {
       let isPlan = if case .plan = approval.subject { true } else { false }
       wordsField.placeholder = String(
         format: isPlan
@@ -692,5 +710,38 @@ final class PromptOptionRow: PressableControl {
     mark.color = isPicked ? Palette.accentBlue : Palette.textMuted
     fill.backgroundColor = isPicked ? Palette.accentBlue.withAlphaComponent(0.14) : Palette.translucentFill
     accessibilityTraits = isPicked ? [.button, .selected] : .button
+  }
+}
+
+/// How long until the agent turns a request down by itself.
+private final class CountdownLabel: UIView {
+  private let label = TextLabel(size: 13, color: Palette.textSecondary, lines: 0, tabular: true)
+  private let end: Date
+  private var clock: Timer?
+
+  init(until end: Date) {
+    self.end = end
+    super.init(frame: .zero)
+    addSubview(label)
+    label.pin(to: self)
+    tick()
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    clock?.invalidate()
+    clock = window == nil ? nil : Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated { self?.tick() }
+    }
+  }
+
+  private func tick() {
+    let left = max(0, Int(end.timeIntervalSinceNow.rounded(.up)))
+    label.text = String(
+      format: String(
+        localized: "chat.workerApproval.countdown", defaultValue: "Claude denies it on its own in %1$@ if nobody answers."),
+      String(format: "%d:%02d", left / 60, left % 60))
   }
 }

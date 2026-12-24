@@ -206,6 +206,7 @@ final class ChatViewController: UIViewController {
     dock.onOpen = { [weak self] task in self?.openBackgroundTask(task) }
     dock.onSubagent = { [weak self] agent in self?.openSubagent(agent) }
     dock.onWorker = { [weak self] worker in self?.openWorker(worker.id) }
+    dock.onRunning = { [weak self] in self?.showRunning() }
     dock.onCancelSwitch = { [weak self] in self?.pickAgent(nil) }
     dock.onGoal = { [weak self] change in
       guard let self else { return }
@@ -341,7 +342,8 @@ final class ChatViewController: UIViewController {
         // Like background tasks, only what still runs: stopped ones stay in the transcript, not here.
         tasks: model.transcript.backgroundTasks,
         subagents: model.transcript.subagents.map(currentSubagent).filter { $0.state == "working" },
-        workers: model.workers.filter(\.isWorking), stopsAll: model.transcript.stopsBackgroundTasks, goal: model.goal,
+        workers: model.dockWorkers.isEmpty ? model.workers.filter(\.isWorking) : [], docked: model.dockWorkers,
+        asking: Set(model.workerApprovals.map(\.dispatchId)), stopsAll: model.transcript.stopsBackgroundTasks, goal: model.goal,
         pending: model.pendingSwitch.map { target in
           ChatDockView.PendingAgent(
             agent: target.agent, name: Self.agentName(target.agent), viaCli: target.via == "cli",
@@ -712,7 +714,7 @@ final class ChatViewController: UIViewController {
     present(ToolOutputViewController.sheet(call: detail(), load: nil, live: detail), animated: true)
   }
 
-  private func openWorker(_ id: String, name: String = "", task: String = "") {
+  func openWorker(_ id: String, name: String = "", task: String = "") {
     let model = self.model
     let detail = {
       let worker = model.workers.first { $0.id == id }
@@ -753,7 +755,7 @@ final class ChatViewController: UIViewController {
   /// shell's command and its output so far. Matched by call id, by the id a background shell's output names,
   /// or by the label the strip shows; older pages are read in until it turns up. Without a match the task's
   /// own facts show.
-  private func openBackgroundTask(_ task: OrcaCore.BackgroundTask) {
+  func openBackgroundTask(_ task: OrcaCore.BackgroundTask) {
     // A subagent's own words and calls, when the journal carries them under its id.
     let own = task.kind == "agent" ? model.subagentItems(task.id) : []
     if !own.isEmpty {

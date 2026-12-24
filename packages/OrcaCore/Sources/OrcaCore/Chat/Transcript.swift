@@ -422,6 +422,13 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     public var takesDeclineWords = false
 
     public var isPending: Bool { resolutionState == "pending" }
+
+    /// A request that isn't in this chat's own journal.
+    public static func asked(
+      _ title: String, detail: String? = nil, explanation: String? = nil, reason: String? = nil, options: [PromptOption]
+    ) -> Prompt {
+      Prompt(title: title, detail: detail, options: options, resolutionState: "pending", explanation: explanation, reason: reason)
+    }
   }
 
   /// What an approval is about, beyond a tool call (agent-session-journal-approval-subject.ts).
