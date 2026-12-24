@@ -48,10 +48,14 @@ public enum AnswerSegment: Sendable, Equatable {
     var segments: [AnswerSegment] = []
     var prose: [String] = []
     var visuals = 0
+    // A cell draws only words, so a table's pictures follow it, each named where it stood.
+    var tablePictures: [Image] = []
     func flush() {
       let words = prose.joined(separator: "\n")
       if !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { segments.append(.prose(words)) }
       prose = []
+      if tablePictures.count > 1 { segments.append(.carousel(tablePictures)) } else { segments += tablePictures.map(Self.image) }
+      tablePictures = []
     }
     func cut(_ segment: AnswerSegment) {
       flush()
@@ -61,6 +65,20 @@ public enum AnswerSegment: Sendable, Equatable {
     var at = 0
     while at < lines.count {
       let line = lines[at]
+      if line.trimmingCharacters(in: .whitespaces).hasPrefix("|"), !line.hasPrefix("    ") {
+        var row = line
+        for (range, image) in images(line).reversed() {
+          let name = image.alt.isEmpty ? (image.source as NSString).lastPathComponent : image.alt
+          row.replaceSubrange(range, with: image.source.lowercased().hasPrefix("data:") ? name : "[\(name)](\(image.source))")
+        }
+        prose.append(row)
+        tablePictures += images(line).compactMap { _, image in
+          drawable(image.source).map { Image(source: $0, alt: image.alt, title: image.title) }
+        }
+        at += 1
+        continue
+      }
+      if !tablePictures.isEmpty { flush() }
       if let fence = Fence(line) {
         let end = lines[(at + 1)...].firstIndex(where: fence.closes)
         let body = lines[(at + 1)..<(end ?? lines.count)].joined(separator: "\n")
@@ -111,8 +129,8 @@ public enum AnswerSegment: Sendable, Equatable {
         at = section.next
         continue
       }
-      // A picture inside a sentence splits it; one in a table or an indented block stays its words.
-      if line.contains("!["), !line.hasPrefix("    "), !line.trimmingCharacters(in: .whitespaces).hasPrefix("|") {
+      // A picture inside a sentence splits it; one in an indented block stays its words.
+      if line.contains("!["), !line.hasPrefix("    ") {
         var rest = Substring(line)
         var words = ""
         func keep() {

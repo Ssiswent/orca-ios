@@ -37,6 +37,17 @@ struct AnswerSegmentTests {
         == [.carousel([.init(source: "/a.png", alt: "a", title: "One"), .init(source: "/b.png", alt: "b")])])
   }
 
+  @Test func aTablesPicturesFollowIt() {
+    #expect(
+      parse("| A | B |\n|---|---|\n| ![Old](/a.png) | ![](/b/new.png) |\n\nDone")
+        == [
+          .prose("| A | B |\n|---|---|\n| [Old](/a.png) | [new.png](/b/new.png) |"),
+          .carousel([.init(source: "/a.png", alt: "Old"), .init(source: "/b/new.png", alt: "")]), .prose("\nDone"),
+        ])
+    #expect(parse("| ![x](a.svg) |") == [.prose("| [x](a.svg) |")])
+    #expect(parse("| ![x](data:image/png;base64,AA==) |").last == .image(.init(source: "data:image/png;base64,AA==", alt: "x")))
+  }
+
   @Test func blocks() {
     #expect(parse("```mermaid\ngraph TD\n```") == [.mermaid("graph TD")])
     #expect(parse("```mermaid\ngraph TD", streaming: true) == [.prose("```mermaid\ngraph TD")])
