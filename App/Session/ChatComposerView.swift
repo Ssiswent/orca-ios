@@ -3,7 +3,7 @@ import UIKit
 
 /// The chat composer: the official card's layout (text, then + · model · … · mic · send) on a Liquid Glass
 /// surface, with a send button that changes with the chat's state.
-final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDelegate {
+final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDelegate, UIGestureRecognizerDelegate {
   enum Action: Equatable {
     case send, stop, loading, dictate
   }
@@ -16,6 +16,18 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   var onDraftChange: (() -> Void)?
   /// Skills picked from the menu for this message.
   var skills: [PickedSkill] = []
+  /// Rows of the + menu that are the chat's: workspace files, commands, modes.
+  var moreAttachChoices: (() -> [UIMenuElement])?
+  /// Characters nobody can see were taken out of text that was put in.
+  var onHiddenCharacters: ((HiddenCharacters) -> Void)?
+  /// Takes the placeholder's place while the field is for something else, such as a goal.
+  var hint: String? { didSet { if hint != oldValue { refresh() } } }
+  /// The message the agent expects next, shown in the empty field; a swipe to the right takes it.
+  var suggestion: String? { didSet { if suggestion != oldValue { refresh() } } }
+  /// A stop is on its way.
+  var isStopping = false { didSet { if isStopping != oldValue { refresh() } } }
+  /// Stop takes Send's place once a message is out, so a double tap on Send would cancel what it started.
+  private var sentAt: Date?
   /// A queued message is open here: sending saves it.
   private(set) var isEditingMessage = false
   private var takesAttachments = true
@@ -134,17 +146,29 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
         if let groupAttachmentNotice {
           return completion([UIAction(title: groupAttachmentNotice, attributes: .disabled) { _ in }])
         }
-        completion(self.attachChoices().map { choice in
+        let sources: [UIMenuElement] = self.attachChoices().map { choice in
           UIAction(title: choice.title, image: choice.image) { [weak self] _ in
             if choice.morphs, let self { ChatAttachMenu.lastFrame = self.attach.convert(self.attach.bounds, to: nil) }
             choice.run()
           }
-        })
+        }
+        let more = isEditingMessage ? [] : moreAttachChoices?() ?? []
+        completion(sources + (more.isEmpty ? [] : [UIMenu(options: .displayInline, children: more)]))
       }
     ])
     if groupPlaceholder == nil {
       textView.onPasteAttachments = { [weak self] providers in self?.take(providers) }
-      textView.onPasteText = { [weak self] text in self?.add([AttachmentIntake.textFile(text)]) }
+      textView.onPasteText = { [weak self] text in
+        guard let self else { return }
+        let stripped = HiddenCharacters.strip(text)
+        if let removed = stripped.removed { onHiddenCharacters?(removed) }
+        // Nothing left to send once the hidden characters are gone.
+        if !stripped.text.isEmpty { add([AttachmentIntake.textFile(stripped.text)]) }
+      }
+      let swipe = UISwipeGestureRecognizer(target: self, action: #selector(acceptSuggestion))
+      swipe.direction = .right
+      swipe.delegate = self
+      surface.addGestureRecognizer(swipe)
       addInteraction(UIDropInteraction(delegate: self))
     } else {
       mention.showsMenuAsPrimaryAction = true
@@ -169,7 +193,6 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     modelChip.titleLabel?.adjustsFontSizeToFitWidth = true
     modelChip.titleLabel?.minimumScaleFactor = 0.82
     modelChip.configuration?.imagePadding = 6
-    modelChip.configuration?.image = Lucide.shieldAlert.image(size: 15, strokeWidth: 2).withTintColor(Palette.statusAmber, renderingMode: .alwaysOriginal)
     modelChip.configuration?.contentInsets = .init(top: 10, leading: 12, bottom: 10, trailing: 14)
     modelChip.showsMenuAsPrimaryAction = true
     // The menu opens upward; keep the model first, as it reads.
@@ -404,7 +427,8 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
 
   /// The model chip's label and menu, from the session's options.
   /// "Opus 5.5 Med": the model in the primary colour, its effort muted, as the official chip.
-  func setModel(title: String?, detail: String? = nil, menu: UIMenu?) {
+  /// A shield marks a chat that asks for no approvals.
+  func setModel(title: String?, detail: String? = nil, fullAccess: Bool = false, menu: UIMenu?) {
     modelChip.isHidden = title == nil || isCollapsed
     var configuration = modelChip.configuration
     configuration?.attributedTitle = title.map {
@@ -414,9 +438,15 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       }
       return text
     }
+    configuration?.image = fullAccess
+      ? Lucide.shieldAlert.image(size: 15, strokeWidth: 2).withTintColor(Palette.statusAmber, renderingMode: .alwaysOriginal) : nil
     modelChip.configuration = configuration
     modelChip.accessibilityLabel = title.map { name in
-      [name, detail].compactMap { $0 }.joined(separator: " ")
+      let value = [name, detail].compactMap { $0 }.joined(separator: " ")
+      return String(
+        format: fullAccess
+          ? String(localized: "chat.sessionOptionPickers.modelFullAccessLabel", defaultValue: "Model, %1$@, full access")
+          : String(localized: "chat.sessionOptionPickers.modelLabel", defaultValue: "Model, %1$@"), value)
     }
     modelChip.menu = menu
   }
@@ -457,6 +487,24 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     let spacing = source.substring(to: cursor).last.map { $0.isWhitespace ? "" : " " } ?? ""
     textView.insertText("\(spacing)@\(name) ")
     textViewDidChange(textView)
+  }
+
+  /// Whatever is put in from outside (a paste, a drop) goes in without the characters that hide text.
+  func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+    guard textView.markedTextRange == nil, !text.isEmpty else { return true }
+    let whole = (textView.text ?? "") as NSString
+    guard NSMaxRange(range) <= whole.length else { return true }
+    let stripped = HiddenCharacters.strip(
+      text, before: whole.substring(to: range.location), after: whole.substring(from: NSMaxRange(range)))
+    guard let removed = stripped.removed else { return true }
+    onHiddenCharacters?(removed)
+    if let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
+      let end = textView.position(from: start, offset: range.length), let place = textView.textRange(from: start, to: end)
+    {
+      textView.replace(place, withText: stripped.text)
+      textViewDidChange(textView)
+    }
+    return false
   }
 
   func textViewDidChange(_ textView: UITextView) {
@@ -512,11 +560,24 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       // Show the command hints when editing. A resting draft always takes precedence over this hint.
       let useShortHint = isCollapsed && textView.bounds.width < Self.hintWidth
       placeholder.text =
-        readOnlyPlaceholder?.title ?? groupPlaceholder ?? (useShortHint ? Self.shortPlaceholder : Self.placeholderText)
+        readOnlyPlaceholder?.title ?? groupPlaceholder ?? hint ?? shownSuggestion ?? (useShortHint ? Self.shortPlaceholder : Self.placeholderText)
       placeholder.textColor = readOnlyPlaceholder?.color ?? Palette.textMuted
       placeholder.isHidden = !textView.text.isEmpty
     }
-    let action: Action = !currentText.isEmpty || !attachments.isEmpty || isEditingMessage ? .send : working ? .stop : .dictate
+    placeholder.numberOfLines = isCollapsed || shownSuggestion == nil ? 1 : 3
+    textView.accessibilityHint = shownSuggestion.map { _ in
+      String(localized: "chat.composer.promptSuggestionHint", defaultValue: "Swipe right to accept suggestion")
+    }
+    textView.accessibilityCustomActions = shownSuggestion.map { _ in
+      [UIAccessibilityCustomAction(name: String(localized: "chat.composer.acceptPromptSuggestion", defaultValue: "Accept suggestion")) {
+        [weak self] _ in
+        self?.acceptSuggestion()
+        return true
+      }]
+    }
+    let action: Action = !currentText.isEmpty || !attachments.isEmpty || isEditingMessage
+      ? .send : working ? (isStopping ? .loading : .stop) : .dictate
+    sendButton.stops = !sending && isStopping
     sendButton.set(sending ? .loading : action)
     // Held until every attachment is on the host.
     let waitingForUpload = action == .send && (reading > 0 || attachments.contains { $0.uploadedPath == nil })
@@ -543,7 +604,10 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     let width = max(textView.bounds.width, 100)
     let fitting = textView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
     let maximum = (textView.font?.lineHeight ?? 20) * 6 + 8
-    let height = min(max(32, ceil(fitting)), maximum)
+    // A suggestion longer than a line needs its room too.
+    let ghost = shownSuggestion == nil ? 0 : placeholder.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+      + textView.textContainerInset.top * 2
+    let height = min(max(32, ceil(fitting), ceil(ghost)), maximum)
     textView.isScrollEnabled = fitting > maximum
     if textHeight.constant != height {
       textHeight.constant = height
@@ -575,8 +639,8 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     case .send:
       send(alternate: false)
     case .stop:
+      if let sentAt, Date().timeIntervalSince(sentAt) < 1 { return }
       UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-      sendButton.set(.loading)
       onStop?()
     case .dictate:
       toggleDictation()
@@ -602,6 +666,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       attachments = []
       refresh()
     }
+    sentAt = Date()
     onSend?(text, outgoing, alternate)
     if fullScreenProgress > 0 { settleFullScreen(false) }
   }
@@ -619,6 +684,38 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     attachments = saved
     saved.forEach(startUpload)
     refresh()
+  }
+
+  /// Starts an `@` or `/` in the field, which opens its suggestions.
+  func start(_ sign: String) {
+    focus()
+    if sign == "/" {
+      // A command is the message's first word.
+      textView.selectedRange = NSRange(location: 0, length: 0)
+      if draftText.first.map({ !$0.isWhitespace }) ?? false {
+        textView.insertText("/ ")
+        textView.selectedRange = NSRange(location: 1, length: 0)
+      } else {
+        textView.insertText(sign)
+      }
+    } else {
+      let before = (draftText as NSString).substring(to: textView.selectedRange.location)
+      textView.insertText((before.last.map { $0.isWhitespace } ?? true ? "" : " ") + sign)
+    }
+    textViewDidChange(textView)
+  }
+
+  private var shownSuggestion: String? {
+    guard let suggestion, hint == nil, draftText.isEmpty, attachments.isEmpty, !Dictation.shared.isListening,
+      !suggestion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    else { return nil }
+    return suggestion
+  }
+
+  @objc private func acceptSuggestion() {
+    guard let shownSuggestion else { return }
+    Haptics.select()
+    setText(shownSuggestion)
   }
 
   /// Raises the keyboard in the field, as after choosing to quote something.
@@ -709,6 +806,20 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
         return
       }
       onAttachmentEdit?()
+    }
+    var new = new
+    let images = attachments.count { $0.kind == .image }
+    let room = max(0, AttachmentLimits.maxImagesPerMessage - images)
+    if new.count(where: { $0.kind == .image }) > room {
+      // A picture cut into pieces goes whole or not at all, so the pick is refused as one.
+      new.removeAll { $0.kind == .image }
+      onError?(
+        String(
+          format: String(
+            localized: "chat.useImageUpload.imageCountLimit",
+            defaultValue: "Up to %1$@ images per message. Remove other images or split the screenshot."),
+          "\(AttachmentLimits.maxImagesPerMessage)"))
+      guard !new.isEmpty else { return }
     }
     attachments += new
     new.forEach(startUpload)
@@ -995,6 +1106,14 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     return chip
   }
 
+  // MARK: Suggestion
+
+  /// Not from the screen's edge, where the same swipe goes back.
+  override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+    guard recognizer is UISwipeGestureRecognizer else { return super.gestureRecognizerShouldBegin(recognizer) }
+    return shownSuggestion != nil && recognizer.location(in: nil).x > 20
+  }
+
   // MARK: Drop
 
   func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool {
@@ -1015,6 +1134,8 @@ final class SendButton: UIControl {
   private(set) var action: ChatComposerView.Action = .dictate
   /// Sending saves a queued message instead.
   var savesEdit = false { didSet { if savesEdit != oldValue { apply(action, animated: false) } } }
+  /// What it waits for is a stop, not a send.
+  var stops = false
   private let circle = UIView()
   private let glyph = UIImageView()
   private let arc = CAShapeLayer()
@@ -1082,7 +1203,8 @@ final class SendButton: UIControl {
       switch next {
       case .send where savesEdit: String(localized: "chat.composer.saveEditedMessage", defaultValue: "Save edited message")
       case .send: String(localized: "chat.composer.sendMessage", defaultValue: "Send message")
-      case .stop: String(localized: "session.smartKeys.stop", defaultValue: "Stop")
+      case .stop: String(localized: "chat.stopButton.stopAgent", defaultValue: "Stop the agent")
+      case .loading where stops: String(localized: "chat.stopButton.stoppingState", defaultValue: "Stopping…")
       case .loading: String(localized: "session.terminalMoreKeys.sending", defaultValue: "Sending…")
       case .dictate: String(localized: "chat.composer.sendMessage", defaultValue: "Send message")
       }

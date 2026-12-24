@@ -41,6 +41,7 @@ public enum HostCapability {
   public static let sendRecorded = "agent-session.send-recorded.v1"
   public static let sendSkills = "agent-session.send-skills.v1"
   public static let promptSuggestions = "agent-session.prompt-suggestions.v1"
+  public static let repeatedStop = "agent-session.repeated-stop.v1"
   public static let promptCancel = "agent-session.prompt-cancel.v1"
   public static let questionAnswers = "agent-session.question-answers.v1"
   public static let questionAnswerAttachments = "agent-session.question-answer-attachments.v1"
@@ -381,8 +382,8 @@ public struct HostAPI: Sendable {
 
   /// Sends one chat write. A thrown error means the outcome is unknown, not that it failed:
   /// replay the identical mutation or reconcile from the stream, never retry under a new id.
-  public func perform(_ mutation: AgentSessionMutation) async throws -> AgentSessionMutationResult {
-    AgentSessionMutationResult(result: try await connection.request(mutation.method, mutation.params, timeout: .seconds(15)))
+  public func perform(_ mutation: AgentSessionMutation, timeout: Duration = .seconds(15)) async throws -> AgentSessionMutationResult {
+    AgentSessionMutationResult(result: try await connection.request(mutation.method, mutation.params, timeout: timeout))
   }
 
   public func chatOptions(sessionId: String) async throws -> JSONValue {

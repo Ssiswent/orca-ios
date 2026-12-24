@@ -7325,6 +7325,12 @@
             "state": "translated",
             "value": "系统默认"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系統預設"
+          }
         }
       }
     },
@@ -8054,6 +8060,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Codex 账户"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex 帳戶"
           }
         }
       }
@@ -59199,6 +59211,29 @@
         }
       }
     },
+    "chat.composer.acceptPromptSuggestion": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accept suggestion"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接受建议"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接受建議"
+          }
+        }
+      }
+    },
     "chat.composer.addToMessage": {
       "extractionState": "manual",
       "localizations": {
@@ -59287,6 +59322,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "隨心輸入，@ 引用檔案，/ 使用命令"
+          }
+        }
+      }
+    },
+    "chat.composer.promptSuggestionHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swipe right to accept suggestion"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "向右滑动以接受建议"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "向右滑動即可接受建議"
           }
         }
       }
@@ -59682,6 +59740,29 @@
         }
       }
     },
+    "chat.contextUsage.compact": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compact"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壓縮"
+          }
+        }
+      }
+    },
     "chat.contextUsage.deferredNote": {
       "extractionState": "manual",
       "localizations": {
@@ -59747,6 +59828,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "上下文 %1$@/%2$@ token，已用 %3$@%%"
+          }
+        }
+      }
+    },
+    "chat.contextUsage.left": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@%% context left"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剩余 %1$@%% 上下文"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上下文剩餘 %1$@%%"
           }
         }
       }
@@ -61181,6 +61285,29 @@
         }
       }
     },
+    "chat.mcp.needsNewerOrca": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update Orca on %1$@ to manage MCP servers here."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请更新 %1$@ 上的 Orca，以便在这里管理 MCP 服务器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請更新 %1$@ 上的 Orca，才能在此管理 MCP 伺服器。"
+          }
+        }
+      }
+    },
     "chat.mcp.notRunning": {
       "extractionState": "manual",
       "localizations": {
@@ -61549,6 +61676,29 @@
         }
       }
     },
+    "chat.mcp.status.disabled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disabled"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已禁用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停用"
+          }
+        }
+      }
+    },
     "chat.mcp.status.failed": {
       "extractionState": "manual",
       "localizations": {
@@ -61706,6 +61856,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "關閉"
+          }
+        }
+      }
+    },
+    "chat.mcp.status.orcaChanged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changed: restarts on next message"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已更改：下一条消息时重新启动"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已變更：下一則訊息時重新啟動"
+          }
+        }
+      }
+    },
+    "chat.mcp.status.orcaRemoved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed: restarts on next message"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除：下一条消息时重新启动"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除：下一則訊息時重新啟動"
           }
         }
       }
@@ -61961,6 +62157,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "使用 %1$@"
+          }
+        }
+      }
+    },
+    "chat.mcp.unreported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ doesn't report connection status."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 不报告连接状态"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 不會回報連線狀態。"
           }
         }
       }
@@ -68166,6 +68385,12 @@
             "state": "translated",
             "value": "%1$@ 从下一条消息起生效；当前为 %2$@"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 將套用於你的下一則訊息；目前使用 %2$@"
+          }
         }
       }
     },
@@ -68622,6 +68847,29 @@
         }
       }
     },
+    "chat.sessionOptionPickers.noModelsMatch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No models match “%1$@”"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有与“%1$@”匹配的模型"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有符合「%1$@」的模型"
+          }
+        }
+      }
+    },
     "chat.sessionOptionPickers.onAttach": {
       "extractionState": "manual",
       "localizations": {
@@ -68698,6 +68946,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "權限，%1$@"
+          }
+        }
+      }
+    },
+    "chat.sessionOptionPickers.searchModels": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search models"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索模型"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜尋模型"
           }
         }
       }
@@ -68836,6 +69107,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "未回報"
+          }
+        }
+      }
+    },
+    "chat.sessionOptionRows.permissionModesNeedNewerOrca": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every chat here uses the same permissions. Choosing a mode per chat needs a newer version."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里的所有聊天使用相同的权限。按聊天选择模式需要更新的版本。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這裡的所有聊天使用相同的權限。按聊天選擇模式需要更新的版本。"
           }
         }
       }
@@ -74005,6 +74299,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "附加失敗（連線已中斷）"
+          }
+        }
+      }
+    },
+    "chat.useImageUpload.imageCountLimit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to %1$@ images per message. Remove other images or split the screenshot."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每条消息最多可附加 %1$@ 张图片。请移除其他图片或拆分这张截图。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每則訊息最多可附加 %1$@ 張圖片。請移除其他圖片或分割螢幕截圖。"
           }
         }
       }
@@ -79695,6 +80012,12 @@
             "state": "translated",
             "value": "批准文件编辑，其余操作会询问"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允許編輯檔案；其餘操作會先詢問"
+          }
         }
       }
     },
@@ -79711,6 +80034,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "批准文件编辑和文件命令，其余操作会询问"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "核准檔案編輯和檔案命令；其餘操作會詢問"
+          }
+        }
+      }
+    },
+    "components.native-chat.composer.permissionAgentSettings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 設定"
           }
         }
       }
@@ -79752,6 +80104,12 @@
             "state": "translated",
             "value": "在设置未允许的编辑和命令前询问"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在設定未允許的編輯和命令前詢問"
+          }
         }
       }
     },
@@ -79768,6 +80126,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "在执行尚未获准的编辑或命令前询问"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在執行尚未獲准的編輯或命令前詢問"
           }
         }
       }
@@ -79809,6 +80173,35 @@
             "state": "translated",
             "value": "代你审核批准请求"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代你審查核准要求"
+          }
+        }
+      }
+    },
+    "components.native-chat.composer.permissionFromAgentSettings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, from %2$@ settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@，来自 %2$@ 设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@，來自 %2$@ 設定"
+          }
         }
       }
     },
@@ -79849,6 +80242,12 @@
             "state": "translated",
             "value": "从不询问，可以编辑任何文件并使用网络"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從不詢問；可以編輯任何檔案並使用網路"
+          }
         }
       }
     },
@@ -79865,6 +80264,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "编辑或运行命令前从不询问"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編輯或執行命令前從不詢問"
           }
         }
       }
@@ -80197,6 +80602,12 @@
             "state": "translated",
             "value": "还没有可用于创建分支的回复"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前還沒有可建立分支的回覆。"
+          }
         }
       }
     },
@@ -80214,6 +80625,12 @@
             "state": "translated",
             "value": "请单独发送 /fork，然后在新聊天中输入内容"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請單獨傳送 /fork，然後在新聊天中輸入。"
+          }
         }
       }
     },
@@ -80230,6 +80647,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 回复期间无法创建分支。回复结束后，请再次运行 /fork"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 回覆期間無法建立分支。回覆結束後，請再次執行 /fork。"
           }
         }
       }
@@ -80726,6 +81149,12 @@
             "state": "translated",
             "value": "此聊天使用的账户"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此聊天使用的帳戶"
+          }
         }
       }
     },
@@ -80743,6 +81172,35 @@
             "state": "translated",
             "value": "使用 API 密钥时无法查看 Codex 用量，请使用 ChatGPT 账户登录 Codex 以查看用量"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 API 金鑰時無法查看 Codex 用量。請使用 ChatGPT 帳戶登入 Codex 以查看用量。"
+          }
+        }
+      }
+    },
+    "components.native-chat.usage.claudeAccount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude account"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude 账户"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude 帳戶"
+          }
         }
       }
     },
@@ -80759,6 +81217,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "此 Codex 版本不报告用量，请更新 Codex"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此版本的 Codex 不會回報用量。請更新 Codex。"
+          }
+        }
+      }
+    },
+    "components.native-chat.usage.customAuth": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API key or custom endpoint"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API 密钥或自定义端点"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API 金鑰或自訂端點"
           }
         }
       }
@@ -80794,6 +81281,58 @@
             "state": "translated",
             "value": "无法加载 Codex 用量，请重试"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法載入 %1$@ 用量。"
+          }
+        }
+      }
+    },
+    "components.native-chat.usage.geminiKey": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemini API key"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemini API 密钥"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemini API 金鑰"
+          }
+        }
+      }
+    },
+    "components.native-chat.usage.googleAccount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved Google account"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存的 Google 账户"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存的 Google 帳戶"
+          }
         }
       }
     },
@@ -80810,6 +81349,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在加载 Codex 用量…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在載入 %1$@ 用量…"
+          }
+        }
+      }
+    },
+    "components.native-chat.usage.noQuota": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quota isn't available for this account."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法获取此账户的配额。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法取得此帳戶的配額。"
           }
         }
       }
@@ -80828,6 +81396,12 @@
             "state": "translated",
             "value": "重试"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再試一次"
+          }
         }
       }
     },
@@ -80845,6 +81419,35 @@
             "state": "translated",
             "value": "当前共享账户"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前共用的帳戶"
+          }
+        }
+      }
+    },
+    "components.native-chat.usage.signedOut": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not signed in"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未登录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未登入"
+          }
         }
       }
     },
@@ -80861,6 +81464,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Codex 用量"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 用量"
+          }
+        }
+      }
+    },
+    "components.native-chat.usage.unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账户不可用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帳戶無法使用"
           }
         }
       }
@@ -98077,6 +98709,213 @@
         }
       }
     },
+    "nativeChat.hiddenCharacters.kind.control": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "control characters"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制字符"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制字元"
+          }
+        }
+      }
+    },
+    "nativeChat.hiddenCharacters.kind.direction": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "text direction controls"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文本方向控制符"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字方向控制字元"
+          }
+        }
+      }
+    },
+    "nativeChat.hiddenCharacters.kind.other": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "other invisible characters"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他不可见字符"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他不可見字元"
+          }
+        }
+      }
+    },
+    "nativeChat.hiddenCharacters.kind.tag": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unicode tags"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unicode 标签字符"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unicode 標籤"
+          }
+        }
+      }
+    },
+    "nativeChat.hiddenCharacters.kind.variationSelector": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "stray variation selectors"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游离的变体选择符"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多餘的變體選擇器"
+          }
+        }
+      }
+    },
+    "nativeChat.hiddenCharacters.kind.zeroWidth": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zero-width characters"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "零宽字符"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "零寬度字元"
+          }
+        }
+      }
+    },
+    "nativeChat.hiddenCharacters.listSeparator": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ", "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "、"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "、"
+          }
+        }
+      }
+    },
+    "nativeChat.hiddenCharacters.removedMany": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld hidden characters removed (%2$@). Hidden characters can carry instructions you can't see."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除 %1$lld 个隐藏字符（%2$@）。隐藏字符可能包含你看不到的指令。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除 %1$lld 個隱藏字元（%2$@）。隱藏字元可能夾帶你看不見的指示。"
+          }
+        }
+      }
+    },
+    "nativeChat.hiddenCharacters.removedOne": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 hidden character removed (%1$@). Hidden characters can carry instructions you can't see."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除 1 个隐藏字符（%1$@）。隐藏字符可能包含你看不到的指令。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除 1 個隱藏字元（%1$@）。隱藏字元可能夾帶你看不見的指示。"
+          }
+        }
+      }
+    },
     "navigation.hostStackScreens.accounts": {
       "extractionState": "manual",
       "localizations": {
@@ -99912,6 +100751,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "可複選"
+          }
+        }
+      }
+    },
+    "orcaios.chat.commandTakesNoText": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "/%1$@ takes no text after it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "/%1$@ 后面不能带文字"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "/%1$@ 後面不能帶文字"
           }
         }
       }
@@ -117617,6 +118479,29 @@
         }
       }
     },
+    "session.nativeChatAttachActions.goal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set a goal"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设定目标"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定目標"
+          }
+        }
+      }
+    },
     "session.nativeChatAttachActions.photos": {
       "extractionState": "manual",
       "localizations": {
@@ -117636,6 +118521,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "照片"
+          }
+        }
+      }
+    },
+    "session.nativeChatAttachActions.plan": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan first"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先做计划"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先擬定計畫"
           }
         }
       }
@@ -118291,6 +119199,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "可在桌面端使用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可在桌面版應用程式中使用"
           }
         }
       }

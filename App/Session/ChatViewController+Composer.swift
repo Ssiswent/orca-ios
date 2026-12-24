@@ -8,6 +8,15 @@ final class ChatComposerParts {
   let prompt = ChatPromptCard()
   let queue = ChatQueueView()
   let editing = ChatEditingBar()
+  let plan = ChatPlanCard()
+  let context = ChatLineBar()
+  let hidden = ChatLineBar(closes: true)
+  let modes = ChatModeBar()
+  /// The next message is the chat's goal.
+  var isSettingGoal = false
+  var isCompacting = false
+  /// What was taken out of the text put in this draft.
+  var removed: HiddenCharacters?
   /// The draft put aside for the message being edited.
   var stash: ComposerStore.Draft?
   var saving: Task<Void, Never>?
@@ -21,6 +30,7 @@ extension ChatViewController {
     guard !model.isTerminalChat else { return }
     let parts = composerParts
     for card in [parts.error, parts.prompt, parts.queue, parts.editing] as [ChatTrayCard] { trays.addArrangedSubview(card) }
+    setUpBars()
     parts.error.onChange = { [weak self] in self?.traysChanged() }
     parts.prompt.onChange = { [weak self] in self?.traysChanged() }
     parts.prompt.onOpenURL = { [weak self] url in self.map { $0.links.open(url, from: $0, anchor: $0.composerParts.prompt) } }
@@ -38,7 +48,10 @@ extension ChatViewController {
     composer.skills = draft.skills
     composer.restore(text: draft.text, attachments: draft.attachments)
     NotificationCenter.default.addObserver(self, selector: #selector(saveDraft), name: UIApplication.willResignActiveNotification, object: nil)
-    composer.onDraftChange = { [weak self] in self?.saveDraftSoon() }
+    composer.onDraftChange = { [weak self] in
+      self?.saveDraftSoon()
+      if self?.composerParts.removed != nil { self?.updateBars() }
+    }
     composer.queuesSend = { [weak self] alternate in
       guard let self else { return alternate }
       self.model.followUpOverride = SendWhileWorking.current.queues
@@ -78,6 +91,10 @@ extension ChatViewController {
       askAside(question, typed: typed, attachments: attachments)
       return
     }
+    if runCommand(typed, attachments) {
+      saveDraft()
+      return
+    }
     let skills = composer.skills
     composer.skills = []
     // A quote goes first, as a Markdown block quote the agent reads as quoted.
@@ -95,6 +112,8 @@ extension ChatViewController {
   /// Why something didn't happen: beside the composer while it shows, else over the screen.
   func say(_ message: String) {
     guard !message.isEmpty else { return }
+    let message = message == ChatWriteRefusal.unknownOutcome
+      ? String(localized: "session.writeNotice.outcomeUnknown", defaultValue: "Orca couldn't confirm what happened. Check the chat.") : message
     if !readOnly, view.window != nil, presentedViewController == nil, !composer.isHidden {
       composerParts.error.show(message)
     } else {
@@ -148,6 +167,7 @@ extension ChatViewController {
     let prompt = currentPrompt()
     parts.prompt.show(prompt)
     parts.queue.show(queueContent(isFolded: prompt != nil))
+    updateBars()
     if let back = model.handedBack {
       model.clearHandedBack()
       giveBack(back.text, back.attachments, skills: back.skills)

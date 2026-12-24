@@ -193,7 +193,8 @@ final class ChatViewController: UIViewController {
     composer.contextRing.addAction(
       UIAction { [weak self] _ in
         guard let self, let usage = self.composer.contextRing.usage else { return }
-        self.present(ContextUsageViewController.sheet(usage), animated: true)
+        let compact = self.canCompact ? { [weak self] in self?.compact() } as (() -> Void) : nil
+        self.present(ContextUsageViewController.sheet(usage, onCompact: compact), animated: true)
       }, for: .touchUpInside)  // A bare UIControl never sends primaryActionTriggered.
     composer.onPickPhotos = { [weak self] in self?.pickPhotos() }
     composer.onTakePhoto = { [weak self] in self?.takePhoto() }
@@ -445,7 +446,7 @@ final class ChatViewController: UIViewController {
       let options = targetOptions[target.agent]?.applying(target)
       let title = options?.currentModel?.label ?? target.modelLabel ?? Self.agentName(target.agent)
       composer.setModel(
-        title: title, detail: options.flatMap(Self.chipEffort),
+        title: title, detail: options.flatMap(Self.chipEffort), fullAccess: target.permissionMode == ChatPermissionMode.fullAccess.rawValue,
         menu: optionsMenu(options) { [weak self] key, value in
           guard let self, let listed = self.targetOptions[target.agent], let target = self.model.pendingSwitch else { return }
           self.pickAgent(listed.changing(key, to: value, in: target))
@@ -460,7 +461,7 @@ final class ChatViewController: UIViewController {
     // "Opus 5.5 Med": the model's label, then the effort's.
     composer.setModel(
       title: options.currentModel?.label ?? (model.canSwitchAgent ? model.agent.map(Self.agentName) : nil),
-      detail: Self.chipEffort(options),
+      detail: Self.chipEffort(options), fullAccess: model.permissions?.isFullAccess == true,
       menu: optionsMenu(options) { [weak self] key, value in self?.setOption(key, value) })
   }
 
@@ -544,7 +545,7 @@ final class ChatViewController: UIViewController {
     let current = options.currentModel
     let all = options.models.filter { !$0.id.isEmpty }
     let action: (ChatOptions.Model) -> UIAction = { choice in
-      UIAction(title: choice.label, subtitle: choice.description, state: choice.id == current?.id ? .on : .off) {
+      UIAction(title: choice.label, subtitle: ChatModelSearchController.detail(choice), state: choice.id == current?.id ? .on : .off) {
          _ in set("model", choice.id)
       }
     }
@@ -552,6 +553,7 @@ final class ChatViewController: UIViewController {
     var restSeen = Set(common.map(\.label))
     let rest = all.filter { model in !common.contains { $0.id == model.id } && restSeen.insert(model.label).inserted }
     var modelItems: [UIMenuElement] = common.map(action)
+    if let search = modelSearch(options, set: set) { modelItems.insert(UIMenu(options: .displayInline, children: [search]), at: 0) }
     if !rest.isEmpty {
       modelItems.append(
         UIMenu(
@@ -575,6 +577,7 @@ final class ChatViewController: UIViewController {
       effortMenu.subtitle = efforts.first { $0.id == options.effort }.map(Self.effortLabel)
       children.append(effortMenu)
     }
+    if let permissions = permissionMenu(set) { children.append(permissions) }
     var toggles: [UIMenuElement] = []
     // Codex: a lone Fast tier is a toggle like Claude's; several tiers are picked from Speed.
     if let current, !current.serviceTiers.isEmpty {
@@ -1939,6 +1942,9 @@ final class ChatViewController: UIViewController {
   }
 
   func setQuote(_ text: String?) {
+    let stripped = text.map { HiddenCharacters.strip($0) }
+    if let removed = stripped?.removed { composer.onHiddenCharacters?(removed) }
+    let text = stripped?.text
     quoteBar.show(text)
     dockAboveQuote?.isActive = false
     dockAboveQuote = trays.bottomAnchor.constraint(equalTo: text == nil ? composer.topAnchor : quoteBar.topAnchor, constant: text == nil ? 0 : -Spacing.xs)

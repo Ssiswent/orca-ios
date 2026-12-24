@@ -16,6 +16,8 @@ public struct ChatOptions: Sendable, Equatable {
     public var efforts: [Choice]
     public var defaultEffort: String?
     public var supportsFastMode: Bool
+    /// Runs now though the agent's own list doesn't name it.
+    public var isRunningOnly = false
     /// Codex's speeds besides Standard (`default`); a model with them shows Speed in place of Fast mode.
     public var serviceTiers: [Choice] = []
 
@@ -54,6 +56,17 @@ public struct ChatOptions: Sendable, Equatable {
   public var forkSupport: String?
   /// How full the context window is, as last learned (agent-session-context-usage.ts).
   public var contextUsage: ContextUsage?
+  /// False while the host couldn't list the models; what it named before still stands.
+  public var modelsKnown = true
+  /// The chat's saved permission mode (`ask`, `accept-edits`, `auto`, `full-access`, `own`).
+  public var permissionMode: String?
+  public var reportedPermissionMode: String?
+  /// The conversation commands the host runs here; nil on a host that doesn't say.
+  public var conversationCommands: [String]?
+  /// `/compact` takes words here; elsewhere the host refuses them.
+  public var compactInstructions = false
+  /// `/usage` has something to show for this chat.
+  public var showsAccountUsage = false
 
   public struct ContextUsage: Sendable, Equatable {
     public struct Category: Sendable, Equatable {
@@ -69,6 +82,10 @@ public struct ChatOptions: Sendable, Equatable {
     public var percentage: Double
     /// From the last response's token counts rather than the provider's own report.
     public var estimated: Bool
+    /// Worth a line in the composer, and then worth worrying about.
+    public var isNearLimit: Bool { percentage >= 80 }
+    public var isCritical: Bool { percentage >= 90 }
+    public var percentLeft: Int { 100 - Int(min(max(percentage, 0), 100).rounded()) }
     /// The provider's breakdown, largest first; empty for an estimate.
     public var categories: [Category]
 
@@ -135,6 +152,7 @@ public struct ChatOptions: Sendable, Equatable {
         efforts: (model["efforts"]?.arrayValue ?? []).compactMap(choice),
         defaultEffort: model["defaultEffort"]?.stringValue,
         supportsFastMode: model["supportsFastMode"]?.boolValue ?? false,
+        isRunningOnly: model["runningOnly"]?.boolValue ?? false,
         serviceTiers: (model["serviceTiers"]?.arrayValue ?? []).compactMap(choice))
     }
     let current = json["current"]
@@ -146,6 +164,12 @@ public struct ChatOptions: Sendable, Equatable {
     acceptsImages = json["acceptsImages"]?.boolValue ?? true
     fastModeSupported = json["fastModeSupport"]?["supported"]?.boolValue ?? false
     planModeSupported = current?["interactionMode"] != nil
+    modelsKnown = json["modelsKnown"]?.boolValue ?? true
+    permissionMode = current?["permissionMode"]?.stringValue
+    reportedPermissionMode = current?["reportedPermissionMode"]?.stringValue
+    conversationCommands = json["conversationCommands"]?.arrayValue.map { $0.compactMap(\.stringValue) }
+    compactInstructions = json["compactInstructions"]?.boolValue ?? false
+    showsAccountUsage = json["accountUsage"]?.boolValue ?? false
     contextUsage = ContextUsage(json["contextUsage"]?["current"])
     let rewind = json["rewind"]
     rewindRefusal = rewind?["supported"]?.boolValue == true ? nil : rewind?["reason"]?.stringValue ?? "unsupported"

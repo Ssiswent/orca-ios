@@ -52,6 +52,17 @@ public struct ChatStatus: Sendable, Equatable {
   /// The permission mode its next turn starts with, and the one its agent runs with now.
   public var permissionMode: String?
   public var runningPermissionMode: String?
+  var launchPermissionMode: String?
+  /// What the running agent says it uses, and the fence of the process that said it.
+  private var permissionReport: (fence: Int, mode: String?)? { reportFence.map { ($0, reportMode) } }
+  private var reportFence: Int?
+  private var reportMode: String?
+
+  /// Nil where there is no report from the process this chat is attached to.
+  func reportedPermission(since fence: Int?) -> String? {
+    guard let permissionReport, let fence, permissionReport.fence >= fence else { return nil }
+    return permissionReport.mode
+  }
 
   init?(_ json: JSONValue) {
     guard let sessionId = json["sessionId"]?.stringValue, let agent = json["agent"]?.stringValue else { return nil }
@@ -64,7 +75,10 @@ public struct ChatStatus: Sendable, Equatable {
     usageLimitContinue = UsageLimitContinue(json["usageLimitContinue"])
     questionsSkippedThrough = json["asyncQuestionsSkippedThrough"]?.stringValue
     permissionMode = json["permissionMode"]?.stringValue
-    runningPermissionMode = json["runningPermissionMode"]?.stringValue ?? json["launchPermissionMode"]?.stringValue
+    runningPermissionMode = json["runningPermissionMode"]?.stringValue
+    launchPermissionMode = json["launchPermissionMode"]?.stringValue
+    reportFence = json["runtimePermission"]?["fence"]?.intValue
+    reportMode = json["runtimePermission"]?["mode"]?.stringValue
   }
 
   /// One frame of the feed over what is held: `snapshot` replaces it, `status` sets a chat, `removed` drops some.
@@ -167,6 +181,10 @@ extension ChatOptions {
   public func changing(_ key: String, to value: String, in target: ChatTargetSelection) -> ChatTargetSelection {
     var target = target
     target.via = nil
+    if key == "permissionMode" {
+      target.permissionMode = value
+      return target
+    }
     target.options[key] = value
     if key == "model" {
       let next = models.first { $0.id == value }

@@ -36,7 +36,8 @@
         "quoting": "Quoting",
         "thoughtFor": "Thought for {{duration}}",
         "followDesktop": "Same as desktop",
-        "followDesktopHint": "Uses the chat setting on the computer"
+        "followDesktopHint": "Uses the chat setting on the computer",
+        "commandTakesNoText": "/%1$@ takes no text after it."
       },
       "dictation": {
         "denied": "Allow Microphone and Speech Recognition for Orca in Settings.",
@@ -274,7 +275,8 @@
         "quoting": "引用",
         "thoughtFor": "思考了 {{duration}}",
         "followDesktop": "跟随电脑",
-        "followDesktopHint": "使用电脑上的聊天设置"
+        "followDesktopHint": "使用电脑上的聊天设置",
+        "commandTakesNoText": "/%1$@ 后面不能带文字"
       },
       "dictation": {
         "denied": "请在“设置”中允许 Orca 使用麦克风和语音识别。",
@@ -533,7 +535,8 @@
         "quoting": "引用",
         "thoughtFor": "思考了 {{duration}}",
         "followDesktop": "跟隨電腦",
-        "followDesktopHint": "使用電腦上的聊天設定"
+        "followDesktopHint": "使用電腦上的聊天設定",
+        "commandTakesNoText": "/%1$@ 後面不能帶文字"
       },
       "dictation": {
         "denied": "請在「設定」中允許 Orca 使用麥克風和語音辨識。",

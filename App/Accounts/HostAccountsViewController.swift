@@ -407,7 +407,7 @@ private final class AccountRow: PressableControl {
 }
 
 /// A provider's usage windows (ProviderUsageWindows.tsx): two to a line, a named pool on its own.
-private final class UsageWindowsView: UIStackView {
+final class UsageWindowsView: UIStackView {
   init(usage: ProviderUsage?, fetching: Bool?, showsEmpty: Bool, now: Double) {
     super.init(frame: .zero)
     axis = .vertical
