@@ -233,13 +233,26 @@ final class FakeDesktop {
 final class MemoryStorage: SecretStorage, @unchecked Sendable {
   private let lock = NSLock()
   private var data: Data?
+  private var refusing = false
+
+  /// The Keychain answers nothing, as while the phone is locked.
+  var refuses: Bool {
+    get { lock.withLock { refusing } }
+    set { lock.withLock { refusing = newValue } }
+  }
 
   func read() throws -> Data? {
-    lock.withLock { data }
+    try lock.withLock {
+      if refusing { throw KeychainError(status: -25308) }
+      return data
+    }
   }
 
   func write(_ data: Data) throws {
-    lock.withLock { self.data = data }
+    try lock.withLock {
+      if refusing { throw KeychainError(status: -25308) }
+      self.data = data
+    }
   }
 }
 

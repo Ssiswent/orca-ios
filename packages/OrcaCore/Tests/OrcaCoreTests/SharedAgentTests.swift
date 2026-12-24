@@ -129,6 +129,45 @@ import Testing
     desktop.stop()
   }
 
+  @Test func keysOfARemovedDesktopAreFoundAndClearedAgain() async throws {
+    let team = Team()
+    let storage = MemoryStorage()
+    let desktop = paired(team)
+    let agents = SharedAgents(clientId: "phone", storage: storage, dialer: team.owner)
+    agents.load()
+    agents.follow(desktop)
+    desktop.start()
+    let id = desktop.host.id
+    try await until { (try? SharedAgentStore(storage: storage).load().first?.resume) != nil }
+    #expect(agents.leftovers(pairedWith: [id]).isEmpty)
+    desktop.stop()
+
+    storage.refuses = true
+    agents.forget(pairedHostId: id)
+    #expect(agents.rows(on: id).isEmpty)
+    #expect(agents.leftovers(pairedWith: []) == .init(unreadable: true))
+    #expect(!agents.clearLeftovers(pairedWith: []).isEmpty)
+    storage.refuses = false
+    #expect(agents.leftovers(pairedWith: []) == .init(count: 1))
+    #expect(agents.clearLeftovers(pairedWith: []).isEmpty)
+    #expect(try SharedAgentStore(storage: storage).load().isEmpty)
+  }
+
+  @Test func aRemovedDesktopsAgentsStayGoneAtTheNextLaunch() async throws {
+    let team = Team()
+    let storage = MemoryStorage()
+    let desktop = paired(team)
+    let agents = SharedAgents(clientId: "phone", storage: storage, dialer: team.owner)
+    agents.follow(desktop)
+    desktop.start()
+    try await until { (try? SharedAgentStore(storage: storage).load().first?.resume) != nil }
+    desktop.stop()
+    let next = SharedAgents(clientId: "phone", storage: storage, dialer: team.owner)
+    #expect(next.clearLeftovers(pairedWith: []).isEmpty)
+    #expect(next.rows(on: desktop.host.id).isEmpty)
+    #expect(try SharedAgentStore(storage: storage).load().isEmpty)
+  }
+
   @Test func refusesAnOfferFromAnotherHost() async throws {
     let team = Team()
     team.swapsHost.set(true)

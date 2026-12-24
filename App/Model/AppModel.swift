@@ -54,7 +54,7 @@ final class AppModel {
       credentialsUnavailable = true
     }
     loaded = true
-    sharedAgents.load()
+    if credentialsUnavailable { sharedAgents.load() } else { sharedAgents.clearLeftovers(pairedWith: Set(hosts.map(\.id))) }
     let fresh = hosts.filter { sessions[$0.id] == nil }.map(makeSession)
     let turns = Set(admitted())
     for session in fresh {
@@ -164,6 +164,13 @@ final class AppModel {
     PersistedConnectionLog.shared.discard(hostId: id.uuidString)
     for id in kept { FrameCache.removeAll(containing: id.uuidString) }
     HostPathMemory(hostId: id).forget()
+  }
+
+  /// Keys of a removed computer the Keychain may still hold.
+  var leftoverCredentials: SharedAgents.Leftovers { sharedAgents.leftovers(pairedWith: Set(hosts.map(\.id))) }
+
+  func clearLeftoverCredentials() -> SharedAgents.Leftovers {
+    sharedAgents.clearLeftovers(pairedWith: Set(hosts.map(\.id)))
   }
 
   /// Save edits before changing the live connection. Relay credentials belong to the connection.

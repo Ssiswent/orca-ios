@@ -100,6 +100,36 @@ public final class SharedAgents {
     drop(agents.filter { $0.pairedHostId == pairedHostId })
   }
 
+  /// Keys in the Keychain for agents whose desktop this phone no longer pairs with: removing it couldn't
+  /// write them out (host-credentials/host-credential-cleanup.ts).
+  public struct Leftovers: Sendable, Equatable {
+    public var count = 0
+    /// The Keychain didn't say, so there may be some.
+    public var unreadable = false
+    public var isEmpty: Bool { count == 0 && !unreadable }
+
+    public init(count: Int = 0, unreadable: Bool = false) {
+      self.count = count
+      self.unreadable = unreadable
+    }
+  }
+
+  public func leftovers(pairedWith hosts: Set<UUID>) -> Leftovers {
+    guard let kept = try? store.load() else { return Leftovers(unreadable: true) }
+    return Leftovers(count: kept.count { !hosts.contains($0.pairedHostId) })
+  }
+
+  /// Writes them out again; what still stands is the answer.
+  @discardableResult
+  public func clearLeftovers(pairedWith hosts: Set<UUID>) -> Leftovers {
+    load()
+    let left = leftovers(pairedWith: hosts)
+    guard loaded, !left.isEmpty else { return left }
+    drop(agents.filter { !hosts.contains($0.pairedHostId) })
+    save()
+    return leftovers(pairedWith: hosts)
+  }
+
   public func revive(_ reason: RevivalReason) {
     load()
     for session in sessions.values { session.revive(reason) }

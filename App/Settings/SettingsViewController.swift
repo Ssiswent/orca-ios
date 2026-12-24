@@ -3,6 +3,10 @@ import UIKit
 
 /// Settings (settings/settings-menu-screen.tsx): the official menu on a system grouped list, with this app's own page.
 final class SettingsViewController: SettingsPageViewController {
+  /// Pairing keys that removing a computer couldn't confirm gone.
+  private var leftovers = SharedAgents.Leftovers()
+  private var retriedCleanup = false
+
   override init() {
     super.init()
     hidesBottomBarWhenPushed = true
@@ -17,6 +21,8 @@ final class SettingsViewController: SettingsPageViewController {
 
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
+    leftovers = AppModel.shared.credentialsUnavailable ? .init() : AppModel.shared.leftoverCredentials
+    retriedCleanup = false
     // Back from a page, its value may have changed.
     rebuild()
   }
@@ -67,6 +73,7 @@ final class SettingsViewController: SettingsPageViewController {
           value: BrowserSettingsViewController.title(PhoneSettings.linkOpenMode)
         ) { BrowserSettingsViewController() },
       ]),
+    ] + cleanup() + [
       Section(rows: [
         opens(.wrench, String(localized: "settings.menuItems.troubleshooting", defaultValue: "Troubleshooting")) {
           TroubleshootingViewController()
@@ -83,6 +90,38 @@ final class SettingsViewController: SettingsPageViewController {
           .lifeBuoy, String(localized: "settings.menuScreen.support", defaultValue: "Support"),
           "https://github.com/huami1314/orca-ios/issues"),
       ]),
+    ]
+  }
+
+  /// Pairing credential cleanup (settings/pending-credential-cleanup-card.tsx).
+  private func cleanup() -> [Section] {
+    guard !leftovers.isEmpty else { return [] }
+    let status =
+      retriedCleanup
+      ? String(
+        localized: "settings.pendingCredentialCleanupCard.retryFailed",
+        defaultValue: "Cleanup still couldn't be confirmed. Try again later.")
+      : leftovers.count > 0
+        ? String(
+          localized: "settings.pendingCredentialCleanupCard.cleanupUnconfirmed",
+          defaultValue: "Couldn't confirm cleanup for \(leftovers.count) credentials on this device.")
+        : String(
+          localized: "settings.pendingCredentialCleanupCard.statusCheckFailed",
+          defaultValue: "Couldn't check cleanup status on this device. Retry to be safe.")
+    return [
+      Section(rows: [
+        .detail(
+          Detail(
+            image: Lucide.keyRound.image(size: 18, strokeWidth: 2).withTintColor(Palette.statusAmber, renderingMode: .alwaysOriginal),
+            title: String(localized: "settings.pendingCredentialCleanupCard.title", defaultValue: "Pairing credential cleanup"),
+            subtitle: status, subtitleLines: 3)),
+        .button(title: String(localized: "common.retry", defaultValue: "Retry")) { [weak self] in
+          guard let self else { return }
+          leftovers = AppModel.shared.clearLeftoverCredentials()
+          retriedCleanup = true
+          rebuild()
+        },
+      ])
     ]
   }
 
