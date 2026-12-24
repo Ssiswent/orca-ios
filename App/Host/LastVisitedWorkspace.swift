@@ -12,7 +12,14 @@ enum LastVisitedWorkspace {
       return
     }
     UserDefaults.standard.set(worktreeId, forKey: key(session))
+    // A server's workspaces are listed on its computer's page too.
+    UserDefaults.standard.set(worktreeId, forKey: listKey(session.computer ?? session))
   }
+
+  private static func listKey(_ session: HostSession) -> String { "orca.lastWorkspace.list.\(session.host.id.uuidString)" }
+
+  /// The one last opened from this computer's list, its servers' included.
+  static func inList(of session: HostSession) -> String? { UserDefaults.standard.string(forKey: listKey(session)) ?? id(on: session) }
 
   static func id(on session: HostSession) -> String? { UserDefaults.standard.string(forKey: key(session)) }
 }

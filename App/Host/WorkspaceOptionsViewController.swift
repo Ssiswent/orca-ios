@@ -41,6 +41,9 @@ final class WorkspaceOptionsViewController: UITableViewController {
   private let onChange: (WorkspaceView) -> Void
   /// nil on one computer's list, whose options are the desktop's.
   private var computers: Computers?
+  /// Whether the last change is still on its way to the computer.
+  var isSaving: (() -> Bool)?
+  private var savingSince: ContinuousClock.Instant?
   private var sections: [(title: String?, rows: [Row])] = []
 
   /// `hasOtherDevices`: the list holds workspaces made by another device, so they can be hidden.
@@ -61,11 +64,12 @@ final class WorkspaceOptionsViewController: UITableViewController {
   /// The sheet, in its own navigation stack so option pages push inside it.
   static func sheet(
     view: WorkspaceView, projects: [Project], hasOtherDevices: Bool = false, computers: Computers? = nil,
-    onChange: @escaping (WorkspaceView) -> Void
+    isSaving: (() -> Bool)? = nil, onChange: @escaping (WorkspaceView) -> Void
   ) -> UIViewController {
-    let navigation = UINavigationController(
-      rootViewController: WorkspaceOptionsViewController(
-        view: view, projects: projects, hasOtherDevices: hasOtherDevices, computers: computers, onChange: onChange))
+    let page = WorkspaceOptionsViewController(
+      view: view, projects: projects, hasOtherDevices: hasOtherDevices, computers: computers, onChange: onChange)
+    page.isSaving = isSaving
+    let navigation = UINavigationController(rootViewController: page)
     if let sheet = navigation.sheetPresentationController {
       sheet.detents = [.medium(), .large()]
       sheet.prefersGrabberVisible = true
@@ -94,6 +98,27 @@ final class WorkspaceOptionsViewController: UITableViewController {
     tableView.backgroundColor = .clear
     tableView.register(UITableViewCell.self, forCellReuseIdentifier: "row")
     rebuild()
+  }
+
+  override func updateProperties() {
+    super.updateProperties()
+    guard isSaving?() == true else {
+      savingSince = nil
+      navigationItem.subtitle = nil
+      return
+    }
+    let since = savingSince ?? .now
+    if savingSince == nil {
+      savingSince = since
+      Task { [weak self] in
+        try? await Task.sleep(for: .seconds(5))
+        self?.setNeedsUpdateProperties()
+      }
+    }
+    navigationItem.subtitle =
+      since.duration(to: .now) >= .seconds(5)
+      ? String(localized: "hostScreen.workspaceOptionsSheet.stillSaving", defaultValue: "Still saving…")
+      : String(localized: "hostScreen.workspaceOptionsSheet.saving", defaultValue: "Saving…")
   }
 
   private func update(_ view: WorkspaceView) {

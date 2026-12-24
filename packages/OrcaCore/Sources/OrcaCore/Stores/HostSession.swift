@@ -338,7 +338,9 @@ public final class HostSession {
   @ObservationIgnored private var savedView: JSONValue?
   @ObservationIgnored private var viewTask: Task<Void, Never>?
   /// Changes still being written. A read that started before one ended would undo it.
-  @ObservationIgnored private var viewWrites = 0
+  private var viewWrites = 0
+  /// A change to the list's options is on its way to the computer.
+  public var isSavingView: Bool { viewWrites > 0 }
   @ObservationIgnored private var collapseSequence = 0
 
   private func saveToCache() {

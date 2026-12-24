@@ -116,7 +116,7 @@ final class HostViewController: UIViewController, OpenRowList {
 
   /// Brings the workspace this phone last opened into view, once each time it changes.
   private func revealLastVisited() {
-    guard let id = LastVisitedWorkspace.id(on: session), id != revealed, query.isEmpty,
+    guard let id = LastVisitedWorkspace.inList(of: session), id != revealed, query.isEmpty,
       let path = dataSource.indexPath(for: .worktree(id))
     else { return }
     revealed = id
@@ -209,7 +209,7 @@ final class HostViewController: UIViewController, OpenRowList {
     present(
       WorkspaceOptionsViewController.sheet(
         view: workspaceView, projects: projects, hasOtherDevices: sources.contains { $0.rows.contains(where: \.otherClient) },
-        computers: computers
+        computers: computers, isSaving: { [session] in session.isSavingView }
       ) { [weak self] view in
         guard let self else { return }
         var view = view
