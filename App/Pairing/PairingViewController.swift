@@ -164,7 +164,8 @@ final class PairingViewController: UIViewController {
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
     runCamera(false)
-    if navigationController?.isBeingDismissed ?? true { attempt.cancel() }
+    // Not when the first-run choices replaced this page: they still hold the system's question back.
+    if navigationController?.isBeingDismissed ?? false { attempt.cancel() }
   }
 
   /// Back from Settings, the camera may have been allowed or refused.

@@ -129,7 +129,8 @@ final class PairConfirmViewController: UIViewController {
 
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
-    if navigationController?.isBeingDismissed ?? true { attempt.cancel() }
+    // Not when the first-run choices replaced this page: they still hold the system's question back.
+    if navigationController?.isBeingDismissed ?? false { attempt.cancel() }
   }
 
   private func fact(_ name: String, _ value: String, mono: Bool) -> UIView {
