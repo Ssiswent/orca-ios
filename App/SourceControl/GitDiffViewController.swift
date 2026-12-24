@@ -102,8 +102,16 @@ final class GitDiffViewController: UITableViewController {
   private var item: GitDiffItem { items[index] }
   private var loadTask: Task<Void, Never>?
   private var prefetchTask: Task<Void, Never>?
+  private var eventsTask: Task<Void, Never>?
+  /// The sections this review steps through; empty for one file opened on its own, which gains no others.
+  private let areas: Set<GitStatusEntry.Area>
+  /// The tree moved while lines were selected; they are read again once the selection is done with.
+  private var isStale = false
+  private var wasConnected = true
   private var cache: [GitDiffItem: GitFileDiff] = [:]
   private var content = Content.loading
+  /// The diff `content` was drawn from.
+  private var shown: GitFileDiff?
   private var colours: DiffColours?
   /// The unstaged text on show, which a note remembers so a later edit marks it stale.
   private var contentId: String?
@@ -139,12 +147,14 @@ final class GitDiffViewController: UITableViewController {
     self.items = ordered.contains(item) ? ordered : [item]
     index = self.items.firstIndex(of: item) ?? 0
     targetLine = line
+    areas = items.count > 1 ? Set(items.compactMap(\.entry?.area)) : []
     super.init(style: .plain)
   }
 
   deinit {
     loadTask?.cancel()
     prefetchTask?.cancel()
+    eventsTask?.cancel()
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -185,6 +195,7 @@ final class GitDiffViewController: UITableViewController {
     prObservation = pullRequest.observe { [weak self] in self?.rebuild() }
     readNotes()
     showItem()
+    if case .workingTree = comparison { watchTree() }
   }
 
   override func viewWillAppear(_ animated: Bool) {
@@ -195,6 +206,12 @@ final class GitDiffViewController: UITableViewController {
   override func updateProperties() {
     super.updateProperties()
     _ = (review.notes, review.progress)
+    let connected = session.connectionState == .connected
+    if connected, !wasConnected {
+      if case .notice(_, _, true) = content { showItem() } else { treeMoved() }
+      if notesUnread { readNotes() }
+    }
+    wasConnected = connected
     rebuild()
   }
 
@@ -261,6 +278,7 @@ final class GitDiffViewController: UITableViewController {
     unfolded = []
     selection = nil
     content = .loading
+    shown = nil
     rebuild()
     load()
   }
@@ -269,6 +287,54 @@ final class GitDiffViewController: UITableViewController {
     index = next
     showItem()
     tableView.setContentOffset(CGPoint(x: 0, y: -tableView.adjustedContentInset.top), animated: false)
+  }
+
+  /// An agent goes on editing while its work is read: the list and the open file follow the tree, at most one read a
+  /// second, with the old lines up meanwhile.
+  private func watchTree() {
+    let events = session.hostEvents()
+    let worktreeId = worktreeId
+    let repoId = session.worktree(id: worktreeId)?.repoId
+    eventsTask = Task { [weak self] in
+      for await event in events {
+        guard event["type"]?.stringValue == "gitStatusChanged", event["repoId"]?.stringValue == repoId else { continue }
+        if let ids = event["worktreeIds"]?.arrayValue, !ids.contains(.string(worktreeId)) { continue }
+        try? await Task.sleep(for: .seconds(1))
+        guard !Task.isCancelled, let self else { return }
+        await self.readTree()
+      }
+    }
+  }
+
+  private func treeMoved() {
+    guard case .workingTree = comparison else { return }
+    Task { await readTree() }
+  }
+
+  private func readTree() async {
+    guard !busy else { return }
+    guard selection == nil else {
+      isStale = true
+      return
+    }
+    guard let status = try? await session.api.gitStatus(worktreeId: worktreeId, background: true), !busy, let open = item.entry
+    else { return }
+    let entries = status.entries.filter(\.canOpen)
+    let same = { (entry: GitStatusEntry) in entry.path == open.path && entry.area == open.area }
+    var next = GitDiffItem.reviewOrder(
+      areas.isEmpty ? entries.filter(same).map(GitDiffItem.change) : entries.filter { areas.contains($0.area) }.map(GitDiffItem.change))
+    guard let place = next.firstIndex(where: { $0.entry.map(same) == true }) else {
+      // The open file left the list; it stays up until the user moves on.
+      next.insert(item, at: min(index, next.count))
+      index = min(index, next.count - 1)
+      items = next
+      return rebuild()
+    }
+    if next[place] != item { cache[next[place]] = cache.removeValue(forKey: item) }
+    for other in items where other != item { cache[other] = nil }
+    items = next
+    index = place
+    load()
   }
 
   /// Next and previous wrap around, as the official review does.
@@ -304,17 +370,24 @@ final class GitDiffViewController: UITableViewController {
         self?.showsWhitespace = settings?.showsWhitespace
       }
       do {
-        if let known { await self?.show(known) }
+        if let known, known != self?.shown { await self?.show(known) }
         // Only the working tree moves under a diff already read.
         if known == nil || item.entry != nil, let read = self?.reader(item) {
           let diff = try await read()
           guard !Task.isCancelled else { return }
           self?.cache[item] = diff
-          if diff != known { await self?.show(diff) }
+          if diff != self?.shown { await self?.show(diff) }
         }
       } catch {
         guard !Task.isCancelled, let self else { return }
-        if known == nil {
+        if known == nil, session.connectionState != .connected {
+          content = .notice(
+            title: String(
+              format: String(localized: "common.offline.waitingFor", defaultValue: "Waiting for %1$@"), session.name),
+            message: String(localized: "common.offline.message", defaultValue: "Check that the host is awake and Orca is running."),
+            retry: true)
+          rebuild()
+        } else if known == nil {
           content = .notice(
             title: String(localized: "components.diffReviewBody.diffUnavailable", defaultValue: "Diff Unavailable"),
             message: PullRequestController.message(error), retry: true)
@@ -378,6 +451,7 @@ final class GitDiffViewController: UITableViewController {
           localized: "components.diffReviewBody.deletedMessage",
           defaultValue: "This file was deleted. Add a file note or mark it reviewed."), retry: false)
     }
+    shown = diff
     rebuild()
     scrollToTarget()
     guard case .text(let original, let modified) = diff else { return }
@@ -769,6 +843,10 @@ final class GitDiffViewController: UITableViewController {
 
   private func select(_ lines: ClosedRange<Int>?) {
     selection = lines
+    if lines == nil, isStale {
+      isStale = false
+      treeMoved()
+    }
     tableView.reconfigureRows(at: tableView.indexPathsForVisibleRows ?? [])
     updateToolbar()
   }
@@ -888,9 +966,16 @@ final class GitDiffViewController: UITableViewController {
       config.secondaryText = message
       if retry {
         var button = UIButton.Configuration.gray()
-        button.title = String(localized: "common.retry", defaultValue: "Retry")
+        let connected = session.connectionState == .connected
+        button.title =
+          connected
+          ? String(localized: "common.retry", defaultValue: "Retry")
+          : String(localized: "common.offline.reconnect", defaultValue: "Reconnect")
         config.button = button
-        config.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.showItem() }
+        config.buttonProperties.primaryAction = UIAction { [weak self] _ in
+          guard let self else { return }
+          if connected { showItem() } else { HostActions.connect(session) }
+        }
       }
       cell.contentConfiguration = config
       return cell
