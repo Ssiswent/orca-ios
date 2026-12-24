@@ -177,9 +177,10 @@ public struct PickedSkill: Codable, Hashable, Sendable {
     self.path = path
   }
 
-  public func isNamed(in text: String) -> Bool {
+  /// `sigil`: what its agent writes before a skill's name.
+  public func isNamed(in text: String, sigil: String = "$") -> Bool {
     var from = text.startIndex
-    while let hit = text.range(of: "$" + name, range: from..<text.endIndex) {
+    while let hit = text.range(of: sigil + name, range: from..<text.endIndex) {
       let before = hit.lowerBound == text.startIndex || text[text.index(before: hit.lowerBound)].isWhitespace
       let after = hit.upperBound == text.endIndex || !(text[hit.upperBound].isLetter || text[hit.upperBound].isNumber || "-_:".contains(text[hit.upperBound]))
       if before, after { return true }

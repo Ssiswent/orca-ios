@@ -39,6 +39,7 @@ final class BotItemViewController: UIViewController {
   private let composer = ChatComposerView(
     groupPlaceholder: String(localized: "bots.items.comment.add", defaultValue: "Add a comment…"))
   private let input = UIStackView()
+  private lazy var suggestions = BotItemSuggestions(composer: composer, session: session) { [weak self] in self?.bot }
   private let notice = TextLabel(size: 13, color: Palette.textSecondary, alignment: .center, lines: 0)
   private let strip = BotItemAskStrip()
   private let steps = BotItemStepRow()
@@ -112,7 +113,7 @@ final class BotItemViewController: UIViewController {
         self?.followsTail = true
         self?.scrollToBottom(animated: !UIAccessibility.isReduceMotionEnabled)
       }, for: .primaryActionTriggered)
-    for child in [table, dim, toBottom, input] as [UIView] {
+    for child in [table, dim, toBottom, input, suggestions.panel] as [UIView] {
       child.translatesAutoresizingMaskIntoConstraints = false
       view.addSubview(child)
     }
@@ -126,6 +127,9 @@ final class BotItemViewController: UIViewController {
       input.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor),
       toBottom.bottomAnchor.constraint(equalTo: input.topAnchor, constant: -Spacing.sm),
       toBottom.trailingAnchor.constraint(equalTo: input.trailingAnchor, constant: -Spacing.lg),
+      suggestions.panel.leadingAnchor.constraint(equalTo: input.leadingAnchor),
+      suggestions.panel.trailingAnchor.constraint(equalTo: input.trailingAnchor),
+      suggestions.panel.bottomAnchor.constraint(equalTo: composer.topAnchor),
     ])
     view.keyboardLayoutGuide.usesBottomSafeArea = true
     wireComposer()
@@ -144,6 +148,19 @@ final class BotItemViewController: UIViewController {
 
   private func wireComposer() {
     composer.setMentionMenu(nil)
+    suggestions.wire()
+    let draftKey = "item:\(session.host.id):\(model.uid)"
+    composer.dictationPlace = { [weak self] in (self?.session, nil) }
+    composer.dictationHome = { [weak self] in
+      guard let self else { return nil }
+      let item = self.item
+      let link = self.bot.flatMap { bot in item.flatMap { URL(string: "orca://bot/\(bot.id)?botItem=\($0.number)") } }
+      return .init(key: draftKey, title: item?.title ?? botName, link: link)
+    }
+    composer.onLateDictation = { [outbox = model.outbox] words in
+      outbox.draft.text += (outbox.draft.text.isEmpty ? "" : " ") + words
+    }
+    composer.onDictationSetup = { [weak self] host in self?.present(VoiceSettingsViewController.sheet(for: host), animated: true) }
     composer.onSend = { [weak self] text, attachments, _ in self?.send(text, attachments) }
     composer.onError = { [weak self] error in
       self?.attachmentError = error
@@ -198,11 +215,13 @@ final class BotItemViewController: UIViewController {
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
     visible = true
+    composer.resumeDictation()
     offerAsk()
   }
 
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
+    composer.leaveDictation()
     visible = false
     model.stop()
     keepDraft()
@@ -229,11 +248,15 @@ final class BotItemViewController: UIViewController {
 
   // MARK: Draft
 
-  private func keepDraft() { model.outbox.draft = (composer.draftText, composer.attachments) }
+  private func keepDraft() {
+    model.outbox.draft = (composer.draftText, composer.attachments)
+    model.outbox.skills = composer.skills
+  }
 
   private func restoreDraft() {
     let draft = model.outbox.draft
     composer.restore(text: draft.text, attachments: draft.attachments)
+    composer.skills = model.outbox.skills
   }
 
   // MARK: Drawing
@@ -886,6 +909,9 @@ final class BotItemViewController: UIViewController {
     }
     var comment = BotItemComment(text: written.text)
     comment.images = written.imagePaths
+    let sigil = ChatSkill.sigil(for: bot?.agent)
+    comment.skills = composer.skills.filter { $0.isNamed(in: written.text, sigil: sigil) }
+    composer.skills = []
     if let target = replyTarget, !model.outbox.answers(target.askId) {
       if plainFor == target.askId { comment.plain = true } else { comment.questionId = target.askId }
     }

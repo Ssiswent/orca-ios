@@ -43,11 +43,7 @@ extension ChatViewController {
         guard !Task.isCancelled else { return }
         let paths = await searchFiles(query)
         guard !Task.isCancelled, let self else { return }
-        mentions.files = paths.prefix(30).map { path in
-          let name = (path as NSString).lastPathComponent
-          let folder = (path as NSString).deletingLastPathComponent
-          return .init(icon: .fileText, title: name, detail: folder.isEmpty ? nil : folder, insert: "@" + path)
-        }
+        mentions.files = ChatSuggestionPanel.fileRows(paths)
         showMentions(token)
       }
     }

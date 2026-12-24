@@ -17,7 +17,18 @@ enum BotMentionPick: Equatable {
 final class ChatMentionMenu {
   enum Chats: Equatable { case loading, failed, ready([BotMentionChat]) }
 
-  private unowned let chat: ChatViewController
+  /// The box the list is over: a chat's, or a comment's on a bot's item.
+  struct Place {
+    var host: () -> HostSession?
+    var api: () -> HostAPI?
+    var capabilities: () -> Set<String>
+    /// The bot whose chat or item it is.
+    var botId: () -> String?
+    /// The bot's chat it writes in.
+    var sessionId: () -> String?
+  }
+
+  private let place: Place
   private var purposes: [String: String] = [:]
   private var readPurposes = false
   private var chats: [String: Chats] = [:]
@@ -32,22 +43,23 @@ final class ChatMentionMenu {
   private var remote: [String: (bot: Bot, place: MentionHosts.Place)] = [:]
   private var remoteOrder: [String] = []
 
-  init(_ chat: ChatViewController) { self.chat = chat }
+  init(_ place: Place) { self.place = place }
 
-  private var host: HostSession? { chat.model.host }
-  private var lists: Bool { host != nil && !chat.model.isTerminalChat && chat.model.capabilities.contains(HostCapability.botsOnPhone) }
-  private var picksChats: Bool { chat.model.capabilities.contains(HostCapability.botChatMentions) }
+  private var host: HostSession? { place.host() }
+  private var botId: String? { place.botId() }
+  private var lists: Bool { host != nil && place.capabilities().contains(HostCapability.botsOnPhone) }
+  private var picksChats: Bool { place.capabilities().contains(HostCapability.botChatMentions) }
 
   /// The chat's own bot leads, for its other chats, where chats can be picked.
   private var bots: [Bot] {
     guard lists, !picksFile, let all = host?.bots.bots else { return [] }
-    let own = all.filter { $0.id == chat.botId }
-    return (picksChats ? own : []) + all.filter { $0.id != chat.botId }
+    let own = all.filter { $0.id == botId }
+    return (picksChats ? own : []) + all.filter { $0.id != botId }
   }
 
   private var ranking: MentionRanking {
     MentionRanking(
-      bots.map { .init(key: $0.id, name: $0.name, detail: $0.id == chat.botId ? nil : purposes[$0.id], isAvailable: !$0.paused) }
+      bots.map { .init(key: $0.id, name: $0.name, detail: $0.id == botId ? nil : purposes[$0.id], isAvailable: !$0.paused) }
         + remoteOrder.compactMap { key in
           remote[key].map { .init(key: key, name: $0.bot.name, detail: $0.place.purposes[$0.bot.id], isAvailable: !$0.bot.paused) }
         })
@@ -119,7 +131,7 @@ final class ChatMentionMenu {
     case .bot(let id):
       guard let bot = bots.first(where: { $0.id == id }), !bot.paused else { return nil }
       // The chat's own bot alone is this chat.
-      guard id != chat.botId else {
+      guard id != botId else {
         openChats(id, query, start, changed)
         return nil
       }
@@ -132,7 +144,7 @@ final class ChatMentionMenu {
     case .chat(let botId, let picked):
       guard let bot = bots.first(where: { $0.id == botId }), !bot.paused else { return nil }
       // Another bot's Home Chat is the bot alone.
-      return BotMention(name: bot.name, id: botId, chatId: picked.isHome && botId != chat.botId ? nil : picked.id)
+      return BotMention(name: bot.name, id: botId, chatId: picked.isHome && botId != botId ? nil : picked.id)
     case .retry(let id): readChats(id, changed)
     }
     return nil
@@ -147,8 +159,8 @@ final class ChatMentionMenu {
   private func readChats(_ id: String, _ changed: @escaping () -> Void) {
     if case .ready? = chats[id] {} else { chats[id] = .loading }
     changed()
-    let api = chat.model.api
-    let from = chat.isBotChat ? chat.model.sessionId : nil
+    guard let api = place.api() else { return }
+    let from = place.sessionId()
     Task {
       do { chats[id] = .ready(try await api.botMentionChats(botId: id, from: from)) } catch { chats[id] = .failed }
       changed()
@@ -156,9 +168,8 @@ final class ChatMentionMenu {
   }
 
   private func readPurposesOnce(_ changed: @escaping () -> Void) {
-    guard !readPurposes, !bots.isEmpty else { return }
+    guard !readPurposes, !bots.isEmpty, let api = place.api() else { return }
     readPurposes = true
-    let api = chat.model.api
     Task {
       purposes = await api.botPurposes()
       if purposes.isEmpty { readPurposes = false } else { changed() }
@@ -169,7 +180,7 @@ final class ChatMentionMenu {
 
   private func row(_ bot: Bot) -> ChatSuggestionPanel.Row {
     let note =
-      if bot.paused { String(localized: "bots.chat.mentionPaused", defaultValue: "Paused") } else if bot.id == chat.botId {
+      if bot.paused { String(localized: "bots.chat.mentionPaused", defaultValue: "Paused") } else if bot.id == botId {
         String(localized: "bots.chat.mentionOwnChats", defaultValue: "Your other chats")
       } else { nil as String? }
     return .init(

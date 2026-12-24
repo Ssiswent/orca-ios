@@ -18,7 +18,7 @@ public struct ChatSkill: Sendable, Equatable, Identifiable {
   public var id: String { path ?? name }
 
   private static let scopes = ["repo", "home", "bundled", "plugin"]
-  private var order: Int { (unavailableReason != nil ? 10 : 0) + (scope.flatMap(Self.scopes.firstIndex) ?? Self.scopes.count) }
+  fileprivate var order: Int { (unavailableReason != nil ? 10 : 0) + (scope.flatMap(Self.scopes.firstIndex) ?? Self.scopes.count) }
 
   /// A name goes into the message as one word.
   static func isWord(_ name: String) -> Bool {
@@ -27,7 +27,7 @@ public struct ChatSkill: Sendable, Equatable, Identifiable {
 
   // MARK: What each agent reads (native-chat-agent-profiles.ts)
 
-  static func sigil(for agent: String?) -> String { agent == "codex" ? "$" : "/" }
+  public static func sigil(for agent: String?) -> String { agent == "codex" ? "$" : "/" }
   /// These expand only `/skill:<name>`.
   static let prefixed: Set<String> = ["pi", "aug", "omp"]
   /// They report their skills themselves, or can't use one from a chat, so no folder is read for them.
@@ -97,6 +97,24 @@ public struct ChatSkill: Sendable, Equatable, Identifiable {
       guard let name = [given, folder].first(where: isWord) else { return nil }
       return ChatSkill(
         name: name, token: "", description: row["description"]?.stringValue, path: path, scope: row["sourceKind"]?.stringValue)
+    }
+  }
+}
+
+extension HostAPI {
+  /// The skills in a bot's folders, each with the file a comment names it by; none on a host that can't list them.
+  public func folderSkills(worktreeId: String, agent: String, capabilities: Set<String>) async -> [ChatSkill] {
+    guard !ChatSkill.unscanned.contains(agent), capabilities.contains(HostCapability.discoverWorkspaceSkills),
+      capabilities.contains(HostCapability.compactSkills),
+      let reply = try? await connection.request(
+        "skills.discover", ["worktreeId": .string(worktreeId), "agent": .string(agent), "compact": true, "afterSnapshotId": .null])
+    else { return [] }
+    let found = ChatSkill.list(reply)
+    return ChatSkill.menu(reported: nil, scanned: found, agent: agent).map { skill in
+      var skill = skill
+      let name = skill.name.hasPrefix("skill:") ? String(skill.name.dropFirst(6)) : skill.name
+      skill.path = found.filter { $0.name == skill.name || $0.name == name }.min { $0.order < $1.order }?.path
+      return skill
     }
   }
 }

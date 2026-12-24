@@ -26,6 +26,7 @@ final class BotItemOutbox {
 
   private(set) var entries: [Entry] = []
   @ObservationIgnored var draft: (text: String, attachments: [OutgoingAttachment]) = ("", [])
+  @ObservationIgnored var skills: [PickedSkill] = []
   /// The question whose sheet opened by itself already.
   @ObservationIgnored var offeredAsk: String?
   /// Words of a reply whose question was replaced, back for the box.

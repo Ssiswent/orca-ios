@@ -116213,6 +116213,54 @@
             "state": "translated",
             "value": "訊息未傳送。請最多選擇 %1$@ 個技能檔案後再試一次。"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachricht nicht gesendet. Wähle höchstens %1$@ Skill-Dateien aus und versuche es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mensaje no enviado. Selecciona como máximo %1$@ archivos de habilidades e inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message non envoyé. Sélectionnez au plus %1$@ fichiers de compétences et réessayez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メッセージは送信されませんでした。選択するスキルファイルを %1$@ 個以内にして、もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메시지를 보내지 않았습니다. 선택한 스킬 파일을 %1$@개 이하로 줄인 뒤 다시 시도하세요."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mensagem não enviada. Selecione no máximo %1$@ arquivos de habilidade e tente novamente."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сообщение не отправлено. Выберите не больше %1$@ файлов навыков и попробуйте снова."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesaj gönderilmedi. En fazla %1$@ beceri dosyası seçip yeniden deneyin."
+          }
         }
       }
     },

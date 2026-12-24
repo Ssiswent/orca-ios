@@ -92,6 +92,7 @@ extension HostCapability {
   public static let botItemStaging = "bots.item-attachment-staging.v1"
   public static let botItemRequestId = "bots.item-comment-request-id.v1"
   public static let botItemQuestionId = "bots.item-comment-question-id.v1"
+  public static let botItemSkills = "bots.item-comment-skills.v1"
   public static let botItemPlain = "bots.item-comment-plain.v1"
   public static let botItemSkipped = "bots.item-comment-skipped.v1"
   public static let botItemWaiting = "bots.item-waiting.v1"

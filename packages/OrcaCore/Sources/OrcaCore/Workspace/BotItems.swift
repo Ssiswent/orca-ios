@@ -255,6 +255,8 @@ public struct BotItemComment: Sendable, Equatable {
   public var skipped: [Int] = []
   /// Answers no question, though one waits.
   public var plain = false
+  /// Skills picked in the box, each by its file on the bot's host.
+  public var skills: [PickedSkill] = []
   /// Resent as is on a retry, so a comment whose reply was lost lands once.
   public var requestId = UUID().uuidString.lowercased()
 
@@ -345,6 +347,7 @@ extension HostAPI {
     if has(HostCapability.botItemRequestId) { params["requestId"] = .string(comment.requestId) }
     if let id = comment.questionId, has(HostCapability.botItemQuestionId) { params["questionId"] = .string(id) }
     if comment.plain, has(HostCapability.botItemPlain) { params["plain"] = true }
+    if !comment.skills.isEmpty, has(HostCapability.botItemSkills) { params["skills"] = .array(comment.skills.map(\.json)) }
     if !comment.skipped.isEmpty, has(HostCapability.botItemSkipped) {
       params["skipped"] = .array(comment.skipped.map { .number(Double($0)) })
     }

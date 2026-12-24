@@ -23,7 +23,11 @@ final class ChatViewController: UIViewController {
   let quoteBar = ChatQuoteBar()
   private let dock = ChatDockView()
   let suggestions = ChatSuggestionPanel()
-  lazy var mentions = ChatMentionMenu(self)
+  lazy var mentions = ChatMentionMenu(
+    .init(
+      host: { [weak self] in self.flatMap { $0.model.isTerminalChat ? nil : $0.model.host } }, api: { [weak self] in self?.model.api },
+      capabilities: { [weak self] in self?.model.capabilities ?? [] }, botId: { [weak self] in self?.botId },
+      sessionId: { [weak self] in self.flatMap { $0.isBotChat ? $0.model.sessionId : nil } }))
   /// Dims the chat behind a full-screen composer.
   private let dim = UIView()
   var suggestionTask: Task<Void, Never>?
