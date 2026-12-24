@@ -35,6 +35,8 @@ public struct QueuedMessage: Sendable, Equatable, Identifiable {
   public var isAutomationRun: Bool { body["origin"]?.stringValue == "automation-run" }
   /// Another agent's mail rather than the person's words.
   public var isAgentMail: Bool { body["from"].map { $0 != .null } ?? false }
+  /// Another agent's message simply waiting its turn: drawn in the chat, not as a card.
+  public var isWaitingMail: Bool { state == "waiting" && !isPaused && !isCommand && isAgentMail }
   public var needsAttention: Bool { isReturned || pausedReason == "send_failed" }
   public var isResumable: Bool { state == "waiting" && !isPaused }
 
@@ -205,6 +207,18 @@ extension ChatTranscript {
       return .switches(agent: switchesTo, waitsForBackgroundTasks: !held && !isWorking && nextQueuedMessageId == message.id)
     }
     return held ? .paused : .queued
+  }
+
+  /// Other agents' messages this one hasn't taken yet, in their delivered shape and under the id their own row will
+  /// have (structured-agent-session-waiting-agent-mail.ts). One held or sent back stays a card, which says why.
+  public var waitingMail: [TranscriptItem] {
+    let handedOff = Set(submissions.values.filter { $0.dispatchState != "rejected" }.compactMap(\.queuedMessageId))
+    return queuedMessages.compactMap { message in
+      guard message.isWaitingMail, !handedOff.contains(message.id) else { return nil }
+      var body: [String: JSONValue] = ["kind": "message", "role": "user", "blocks": message.body["blocks"] ?? .array([])]
+      body["from"] = message.body["from"]
+      return TranscriptItem(["itemId": .string("orca:\(message.id)"), "body": .object(body)])
+    }
   }
 
   /// Resume is offered only while the pause holds something it would send.

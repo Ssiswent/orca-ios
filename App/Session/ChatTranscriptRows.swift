@@ -117,6 +117,8 @@ struct ChatProjection {
   var mergedMail: [String: [String]] = [:]
   /// Questions and approvals still waiting, oldest first.
   var waiting: [String] = []
+  /// Agent mail not taken yet.
+  var untakenMail: Set<String> = []
   /// What each `.card` line draws.
   var cards: [String: ChatCardRow] = [:]
 
@@ -124,7 +126,8 @@ struct ChatProjection {
   init(
     rows: [ChatRow], expanded: Set<String>, openThoughts: Set<String> = [], openRuns: [String: Bool] = [:],
     transcript: ChatTranscript, showsQuestionCalls: Bool = false, speaksUp: Bool = false, older: Bool = false,
-    showsChanges: Bool = true, root: String? = nil, workers: [ChatWorker] = [], cards scope: ChatCardScope = ChatCardScope()
+    showsChanges: Bool = true, root: String? = nil, workers: [ChatWorker] = [], cards scope: ChatCardScope = ChatCardScope(),
+    waitingMail: [TranscriptItem] = []
   ) {
     if older { lines.append(.older) }
     // Split the stream into turns: each starts at the person's message (or a pending send), and a row the host
@@ -457,6 +460,12 @@ struct ChatProjection {
     foldSubagents(openRuns)
     mergeMail(workers)
     arrangeCards(scope)
+    // Below the live line: nothing of the turn's yet.
+    for mail in waitingMail where items[mail.id] == nil && mail.mail != nil {
+      items[mail.id] = mail
+      untakenMail.insert(mail.id)
+      lines.append(.agentMail(id: mail.id))
+    }
     // Only the host knows how long a thought took; one it didn't time claims nothing.
     for (key, group) in thoughts where !group.live {
       let spans = group.items.compactMap { item in item.reasoning?.completedAt.map { max(0, $0 - item.observedAt) } }

@@ -341,6 +341,27 @@ extension ChatViewController {
   }
 
   func mailLook(_ item: TranscriptItem) -> ActivityLook? {
+    guard var look = deliveredMailLook(item) else { return nil }
+    if projection.untakenMail.contains(item.id) {
+      look.dimmed = true
+      look.value = .text(String(localized: "chat.agentMessage.row.notTakenYet", defaultValue: "Not taken yet"), failed: false)
+    }
+    return look
+  }
+
+  /// VoiceOver says a message that arrives and waits, as its row reads; not those already there.
+  func announceWaitingMail() {
+    let before = heardMail
+    heardMail = model.phase == .ready ? projection.untakenMail : nil
+    guard let before, UIAccessibility.isVoiceOverRunning, view.window != nil else { return }
+    for id in projection.untakenMail.subtracting(before).sorted() {
+      guard let look = projection.items[id].flatMap(deliveredMailLook) else { continue }
+      let state = String(localized: "chat.agentMessage.row.notSentYet", defaultValue: "not sent yet")
+      UIAccessibility.post(notification: .announcement, argument: "\(look.text), \(state)" + (look.detail.map { ": \($0)" } ?? ""))
+    }
+  }
+
+  private func deliveredMailLook(_ item: TranscriptItem) -> ActivityLook? {
     guard let mail = item.mail else { return nil }
     if case .itemUpdate(let owner) = mail.heading {
       return ActivityLook(
@@ -424,6 +445,7 @@ extension ChatViewController {
     }
     let opensChat = onOpenChat != nil && opened != nil && !several
     let model = model
+    let waits = projection.untakenMail.contains(item.id)
     let title: String
     if case .itemUpdate = mail.heading {
       title = String(localized: "bots.items.chat.itemUpdate", defaultValue: "Item update")
@@ -465,7 +487,10 @@ extension ChatViewController {
       }
       return .init(
         title: title,
-        subtitle: [mail.letters.isEmpty ? Self.kind(mail.heading) : Self.messageCount(mail.letters.count), MessageClock.short(item.observedAt)]
+        subtitle: [
+          mail.letters.isEmpty ? Self.kind(mail.heading) : Self.messageCount(mail.letters.count),
+          waits ? String(localized: "chat.agentMessage.row.notTakenYet", defaultValue: "Not taken yet") : MessageClock.short(item.observedAt),
+        ]
           .compactMap { $0 }.joined(separator: " · "),
         parts: parts, copyTitle: String(localized: "chat.message.copyMessage", defaultValue: "Copy message"), copyText: shown.text,
         action: !opensChat ? nil

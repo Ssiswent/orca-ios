@@ -710,7 +710,7 @@
       },
       "agentMessage": {
         "row": {
-          "namesAndMore": "{{names}} 和另外 {{count}} 个"
+          "notTakenYet": "尚未接收"
         }
       },
       "automation": {

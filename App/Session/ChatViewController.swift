@@ -59,6 +59,8 @@ final class ChatViewController: UIViewController {
   var rootPath: String?
   /// Which paths in the chat's words are files; without it a path is a link by its looks.
   var fileLinks: ChatFileLinks?
+  /// Waiting agent mail VoiceOver has been told of; nil until the chat has loaded.
+  var heardMail: Set<String>?
   /// Long messages of the person's shown in full.
   private var openUserMessages: Set<String> = []
   private var lastWorking: Bool?
@@ -323,7 +325,8 @@ final class ChatViewController: UIViewController {
     projection = ChatProjection(
       rows: model.rows, expanded: expanded, openThoughts: openThoughts, openRuns: openRuns, transcript: model.transcript,
       showsQuestionCalls: model.isTerminalChat, speaksUp: liveLineSpeaksUp, older: showsOlder, showsChanges: !isBotChat, root: rootPath, workers: model.workers,
-      cards: ChatCardScope(isBotChat: isBotChat, answeredMail: answeredMail))
+      cards: ChatCardScope(isBotChat: isBotChat, answeredMail: answeredMail), waitingMail: model.waitingMail)
+    announceWaitingMail()
     showEmptyState()
     if let open = retrySheet, !(projection.pending[open.id].map(Self.isStuck) ?? false) {
       retrySheet = nil

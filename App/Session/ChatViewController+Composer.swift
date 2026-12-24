@@ -205,7 +205,7 @@ extension ChatViewController {
   }
 
   private func queueContent(isFolded: Bool) -> ChatQueueView.Content {
-    let cards = model.queueCards.filter { $0.id != model.queueEdit?.messageId }
+    let cards = model.composerCards.filter { $0.id != model.queueEdit?.messageId }
     var content = ChatQueueView.Content()
     let reorders = model.canReorderQueue && model.queueEdit == nil
     content.rows = cards.enumerated().map { index, card in
@@ -312,7 +312,7 @@ extension ChatViewController {
       }
       return
     }
-    let cards = model.queueCards
+    let cards = model.composerCards
     guard let index = cards.firstIndex(where: { $0.id == id }) else { return }
     Task {
       switch action {

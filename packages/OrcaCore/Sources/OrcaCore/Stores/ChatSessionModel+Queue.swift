@@ -29,6 +29,15 @@ public struct QueueEdit: Sendable, Equatable {
 extension ChatSessionModel {
   public var queueCards: [QueuedCard] { isTerminalChat ? [] : transcript.queueCards(agent: agent) }
 
+  /// The cards over the composer: mail that only waits is in the chat instead (`waitingMail`).
+  public var composerCards: [QueuedCard] {
+    let drawn = Set(waitingMail.map(\.id))
+    return queueCards.filter { !drawn.contains("orca:\($0.id)") }
+  }
+
+  /// Agent mail this chat's agent hasn't taken yet.
+  public var waitingMail: [TranscriptItem] { isTerminalChat ? [] : transcript.waitingMail }
+
   public var isReachable: Bool { host.map { $0.connectionState == .connected } ?? true }
 
   /// Whether a message sent now waits for the turn to end.

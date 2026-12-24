@@ -40,6 +40,16 @@ import Testing
     #expect(held.canResumeQueue)
   }
 
+  @Test func mailWaitsInTheChat() {
+    let from: JSONValue = ["kind": "agent", "senders": [["party": ["address": "a"], "name": "Ava"]]]
+    var chat = ChatTranscript()
+    chat.apply(["type": "snapshot", "fence": 1, "queuedMessages": [
+      Self.card("mine", 0), Self.card("mail", 1, body: ["blocks": [["type": "text", "text": "Done"]], "from": from]),
+    ]])
+    #expect(chat.waitingMail.map(\.id) == ["orca:mail"])
+    #expect(chat.waitingMail.first?.mail?.senders.first?.name == "Ava")
+  }
+
   @Test func aCardAlreadySentHidesUnlessItWasRejected() {
     func shown(_ state: String) -> [String] {
       Self.transcript(
