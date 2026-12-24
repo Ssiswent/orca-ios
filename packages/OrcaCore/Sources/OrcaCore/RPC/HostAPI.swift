@@ -53,6 +53,7 @@ public enum HostCapability {
   public static let accountUsage = "agent-session.account-usage.phone.v1"
   public static let workerApprovals = "orchestration.paired-worker-approvals.v1"
   public static let agentAsks = "orchestration.client-agent-asks.v1"
+  public static let compactSkills = "skills.discover-compact.v1"
   public static let discoverWorkspaceSkills = "skills.discover-workspace.v1"
 }
 

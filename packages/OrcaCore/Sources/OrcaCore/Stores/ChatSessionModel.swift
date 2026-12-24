@@ -76,6 +76,10 @@ public final class ChatSessionModel {
   public private(set) var isLoadingOlder = false
   public internal(set) var options: ChatOptions?
   public private(set) var commands: [ChatCommand] = []
+  /// The session said what it offers; before that, its folders say.
+  private(set) var reportsCommands = false
+  var scannedSkills: [ChatSkill] = []
+  @ObservationIgnored var skillScan: (agent: String, at: Date, snapshot: String?)?
   public private(set) var workers: [ChatWorker] = []
   /// Its workers' open permission requests, oldest first.
   public internal(set) var workerApprovals: [WorkerApproval] = []
@@ -392,6 +396,7 @@ public final class ChatSessionModel {
     await refreshOptions()
     if let reply = try? await api.connection.request("agentSession.commands", ["sessionId": .string(sessionId)], timeout: .seconds(10)) {
       commands = (reply["commands"]?.arrayValue ?? []).compactMap(ChatCommand.init)
+      reportsCommands = reply["commands"]?.arrayValue != nil
     }
   }
 

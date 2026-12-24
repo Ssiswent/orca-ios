@@ -15,6 +15,8 @@ final class ChatComposerParts {
   /// The next message is the chat's goal.
   var isSettingGoal = false
   var isCompacting = false
+  /// The list was opened for skills alone, from the + menu.
+  var picksSkill = false
   /// What was taken out of the text put in this draft.
   var removed: HiddenCharacters?
   /// The draft put aside for the message being edited.

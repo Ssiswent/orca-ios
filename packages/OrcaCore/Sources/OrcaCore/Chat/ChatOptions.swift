@@ -208,6 +208,11 @@ public struct ChatCommand: Sendable, Equatable, Identifiable {
   public var kind: String
   public var description: String?
   public var argumentHint: String?
+  public var displayName: String?
+  /// A skill's own file.
+  public var path: String?
+  /// Listed but not usable, and why.
+  public var unavailableReason: String?
 
   public var id: String { kind + ":" + name }
 
@@ -239,6 +244,9 @@ public struct ChatCommand: Sendable, Equatable, Identifiable {
     kind = json["kind"]?.stringValue ?? "command"
     description = json["description"]?.stringValue
     argumentHint = json["argumentHint"]?.stringValue
+    displayName = json["displayName"]?.stringValue
+    path = json["path"]?.stringValue
+    unavailableReason = json["unavailableReason"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
   }
 
   /// The two commands the host runs itself rather than sending them to the agent as text.
@@ -250,20 +258,4 @@ public struct ChatCommand: Sendable, Equatable, Identifiable {
     guard trimmed.hasPrefix("/"), let name = trimmed.dropFirst().split(whereSeparator: \.isWhitespace).first else { return false }
     return conversationCommands.contains(String(name)) || commands.contains { $0.kind == "command" && $0.name == name }
   }
-
-  /// Matches for what follows the slash, best first.
-  public static func matching(_ query: String, in commands: [ChatCommand]) -> [ChatCommand] {
-    let needle = query.lowercased()
-    let builtIns = conversationCommands.filter { name in !commands.contains { $0.name == name } }.map {
-      ChatCommand(name: $0, kind: "command", description: nil, argumentHint: nil)
-    }
-    let all = builtIns + commands
-    if needle.isEmpty {
-      return all
-    }
-    return all.filter { $0.name.lowercased().hasPrefix(needle) } + all.filter {
-      !$0.name.lowercased().hasPrefix(needle) && $0.name.lowercased().contains(needle)
-    }
-  }
-
 }

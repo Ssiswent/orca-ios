@@ -242,6 +242,12 @@ extension ChatViewController {
           title: String(localized: "session.nativeChatAttachActions.workspaceFile", defaultValue: "Workspace file"),
           image: Lucide.fileText.image(size: 18)) { [weak self] _ in self?.composer.start("@") })
     }
+    if !model.skills.isEmpty || model.findsSkills {
+      rows.append(
+        UIAction(
+          title: String(localized: "session.nativeChatAttachActions.skills", defaultValue: "Skills"), image: Lucide.sparkles.image(size: 18)
+        ) { [weak self] _ in self?.startSkill() })
+    }
     rows.append(
       UIAction(
         title: String(localized: "session.nativeChatAttachActions.commands", defaultValue: "Commands"),
@@ -281,6 +287,12 @@ extension ChatViewController {
 
   // MARK: Commands Orca runs
 
+  var hostOffers: ChatHostCommand.Offers {
+    var offers = model.offers
+    offers.forks = onFork != nil && model.options?.forkSupport != "unsupported"
+    return offers
+  }
+
   /// Runs what was typed when it is Orca's to run, or takes it as the goal. False leaves it for the agent.
   func runCommand(_ typed: String, _ attachments: [OutgoingAttachment]) -> Bool {
     let giveBack = { (reason: String?) in
@@ -288,9 +300,8 @@ extension ChatViewController {
       self.saveDraft()
       if let reason { self.say(reason) }
     }
-    var offers = model.offers
+    let offers = hostOffers
     let latest = projection.finalAnswers.compactMap { projection.items[$0] }.max { $0.observedAt < $1.observedAt }?.id
-    offers.forks = onFork != nil && model.options?.forkSupport != "unsupported"
     let command = ChatHostCommand(typed, offers: offers)
     if composerParts.isSettingGoal, command != .mcp {
       let objective = ChatHostCommand.objective(typed)

@@ -68332,6 +68332,29 @@
         }
       }
     },
+    "chat.sendError.skillFileLimit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Message not sent. Keep at most %1$@ selected skill files and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "消息未发送。最多只能选择 %1$@ 个技能文件，请调整后重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "訊息未傳送。最多只能選取 %1$@ 個技能檔案，請調整後重試。"
+          }
+        }
+      }
+    },
     "chat.sessionDivider.carriedOver": {
       "extractionState": "manual",
       "localizations": {
@@ -80433,6 +80456,52 @@
         }
       }
     },
+    "components.native-chat.composer.clearDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear conversation context"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除对话上下文"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除對話上下文"
+          }
+        }
+      }
+    },
+    "components.native-chat.composer.commands": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commands"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "命令"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "命令"
+          }
+        }
+      }
+    },
     "components.native-chat.composer.exitPlanMode": {
       "extractionState": "manual",
       "localizations": {
@@ -80452,6 +80521,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "結束計畫模式"
+          }
+        }
+      }
+    },
+    "components.native-chat.composer.files": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檔案"
           }
         }
       }
@@ -80863,6 +80955,29 @@
         }
       }
     },
+    "components.native-chat.composer.skills": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skills"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技能"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技能"
+          }
+        }
+      }
+    },
     "components.native-chat.connectorAsker.anApp": {
       "extractionState": "manual",
       "localizations": {
@@ -81133,6 +81248,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "从最新回复为此聊天创建分支"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從最新回覆建立此聊天的分支"
           }
         }
       }
@@ -81408,6 +81529,98 @@
           "stringUnit": {
             "state": "translated",
             "value": "将此聊天发布到 Slack"
+          }
+        }
+      }
+    },
+    "components.native-chat.slashCommandDescriptions.compactContext": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compact conversation context"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩对话上下文"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壓縮對話上下文"
+          }
+        }
+      }
+    },
+    "components.native-chat.slashCommandDescriptions.mcpManage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage MCP servers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理 MCP 服务器"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理 MCP 伺服器"
+          }
+        }
+      }
+    },
+    "components.native-chat.slashCommandDescriptions.model": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the model"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择模型"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇模型"
+          }
+        }
+      }
+    },
+    "components.native-chat.slashCommandDescriptions.planSwitch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch to Plan mode"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换到计划模式"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切換至計畫模式"
           }
         }
       }
@@ -81812,6 +82025,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "显示此聊天所用 Codex 账户的用量"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示此聊天的帳戶和用量"
           }
         }
       }

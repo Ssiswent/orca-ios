@@ -22,10 +22,10 @@ final class ChatViewController: UIViewController {
   let composerParts = ChatComposerParts()
   let quoteBar = ChatQuoteBar()
   private let dock = ChatDockView()
-  private let suggestions = ChatSuggestionPanel()
+  let suggestions = ChatSuggestionPanel()
   /// Dims the chat behind a full-screen composer.
   private let dim = UIView()
-  private var suggestionTask: Task<Void, Never>?
+  var suggestionTask: Task<Void, Never>?
   /// The workspace this chat runs in: what agents it can switch to depends on it.
   var worktreeId: String?
   /// The options of the agents picked to switch to, by agent, as the host lists them here.
@@ -830,53 +830,6 @@ final class ChatViewController: UIViewController {
     return TranscriptItem.ToolCall(
       name: task.label.isEmpty ? task.kind : task.label, input: .string(facts.joined(separator: " · ")),
       output: nil)
-  }
-
-  /// Fills the suggestion panel for what is being typed: the agent's slash commands, or workspace files.
-  private func suggest(_ token: ComposerToken?) {
-    suggestionTask?.cancel()
-    guard let token else {
-      suggestions.show([])
-      return
-    }
-    let pick: ([ChatSuggestionPanel.Row]) -> Void = { [weak self] rows in
-      guard let self else { return }
-      self.suggestions.show(rows)
-      self.suggestions.onPick = { [weak self] row in self?.composer.complete(token, with: row.insert) }
-    }
-    switch token {
-    case .command(let query, _):
-      // Orca's own /side and /btw first, ahead of the agent's catalog, as the desktop lists them.
-      let side = ChatCommand.sideChatCommands.map {
-        ChatCommand(
-          name: $0,
-          description: String(
-            localized: "components.native-chat.sideChat.description", defaultValue: "Ask a side question in a fork beside this chat"),
-          argumentHint: String(localized: "components.native-chat.sideChat.argumentHint", defaultValue: "<question>"))
-      }
-      let catalog = side + model.commands.filter { !ChatCommand.sideChatCommands.contains($0.name) }
-      pick(ChatCommand.matching(query, in: catalog).prefix(30).map { command in
-        ChatSuggestionPanel.Row(
-          icon: command.kind == "skill" ? .sparkles : .squareChevronRight,
-          title: "/" + command.name + (command.argumentHint.map { " " + $0 } ?? ""),
-          detail: command.description, insert: "/" + command.name)
-      })
-    case .file(let query, _):
-      guard let searchFiles else { return }
-      suggestionTask = Task { [weak self] in
-        // Waits for a pause in typing before asking the desktop.
-        try? await Task.sleep(for: .milliseconds(query.isEmpty ? 0 : 150))
-        guard !Task.isCancelled else { return }
-        let paths = await searchFiles(query)
-        guard !Task.isCancelled, self != nil else { return }
-        pick(paths.prefix(30).map { path in
-          let name = (path as NSString).lastPathComponent
-          let folder = (path as NSString).deletingLastPathComponent
-          return ChatSuggestionPanel.Row(
-            icon: .fileText, title: name, detail: folder.isEmpty ? nil : folder, insert: "@" + path)
-        })
-      }
-    }
   }
 
   /// A row typing out or streaming needs another height. Waits for the next turn of the main loop: a row
