@@ -18,6 +18,8 @@ struct TaskSheetRow {
   var segments: [String] = []
   var selectedSegment = 0
   var onSegment: ((Int) -> Void)?
+  /// A button at the row's end that leaves the sheet open.
+  var trailing: (title: String, action: () -> Void)?
   var action: (() -> Void)?
 
   init(
@@ -199,6 +201,37 @@ final class TaskSheetViewController: UITableViewController, UISearchResultsUpdat
       let fitted = stack.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
       stack.frame.size = CGSize(width: min(fitted.width, 200), height: max(fitted.height, 22))
       cell.accessoryView = stack
+    }
+    if let trailing = row.trailing {
+      // The accessory replaces the checkmark, so the picked row carries its own.
+      let check = UIImageView(image: UIImage(systemName: "checkmark"))
+      check.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
+      check.isHidden = !row.selected
+      var configuration = UIButton.Configuration.gray()
+      configuration.title = trailing.title
+      configuration.buttonSize = .small
+      configuration.cornerStyle = .capsule
+      let button = UIButton(
+        configuration: configuration,
+        primaryAction: UIAction { [weak self] _ in
+          Haptics.select()
+          trailing.action()
+          self?.reload()
+        })
+      let stack = UIStackView(arrangedSubviews: [check, button])
+      stack.spacing = Spacing.sm
+      stack.alignment = .center
+      stack.frame.size = stack.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+      cell.accessoryView = stack
+    }
+    cell.accessibilityCustomActions = row.trailing.map { trailing in
+      [
+        UIAccessibilityCustomAction(name: trailing.title) { [weak self] _ in
+          trailing.action()
+          self?.reload()
+          return true
+        }
+      ]
     }
     if !row.segments.isEmpty {
       let control = UISegmentedControl(items: row.segments)

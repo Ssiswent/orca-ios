@@ -121,6 +121,51 @@ import Testing
     let roundTrip = GitHubProjectSettings(settings.json)
     #expect(roundTrip == settings)
     #expect(settings.json["activeProject"]?["host"] == nil)
+    #expect(settings.canPin(ref))
+    let pinned = settings.pinning(ref, true)
+    #expect(pinned.pinned == [ref])
+    #expect(!pinned.canPin(ref))
+    #expect(pinned.pinning(ref, false).pinned.isEmpty)
+    // Nothing to open yet, so nothing to pin.
+    #expect(!GitHubProjectSettings(nil).canPin(ref))
+  }
+
+  @Test func projectRowsReadItemBackedFields() throws {
+    func field(_ type: String) throws -> GitHubProjectField {
+      try #require(GitHubProjectField(["id": "f", "name": .string(type), "dataType": .string(type)]))
+    }
+    let row = try #require(
+      GitHubProjectRow(
+        [
+          "id": "a",
+          "content": [
+            "title": "A", "parentIssue": ["number": 12],
+            "subIssuesProgress": ["completed": 3, "total": 5, "percentCompleted": 60],
+            "linkedPullRequests": ["pullRequests": [["number": 1], ["number": 2]], "totalCount": 5],
+          ],
+        ], index: 0))
+    #expect(row.value(for: try field("PARENT_ISSUE")) == "#12")
+    #expect(row.value(for: try field("SUB_ISSUES_PROGRESS")) == "3/5 (60%)")
+    #expect(row.value(for: try field("LINKED_PULL_REQUESTS")) == "#1, #2")
+    #expect(row.moreLinkedPullRequests == 3)
+    let none = try #require(
+      GitHubProjectRow(
+        ["id": "b", "content": ["subIssuesProgress": ["completed": 0, "total": 0, "percentCompleted": 0]]], index: 1))
+    #expect(none.value(for: try field("SUB_ISSUES_PROGRESS")) == nil)
+    #expect(none.value(for: try field("PARENT_ISSUE")) == nil)
+  }
+
+  @Test func iterationsKnowTheirLastDayAndToday() throws {
+    let sprint = GitHubProjectIteration(startDate: "2026-02-23", duration: 14)
+    #expect(sprint.endDate == "2026-03-08")
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: "Asia/Shanghai"))
+    func at(_ day: Int, _ hour: Int) throws -> Date {
+      try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: day, hour: hour)))
+    }
+    #expect(sprint.isCurrent(at: try at(8, 23), calendar: calendar))
+    #expect(!sprint.isCurrent(at: try at(9, 0), calendar: calendar))
+    #expect(GitHubProjectIteration(startDate: "soon", duration: 7).endDate == nil)
   }
 
   @Test func projectTablesSortAndGroup() throws {

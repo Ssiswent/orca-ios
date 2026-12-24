@@ -21,6 +21,8 @@ final class TasksViewController: UIViewController {
     var title: String?
     var color: UIColor?
     var count: Int?
+    /// After the count: an iteration's dates.
+    var note: String?
     var collapsible = false
     var rows: [(id: String, row: Row)]
   }
@@ -1256,14 +1258,27 @@ final class TasksViewController: UIViewController {
     let query = search.trimmingCharacters(in: .whitespaces).lowercased()
     let titles = Dictionary(projects.map { ($0.ref.key, $0.title) }) { a, _ in a }
     func matches(_ ref: GitHubProjectRef, _ title: String?) -> Bool {
-      query.isEmpty || (title ?? "").lowercased().contains(query) || ref.owner.lowercased().contains(query)
+      query.isEmpty || (title ?? "").localizedStandardContains(query) || ref.owner.lowercased().contains(query)
     }
-    func row(_ ref: GitHubProjectRef, title: String) -> TaskSheetRow {
-      TaskSheetRow(
+    func row(_ ref: GitHubProjectRef, title: String, pins: Bool? = nil) -> TaskSheetRow {
+      var row = TaskSheetRow(
         title: title, subtitle: "\(ref.owner) · #\(ref.number)", selected: projectSettings.activeProject?.key == ref.key
       ) { [weak self] in
         self?.dismiss(animated: true) { self?.selectProject(ref) }
       }
+      if let pins {
+        row.trailing = (
+          pins
+            ? String(localized: "tasks.githubProjectPickers.pin", defaultValue: "Pin")
+            : String(localized: "common.remove", defaultValue: "Remove"),
+          { [weak self] in
+            guard let self else { return }
+            projectSettings = projectSettings.pinning(ref, pins)
+            persistSetting("githubProjects", projectSettings.json)
+          }
+        )
+      }
+      return row
     }
     var sections: [TaskSheetSection] = []
     var add = TaskSheetRow(
@@ -1286,6 +1301,12 @@ final class TasksViewController: UIViewController {
       failure =
         head + " "
         + String(localized: "tasks.githubProjectPickers.addByUrlHint", defaultValue: "Use Add by URL to reach missing projects.")
+      for one in projectFailures {
+        failure? += "\n"
+          + (one.owner == "*"
+            ? String(format: String(localized: "tasks.githubProjectPickers.organizationsError", defaultValue: "orgs: %1$@"), one.message)
+            : "\(one.owner): \(one.message)")
+      }
     }
     sections.append(TaskSheetSection(footer: failure, rows: [add]))
     let pinned = projectSettings.pinned.filter { matches($0, titles[$0.key]) }
@@ -1293,7 +1314,7 @@ final class TasksViewController: UIViewController {
       sections.append(
         TaskSheetSection(
           header: String(localized: "tasks.githubProjectPickers.pinned", defaultValue: "Pinned"),
-          rows: pinned.map { row($0, title: titles[$0.key] ?? "#\($0.number)") }))
+          rows: pinned.map { row($0, title: titles[$0.key] ?? "#\($0.number)", pins: false) }))
     }
     let pinnedKeys = Set(projectSettings.pinned.map(\.key))
     let recent = projectSettings.recent.map(\.ref).filter { !pinnedKeys.contains($0.key) && matches($0, titles[$0.key]) }
@@ -1301,7 +1322,9 @@ final class TasksViewController: UIViewController {
       sections.append(
         TaskSheetSection(
           header: String(localized: "tasks.githubProjectPickers.recent", defaultValue: "Recent"),
-          rows: recent.map { row($0, title: titles[$0.key] ?? "#\($0.number)") }))
+          rows: recent.map {
+            row($0, title: titles[$0.key] ?? "#\($0.number)", pins: projectSettings.canPin($0) ? true : nil)
+          }))
     }
     let shownKeys = pinnedKeys.union(recent.map(\.key))
     let browse = projects.filter { !shownKeys.contains($0.ref.key) && matches($0.ref, $0.title) }
@@ -1841,7 +1864,7 @@ final class TasksViewController: UIViewController {
     var changed: [String] = []
     for section in shown {
       // Its heading is part of its identity: a table asks for a header again only for a new section.
-      let id = "\(section.key)|\(section.title ?? "")|\(section.count ?? -1)|\(collapsedGroups.contains(section.key))"
+      let id = "\(section.key)|\(section.title ?? "")|\(section.count ?? -1)|\(section.note ?? "")|\(collapsedGroups.contains(section.key))"
       guard sections[id] == nil else { continue }
       sections[id] = section
       snapshot.appendSections([id])
@@ -1875,9 +1898,41 @@ final class TasksViewController: UIViewController {
         key: group.key,
         title: table.groupBy == nil
           ? nil : (group.label.isEmpty ? String(localized: "tasks.githubProjectList.items", defaultValue: "Items") : group.label),
-        count: table.groupBy == nil ? nil : group.rows.count, collapsible: table.groupBy != nil,
+        count: table.groupBy == nil ? nil : group.rows.count, note: table.groupBy?.iterations[group.key].map(Self.dates),
+        collapsible: table.groupBy != nil,
         rows: collapsed ? [] : group.rows.map { (id: "\(group.key)|\($0.id)", row: .project($0)) })
     }
+  }
+
+  private static func dates(_ iteration: GitHubProjectIteration) -> String {
+    [
+      iteration.endDate.map { "\(iteration.startDate) – \($0)" },
+      iteration.isCurrent() ? String(localized: "orcaios.tasks.currentIteration", defaultValue: "Current") : nil,
+    ].compactMap(\.self).joined(separator: " · ")
+  }
+
+  private static func status(of row: GitHubProjectRow) -> String {
+    switch (row.itemType, row.state) {
+    case ("REDACTED", _): String(localized: "tasks.itemMapping.status.restricted", defaultValue: "Restricted")
+    case ("DRAFT_ISSUE", _): String(localized: "tasks.row.draft", defaultValue: "Draft")
+    case _ where row.isDraft: String(localized: "tasks.row.draft", defaultValue: "Draft")
+    case (_, "MERGED"): String(localized: "tasks.options.mergedState", defaultValue: "Merged")
+    case (_, "CLOSED"): String(localized: "tasks.options.closedState", defaultValue: "Closed")
+    default: String(localized: "tasks.options.openState", defaultValue: "Open")
+    }
+  }
+
+  /// A field's value on a row, saying so when it is empty.
+  private static func fieldText(_ row: GitHubProjectRow, _ field: GitHubProjectField) -> String {
+    let more =
+      field.dataType == "LINKED_PULL_REQUESTS" && row.moreLinkedPullRequests > 0
+      ? String.localizedStringWithFormat(
+        String(localized: "tasks.githubProjectList.linkedPullRequestsOverflow", defaultValue: "+%lld more"), row.moreLinkedPullRequests)
+      : nil
+    let parts = [row.value(for: field), more].compactMap(\.self)
+    let value =
+      parts.isEmpty ? String(localized: "tasks.githubProjectList.emptyField", defaultValue: "Empty") : parts.joined(separator: " ")
+    return "\(field.name): \(value)"
   }
 
   private func linearGroupLabel(_ issue: TrackerIssue, _ grouping: LinearGrouping) -> String {
@@ -2265,11 +2320,12 @@ final class TasksViewController: UIViewController {
             format: String(localized: "tasks.githubProjectList.itemSubtitle", defaultValue: "Project item · %1$@%2$@"),
             repository, number)
         }
-      var lines = [kind]
+      let age = item.updatedDate.flatMap { RelativeTime.short($0.timeIntervalSince1970 * 1000) }
+      var lines = [[kind, Self.status(of: item), age].compactMap(\.self).joined(separator: " · ")]
       if let table = projectTable {
         let hidden = Set(hiddenProjectFields[table.visibilityKey] ?? [])
         let fields = table.summaryFields.filter { !hidden.contains($0.id) && $0.id != table.groupBy?.id }
-        let values = fields.prefix(4).compactMap { field in item.value(for: field).map { "\(field.name): \($0)" } }
+        let values = fields.prefix(4).map { Self.fieldText(item, $0) }
         var line = values.joined(separator: " · ")
         if fields.count > 4 {
           line += " "
@@ -2279,7 +2335,7 @@ final class TasksViewController: UIViewController {
         if !line.trimmingCharacters(in: .whitespaces).isEmpty { lines.append(line) }
       }
       content.secondaryText = lines.joined(separator: "\n")
-      content.secondaryTextProperties.numberOfLines = 3
+      content.secondaryTextProperties.numberOfLines = 4
       let state = (item.state ?? "OPEN").lowercased()
       let glyph: (Lucide, UIColor) =
         switch (item.itemType, state) {
@@ -2366,7 +2422,7 @@ extension TasksViewController: UITableViewDelegate {
     var content = UIListContentConfiguration.prominentInsetGroupedHeader()
     content.text = title
     content.textProperties.font = .systemFont(ofSize: 15, weight: .semibold)
-    content.secondaryText = group.count.map(String.init)
+    content.secondaryText = [group.count.map(String.init), group.note].compactMap(\.self).joined(separator: " · ")
     content.secondaryTextProperties.color = Palette.textMuted
     content.prefersSideBySideTextAndSecondaryText = true
     if group.collapsible {
