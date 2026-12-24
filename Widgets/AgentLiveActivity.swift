@@ -40,6 +40,8 @@ private extension AgentActivityAttributes.Phase {
 private struct StatusLight: View {
   let phase: AgentActivityAttributes.Phase
   var size: CGFloat = 9
+  /// Room for the glow, on every side alike.
+  var spread: CGFloat = 20
 
   var body: some View {
     let tint = ActivityColor.tint(phase)
@@ -47,9 +49,9 @@ private struct StatusLight: View {
       .fill(tint)
       .frame(width: size, height: size)
       .shadow(color: tint.opacity(0.9), radius: 3)
-      .shadow(color: tint.opacity(0.5), radius: 6)
+      .shadow(color: tint.opacity(0.5), radius: 5)
       .modifier(Breathing(active: phase == .working))
-      .frame(width: size + 8, height: size + 8)
+      .frame(width: size + spread, height: size + spread)
       .accessibilityLabel(phase.label)
   }
 }
@@ -76,6 +78,8 @@ private struct Elapsed: View {
     if state.phase == .working {
       Text(timerInterval: state.since...Date.distantFuture, countsDown: false)
         .monospacedDigit()
+        // A running clock takes all the width it is offered.
+        .multilineTextAlignment(.trailing)
     } else {
       Text(state.since, style: .relative)
     }
@@ -88,7 +92,7 @@ private struct LockScreenView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
-        StatusLight(phase: context.state.phase, size: 8)
+        StatusLight(phase: context.state.phase, size: 8, spread: 8)
         Text(context.attributes.workspaceName)
           .font(.system(size: 15, weight: .semibold))
           .foregroundStyle(ActivityColor.primary)
@@ -129,7 +133,7 @@ struct AgentLiveActivity: Widget {
       DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
           HStack(spacing: 6) {
-            StatusLight(phase: context.state.phase, size: 8)
+            StatusLight(phase: context.state.phase, size: 8, spread: 8)
             Text(context.attributes.agentName)
               .font(.system(size: 13, weight: .semibold))
               .lineLimit(1)
@@ -157,10 +161,9 @@ struct AgentLiveActivity: Widget {
           .padding(.horizontal, 4)
         }
       } compactLeading: {
-        // The island says the state with a light, nothing more. The island cuts this view off at its own
-        // edge, so it reaches past the light as far as the glow does, or the glow ends in a straight line.
+        // The island says the state with a light, nothing more. It cuts this view off at its own edge, so the
+        // view reaches past the light as far as the glow does, evenly: the light stays in the middle.
         StatusLight(phase: context.state.phase)
-          .padding(.trailing, 14)
       } compactTrailing: {
         EmptyView()
       } minimal: {

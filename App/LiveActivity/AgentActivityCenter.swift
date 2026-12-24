@@ -21,6 +21,9 @@ final class AgentActivityCenter {
 
   private var activities: [String: Activity<AgentActivityAttributes>] = [:]
   private var lastStates: [String: AgentActivityAttributes.ContentState] = [:]
+  private var sending: Set<String> = []
+  /// What a chat on screen last said, which the workspace list repeats a little later.
+  private var said: [String: (words: String?, at: Date)] = [:]
   private var observing = false
   private weak var model: AppModel?
 
@@ -84,7 +87,9 @@ final class AgentActivityCenter {
           let agent = worktree.agents.first(where: { Self.isWorking($0.state) })
         else { continue }
         working.insert(worktree.id)
-        update(key: worktree.id, host: session.name, hostId: host.id, worktree: worktree, agent: agent)
+        var shown = agent
+        if let said = said[worktree.id], Date().timeIntervalSince(said.at) < 15 { shown.lastAssistantMessage = said.words }
+        update(key: worktree.id, host: session.name, hostId: host.id, worktree: worktree, agent: shown)
       }
     }
     // A workspace a connected desktop lists as not working ends now; one no desktop can see right now
@@ -94,21 +99,27 @@ final class AgentActivityCenter {
     }
   }
 
+  /// The newest paragraph of what the agent is saying: a long answer's start would never change again.
+  private static func lastWords(_ text: String?) -> String? {
+    guard let text else { return nil }
+    return text.suffix(2000).split(whereSeparator: \.isNewline).reversed().lazy
+      .map { MarkdownPreview.plain(String($0)) }.first { !$0.isEmpty }
+  }
+
   private static func isWorking(_ state: String) -> Bool { state == "working" || state == "monitoring" }
 
   private func update(key: String, host: String, hostId: UUID, worktree: Worktree, agent: Worktree.Agent) {
-    // What it is working on: this turn's prompt or task; the last reply belongs to the turn before, and
-    // the agent's title is often just the workspace's name.
-    let detail = [agent.prompt, agent.taskTitle ?? "", agent.lastAssistantMessage ?? ""]
-      .map(MarkdownPreview.plain).first { !$0.isEmpty } ?? worktree.displayName
+    // What the agent last said in this turn, never what it was asked.
+    let detail = Self.lastWords(agent.lastAssistantMessage)
+      ?? String(localized: "chat.turnStatus.thinking", defaultValue: "Thinking")
     let since = lastStates[key]?.since
       ?? Date(timeIntervalSince1970: (agent.updatedAt ?? Date().timeIntervalSince1970 * 1000) / 1000)
     let state = AgentActivityAttributes.ContentState(phase: .working, detail: String(detail.prefix(160)), since: since)
 
-    if let activity = activities[key] {
+    if activities[key] != nil {
       guard state != lastStates[key] else { return }
       lastStates[key] = state
-      Task { await activity.update(ActivityContent(state: state, staleDate: Date().addingTimeInterval(Self.staleAfter))) }
+      send(key)
       return
     }
     guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
@@ -124,6 +135,22 @@ final class AgentActivityCenter {
     else { return }  // Activities off in Settings, or too many running: nothing to show.
     activities[key] = activity
     lastStates[key] = state
+  }
+
+  /// An answer grows many times a second; its activity hears of it once a second, and of the newest words last.
+  private func send(_ key: String) {
+    guard sending.insert(key).inserted else { return }
+    Task {
+      if let activity = activities[key], let state = lastStates[key] {
+        await activity.update(ActivityContent(state: state, staleDate: Date().addingTimeInterval(Self.staleAfter)))
+        let sent = state
+        try? await Task.sleep(for: .seconds(1))
+        sending.remove(key)
+        if let newest = lastStates[key], newest != sent { send(key) }
+      } else {
+        sending.remove(key)
+      }
+    }
   }
 
   private func end(_ activity: Activity<AgentActivityAttributes>, key: String) {
@@ -142,10 +169,14 @@ final class AgentActivityCenter {
   func reportChat(
     hostId: UUID, hostName: String, worktree: Worktree, agentType: String?, working: Bool, detail: String?
   ) {
-    guard working, Self.enabled else { return }
+    guard working, Self.enabled else {
+      said[worktree.id] = nil
+      return
+    }
+    said[worktree.id] = (detail, Date())
     var agent = Worktree.Agent.placeholder(agentType: agentType)
     agent.state = "working"
-    agent.prompt = detail ?? ""
+    agent.lastAssistantMessage = detail
     agent.updatedAt = Date().timeIntervalSince1970 * 1000
     update(key: worktree.id, host: hostName, hostId: hostId, worktree: worktree, agent: agent)
   }
