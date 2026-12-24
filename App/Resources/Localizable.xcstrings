@@ -415327,6 +415327,29 @@
         }
       }
     },
+    "orcaios.crease.showBars": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Toolbars"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示工具栏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示工具列"
+          }
+        }
+      }
+    },
     "orcaios.diagnosis.relayOnlyNextStep": {
       "extractionState": "manual",
       "localizations": {

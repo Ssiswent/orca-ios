@@ -35,6 +35,25 @@ extension UIView {
   }
 }
 
+extension UIView {
+  /// Where the keys begin under the crease. The system counts the whole lower half as keyboard but draws it at the
+  /// foot, and says nothing of the room between: these are the heights it draws, with its row of suggestions, and
+  /// without for a keyboard someone installed.
+  fileprivate func keysTop(under band: CGRect) -> CGFloat {
+    guard let window else { return band.minY }
+    let mode = focused?.textInputMode
+    let installed = mode.map { String(describing: type(of: $0)).contains("Extension") } ?? false
+    let top = convert(CGPoint(x: 0, y: window.bounds.maxY - (installed ? 397 : 444)), from: window).y
+    return max(band.minY, top)
+  }
+
+  private var focused: UIView? {
+    if isFirstResponder { return self }
+    for view in subviews { if let found = view.focused { return found } }
+    return nil
+  }
+}
+
 /// A page someone types into: standing like a laptop, its keyboard is up without a tap, under what they read.
 @MainActor
 protocol CreaseTyper: UIViewController {
@@ -68,13 +87,15 @@ final class CreaseTyping {
 }
 
 extension UIView {
-  /// Puts `bottom` over the keyboard, and over the crease where the keyboard reaches up to it.
-  func aboveCrease(_ bottom: NSLayoutYAxisAnchor, _ band: CGRect) -> [NSLayoutConstraint] {
-    let rests = bottom.constraint(equalTo: keyboardLayoutGuide.topAnchor)
+  /// Puts the bar someone types into on the keys, and ends what they read, `end`, at the crease: higher only
+  /// where the bar reaches past it.
+  func split(at band: CGRect, keys: CGFloat, typing bar: UIView, lift: CGFloat = 0, reading end: NSLayoutYAxisAnchor, gap: CGFloat = 0) -> [NSLayoutConstraint] {
+    let rests = end.constraint(equalTo: topAnchor, constant: band.minY)
     rests.priority = .defaultHigh
     return [
-      rests, bottom.constraint(lessThanOrEqualTo: keyboardLayoutGuide.topAnchor),
-      bottom.constraint(lessThanOrEqualTo: topAnchor, constant: band.minY),
+      bar.bottomAnchor.constraint(equalTo: topAnchor, constant: keys - lift),
+      rests, end.constraint(lessThanOrEqualTo: topAnchor, constant: band.minY),
+      end.constraint(lessThanOrEqualTo: bar.topAnchor, constant: -gap),
     ]
   }
 }
@@ -86,22 +107,111 @@ final class CreaseLayout {
   var rest: [NSLayoutConstraint] = []
   private var folded: [NSLayoutConstraint] = []
   private(set) var band: CGRect?
+  private var keys: CGFloat = 0
+  private var observer: (any NSObjectProtocol)?
 
-  /// Whether the posture changed. Call as the page lays out; `make` builds the constraints around the crease.
+  deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
+
+  /// Whether the posture changed. Call as the page lays out; `make` builds the constraints around the crease and
+  /// the top of the keys.
   @discardableResult
-  func update(_ view: UIView, _ make: (CGRect) -> [NSLayoutConstraint]) -> Bool {
+  func update(_ view: UIView, _ make: (CGRect, CGFloat) -> [NSLayoutConstraint]) -> Bool {
+    if observer == nil {
+      // Another keyboard may be another height.
+      observer = NotificationCenter.default.addObserver(
+        forName: UITextInputMode.currentInputModeDidChangeNotification, object: nil, queue: .main
+      ) { [weak view] _ in MainActor.assumeIsolated { if view?.crease != nil { view?.setNeedsLayout() } } }
+    }
     let band = view.typingCrease
-    guard band != self.band else { return false }
+    let keys = band.map(view.keysTop(under:)) ?? 0
+    guard band != self.band || keys != self.keys else { return false }
     self.band = band
+    self.keys = keys
     NSLayoutConstraint.deactivate(folded)
     if let band {
       NSLayoutConstraint.deactivate(rest)
-      folded = make(band)
+      folded = make(band, keys)
       NSLayoutConstraint.activate(folded)
     } else {
       folded = []
       NSLayoutConstraint.activate(rest)
     }
     return true
+  }
+}
+
+/// Typing while the phone stands like a laptop, the page has its half to itself: its bars go, and a small button in
+/// their place brings them back until the keyboard is next put away.
+@MainActor
+final class CreaseImmersion {
+  private(set) var isOn = false
+  private var keepsBars = false
+  private weak var page: UIViewController?
+  private lazy var restore: UIButton = {
+    var configuration = UIButton.Configuration.glass()
+    configuration.image = UIImage(systemName: "arrow.down.right.and.arrow.up.left")
+    configuration.preferredSymbolConfigurationForImage = .init(pointSize: 13, weight: .semibold)
+    configuration.baseForegroundColor = Palette.textPrimary
+    configuration.cornerStyle = .capsule
+    let button = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in
+      guard let self, let page else { return }
+      keepsBars = true
+      update(page)
+    })
+    button.accessibilityLabel = String(localized: "orcaios.crease.showBars", defaultValue: "Show Toolbars")
+    button.translatesAutoresizingMaskIntoConstraints = false
+    return button
+  }()
+  /// The page's own bars, beside the navigation bar.
+  var onChange: ((Bool) -> Void)?
+  private var observers: [any NSObjectProtocol] = []
+
+  deinit { for observer in observers { NotificationCenter.default.removeObserver(observer) } }
+
+  /// A page isn't laid out for the keyboard unless something in it follows the keys.
+  private func watchKeyboard() {
+    guard observers.isEmpty else { return }
+    for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification, UIResponder.keyboardDidHideNotification] {
+      observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated {
+          guard let view = self?.page?.viewIfLoaded, view.crease != nil || self?.isOn == true else { return }
+          view.setNeedsLayout()
+        }
+      })
+    }
+  }
+
+  /// Call as the page lays out.
+  func update(_ page: UIViewController) {
+    self.page = page
+    watchKeyboard()
+    let typing = page.view.typingCrease != nil
+    if !typing { keepsBars = false }
+    set(typing && !keepsBars && page.navigationController?.topViewController === page)
+  }
+
+  /// The page is leaving; the next one has its bar.
+  func end() { set(false) }
+
+  private func set(_ on: Bool) {
+    guard on != isOn, let page else { return }
+    isOn = on
+    // Not from inside the layout pass that asked.
+    DispatchQueue.main.async { [self] in
+      guard isOn == on else { return }
+      if on {
+        page.view.addSubview(restore)
+        NSLayoutConstraint.activate([
+          restore.leadingAnchor.constraint(equalTo: page.view.safeAreaLayoutGuide.leadingAnchor, constant: Spacing.md),
+          restore.topAnchor.constraint(equalTo: page.view.topAnchor, constant: Spacing.md),
+          restore.widthAnchor.constraint(equalToConstant: 44),
+          restore.heightAnchor.constraint(equalToConstant: 44),
+        ])
+      } else {
+        restore.removeFromSuperview()
+      }
+      page.navigationController?.setNavigationBarHidden(on, animated: true)
+      onChange?(on)
+    }
   }
 }

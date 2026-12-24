@@ -44,6 +44,8 @@ final class ChatViewController: UIViewController {
   private let toBottom = UIButton(configuration: .glass())
   /// Half open like a laptop: the conversation above the crease, everything typed or answered below it.
   private let creaseLayout = CreaseLayout()
+  /// Where what floats over the transcript ends: the composer's top, or the crease above it.
+  private let deck = UILayoutGuide()
   private(set) var projection = ChatProjection(rows: [], expanded: [], transcript: ChatTranscript()) {
     didSet { lineIndex = Dictionary(projection.lines.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first }) }
   }
@@ -197,6 +199,7 @@ final class ChatViewController: UIViewController {
         self.scrollToBottom(animated: true)
       }, for: .primaryActionTriggered)
     view.addSubview(toBottom)
+    view.addLayoutGuide(deck)
 
     NSLayoutConstraint.activate([
       collection.topAnchor.constraint(equalTo: view.topAnchor),
@@ -204,12 +207,17 @@ final class ChatViewController: UIViewController {
       collection.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       composer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       composer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      deck.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      deck.widthAnchor.constraint(equalTo: view.widthAnchor),
+      deck.heightAnchor.constraint(equalToConstant: 0),
       toBottom.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Spacing.lg),
+      toBottom.bottomAnchor.constraint(equalTo: dock.topAnchor, constant: -Spacing.sm),
+      suggestions.bottomAnchor.constraint(equalTo: deck.bottomAnchor),
       dock.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       dock.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       quoteBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Spacing.lg),
       quoteBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Spacing.lg),
-      quoteBar.bottomAnchor.constraint(equalTo: composer.topAnchor, constant: -Spacing.xs),
+      quoteBar.bottomAnchor.constraint(equalTo: deck.bottomAnchor, constant: -Spacing.xs),
       trays.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       trays.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       dock.bottomAnchor.constraint(equalTo: trays.topAnchor),
@@ -227,15 +235,14 @@ final class ChatViewController: UIViewController {
       dim.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       dim.bottomAnchor.constraint(equalTo: view.bottomAnchor),
     ])
-    dockAboveQuote = trays.bottomAnchor.constraint(equalTo: composer.topAnchor)
+    dockAboveQuote = trays.bottomAnchor.constraint(equalTo: deck.bottomAnchor)
     dockAboveQuote?.isActive = true
     view.keyboardLayoutGuide.usesBottomSafeArea = true
     creaseLayout.rest = [
       collection.bottomAnchor.constraint(equalTo: view.bottomAnchor),
       // Rides the keyboard; at rest it sits on the home indicator's safe area.
       composer.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
-      toBottom.bottomAnchor.constraint(equalTo: dock.topAnchor, constant: -Spacing.sm),
-      suggestions.bottomAnchor.constraint(equalTo: composer.topAnchor),
+      deck.bottomAnchor.constraint(equalTo: composer.topAnchor),
     ]
     NSLayoutConstraint.activate(creaseLayout.rest)
     registerForTraitChanges([CreaseTrait.self]) { (self: Self, _) in self.view.setNeedsLayout() }
@@ -309,9 +316,8 @@ final class ChatViewController: UIViewController {
       emptyState.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
       emptyState.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
     ])
-    let emptyBottom = emptyState.bottomAnchor.constraint(equalTo: readOnly ? view.safeAreaLayoutGuide.bottomAnchor : composer.topAnchor)
+    let emptyBottom = emptyState.bottomAnchor.constraint(equalTo: readOnly ? view.safeAreaLayoutGuide.bottomAnchor : deck.bottomAnchor)
     emptyBottom.isActive = true
-    creaseLayout.rest.append(emptyBottom)
     let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
     pinch.delaysTouchesBegan = false
     collection.addGestureRecognizer(pinch)
@@ -343,14 +349,12 @@ final class ChatViewController: UIViewController {
     super.viewWillLayoutSubviews()
     // Read above, typed below: scrolling what is read leaves the keyboard be.
     collection.keyboardDismissMode = view.crease == nil ? .interactive : .none
-    creaseLayout.update(view) { band in
-      view.aboveCrease(composer.bottomAnchor, band) + [
-        collection.bottomAnchor.constraint(equalTo: view.topAnchor, constant: band.minY),
-        toBottom.bottomAnchor.constraint(equalTo: dock.topAnchor, constant: -Spacing.sm),
-        suggestions.bottomAnchor.constraint(equalTo: composer.topAnchor),
-        emptyState.bottomAnchor.constraint(equalTo: composer.topAnchor),
-      ]
+    creaseLayout.update(view) { band, keys in
+      // The composer keeps room under itself; half of it is enough here.
+      view.split(at: band, keys: keys, typing: composer, lift: -Spacing.xs, reading: deck.bottomAnchor)
+        + [collection.bottomAnchor.constraint(equalTo: view.topAnchor, constant: band.minY)]
     }
+    composer.isSlim = creaseLayout.band != nil
   }
 
   override func viewDidLayoutSubviews() {
@@ -2228,7 +2232,7 @@ final class ChatViewController: UIViewController {
     let text = stripped?.text
     quoteBar.show(text)
     dockAboveQuote?.isActive = false
-    dockAboveQuote = trays.bottomAnchor.constraint(equalTo: text == nil ? composer.topAnchor : quoteBar.topAnchor, constant: text == nil ? 0 : -Spacing.xs)
+    dockAboveQuote = trays.bottomAnchor.constraint(equalTo: text == nil ? deck.bottomAnchor : quoteBar.topAnchor, constant: text == nil ? 0 : -Spacing.xs)
     dockAboveQuote?.isActive = true
     UIView.animate(withDuration: 0.25) { self.view.layoutIfNeeded() }
   }

@@ -136,6 +136,8 @@ final class BrowserTabViewController: UIViewController, WorkspaceContent, UIGest
     NSLayoutConstraint.activate(creaseLayout.rest)
     registerForTraitChanges([CreaseTrait.self]) { (self: Self, _) in self.view.setNeedsLayout() }
     barOverKeyboard = bar.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor, constant: -Spacing.sm)
+    // Standing like a laptop, the keys begin lower than the guide says.
+    barOverKeyboard?.priority = .init(999)
     keyboard.onSteps = { [weak self] in self?.queue.add($0) }
     queue.onFocusMove = { [weak self] in self?.keyboard.forget() }
     queue.onTypingLost = { [weak self] in
@@ -160,8 +162,8 @@ final class BrowserTabViewController: UIViewController, WorkspaceContent, UIGest
 
   override func viewWillLayoutSubviews() {
     super.viewWillLayoutSubviews()
-    creaseLayout.update(view) { band in
-      view.aboveCrease(bar.bottomAnchor, band) + [viewport.bottomAnchor.constraint(equalTo: bar.topAnchor, constant: -Spacing.xs)]
+    creaseLayout.update(view) { band, keys in
+      view.split(at: band, keys: keys, typing: bar, lift: Spacing.xs, reading: viewport.bottomAnchor, gap: Spacing.xs)
     }
   }
 

@@ -6,7 +6,7 @@ import UIKit
 final class SessionViewController: UIViewController, DetailPage {
   let session: HostSession
   let worktreeId: String
-  private let strip = SessionTabStrip()
+  let strip = SessionTabStrip()
   let content = UIView()
   /// Over the picture in picture window's source, which lies at the very back and spans the screen: `content` stops
   /// at the column the system keeps at the side of a folded phone, and the source would show there.
@@ -25,6 +25,8 @@ final class SessionViewController: UIViewController, DetailPage {
   private(set) var current: UIViewController?
   /// What fills the lower half while the device stands half open like a laptop (App/Duo/SessionShelf.swift).
   let creaseTyping = CreaseTyping()
+  let immersion = CreaseImmersion()
+  private(set) var stripTop: NSLayoutConstraint?
   var pageBottom: NSLayoutConstraint?
   private var resolvingPath = false
   private var findingAccount = false
@@ -156,8 +158,11 @@ final class SessionViewController: UIViewController, DetailPage {
     view.addSubview(content)
     view.addSubview(strip)
     view.addSubview(workerStrip)
+    let stripTop = strip.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor)
+    self.stripTop = stripTop
+    immersion.onChange = { [weak self] on in self?.showStrip(!on) }
     NSLayoutConstraint.activate([
-      strip.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+      stripTop,
       // Within the safe area: on the outer screen of a folding phone the system keeps a column at one side.
       strip.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
       strip.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
@@ -829,7 +834,7 @@ final class SessionViewController: UIViewController, DetailPage {
     pageBottom = next.view.bottomAnchor.constraint(equalTo: content.bottomAnchor)
     pageBottom?.isActive = true
     // A chat starts below the strip and scrolls under it; the strip joins the bar's soft edge.
-    next.additionalSafeAreaInsets.top = chat != nil ? SessionTabStrip.height : 0
+    next.additionalSafeAreaInsets.top = chat != nil && !immersion.isOn ? SessionTabStrip.height : 0
     stripEdge.scrollView = chat
     next.didMove(toParent: self)
     current = next
@@ -1492,6 +1497,7 @@ final class SessionViewController: UIViewController, DetailPage {
     super.viewWillDisappear(animated)
     setBackSwipe(true)
     workspaceVisible = false
+    immersion.end()
     updateNavigationAppearance()
     if PushCenter.viewing?.worktreeId == worktreeId { PushCenter.viewing = nil }
     PiPCenter.shared.detachTranscript(from: view)

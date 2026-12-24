@@ -250,6 +250,8 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     ]
     // The terminal's bottom edge follows the keyboard, and the grid with it.
     toolbarHidden = [container.bottomAnchor.constraint(equalTo: findHost.view.topAnchor)]
+    // Half open like a laptop, the terminal ends at the crease and its keys stay below, on the keyboard.
+    for end in [toolbarShown[0], toolbarHidden[0]] { end.priority = .init(999) }
     NSLayoutConstraint.activate([
       container.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
       container.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
@@ -286,7 +288,12 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
 
   override func viewWillLayoutSubviews() {
     super.viewWillLayoutSubviews()
-    creaseLayout.update(view) { view.aboveCrease(findHost.view.bottomAnchor, $0) }
+    creaseLayout.update(view) { band, keys in
+      [
+        findHost.view.bottomAnchor.constraint(equalTo: view.topAnchor, constant: keys),
+        container.bottomAnchor.constraint(lessThanOrEqualTo: view.topAnchor, constant: band.minY),
+      ]
+    }
   }
 
   private func updateBackground() {

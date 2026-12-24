@@ -79,6 +79,7 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
   /// Half open like a laptop: the room above the crease, what is typed or answered below it, then other sessions.
   private let creaseLayout = CreaseLayout()
   private let creaseTyping = CreaseTyping()
+  private let immersion = CreaseImmersion()
 
   init(session: HostSession, group: BotGroup, threadId: String? = nil) {
     self.session = session
@@ -231,15 +232,16 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
 
   override func viewWillLayoutSubviews() {
     super.viewWillLayoutSubviews()
-    creaseLayout.update(view) { band in
-      view.aboveCrease(input.bottomAnchor, band) + [
+    creaseLayout.update(view) { band, keys in
+      view.split(at: band, keys: keys, typing: input, lift: -Spacing.xs, reading: toBottom.bottomAnchor, gap: Spacing.sm) + [
         table.bottomAnchor.constraint(equalTo: view.topAnchor, constant: band.minY),
-        toBottom.bottomAnchor.constraint(equalTo: input.topAnchor, constant: -Spacing.sm),
         suggestions.bottomAnchor.constraint(equalTo: composer.topAnchor),
       ]
     }
+    composer.isSlim = creaseLayout.band != nil
     table.keyboardDismissMode = view.crease == nil ? .interactive : .none
     creaseTyping.follow(self, in: view)
+    if navigationController?.topViewController === self { immersion.update(self) }
   }
 
   override func viewDidLayoutSubviews() {
@@ -311,6 +313,7 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
 
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
+    immersion.end()
     saveDraft()
   }
 

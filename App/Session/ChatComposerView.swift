@@ -97,7 +97,15 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   private let grabberArea = UIView()
   private var expandedSet: [NSLayoutConstraint] = []
   private var collapsedSet: [NSLayoutConstraint] = []
-  private(set) var isCollapsed = false
+  /// One line between + and the mic, on the keyboard of a phone standing like a laptop: what is read keeps its half.
+  private var slimSet: [NSLayoutConstraint] = []
+  private var rowBottom: NSLayoutConstraint!
+  private enum Shape { case rest, slim, card }
+  private var shape: Shape?
+  var isCollapsed: Bool { shape == .rest }
+  var isSlim = false {
+    didSet { if isSlim != oldValue { updateShape(animated: window != nil) } }
+  }
   /// 0 inline, 1 full screen; in between while dragged.
   private(set) var fullScreenProgress: CGFloat = 0
   private var dragStart: CGFloat = 0
@@ -214,6 +222,8 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     // The menu opens upward; keep the model first, as it reads.
     modelChip.preferredMenuElementOrder = .fixed
     modelChip.isHidden = true
+    modelChip.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+    rowSpacer.setContentHuggingPriority(.init(1), for: .horizontal)
 
     mic.configuration?.image = Lucide.mic.image(size: 20, strokeWidth: 2)
     mic.configuration?.baseForegroundColor = Palette.textSecondary
@@ -260,6 +270,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     textUnderChips = textView.topAnchor.constraint(equalTo: attachmentStrip.bottomAnchor, constant: Spacing.sm)
 
     textHeight = textView.heightAnchor.constraint(equalToConstant: 32)
+    rowBottom = row.bottomAnchor.constraint(equalTo: surface.contentView.bottomAnchor, constant: -Spacing.md)
     NSLayoutConstraint.activate([
       container.topAnchor.constraint(equalTo: topAnchor),
       container.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -291,7 +302,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       row.trailingAnchor.constraint(equalTo: surface.contentView.trailingAnchor),
       rowSpacer.widthAnchor.constraint(greaterThanOrEqualToConstant: 0),
       modelChip.heightAnchor.constraint(equalToConstant: 44),
-      row.bottomAnchor.constraint(equalTo: surface.contentView.bottomAnchor, constant: -Spacing.md),
+      rowBottom,
       mic.widthAnchor.constraint(equalToConstant: 44),
       attach.widthAnchor.constraint(equalToConstant: 44),
       attach.heightAnchor.constraint(equalToConstant: 44),
@@ -319,9 +330,18 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       textView.centerYAnchor.constraint(equalTo: row.centerYAnchor),
       row.topAnchor.constraint(equalTo: surface.contentView.topAnchor, constant: Spacing.sm),
     ]
+    let room = rowSpacer.widthAnchor.constraint(greaterThanOrEqualToConstant: 180)
+    room.priority = .init(999)
+    slimSet = [
+      textView.leadingAnchor.constraint(equalTo: rowSpacer.leadingAnchor, constant: Spacing.xs),
+      textView.trailingAnchor.constraint(equalTo: rowSpacer.trailingAnchor, constant: -Spacing.xs),
+      textView.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -6),
+      textView.topAnchor.constraint(equalTo: surface.contentView.topAnchor, constant: Spacing.xs + 6),
+      room,
+    ]
     NSLayoutConstraint.activate(expandedSet)
     refresh()
-    updateCollapsed(animated: false)
+    updateShape(animated: false)
   }
 
   // MARK: Rest, card and full screen
@@ -341,12 +361,12 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   }
 
   func textViewDidBeginEditing(_ textView: UITextView) {
-    updateCollapsed(animated: true)
+    updateShape(animated: true)
     if groupPlaceholder != nil { reportToken() }
   }
 
   func textViewDidEndEditing(_ textView: UITextView) {
-    updateCollapsed(animated: true)
+    updateShape(animated: true)
     if groupPlaceholder != nil {
       lastToken = nil
       onToken?(nil)
@@ -370,22 +390,32 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     !isDictating && !textView.isFirstResponder && fullScreenProgress == 0 && (groupPlaceholder == nil || (attachments.isEmpty && reading == 0))
   }
 
-  private func updateCollapsed(animated: Bool) {
-    // Resting means not being written in: a draft rests too, as one line of its words.
-    let collapse = shouldCollapse
-    guard collapse != isCollapsed || expandedSet.first?.isActive == collapse else { return }
-    isCollapsed = collapse
-    styleAttach(collapsed: collapse)
+  /// How tall the field grows before it scrolls, in lines: the official field's six.
+  private var lines: CGFloat { shape == .slim ? 3 : 6 }
+
+  /// Resting means not being written in: a draft rests too, as one line of its words.
+  private var fittingShape: Shape {
+    if shouldCollapse { return .rest }
+    return isSlim && !isDictating && fullScreenProgress == 0 && attachments.isEmpty && reading == 0 ? .slim : .card
+  }
+
+  private func updateShape(animated: Bool) {
+    let next = fittingShape
+    guard next != shape else { return }
+    shape = next
+    let collapse = next == .rest
+    styleAttach(collapsed: next != .card)
     let change = {
-      NSLayoutConstraint.deactivate(collapse ? self.expandedSet + [self.textTop, self.textUnderChips] : self.collapsedSet)
-      NSLayoutConstraint.activate(collapse ? self.collapsedSet : self.expandedSet)
-      if !collapse {
+      NSLayoutConstraint.deactivate(self.expandedSet + self.collapsedSet + self.slimSet + [self.textTop, self.textUnderChips])
+      NSLayoutConstraint.activate(collapse ? self.collapsedSet : next == .slim ? self.slimSet : self.expandedSet)
+      self.rowBottom.constant = next == .slim ? -Spacing.xs : -Spacing.md
+      if next == .card {
         let chips = !self.attachments.isEmpty || self.reading > 0
         self.textTop.isActive = !chips
         self.textUnderChips.isActive = chips
       }
       self.modelChip.alpha = collapse ? 0 : 1
-      self.grabberArea.alpha = collapse ? 0 : 1
+      self.grabberArea.alpha = next == .card ? 1 : 0
       self.layoutIfNeeded()
       self.superview?.layoutIfNeeded()
     }
@@ -424,7 +454,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     }
   }
 
-  private var inlineHeight: CGFloat { (textView.font?.lineHeight ?? 20) * 6 + 8 }
+  private var inlineHeight: CGFloat { (textView.font?.lineHeight ?? 20) * lines + 8 }
   private var fullHeight: CGFloat { max(inlineHeight, fullTextHeight?() ?? inlineHeight) }
 
   private func setFullScreen(_ progress: CGFloat) {
@@ -616,13 +646,13 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       placeholder.isHidden = false
     } else {
       // Show the command hints when editing. A resting draft always takes precedence over this hint.
-      let useShortHint = isCollapsed && textView.bounds.width < Self.hintWidth
+      let useShortHint = shape != .card && textView.bounds.width < Self.hintWidth
       placeholder.text =
         readOnlyPlaceholder?.title ?? groupPlaceholder ?? hint ?? shownSuggestion ?? (useShortHint ? Self.shortPlaceholder : Self.placeholderText)
       placeholder.textColor = readOnlyPlaceholder?.color ?? Palette.textMuted
       placeholder.isHidden = !textView.text.isEmpty
     }
-    placeholder.numberOfLines = isCollapsed || shownSuggestion == nil ? 1 : 3
+    placeholder.numberOfLines = shape != .card || shownSuggestion == nil ? 1 : 3
     textView.accessibilityHint = shownSuggestion.map { _ in
       String(localized: "chat.composer.promptSuggestionHint", defaultValue: "Swipe right to accept suggestion")
     }
@@ -647,8 +677,8 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     }
     // Full screen holds its height; the drag owns it.
     guard fullScreenProgress == 0 else { return }
-    if isCollapsed != shouldCollapse {
-      DispatchQueue.main.async { self.updateCollapsed(animated: true) }
+    if shape != fittingShape {
+      DispatchQueue.main.async { self.updateShape(animated: true) }
     }
     if isCollapsed {
       textView.isScrollEnabled = false
@@ -661,7 +691,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     // Grow up to six lines, then scroll, as the official field does.
     let width = max(textView.bounds.width, 100)
     let fitting = textView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-    let maximum = (textView.font?.lineHeight ?? 20) * 6 + 8
+    let maximum = (textView.font?.lineHeight ?? 20) * lines + 8
     // A suggestion longer than a line needs its room too.
     let ghost = shownSuggestion == nil ? 0 : placeholder.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
       + textView.textContainerInset.top * 2
@@ -820,7 +850,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     dictationStrip = strip
     row.alpha = 0
     row.accessibilityElementsHidden = true
-    updateCollapsed(animated: true)
+    updateShape(animated: true)
   }
 
   func dictationChanged() {
@@ -845,7 +875,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       rowTop.constant = Spacing.sm + height
       onHeightChange?()
     }
-    if ended { updateCollapsed(animated: true) }
+    if ended { updateShape(animated: true) }
     refresh()
   }
 
