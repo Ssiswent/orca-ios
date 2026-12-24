@@ -107,6 +107,12 @@ final class WorkspaceDeletion {
       } else {
         lines.append(names)
       }
+      if ignored.archiveHookOnlyInCheckout {
+        lines.append(
+          String(
+            localized: "hostScreen.deleteConfirm.archiveHookOnlyInCheckout",
+            defaultValue: "The archive script won't run: it's in the checkout's orca.yaml, but the project root has no orca.yaml."))
+      }
       return lines
     }
   }

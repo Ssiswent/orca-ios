@@ -389651,6 +389651,29 @@
         }
       }
     },
+    "hostScreen.deleteConfirm.archiveHookOnlyInCheckout": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The archive script won't run: it's in the checkout's orca.yaml, but the project root has no orca.yaml."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "归档脚本不会执行：它只在此检出的 orca.yaml 中，项目根目录没有 orca.yaml。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "封存指令碼不會執行：它只在此簽出的 orca.yaml 中，專案根目錄沒有 orca.yaml。"
+          }
+        }
+      }
+    },
     "hostScreen.deleteConfirm.changes": {
       "extractionState": "manual",
       "localizations": {

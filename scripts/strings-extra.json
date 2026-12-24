@@ -1049,6 +1049,11 @@
       "tab": {
         "commentsOnFiles": "{{files}} 个文件上有 {{comments}} 条评论"
       }
+    },
+    "hostScreen": {
+      "deleteConfirm": {
+        "archiveHookOnlyInCheckout": "归档脚本不会执行：它只在此检出的 orca.yaml 中，项目根目录没有 orca.yaml。"
+      }
     }
   },
   "zh-Hant": {
@@ -1617,6 +1622,11 @@
       },
       "tab": {
         "commentsOnFiles": "{{files}} 個檔案上有 {{comments}} 則留言"
+      }
+    },
+    "hostScreen": {
+      "deleteConfirm": {
+        "archiveHookOnlyInCheckout": "封存指令碼不會執行：它只在此簽出的 orca.yaml 中，專案根目錄沒有 orca.yaml。"
       }
     }
   }

@@ -40,8 +40,11 @@ public struct AtRiskLocalFiles: Sendable, Equatable {
   public var samplePaths: [String]
   /// False when the scan stopped early: the rest is unknown, never safe.
   public var complete: Bool
+  /// The Archive script is only in this checkout, so deleting won't run it.
+  public var archiveHookOnlyInCheckout = false
 
-  public init(count: Int, samplePaths: [String], complete: Bool) {
+  public init(count: Int, samplePaths: [String], complete: Bool, archiveHookOnlyInCheckout: Bool = false) {
+    self.archiveHookOnlyInCheckout = archiveHookOnlyInCheckout
     self.count = count
     self.samplePaths = samplePaths
     self.complete = complete
@@ -186,7 +189,8 @@ extension HostAPI {
       return AtRiskLocalFiles(
         count: reply["count"]?.intValue ?? 0,
         samplePaths: (reply["samplePaths"]?.arrayValue ?? []).compactMap(\.stringValue),
-        complete: reply["complete"]?.boolValue ?? false)
+        complete: reply["complete"]?.boolValue ?? false,
+        archiveHookOnlyInCheckout: reply["archiveHookOnlyInCheckout"]?.boolValue ?? false)
     } catch let error as RPCError where error.isUnsupportedMethod {
       return nil
     } catch {
