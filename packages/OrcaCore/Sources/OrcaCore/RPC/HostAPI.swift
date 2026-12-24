@@ -10,6 +10,8 @@ public enum HostCapability {
   public static let queuedMessages = "agent-session.queued-messages.v2"
   public static let agentLaunch = "agent.launch.v2"
   public static let agentLaunchReplay = "agent.launch.replay-required.v1"
+  public static let sessionHandoff = "aiVault.session-handoff.v1"
+  public static let restartResume = "agent-session.restart-resume.phone.v1"
   public static let ticketExchange = "pairing.ticket-exchange.v1"
   public static let terminalQueryReply = "terminal.query-reply-input.v1"
 }
@@ -205,20 +207,39 @@ public struct HostAPI: Sendable {
     }
   }
 
-  /// Starts an agent in an existing workspace. The operation id makes a lost reply safe to replay:
-  /// call again with the same id, never a new one, after an ambiguous outcome.
-  public func launchAgent(_ agent: String, worktree selector: String, prompt: String?, operationId: String) async throws -> JSONValue {
+  /// Starts an agent in an existing workspace. A lost reply is replayed once under the same operation id, which the
+  /// host answers with the first launch's result; still lost, the launch is `unconfirmed` and must not be repeated.
+  /// `cwd` outside the workspace makes the host start a terminal rather than a chat.
+  public func launchAgent(_ agent: String, worktree selector: String, prompt: String? = nil, cwd: String? = nil) async throws
+    -> AgentLaunchResult
+  {
     var params: [String: JSONValue] = [
       "agent": .string(agent),
-      "operationId": .string(operationId),
+      "operationId": .string(AgentSessionMutation.newOperationId()),
       "target": ["kind": "existing", "worktree": .string(selector)],
       "nativeChatDefault": true,
-      "launchSource": "orca-ios",
+      "launchSource": "mobile",
     ]
+    if let cwd, !cwd.isEmpty { params["cwd"] = .string(cwd) }
     if let prompt, !prompt.isEmpty {
       params["prompt"] = ["text": .string(prompt), "delivery": "submit"]
     }
-    return try await connection.request("agent.launchReplay", .object(params))
+    // The host waits up to a minute for a terminal agent to be ready before it pastes the prompt.
+    let timeout: Duration? = prompt == nil ? nil : .seconds(90)
+    var replayed = false
+    while true {
+      do {
+        return try AgentLaunchResult(await connection.request("agent.launchReplay", .object(params), timeout: timeout))
+      } catch let error as RPCError {
+        throw AgentLaunchFailure(error, replayed: replayed)
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch let error as ConnectionError where !replayed && (error == .interrupted || error == .closed) {
+        replayed = true
+      } catch {
+        throw AgentLaunchFailure.unconfirmed(nil)
+      }
+    }
   }
 
   // MARK: Chat

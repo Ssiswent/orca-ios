@@ -559,25 +559,55 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
       let worktree = session.worktree(id: id)
     else { return nil }
     let api = session.api
-    return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
+    return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
       let pin = UIAction(
         title: worktree.isPinned
           ? String(localized: "hostScreen.hostScreenOverlays.unpin", defaultValue: "Unpin")
           : String(localized: "hostScreen.hostScreenOverlays.pin", defaultValue: "Pin"),
         image: (worktree.isPinned ? Lucide.pinOff : Lucide.pin).image(size: 18)
       ) { _ in Task { try? await api.setPinned(!worktree.isPinned, worktree: worktree.selector) } }
+      let branch = worktree.branch.replacingOccurrences(of: "refs/heads/", with: "")
       let copyBranch = UIAction(
-        title: String(localized: "common.copy", defaultValue: "Copy"), subtitle: worktree.branch,
-        image: Lucide.copy.image(size: 18)
-      ) { _ in UIPasteboard.general.string = worktree.branch }
+        title: String(localized: "common.copy", defaultValue: "Copy"), subtitle: branch, image: Lucide.copy.image(size: 18)
+      ) { _ in UIPasteboard.general.string = branch }
       let delete = UIAction(
         title: String(localized: "common.delete", defaultValue: "Delete"), image: Lucide.trash2.image(size: 18),
         attributes: .destructive
       ) { [weak self] _ in self?.confirmDelete(worktree) }
       return UIMenu(title: worktree.displayName, children: [
+        UIMenu(options: .displayInline, children: self?.openActions(worktree) ?? []),
         UIMenu(options: .displayInline, children: [pin, copyBranch]), UIMenu(options: .displayInline, children: [delete]),
       ])
     }
+  }
+
+  /// The pages about a workspace, and handing one of its past sessions to another agent.
+  private func openActions(_ worktree: Worktree) -> [UIMenuElement] {
+    let session = session
+    let push = { [weak self] (controller: UIViewController) -> Void in
+      self?.navigationController?.pushViewController(controller, animated: true)
+    }
+    var actions = [
+      UIAction(
+        title: String(localized: "agentHistory.worktreeNavigationActions.sourceControl", defaultValue: "Source control"),
+        image: Lucide.gitBranch.image(size: 18)
+      ) { _ in push(SourceControlViewController(session: session, worktreeId: worktree.id)) }
+    ]
+    if session.status?.supports(HostAPI.agentHistoryCapability) == true {
+      actions.append(
+        UIAction(
+          title: String(localized: "agentHistory.worktreeNavigationActions.agentSessionHistory", defaultValue: "Agent history"),
+          image: Lucide.history.image(size: 18)
+        ) { _ in push(AgentHistoryViewController(session: session, worktreeId: worktree.id)) })
+    }
+    if AgentHistoryActions.canHandOff(session.status) {
+      actions.append(
+        UIAction(
+          title: String(localized: "hostScreen.hostScreenOverlays.handOff", defaultValue: "Hand off"),
+          image: Lucide.bot.image(size: 18)
+        ) { _ in push(AgentHistoryViewController(session: session, worktreeId: worktree.id, mode: .pickHandoff)) })
+    }
+    return actions
   }
 
   /// The official delete sheet's words: a folder leaves Orca and stays on disk; a worktree goes with its branch.

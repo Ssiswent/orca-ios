@@ -3,10 +3,13 @@ import UIKit
 
 /// Agent Session History (agent-history/MobileAgentSessionHistoryPanel.tsx): past agent conversations the
 /// desktop found on disk, scoped to this workspace, its project or everything, grouped by folder, with search,
-/// sort and an agent filter. A session opens its details: the recent messages and Continue in CLI.
+/// sort and an agent filter. A session opens its details: the recent messages, Resume and Hand off. Opened to
+/// hand off, a tap picks the session instead.
 final class AgentHistoryViewController: UITableViewController, UISearchResultsUpdating {
-  /// Called with a session's workspace id and native chat session id when it can open as a chat in Orca.
-  var onOpenChat: ((_ worktreeId: String, _ sessionId: String) -> Void)?
+  enum Mode { case browse, pickHandoff }
+
+  let actions: AgentHistoryActions
+  private let mode: Mode
 
   enum Scope: Int { case workspace, project, all }
   enum Sort { case updated, created }
@@ -24,11 +27,20 @@ final class AgentHistoryViewController: UITableViewController, UISearchResultsUp
   private var loading = false
   private var sections: [(title: String, sessions: [AgentHistorySession])] = []
   private let scopeControl = UISegmentedControl()
+  /// Chats a desktop restart cut off; nil hides the banner. Dismissing it lasts until the page is opened again.
+  private var restart: RestartOffer?
+  private var restartRead = false
+  private var restartRunning = false
+  private var restartFailed = false
+  private let restartBanner = UIButton()
+  private let headerStack = UIStackView()
   private var menuItem: UIBarButtonItem!
 
-  init(session: HostSession, worktreeId: String?) {
+  init(session: HostSession, worktreeId: String?, mode: Mode = .browse) {
     self.session = session
     self.worktreeId = worktreeId
+    self.mode = mode
+    actions = AgentHistoryActions(session: session, worktreeId: worktreeId)
     scope = worktreeId == nil ? .all : .workspace
     super.init(style: .insetGrouped)
   }
@@ -52,7 +64,10 @@ final class AgentHistoryViewController: UITableViewController, UISearchResultsUp
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    title = String(localized: "agentHistory.panel.title", defaultValue: "Agent Session History")
+    title =
+      mode == .pickHandoff
+      ? String(localized: "agentHistory.handoff.title", defaultValue: "Hand off to agent")
+      : String(localized: "agentHistory.panel.title", defaultValue: "Agent Session History")
     navigationItem.largeTitleDisplayMode = .never
     tableView.backgroundColor = Palette.bgBase
     tableView.register(UITableViewCell.self, forCellReuseIdentifier: "row")
@@ -89,24 +104,115 @@ final class AgentHistoryViewController: UITableViewController, UISearchResultsUp
           self.scope = Scope(rawValue: self.scopeControl.selectedSegmentIndex) ?? .all
           self.load()
         }, for: .valueChanged)
-      scopeControl.translatesAutoresizingMaskIntoConstraints = false
-      let header = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: 48))
-      header.addSubview(scopeControl)
-      NSLayoutConstraint.activate([
-        scopeControl.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: Spacing.lg + 4),
-        scopeControl.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -(Spacing.lg + 4)),
-        scopeControl.centerYAnchor.constraint(equalTo: header.centerYAnchor),
-      ])
-      tableView.tableHeaderView = header
+      headerStack.addArrangedSubview(scopeControl)
     }
+    headerStack.axis = .vertical
+    headerStack.spacing = Spacing.sm
+    headerStack.isLayoutMarginsRelativeArrangement = true
+    headerStack.directionalLayoutMargins = NSDirectionalEdgeInsets(
+      top: Spacing.sm, leading: Spacing.lg + 4, bottom: Spacing.sm, trailing: Spacing.lg + 4)
+    restartBanner.addAction(UIAction { [weak self] _ in self?.resumeInterrupted() }, for: .touchUpInside)
+    headerStack.addArrangedSubview(restartBanner)
+    showRestart()
     rebuildMenu()
     load()
+  }
+
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    actions.onBusy = { [weak self] in self?.tableView.reloadData() }
   }
 
   override func updateProperties() {
     super.updateProperties()
     navigationItem.subtitle = worktree?.displayName ?? session.name
     if listing == nil, !loading, session.connectionState == .connected, loadError == nil { load() }
+    readRestartOffer()
+  }
+
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    sizeHeader()
+  }
+
+  private func sizeHeader() {
+    let shown = headerStack.arrangedSubviews.contains { !$0.isHidden }
+    let height =
+      shown
+      ? headerStack.systemLayoutSizeFitting(
+        CGSize(width: tableView.bounds.width, height: 0), withHorizontalFittingPriority: .required,
+        verticalFittingPriority: .fittingSizeLevel
+      ).height : 0
+    guard tableView.tableHeaderView == nil || abs(headerStack.frame.height - height) > 0.5 else { return }
+    headerStack.frame.size.height = height
+    tableView.tableHeaderView = headerStack
+  }
+
+  // MARK: Interrupted chats
+
+  private func readRestartOffer() {
+    guard mode == .browse, session.connectionState == .connected else {
+      // A Resume all cut off with the connection may still have run, so the offer is read again after it.
+      restartRead = false
+      return
+    }
+    guard !restartRead, !restartRunning, session.status?.supports(HostCapability.restartResume) == true else { return }
+    restartRead = true
+    Task { [weak self, api = session.api] in
+      guard let offer = await api.restartOffer(), let self else { return }
+      self.restart = offer
+      self.restartFailed = false
+      self.showRestart()
+    }
+  }
+
+  private func resumeInterrupted() {
+    guard !restartRunning, session.connectionState == .connected else { return }
+    // Nothing left to resume, only the count that failed: the tap closes it.
+    guard restartFailed || (restart?.count ?? 0) > 0 else {
+      restart = nil
+      return showRestart()
+    }
+    restartRunning = true
+    restartFailed = false
+    showRestart()
+    Task { [weak self, api = session.api] in
+      let result = try? await api.resumeInterruptedChats()
+      guard let self else { return }
+      self.restartRunning = false
+      self.restartFailed = result == nil
+      if let result {
+        self.restart = result
+        self.load(force: true)
+      }
+      self.showRestart()
+    }
+  }
+
+  private func showRestart() {
+    let count = restart?.count ?? 0
+    let failed = restart?.failedCount ?? 0
+    restartBanner.isHidden = !(restartFailed || count > 0 || failed > 0)
+    var config = UIButton.Configuration.tinted()
+    config.titleAlignment = .leading
+    config.imagePadding = Spacing.sm
+    config.showsActivityIndicator = restartRunning
+    config.image = Lucide.history.image(size: 18)
+    if restartFailed {
+      config.title = String(
+        localized: "agentHistory.interrupted.failed", defaultValue: "Couldn't resume the interrupted chats.")
+      config.subtitle = String(localized: "common.retry", defaultValue: "Retry")
+    } else if count > 0 {
+      config.title = String(localized: "agentHistory.interrupted.count", defaultValue: "\(count) chats were interrupted")
+      config.subtitle =
+        restartRunning ? nil : String(localized: "agentHistory.interrupted.resumeAll", defaultValue: "Resume all")
+    } else {
+      config.title = String(localized: "agentHistory.interrupted.failedCount", defaultValue: "\(failed) chats couldn't resume")
+      config.subtitle = String(localized: "common.close", defaultValue: "Close")
+    }
+    restartBanner.configuration = config
+    restartBanner.contentHorizontalAlignment = .leading
+    view.setNeedsLayout()
   }
 
   func updateSearchResults(for searchController: UISearchController) {
@@ -151,22 +257,16 @@ final class AgentHistoryViewController: UITableViewController, UISearchResultsUp
 
   private func inScope(_ item: AgentHistorySession, paths: [String]) -> Bool {
     guard scope != .all, !paths.isEmpty else { return true }
-    let cwds = ([item.cwd].compactMap { $0 } + item.cwdAliases).map(Self.normalized)
+    let cwds = ([item.cwd].compactMap { $0 } + item.cwdAliases).map(AgentHistorySession.normalizedPath)
     return cwds.contains { cwd in
-      paths.map(Self.normalized).contains { cwd == $0 || cwd.hasPrefix($0 + "/") }
+      paths.map(AgentHistorySession.normalizedPath).contains { cwd == $0 || cwd.hasPrefix($0 + "/") }
     }
-  }
-
-  private static func normalized(_ path: String) -> String {
-    var path = path.replacingOccurrences(of: "\\", with: "/").precomposedStringWithCanonicalMapping
-    while path.count > 1, path.hasSuffix("/") { path.removeLast() }
-    return path
   }
 
   /// The folder heading: the last two parts of the session's folder.
   static func folderLabel(_ path: String?) -> String {
     guard let path, !path.isEmpty else { return String(localized: "common.unknown", defaultValue: "Unknown") }
-    let parts = normalized(path).split(separator: "/")
+    let parts = AgentHistorySession.normalizedPath(path).split(separator: "/")
     return parts.count >= 2 ? parts.suffix(2).joined(separator: "/") : parts.first.map(String.init) ?? path
   }
 
@@ -200,7 +300,7 @@ final class AgentHistoryViewController: UITableViewController, UISearchResultsUp
     var order: [String] = []
     var groups: [String: [AgentHistorySession]] = [:]
     for item in shown {
-      let key = item.cwd.map(Self.normalized) ?? ""
+      let key = item.cwd.map(AgentHistorySession.normalizedPath) ?? ""
       if groups[key] == nil { order.append(key) }
       groups[key, default: []].append(item)
     }
@@ -326,7 +426,15 @@ final class AgentHistoryViewController: UITableViewController, UISearchResultsUp
     let item = sections[indexPath.section].sessions[indexPath.row]
     let cell = tableView.dequeueReusableCell(withIdentifier: "row", for: indexPath)
     cell.backgroundColor = Palette.bgPanel
-    cell.accessoryType = .disclosureIndicator
+    cell.accessoryType = mode == .browse ? .disclosureIndicator : .none
+    cell.accessoryView = nil
+    if actions.busyId == item.id {
+      let spinner = UIActivityIndicatorView(style: .medium)
+      spinner.startAnimating()
+      cell.accessoryView = spinner
+    }
+    cell.accessibilityHint =
+      mode == .pickHandoff ? String(localized: "agentHistory.handoff.title", defaultValue: "Hand off to agent") : nil
     cell.contentConfiguration = Self.rowContent(item, currentPath: worktree?.path, showsCurrent: scope != .workspace)
     return cell
   }
@@ -336,10 +444,7 @@ final class AgentHistoryViewController: UITableViewController, UISearchResultsUp
     -> UIListContentConfiguration
   {
     var content = UIListContentConfiguration.subtitleCell()
-    let title =
-      item.title.isEmpty
-      ? String(localized: "agentHistory.sessionCard.untitledSession", defaultValue: "Untitled session") : item.title
-    content.text = title
+    content.text = item.displayTitle
     content.textProperties.font = .systemFont(ofSize: 16, weight: .medium)
     content.textProperties.numberOfLines = 2
     var meta = [item.agentLabel]
@@ -379,44 +484,59 @@ final class AgentHistoryViewController: UITableViewController, UISearchResultsUp
     Haptics.select()
     tableView.deselectRow(at: indexPath, animated: true)
     let item = sections[indexPath.section].sessions[indexPath.row]
-    let detail = AgentHistoryDetailViewController(item: item)
-    detail.onOpenChat = onOpenChat
-    navigationController?.pushViewController(detail, animated: true)
+    if mode == .pickHandoff { return actions.handOff(item, from: self) }
+    navigationController?.pushViewController(AgentHistoryDetailViewController(item: item, actions: actions), animated: true)
   }
 
   override func tableView(
     _ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath, point: CGPoint
   ) -> UIContextMenuConfiguration? {
+    guard mode == .browse else { return nil }
     let item = sections[indexPath.section].sessions[indexPath.row]
-    guard !item.resumeCommand.isEmpty else { return nil }
-    return UIContextMenuConfiguration(actionProvider: { _ in
-      UIMenu(children: [
+    var elements: [UIMenuElement] = []
+    if AgentHistoryActions.canResume(item) {
+      elements.append(
         UIAction(
-          title: String(localized: "agentHistory.sessionHistoryList.continueInCli", defaultValue: "Continue in CLI"),
+          title: String(localized: "agentHistory.actions.resume", defaultValue: "Resume"), image: Lucide.play.image(size: 18)
+        ) { [weak self] _ in self.map { $0.actions.resume(item, from: $0) } })
+    }
+    if actions.canHandOff {
+      elements.append(
+        UIAction(
+          title: String(localized: "agentHistory.handoff.title", defaultValue: "Hand off to agent"),
+          image: Lucide.bot.image(size: 18)
+        ) { [weak self] _ in self.map { $0.actions.handOff(item, from: $0) } })
+    }
+    if !item.resumeCommand.isEmpty {
+      elements.append(
+        UIAction(
+          title: String(localized: "chat.toolSheet.copyCommand", defaultValue: "Copy command"),
           subtitle: item.resumeCommand, image: Lucide.copy.image(size: 18)
-        ) { _ in UIPasteboard.general.string = item.resumeCommand }
-      ])
-    })
+        ) { _ in UIPasteboard.general.string = item.resumeCommand })
+    }
+    guard !elements.isEmpty else { return nil }
+    return UIContextMenuConfiguration(actionProvider: { _ in UIMenu(children: elements) })
   }
 }
 
 /// One past session: where and when it ran, its recent messages, and the ways to pick it up again.
 final class AgentHistoryDetailViewController: UITableViewController {
-  var onOpenChat: ((_ worktreeId: String, _ sessionId: String) -> Void)?
-
   private enum Row {
     case header
     case detail(String, String)
     case message(AgentHistorySession.Message)
-    case openChat
+    case resume
+    case handOff
     case copyCommand
   }
 
   private let item: AgentHistorySession
+  private let actions: AgentHistoryActions
   private var sections: [(title: String?, footer: String?, rows: [Row])] = []
 
-  init(item: AgentHistorySession) {
+  init(item: AgentHistorySession, actions: AgentHistoryActions) {
     self.item = item
+    self.actions = actions
     super.init(style: .insetGrouped)
   }
 
@@ -451,20 +571,19 @@ final class AgentHistoryDetailViewController: UITableViewController {
           String(localized: "agentHistory.viewControls.created", defaultValue: "Created"),
           created.formatted(date: .abbreviated, time: .shortened)))
     }
-    var actions: [Row] = []
-    if item.structuredSessionId != nil, item.structuredWorkspaceId != nil {
-      actions.append(.openChat)
-    }
-    if !item.resumeCommand.isEmpty { actions.append(.copyCommand) }
+    var rows: [Row] = []
+    if AgentHistoryActions.canResume(item) { rows.append(.resume) }
+    if actions.canHandOff { rows.append(.handOff) }
+    if !item.resumeCommand.isEmpty { rows.append(.copyCommand) }
     let messages = item.previewMessages.filter {
       ($0.role == "user" || $0.role == "assistant") && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
     sections = [(nil, nil, [.header])]
-    if !actions.isEmpty {
+    if !rows.isEmpty {
       sections.append(
         (nil, item.sessionId.isEmpty
           ? String(localized: "agentHistory.panel.missingResumeId", defaultValue: "This session is missing a resume id.")
-          : nil, actions))
+          : nil, rows))
     }
     sections.append((String(localized: "common.details", defaultValue: "Details"), nil, details))
     if !messages.isEmpty {
@@ -478,11 +597,8 @@ final class AgentHistoryDetailViewController: UITableViewController {
 
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
-    // Open chat shows only when the caller can open one.
-    if onOpenChat == nil {
-      sections = sections.map { ($0.title, $0.footer, $0.rows.filter { if case .openChat = $0 { false } else { true } }) }
-        .filter { !$0.rows.isEmpty }
-    }
+    // The list hears of it again once this page is gone (its own viewWillAppear).
+    actions.onBusy = { [weak self] in self?.tableView.reloadData() }
     tableView.reloadData()
   }
 
@@ -531,17 +647,22 @@ final class AgentHistoryDetailViewController: UITableViewController {
       content.secondaryTextProperties.numberOfLines = 0
       content.textToSecondaryTextVerticalPadding = Spacing.xs
       cell.contentConfiguration = content
-    case .openChat:
+    case .resume, .handOff:
       var content = UIListContentConfiguration.cell()
-      content.text = String(localized: "agentHistory.sessionHistoryList.resumeSession", defaultValue: "Resume agent session")
-      content.textProperties.color = Palette.accentBlue
-      content.image = Lucide.messageSquare.image(size: 18)
+      if case .resume = sections[indexPath.section].rows[indexPath.row] {
+        content.text = String(localized: "agentHistory.sessionHistoryList.resumeSession", defaultValue: "Resume agent session")
+        content.image = Lucide.play.image(size: 18)
+      } else {
+        content.text = String(localized: "agentHistory.handoff.title", defaultValue: "Hand off to agent")
+        content.image = Lucide.bot.image(size: 18)
+      }
+      content.textProperties.color = actions.busyId == nil ? Palette.accentBlue : Palette.textMuted
       content.imageProperties.tintColor = Palette.accentBlue
       cell.contentConfiguration = content
       cell.selectionStyle = .default
     case .copyCommand:
       var content = UIListContentConfiguration.subtitleCell()
-      content.text = String(localized: "agentHistory.sessionHistoryList.continueInCli", defaultValue: "Continue in CLI")
+      content.text = String(localized: "chat.toolSheet.copyCommand", defaultValue: "Copy command")
       content.textProperties.color = Palette.accentBlue
       content.secondaryText = item.resumeCommand
       content.secondaryTextProperties.font = Typography.mono(12)
@@ -559,10 +680,8 @@ final class AgentHistoryDetailViewController: UITableViewController {
   Haptics.select()
     tableView.deselectRow(at: indexPath, animated: true)
     switch sections[indexPath.section].rows[indexPath.row] {
-    case .openChat:
-      if let worktreeId = item.structuredWorkspaceId, let sessionId = item.structuredSessionId {
-        onOpenChat?(worktreeId, sessionId)
-      }
+    case .resume: actions.resume(item, from: self)
+    case .handOff: actions.handOff(item, from: self)
     case .copyCommand:
       UIPasteboard.general.string = item.resumeCommand
       UINotificationFeedbackGenerator().notificationOccurred(.success)

@@ -147,6 +147,8 @@ public struct Worktree: Sendable, Equatable, Identifiable {
   public var createdAt: Double?
   /// The workspace's board status id (`todo`, `in-progress`…), from the host's own list.
   public var workspaceStatus: String?
+  /// The computer that runs it (`local`, `ssh:…`, `runtime:…`); nil when the host doesn't say.
+  public var hostId: String?
   private let lineageHostId: String
   private let worktreeInstanceId: String?
   private let parentWorktreeId: String?
@@ -231,7 +233,8 @@ public struct Worktree: Sendable, Equatable, Identifiable {
     manualOrder = json["manualOrder"]?.doubleValue
     createdAt = json["createdAt"]?.doubleValue
     workspaceStatus = json["workspaceStatus"]?.stringValue
-    lineageHostId = json["hostId"]?.stringValue ?? "local"
+    hostId = json["hostId"]?.stringValue
+    lineageHostId = hostId ?? "local"
     worktreeInstanceId = json["worktreeInstanceId"]?.stringValue
     parentWorktreeId = json["parentWorktreeId"]?.stringValue
     lineageWorktreeInstanceId = json["lineageWorktreeInstanceId"]?.stringValue
@@ -275,6 +278,8 @@ public struct Repo: Sendable, Equatable, Identifiable {
   public var badgeColor: String?
   /// The SSH connection of a remote project; nil for a local one.
   public var connectionId: String?
+  /// The computer the project runs on, from hosts that name it.
+  public var executionHostId: String?
   /// A plain folder rather than a git repository: it makes workspaces, not worktrees.
   public var isFolder: Bool
   /// The same project on another host (an SSH twin) shares this key.
@@ -289,6 +294,7 @@ public struct Repo: Sendable, Equatable, Identifiable {
     path = json["path"]?.stringValue
     badgeColor = json["badgeColor"]?.stringValue
     connectionId = json["connectionId"]?.stringValue
+    executionHostId = json["executionHostId"]?.stringValue
     isFolder = json["kind"]?.stringValue == "folder"
     projectKey = json["gitRemoteIdentity"]?["canonicalKey"]?.stringValue.map { "remote:\($0)" } ?? "repo:\(id)"
   }

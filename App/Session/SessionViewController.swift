@@ -633,19 +633,21 @@ final class SessionViewController: UIViewController, DetailPage {
     navigationController?.pushViewController(FileExplorerViewController(session: session, worktreeId: worktreeId), animated: true)
   }
 
-  /// Past agent sessions here; one with a chat opens it in this workspace.
+  /// Past agent sessions here; what one opens in this workspace shows on this page.
   private func openHistory() {
     let history = AgentHistoryViewController(session: session, worktreeId: worktreeId)
-    let session = session
-    history.onOpenChat = { [weak self] worktreeId, sessionId in
+    history.actions.onOpen = { [weak self] place in
       guard let self else { return }
-      if worktreeId == self.worktreeId {
-        self.focusSessionId = sessionId
+      if place.worktreeId == self.worktreeId {
+        self.focusSessionId = place.sessionId
+        self.focusPaneKey = place.paneKey
         self.navigationController?.popToViewController(self, animated: true)
         self.apply(self.tabs)
       } else {
         self.navigationController?.pushViewController(
-          SessionViewController(session: session, worktreeId: worktreeId, sessionId: sessionId), animated: true)
+          SessionViewController(
+            session: self.session, worktreeId: place.worktreeId, sessionId: place.sessionId, paneKey: place.paneKey),
+          animated: true)
       }
     }
     navigationController?.pushViewController(history, animated: true)
@@ -724,27 +726,10 @@ final class SessionViewController: UIViewController, DetailPage {
     newTabAgentsLoading = true
     Task { @MainActor [weak self] in
       guard let self else { return }
-      let agents = await self.loadNewTabAgents()
+      let agents = await self.session.api.launchableAgents(worktreeId: self.worktreeId)
       self.newTabAgentsLoading = false
-      if let agents { self.newTabAgents = agents }
+      if let agents { self.newTabAgents = agents.isEmpty ? ["claude", "codex"] : agents }
     }
-  }
-
-  /// nil when the desktop couldn't be asked, so the next open asks again.
-  private func loadNewTabAgents() async -> [String]? {
-    let api = session.api
-    async let found = try? api.detectAgents(worktreeId: worktreeId)
-    async let policy = api.agentLaunchPolicy()
-    let (detected, launch) = await (found, policy)
-    guard let detected else { return nil }
-    let disabled = launch?.disabled ?? []
-    let order = Self.agentOrder
-    var agents = detected.filter { !disabled.contains($0) }
-      .sorted { (order.firstIndex(of: $0) ?? order.count) < (order.firstIndex(of: $1) ?? order.count) }
-    if let first = launch?.defaultAgent, let index = agents.firstIndex(of: first) {
-      agents.insert(agents.remove(at: index), at: 0)
-    }
-    return agents.isEmpty ? ["claude", "codex"] : agents
   }
 
   /// Claude and Codex open as chats here; any other agent goes through the host's launch, which opens a chat
@@ -755,17 +740,9 @@ final class SessionViewController: UIViewController, DetailPage {
     if ["claude", "codex"].contains(agent) || session.status?.capabilities.contains(HostCapability.agentLaunch) != true {
       run { _ = try await api.createChat(agent: agent, worktree: selector) }
     } else {
-      run { _ = try await api.launchAgent(agent, worktree: selector, prompt: nil, operationId: AgentSessionMutation.newOperationId()) }
+      run { _ = try await api.launchAgent(agent, worktree: selector) }
     }
   }
-
-  /// The desktop's catalog order (tui-agent-selection.ts TUI_AGENT_AUTO_PICK_ORDER).
-  private static let agentOrder = [
-    "claude", "claude-agent-teams", "openclaude", "codex", "grok", "copilot", "opencode2", "opencode", "mimo-code", "ante",
-    "trae", "muse", "dsh", "qoder", "qoder-cn", "zcode", "pi", "omp", "prime-agent", "gemini", "antigravity", "aider",
-    "goose", "amp", "kilo", "kiro", "crush", "aug", "autohand", "cline", "codebuff", "freebuff", "command-code", "continue",
-    "cursor", "droid", "kimi", "mistral-vibe", "qwen-code", "rovo", "hermes", "devin", "openclaw", "codebuddy", "jcode",
-  ]
 
   /// The new-tab sheet's Profile row (MobileBrowserProfilePicker.tsx): which of the host's browser profiles a
   /// new browser tab opens in, read when the menu opens. Hidden with one profile, or on a host that lists none.

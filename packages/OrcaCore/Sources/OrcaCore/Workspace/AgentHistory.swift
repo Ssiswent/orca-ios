@@ -17,6 +17,13 @@ public struct AgentHistorySession: Sendable, Equatable, Identifiable {
   public var title: String
   public var cwd: String?
   public var cwdAliases: [String]
+  /// The transcript on the host's disk: a file, or `<database>#<session id>`.
+  public var filePath: String
+  /// The Codex home the conversation was recorded under; nil for the system one.
+  public var codexHome: String?
+  /// The computer that holds the transcript (`local`, `ssh:…`, `runtime:…`); nil from older hosts.
+  public var executionHostId: String?
+  public var lastUserPrompt: String?
   public var branch: String?
   public var model: String?
   /// ISO 8601.
@@ -44,6 +51,10 @@ public struct AgentHistorySession: Sendable, Equatable, Identifiable {
     title = json["title"]?.stringValue ?? ""
     cwd = json["cwd"]?.stringValue
     cwdAliases = (json["cwdAliases"]?.arrayValue ?? []).compactMap(\.stringValue)
+    filePath = json["filePath"]?.stringValue ?? ""
+    codexHome = json["codexHome"]?.stringValue
+    executionHostId = json["executionHostId"]?.stringValue
+    lastUserPrompt = json["lastUserPrompt"]?.stringValue
     branch = json["branch"]?.stringValue
     model = json["model"]?.stringValue
     createdAt = json["createdAt"]?.stringValue

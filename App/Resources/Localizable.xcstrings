@@ -67420,6 +67420,29 @@
         }
       }
     },
+    "chat.toolSheet.copyCommand": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy command"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制命令"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "複製命令"
+          }
+        }
+      }
+    },
     "chat.turnStatus.failedAfter": {
       "extractionState": "manual",
       "localizations": {
@@ -68788,6 +68811,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法连接到桌面，请重试"
+          }
+        }
+      }
+    },
+    "common.loading": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在加载…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "載入中…"
           }
         }
       }
@@ -88550,6 +88596,29 @@
         }
       }
     },
+    "hostScreen.hostScreenOverlays.handOff": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hand off"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移交"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交接"
+          }
+        }
+      }
+    },
     "hostScreen.hostScreenOverlays.markRead": {
       "extractionState": "manual",
       "localizations": {
@@ -101922,6 +101991,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "已有 %1$@ 未更新"
+          }
+        }
+      }
+    },
+    "session.agentLaunch.startFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't start the agent."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法启动智能体。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法啟動代理程式。"
+          }
+        }
+      }
+    },
+    "session.agentLaunch.tabClosed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent's tab was closed, so the agent was stopped."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体标签页已关闭，因此已停止该智能体。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理程式的分頁已關閉，因此已停止執行。"
+          }
+        }
+      }
+    },
+    "session.agentLaunch.unconfirmed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't confirm the agent started. Check the workspace before trying again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法确认智能体是否已启动。请先检查工作区再重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法確認代理程式是否已啟動。重試前請先檢查工作區。"
           }
         }
       }
