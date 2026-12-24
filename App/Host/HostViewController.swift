@@ -5,6 +5,7 @@ import UIKit
 /// System chrome: large title with a connection subtitle, ⋯ menu, and a bottom toolbar with filter, search and +.
 final class HostViewController: UIViewController {
   private enum Section: Hashable {
+    case notice
     case bots
     case project(String)
     /// A lane that isn't a project: `pinned`, `all`, `status:<id>`, `pr:<state>` or `project-group:<id>`.
@@ -13,6 +14,8 @@ final class HostViewController: UIViewController {
   }
 
   private enum Item: Hashable {
+    /// Why some of the computer's own projects aren't here.
+    case notice(String)
     case bots(BotHostRow)
     /// By `WorkspacePlan.key`: a server behind the desktop may use an id the desktop has too.
     case worktree(String)
@@ -312,6 +315,10 @@ final class HostViewController: UIViewController {
 
   private func applySnapshot() {
     var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
+    if session.server == nil, let missing = HostServers.missing(on: session) {
+      snapshot.appendSections([.notice])
+      snapshot.appendItems([.notice(missing)], toSection: .notice)
+    }
     // A search narrows the bots to the ones it names, and drops the section when none match.
     let botRows = bots.rows(search: query)
     let sources = sources
@@ -465,7 +472,7 @@ final class HostViewController: UIViewController {
     UICollectionViewCompositionalLayout { [weak self] index, environment in
       var list = UICollectionLayoutListConfiguration(appearance: .plain)
       list.backgroundColor = Palette.bgBase
-      list.headerMode = .supplementary
+      list.headerMode = self?.dataSource.sectionIdentifier(for: index) == .notice ? .none : .supplementary
       list.itemSeparatorHandler = { indexPath, configuration in
         var configuration = configuration
         configuration.color = Palette.borderSubtle
@@ -543,6 +550,7 @@ final class HostViewController: UIViewController {
     let configureHeader = { [weak self] (header: WorkspaceSectionHeader, indexPath: IndexPath) in
       guard let self, let section = self.dataSource.sectionIdentifier(for: indexPath.section) else { return }
       switch section {
+      case .notice: break
       case .bots:
         header.configureBots(self.bots.summary, add: self.bots.addMenu()) { [weak self] in self?.bots.toggleSection() }
       case .servers:
@@ -582,8 +590,17 @@ final class HostViewController: UIViewController {
       background.backgroundColor = Palette.bgBase
       cell.backgroundConfiguration = background
     }
+    let noticeCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { cell, _, text in
+      var content = UIListContentConfiguration.cell()
+      content.text = text
+      content.textProperties.font = .systemFont(ofSize: 13)
+      content.textProperties.color = Palette.textSecondary
+      cell.contentConfiguration = content
+      cell.backgroundConfiguration = .clear()
+    }
     dataSource = UICollectionViewDiffableDataSource(collectionView: collection) { collection, indexPath, item in
       switch item {
+      case .notice(let text): collection.dequeueConfiguredReusableCell(using: noticeCell, for: indexPath, item: text)
       case .bots(let row): collection.dequeueConfiguredReusableCell(using: botCell, for: indexPath, item: row)
       case .worktree(let id): collection.dequeueConfiguredReusableCell(using: worktreeCell, for: indexPath, item: id)
       case .more(let section): collection.dequeueConfiguredReusableCell(using: moreCell, for: indexPath, item: section)
@@ -612,6 +629,7 @@ final class HostViewController: UIViewController {
 
   private static func foldKey(_ section: Section) -> String {
     switch section {
+    case .notice: "notice"
     case .bots: "bots"
     case .servers: "servers"
     case .project(let id): "repo:\(id)"
@@ -801,7 +819,7 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
     let id: String
     switch item {
     case .worktree(let worktree): id = worktree
-    case .more, .server: return nil
+    case .more, .server, .notice: return nil
     case .bots(let row):
       if let menu = bots.menu(row) {
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in menu }

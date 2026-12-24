@@ -183,7 +183,7 @@ final class FeedViewController: UIViewController {
     }
     busy.sort { $0.timeAt != $1.timeAt ? $0.timeAt > $1.timeAt : $0.id < $1.id }
     working = Dictionary(busy.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-    namesDesktop = Set(busy.map(\.hostId)).count > 1
+    namesDesktop = Set(busy.map(\.computerId)).count > 1
 
     var items: [Item] = []
     if !feed.lines.isEmpty {
@@ -379,7 +379,7 @@ final class FeedViewController: UIViewController {
       case .working(let id):
         guard let row = self.working[id] else { return }
         let bot = self.home.bot(of: row)
-        let place = [bot?.name ?? row.workspaceName, self.namesDesktop ? row.hostName : nil].compactMap { $0 }
+        let place = [bot?.name ?? row.workspaceName, row.host(namingComputer: self.namesDesktop)].compactMap { $0 }
         cell.contentConfiguration = AgentCardConfiguration(row: row, place: place.joined(separator: " · "), bot: bot, workersOpen: nil)
       default: break
       }
@@ -502,6 +502,8 @@ struct TileRowConfiguration: UIContentConfiguration {
   var icon: Lucide
   var title: String
   var subtitle: [(String, UIColor)]
+  /// What to know or do about it, under the line.
+  var details: [String] = []
   var dot: UIColor?
   var needsYou = 0
   var enabled = true
@@ -535,8 +537,10 @@ extension TileRowConfiguration {
       case "server": .server
       default: .monitor
       }
+    var details = seenAt == nil ? [status.detail].compactMap { $0 } : []
+    if let session, status.connected { details += HostWorktreeSummary.tooLarge(behind: session) }
     return TileRowConfiguration(
-      icon: icon, title: session?.name ?? host.name, subtitle: subtitle, dot: status.dot,
+      icon: icon, title: session?.name ?? host.name, subtitle: subtitle, details: details, dot: status.dot,
       needsYou: session.map { status.connected ? HostWorktreeSummary.needsYou(in: $0) : 0 } ?? 0)
   }
 }
@@ -548,6 +552,7 @@ private final class TileRowView: RowContentView, UIContentView {
   private let dot = UIView()
   private let titleLabel = TextLabel(size: 16, lineHeight: 20)
   private let subtitleLabel = TextLabel(size: 14, color: Palette.textSecondary, lineHeight: 18)
+  private let detailLabel = TextLabel(size: 14, color: Palette.textSecondary, lineHeight: 18)
   private let countPill = UIView()
   private let countLabel = TextLabel(size: 12, weight: .bold, color: .black, alignment: .center, tabular: true)
 
@@ -569,7 +574,7 @@ private final class TileRowView: RowContentView, UIContentView {
     countPill.backgroundColor = Palette.statusAmber
     countPill.layer.cornerRadius = 10
     countPill.addSubview(countLabel)
-    for view in [tile, titleLabel, subtitleLabel, countPill] as [UIView] { addSubview(view) }
+    for view in [tile, titleLabel, subtitleLabel, detailLabel, countPill] as [UIView] { addSubview(view) }
     tile.addSubview(glyph)
     tile.addSubview(dot)
     NSLayoutConstraint.activate([
@@ -589,7 +594,10 @@ private final class TileRowView: RowContentView, UIContentView {
       subtitleLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
       subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 1),
       subtitleLabel.trailingAnchor.constraint(lessThanOrEqualTo: countPill.leadingAnchor, constant: -10),
-      subtitleLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -9),
+      detailLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
+      detailLabel.topAnchor.constraint(equalTo: subtitleLabel.bottomAnchor),
+      detailLabel.trailingAnchor.constraint(lessThanOrEqualTo: countPill.leadingAnchor, constant: -10),
+      detailLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -9),
       countPill.trailingAnchor.constraint(equalTo: trailingAnchor),
       countPill.centerYAnchor.constraint(equalTo: centerYAnchor),
       countPill.heightAnchor.constraint(equalToConstant: 20),
@@ -608,6 +616,7 @@ private final class TileRowView: RowContentView, UIContentView {
     glyph.icon = configuration.icon
     titleLabel.text = configuration.title
     subtitleLabel.runs = configuration.subtitle
+    detailLabel.text = configuration.details.joined(separator: "\n")
     dot.isHidden = configuration.dot == nil
     dot.backgroundColor = configuration.dot
     dot.layer.borderColor = Palette.bgPanel.resolvedColor(with: traitCollection).cgColor
@@ -615,7 +624,7 @@ private final class TileRowView: RowContentView, UIContentView {
     countLabel.text = "\(configuration.needsYou)"
     alpha = configuration.enabled ? 1 : 0.45
     isAccessibilityElement = true
-    accessibilityLabel = ([configuration.title] + configuration.subtitle.map(\.0)).joined(separator: ", ")
+    accessibilityLabel = ([configuration.title] + configuration.subtitle.map(\.0) + configuration.details).joined(separator: ", ")
   }
 }
 

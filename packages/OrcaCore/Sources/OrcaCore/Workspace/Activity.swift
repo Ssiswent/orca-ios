@@ -58,14 +58,19 @@ public struct ActivityItemMarks: Sendable, Equatable {
 public struct ActivityBot: Sendable {
   public var hostId: UUID
   public var hostName: String
+  public var computer: AgentListHost.Computer?
   public var bot: Bot
   /// Needs you items not cleared from Activity.
   public var items: [BotItem]
   public var access: [ActivityAccessRequest]
 
-  public init(hostId: UUID, hostName: String, bot: Bot, items: [BotItem], access: [ActivityAccessRequest]) {
+  public init(
+    hostId: UUID, hostName: String, computer: AgentListHost.Computer? = nil, bot: Bot, items: [BotItem],
+    access: [ActivityAccessRequest]
+  ) {
     self.hostId = hostId
     self.hostName = hostName
+    self.computer = computer
     self.bot = bot
     self.items = items
     self.access = access
@@ -82,9 +87,19 @@ public struct ActivityEntry: Sendable, Equatable, Identifiable {
   public var id: String
   public var hostId: UUID
   public var hostName: String
+  /// The computer its server is behind.
+  public var computer: AgentListHost.Computer? = nil
   /// Epoch milliseconds.
   public var at: Double
   public var content: Content
+
+  /// The paired computer it is listed under.
+  public var computerId: UUID { computer?.id ?? hostId }
+
+  /// The server it is on, always, and its computer once a list holds more than one.
+  public func host(namingComputer: Bool) -> String? {
+    AgentListHost.place(hostName, behind: computer, namingComputer: namingComputer)
+  }
 
   /// Items and access requests leave when answered, so each one listed still waits.
   public var needsYou: Bool {
@@ -114,7 +129,7 @@ public struct ActivityList: Sendable {
       for row in AgentList.read(host, now: now, pending: pending, typeLabel: typeLabel).roots.flatMap(AgentList.withWorkers)
       where row.needsYou || Self.isUpdate(row, ofBot: isBotHome(host.id, row.worktreeId)) {
         entries.append(
-          ActivityEntry(id: row.id, hostId: host.id, hostName: host.name, at: row.timeAt, content: .agent(row.alone)))
+          ActivityEntry(id: row.id, hostId: host.id, hostName: host.name, computer: host.computer, at: row.timeAt, content: .agent(row.alone)))
       }
     }
     for bot in bots {
@@ -122,13 +137,13 @@ public struct ActivityList: Sendable {
       for item in bot.items where item.status == .needsYou && !item.isSnoozed(now: now) {
         entries.append(
           ActivityEntry(
-            id: "\(key):item:\(item.uid)", hostId: bot.hostId, hostName: bot.hostName, at: item.activityAt(now: now),
+            id: "\(key):item:\(item.uid)", hostId: bot.hostId, hostName: bot.hostName, computer: bot.computer, at: item.activityAt(now: now),
             content: .item(item, bot: bot.bot)))
       }
       for request in bot.access where request.expiresAt > now {
         entries.append(
           ActivityEntry(
-            id: "\(key):access:\(request.id)", hostId: bot.hostId, hostName: bot.hostName, at: request.createdAt,
+            id: "\(key):access:\(request.id)", hostId: bot.hostId, hostName: bot.hostName, computer: bot.computer, at: request.createdAt,
             content: .access(request, bot: bot.bot)))
       }
     }

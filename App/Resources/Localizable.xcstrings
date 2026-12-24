@@ -539568,6 +539568,77 @@
         }
       }
     },
+    "worktree.desktopWslHostNotice.distroHost": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WSL distro %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WSL 发行版 %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WSL 發行版 %1$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der WSL-Distribution %1$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "la distribución de WSL %1$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "la distribution WSL %1$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WSL ディストリビューション %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WSL 배포판 %1$@"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WSL %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "дистрибутива WSL %1$@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WSL dağıtımı %1$@"
+          }
+        }
+      }
+    },
     "worktree.desktopWslHostNotice.notConnected": {
       "extractionState": "manual",
       "localizations": {
@@ -539706,6 +539777,77 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dağıtım durdurulduğu için %1$@ üzerindeki projeler kullanılamıyor. Dağıtımı başlatmak için %2$@ üzerinde Orca’yı açın."
+          }
+        }
+      }
+    },
+    "worktree.desktopWslHostNotice.updateNeeded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projects on %1$@ aren’t available: its Orca server needs an update. Open Orca on %2$@ to update it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 服务器需要更新，无法使用 %1$@ 上的项目。请在 %2$@ 上打开 Orca 并更新服务器。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 伺服器需要更新，無法使用 %1$@ 上的專案。請在 %2$@ 上開啟 Orca 並更新伺服器。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Projekte auf %1$@ sind nicht verfügbar, weil der Orca-Server ein Update braucht. Öffne Orca auf %2$@, um ihn zu aktualisieren."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los proyectos de %1$@ no están disponibles porque su servidor de Orca necesita una actualización. Abre Orca en %2$@ para actualizarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les projets sur %1$@ sont indisponibles, car le serveur Orca doit être mis à jour. Ouvrez Orca sur %2$@ pour le mettre à jour."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca サーバーの更新が必要なため、%1$@ のプロジェクトを利用できません。%2$@で Orca を開いてサーバーを更新してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca 서버를 업데이트해야 하므로 %1$@의 프로젝트를 사용할 수 없습니다. %2$@에서 Orca를 열어 서버를 업데이트하세요."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os projetos em %1$@ não estão disponíveis porque o servidor Orca precisa ser atualizado. Abra o Orca em %2$@ para atualizá-lo."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проекты на хосте %1$@ недоступны: нужно обновить сервер Orca. Откройте Orca на %2$@, чтобы обновить сервер."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca sunucusunun güncellenmesi gerektiği için %1$@ üzerindeki projeler kullanılamıyor. Sunucuyu güncellemek için %2$@ üzerinde Orca’yı açın."
           }
         }
       }

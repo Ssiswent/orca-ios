@@ -84,18 +84,19 @@ final class HomeWorkspacesViewController: UIViewController {
 
   override func updateProperties() {
     super.updateProperties()
-    sources = options.shown(of: computers).compactMap { id in
-      guard let session = session(id), session.connectionState == .connected, session.hasLiveWorktrees else { return nil }
-      let homes = Set(session.bots.bots.map(\.homeWorktreeId))
-      return WorkspacePlan.Source(id: id, rows: session.worktrees.filter { !$0.isArchived && !homes.contains($0.id) }, repos: session.repos,
-        groups: session.projectGroups)
+    let reached = HostServers.reached()
+    sources = options.shown(of: computers).flatMap { id -> [WorkspacePlan.Source] in
+      guard let session = session(id), session.connectionState == .connected, session.hasLiveWorktrees else { return [] }
+      // Its own WSL distros hold its projects; a paired server is a computer of its own.
+      let distros = reached.filter { $0.computer === session && $0.server.server?.wslDistro != nil && $0.server.hasLiveWorktrees }
+      return [source(session, groups: session.projectGroups)] + distros.map { source($0.server, groups: [], computer: id) }
     }
     var kept = options.kept(sources)
     if !query.isEmpty {
       for index in kept.indices { kept[index].rows = kept[index].matching(query) }
     }
     // One computer's name on every row tells nothing.
-    namesComputer = kept.count { !$0.rows.isEmpty } > 1 && !options.groupByComputer
+    namesComputer = Set(kept.filter { !$0.rows.isEmpty }.map { $0.computer ?? $0.id }).count > 1 && !options.groupByComputer
     let plan = WorkspacePlan(kept, view: options.view, searching: !query.isEmpty, groupBySource: options.groupByComputer)
     sections = Dictionary(plan.sections.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     rows = [:]
@@ -110,6 +111,13 @@ final class HomeWorkspacesViewController: UIViewController {
     snapshot.reconfigureItems(snapshot.itemIdentifiers)
     dataSource.apply(snapshot, animatingDifferences: view.window != nil) { [weak self] in self?.refreshHeaders() }
     collection.backgroundView = plan.sections.isEmpty ? emptyState() : nil
+  }
+
+  private func source(_ session: HostSession, groups: [ProjectGroup], computer: String? = nil) -> WorkspacePlan.Source {
+    let homes = Set(session.bots.bots.map(\.homeWorktreeId))
+    return WorkspacePlan.Source(
+      id: session.host.id.uuidString, rows: session.worktrees.filter { !$0.isArchived && !homes.contains($0.id) },
+      repos: session.repos, groups: groups, computer: computer)
   }
 
   private func change(_ edit: (inout HomeWorkspaceView) -> Void) {
@@ -249,7 +257,7 @@ final class HomeWorkspacesViewController: UIViewController {
       let byProject = self.options.view.groupBy == "repo" && !self.options.groupByComputer && !worktree.isPinned
       var configuration = SimpleWorkspaceRowConfiguration(
         worktree: worktree, projectName: byProject ? session.repo(id: worktree.repoId)?.displayName ?? worktree.repo : nil)
-      configuration.computer = self.namesComputer ? session.name : nil
+      configuration.computer = self.namesComputer ? (session.computer ?? session).name : nil
       configuration.depth = row.depth
       configuration.childCount = row.childCount
       configuration.childrenNeedingYou = row.childrenNeedingYou

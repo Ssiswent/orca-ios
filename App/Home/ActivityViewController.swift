@@ -93,7 +93,9 @@ final class ActivityViewController: UIViewController {
     super.updateProperties()
     if let hostFilter, model.session(for: hostFilter) == nil { self.hostFilter = nil }
     let hosts = home.hosts(only: hostFilter)
-    let sessions = hosts.compactMap { model.session(for: $0.id) }
+    let sessions = BotDirectory.sessions(model).filter { session in
+      hostFilter == nil || (session.computer ?? session).host.id == hostFilter
+    }
     let list = ActivityList(
       hosts: hosts, bots: sessions.flatMap(home.activity.bots(of:)), now: AgentHome.now, pending: home.writes.pending,
       typeLabel: AgentHome.typeLabel
@@ -102,7 +104,7 @@ final class ActivityViewController: UIViewController {
     }
     entries = order.order(list.entries).filter { !unreadOnly || $0.unread }
     byId = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-    namesDesktop = Set(entries.map(\.hostId)).count > 1
+    namesDesktop = Set(entries.map(\.computerId)).count > 1
     marks = Dictionary(uniqueKeysWithValues: sessions.map { ($0.host.id, ProjectMark.resolve($0.repos)) })
 
     var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
@@ -266,7 +268,7 @@ final class ActivityViewController: UIViewController {
     }
     return ActivityRowConfiguration(
       avatar: avatar, title: words.title, forked: forked, preview: words.preview,
-      place: [words.source, namesDesktop ? entry.hostName : ""].filter { !$0.isEmpty }.joined(separator: " · "), at: entry.at,
+      place: [words.source, entry.host(namingComputer: namesDesktop) ?? ""].filter { !$0.isEmpty }.joined(separator: " · "), at: entry.at,
       unread: entry.unread, needsYou: entry.needsYou, failed: failed)
   }
 }

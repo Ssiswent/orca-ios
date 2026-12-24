@@ -11,6 +11,63 @@ enum HostServers {
     return session.servers.filter { $0.installationId.map(paired.contains) != true }
   }
 
+  /// The servers whose agents Home lists with a computer's, each once, those a live pairing already lists left out
+  /// (mobile/src/home/home-wsl-host-agents.ts).
+  static func reached() -> [(computer: HostSession, server: HostSession)] {
+    let model = AppModel.shared
+    let live = model.sessions.values.filter { $0.connectionState == .connected }
+    let paired = Set(live.compactMap(\.host.knownMachine?.installationId))
+    let lists = model.orderedHosts.compactMap { model.session(for: $0.id) }.filter { $0.connectionState == .connected }.map { computer in
+      (computer: computer, servers: computer.servers.filter { $0.relay == .ready && $0.installationId.map(paired.contains) != true })
+    }
+    return RelayedServer.once(lists).compactMap { computer, server in
+      guard let session = computer.session(forServer: server.id) else { return nil }
+      Task { session.start() }
+      return (computer, session)
+    }
+  }
+
+  /// Why projects of the computer's own WSL distros aren't on its list, a sentence each; nil when none is missing.
+  static func missing(on session: HostSession) -> String? {
+    guard session.connectionState == .connected else { return nil }
+    let lines = session.servers.compactMap { server -> String? in
+      guard session.session(forServer: server.id)?.worktrees.isEmpty != false else { return nil }
+      let name = server.wslDistro.map {
+        String(format: String(localized: "worktree.desktopWslHostNotice.distroHost", defaultValue: "WSL distro %1$@"), $0)
+      }
+      return absence(server, named: name ?? server.label, on: session.name)
+    }
+    return lines.isEmpty ? nil : lines.joined(separator: "\n")
+  }
+
+  private static func absence(_ server: RelayedServer, named name: String, on computer: String) -> String? {
+    switch server.reach {
+    case .stopped:
+      return String(
+        format: String(
+          localized: "worktree.desktopWslHostNotice.stopped",
+          defaultValue: "Projects on %1$@ aren’t available: the distro is stopped. Open Orca on %2$@ to start it."),
+        name, computer)
+    case .unavailable:
+      return String(
+        format: String(
+          localized: "worktree.desktopWslHostNotice.notConnected",
+          defaultValue: "Projects on %1$@ aren’t available: %2$@ isn’t connected to it. Open Orca on %2$@ to connect it."),
+        name, computer)
+    case nil:
+      guard server.wslDistro != nil, server.relay == .updateNeeded else { return nil }
+      return String(
+        format: String(
+          localized: "worktree.desktopWslHostNotice.updateNeeded",
+          defaultValue: "Projects on %1$@ aren’t available: its Orca server needs an update. Open Orca on %2$@ to update it."),
+        name, computer)
+    }
+  }
+
+  static func tooLarge(_ session: HostSession) -> String {
+    String(format: String(localized: "components.hostCard.serverTooLarge", defaultValue: "%1$@: too many workspaces to list"), session.name)
+  }
+
   /// One that is down still opens, on what it last showed.
   static func row(_ server: RelayedServer, on session: HostSession) -> TileRowConfiguration {
     let ready = session.connectionState == .connected && server.relay == .ready
@@ -102,23 +159,12 @@ enum HostServers {
       computer.connectionState == .connected
     else { return nil }
     let text: String
-    if server.reach == .stopped {
-      text = String(
-        format: String(
-          localized: "worktree.desktopWslHostNotice.stopped",
-          defaultValue: "Projects on %1$@ aren’t available: the distro is stopped. Open Orca on %2$@ to start it."),
-        server.label, computer.name)
-    } else if server.reach == .unavailable {
-      text = String(
-        format: String(
-          localized: "worktree.desktopWslHostNotice.notConnected",
-          defaultValue: "Projects on %1$@ aren’t available: %2$@ isn’t connected to it. Open Orca on %2$@ to connect it."),
-        server.label, computer.name)
+    if let absence = absence(server, named: server.label, on: computer.name) {
+      text = absence
     } else if server.relay == .updateNeeded {
       text = String(localized: "host.edit.updateStepsServer", defaultValue: "Update Orca on the server, then restart it.")
     } else if session.rowsFailure == .tooMany {
-      text = String(
-        format: String(localized: "components.hostCard.serverTooLarge", defaultValue: "%1$@: too many workspaces to list"), server.label)
+      text = tooLarge(session)
     } else {
       return nil
     }

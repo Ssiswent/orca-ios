@@ -73,7 +73,8 @@ final class HomeSearchViewController: UIViewController {
         ).map { .bot($0.key) }, to: .bots, in: &snapshot)
 
       let homes = Set(everyBot.map { "\($0.key.hostId)\($0.bot.homeWorktreeId)" })
-      let workspaces = model.orderedHosts.compactMap { model.session(for: $0.id) }.flatMap { session in
+      let sessions = model.orderedHosts.compactMap { model.session(for: $0.id) } + HostServers.reached().map(\.server)
+      let workspaces = sessions.flatMap { session in
         session.worktrees.filter { !$0.isArchived && !homes.contains("\(session.host.id)\($0.id)") }.map { (session, $0) }
       }
       append(
@@ -85,7 +86,7 @@ final class HomeSearchViewController: UIViewController {
         AgentList.agents(of: $0, now: AgentHome.now, pending: home.writes.pending, typeLabel: AgentHome.typeLabel)
       }
       let found = search.best(
-        rows, title: \.title, fields: { [$0.workspaceName, $0.branch, $0.repo, $0.hostName] }, activity: \.timeAt)
+        rows, title: \.title, fields: { [$0.workspaceName, $0.branch, $0.repo, $0.hostName, $0.computer?.name ?? ""] }, activity: \.timeAt)
       agents = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
       append(found.map { .agent($0.id) }, to: .agents, in: &snapshot)
     }
@@ -174,7 +175,7 @@ final class HomeSearchViewController: UIViewController {
     case .agent(let id):
       guard let row = agents[id] else { return nil }
       let bot = home.bot(of: row)
-      let place = [bot?.name ?? row.workspaceName, namesComputer ? row.hostName : nil].compactMap { $0 }
+      let place = [bot?.name ?? row.workspaceName, row.host(namingComputer: namesComputer)].compactMap { $0 }
       return AgentCardConfiguration(row: row, place: place.joined(separator: " · "), bot: bot, workersOpen: nil)
     }
   }

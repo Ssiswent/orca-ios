@@ -19,13 +19,23 @@ final class AgentHome {
 
   func hosts(only hostId: UUID? = nil) -> [AgentListHost] {
     let model = AppModel.shared
-    return model.orderedHosts.compactMap { host in
-      guard hostId == nil || host.id == hostId, let session = model.session(for: host.id) else { return nil }
+    let servers = HostServers.reached()
+    let behind = Set(servers.compactMap(\.server.server?.installationId))
+    return model.orderedHosts.flatMap { host -> [AgentListHost] in
+      guard hostId == nil || host.id == hostId, let session = model.session(for: host.id) else { return [] }
       let connected = session.connectionState == .connected
       if connected, session.hasLiveWorktrees { seen[host.id] = Date() }
-      return AgentListHost(
+      // What it last showed would double the rows a computer passes on from it now.
+      let doubled = !connected && session.host.knownMachine?.installationId.map(behind.contains) == true
+      let own = AgentListHost(
         id: host.id, name: session.name, connected: connected, live: session.hasLiveWorktrees, seenAt: seen[host.id],
-        worktrees: session.worktrees)
+        worktrees: doubled ? [] : session.worktrees)
+      return [own]
+        + servers.filter { $0.computer === session && $0.server.hasLiveWorktrees }.map { _, server in
+          AgentListHost(
+            id: server.host.id, name: server.name, connected: server.connectionState == .connected, live: true, seenAt: nil,
+            worktrees: server.worktrees, computer: .init(id: host.id, name: session.name))
+        }
     }
   }
 
@@ -33,13 +43,13 @@ final class AgentHome {
 
   /// What Activity holds that waits on the user.
   var activityNeedingYou: Int {
-    AppModel.shared.sessions.values.reduce(needingYou) { $0 + activity.waiting(on: $1, now: Self.now) }
+    BotDirectory.sessions(AppModel.shared).reduce(needingYou) { $0 + activity.waiting(on: $1, now: Self.now) }
   }
 
   /// Everything that waits on the user, a line per bot, and whether any computer answered.
   func asks() -> (asks: FeedAsks, anyLive: Bool) {
     let hosts = hosts()
-    let sessions = hosts.compactMap { AppModel.shared.session(for: $0.id) }
+    let sessions = BotDirectory.sessions(AppModel.shared)
     let list = ActivityList(
       hosts: hosts, bots: sessions.flatMap(activity.bots(of:)), now: Self.now, pending: writes.pending, typeLabel: Self.typeLabel,
       isBotHome: { _, _ in false })
@@ -52,10 +62,11 @@ final class AgentHome {
       sum + (line.bot == nil ? 0 : 1 + line.more)
     }
     // Items not read yet still count, as the host counts them.
-    let read = AppModel.shared.sessions.values.reduce(0) { sum, session in
+    let sessions = BotDirectory.sessions(AppModel.shared)
+    let read = sessions.reduce(0) { sum, session in
       sum + activity.bots(of: session).reduce(0) { $0 + $1.items.count + $1.access.count }
     }
-    let waiting = AppModel.shared.sessions.values.reduce(0) { $0 + activity.waiting(on: $1, now: Self.now) }
+    let waiting = sessions.reduce(0) { $0 + activity.waiting(on: $1, now: Self.now) }
     return chats + max(0, waiting - read)
   }
 
@@ -78,7 +89,8 @@ final class AgentHome {
     for session in sessions where session.connectionState != .connected && !session.isHeldByUser {
       session.nudge(retryRelay: true)
     }
-    let reads = sessions.filter { $0.connectionState == .connected }.map { session in Task { await session.refresh() } }
+    let servers = HostServers.reached().map(\.server)
+    let reads = (sessions + servers).filter { $0.connectionState == .connected }.map { session in Task { await session.refresh() } }
     for read in reads { await read.value }
   }
 }

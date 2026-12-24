@@ -76,7 +76,8 @@ public final class ActivityStore {
         ? (reads[key]?.items ?? []).filter { !isCleared($0, key: key) } : []
       let asking = (access[hostId] ?? []).filter { $0.botId == bot.id }
       guard !items.isEmpty || !asking.isEmpty else { return nil }
-      return ActivityBot(hostId: hostId, hostName: session.name, bot: bot, items: items, access: asking)
+      return ActivityBot(
+        hostId: hostId, hostName: session.name, computer: session.computer.map { .init(id: $0.host.id, name: $0.name) }, bot: bot, items: items, access: asking)
     }
   }
 

@@ -245,7 +245,8 @@ final class AgentsViewController: UIViewController {
       guard let self, let (row, workersOpen, section) = self.rows[key] else { return }
       let bot = section.footerNamesAgent ? nil : self.home.bot(of: row)
       let place = [
-        section.footerNamesAgent ? row.typeLabel : bot?.name ?? row.workspaceName, section.namesDesktop ? row.hostName : nil,
+        section.footerNamesAgent ? row.typeLabel : bot?.name ?? row.workspaceName,
+        section.hostName == nil && !section.footerNamesAgent ? row.host(namingComputer: section.namesDesktop) : nil,
       ]
       cell.contentConfiguration = AgentCardConfiguration(
         row: row, place: place.compactMap { $0 }.joined(separator: " · "), bot: bot, workersOpen: workersOpen

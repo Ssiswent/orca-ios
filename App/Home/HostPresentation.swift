@@ -120,9 +120,13 @@ extension KnownMachine {
 enum HostWorktreeSummary {
   static func text(for session: HostSession) -> String? {
     guard !session.isLoading else { return nil }
-    // A bot's home is listed with the bots, not counted as a worktree.
-    let botHomes = Set(session.bots.bots.map(\.homeWorktreeId))
-    let visible = session.worktrees.filter { !$0.isArchived && !botHomes.contains($0.id) }
+    // The projects in its own WSL distros are the computer's; those of a paired server are that one's.
+    let distros = behind(session).filter { $0.server?.wslDistro != nil && $0.hasLiveWorktrees }
+    let visible = ([session] + distros).flatMap { session in
+      // A bot's home is listed with the bots, not counted as a worktree.
+      let botHomes = Set(session.bots.bots.map(\.homeWorktreeId))
+      return session.worktrees.filter { !$0.isArchived && !botHomes.contains($0.id) }
+    }
     // Active: something is running in it, a terminal or an agent.
     let active = visible.filter { $0.liveTerminalCount > 0 || !$0.agents.isEmpty }.count
     let count = String.localizedStringWithFormat(
@@ -131,9 +135,18 @@ enum HostWorktreeSummary {
     return count + " · " + String.localizedStringWithFormat(String(localized: "orcaios.home.activeCount", defaultValue: "%lld active"), active)
   }
 
-  /// Agents on this desktop waiting on the user.
+  /// Agents on this desktop and the servers behind it waiting on the user.
   static func needsYou(in session: HostSession) -> Int {
-    session.worktrees.filter { !$0.isArchived && $0.needsAttention }.count
+    AgentList.needingYou(hosts: AgentHome.shared.hosts(only: session.host.id), now: AgentHome.now)
+  }
+
+  /// The servers behind it whose agents aren't listed for being too many, a line each.
+  static func tooLarge(behind session: HostSession) -> [String] {
+    behind(session).filter { $0.rowsFailure == .tooMany }.map(HostServers.tooLarge)
+  }
+
+  private static func behind(_ session: HostSession) -> [HostSession] {
+    HostServers.reached().filter { $0.computer === session }.map(\.server)
   }
 }
 

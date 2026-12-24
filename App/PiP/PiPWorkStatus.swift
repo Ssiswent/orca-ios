@@ -23,14 +23,15 @@ struct PiPWorkStatus {
     var entries: [Entry] = []
     var hostCount = 0
     var observed = 0
-    for host in model.orderedHosts {
-      guard let session = model.session(for: host.id), session.hasLiveWorktrees else { continue }
-      observed += 1
-      let agents = WorkingAgent.inCatalog(session.worktrees, host: host.id)
+    let computers = model.orderedHosts.compactMap { model.session(for: $0.id) }
+    for session in computers + HostServers.reached().map(\.server) {
+      guard session.hasLiveWorktrees else { continue }
+      if session.server == nil { observed += 1 }
+      let agents = WorkingAgent.inCatalog(session.worktrees, host: session.host.id)
       if !agents.isEmpty { hostCount += 1 }
       for agent in agents {
         // Keep following telemetry on waiting agents too so cumulative tokens remain visible.
-        let key = agent.structuredSessionId.map { PiPAgentTelemetry.Key(host: host.id, sessionId: $0) }
+        let key = agent.structuredSessionId.map { PiPAgentTelemetry.Key(host: session.host.id, sessionId: $0) }
         let childTypes = agent.children.filter { $0.activity == .working }.map { child in
           AgentMark.overlayType(for: child.agentType) ?? AgentMark.overlayType(for: child.owningAgentType)
         }

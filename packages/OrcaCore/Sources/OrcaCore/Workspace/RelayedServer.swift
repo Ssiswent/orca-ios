@@ -21,6 +21,10 @@ public struct RelayedServer: Sendable, Equatable, Identifiable {
   public var reach: Reach?
   /// The server's store identity, the same when this phone also pairs with it directly.
   public var installationId: String?
+  /// The running process, which tells copies of one store apart.
+  public var runtimeId: String?
+  /// The desktop's own WSL distro, holding the desktop's own projects; nil for a paired server.
+  public var wslDistro: String?
 
   /// The desktop installed it over SSH and keeps it up to date.
   public var isManaged: Bool
@@ -38,6 +42,8 @@ public struct RelayedServer: Sendable, Equatable, Identifiable {
       json["stoppedOnDesktop"]?.boolValue == true
       ? .stopped : json["unavailableOnDesktop"]?.boolValue == true ? .unavailable : nil
     installationId = json["installationId"]?.stringValue
+    runtimeId = json["runtimeId"]?.stringValue
+    wslDistro = json["wsl"]?["distro"]?.stringValue
     isManaged = json["managedOverSsh"]?.boolValue == true
   }
 
@@ -50,7 +56,32 @@ public struct RelayedServer: Sendable, Equatable, Identifiable {
     fields["unavailableOnDesktop"] = reach == .unavailable ? true : nil
     fields["managedOverSsh"] = isManaged ? true : nil
     fields["installationId"] = installationId.map(JSONValue.string)
+    fields["runtimeId"] = runtimeId.map(JSONValue.string)
+    fields["wsl"] = wslDistro.map { .object(["distro": .string($0)]) }
     return .object(fields)
+  }
+
+  /// Each server once, through the first computer that lists it; a WSL distro through its own computer, the only one
+  /// that counts it (mobile/src/home/home-wsl-host-agents.ts). Copies of one store are apart only when both name a
+  /// different running process.
+  public static func once<Computer>(_ lists: [(computer: Computer, servers: [RelayedServer])]) -> [(computer: Computer, server: RelayedServer)] {
+    var picks: [(computer: Computer, server: RelayedServer)] = []
+    for (computer, servers) in lists {
+      for server in servers {
+        let same = picks.indices.filter { picks[$0].server.isSame(as: server) }
+        if same.isEmpty {
+          picks.append((computer, server))
+        } else if same.count == 1, server.wslDistro != nil, picks[same[0]].server.wslDistro == nil {
+          picks[same[0]] = (computer, server)
+        }
+      }
+    }
+    return picks
+  }
+
+  private func isSame(as other: RelayedServer) -> Bool {
+    guard let installationId, installationId == other.installationId else { return false }
+    return runtimeId == nil || other.runtimeId == nil || runtimeId == other.runtimeId
   }
 
   static func list(_ reply: JSONValue) -> [RelayedServer]? {

@@ -47,6 +47,20 @@ import Testing
     #expect(titles(sections[3]) == ["new", "old"])
   }
 
+  @Test func aServersAgentsAreListedUnderItsComputer() {
+    var server = hosted([agent("there", "waiting")], id: UUID())
+    server.name = "Studio"
+    server.computer = .init(id: host, name: "Mac")
+    var view = AgentListView()
+    view.groupBy = .desktop
+    let sections = list([hosted([agent("here", "working")]), server], view).sections
+    #expect(sections.map(\.title) == ["Mac"])
+    #expect(titles(sections[0]) == ["there", "here"])
+    // One computer, so its name says nothing; the server's does.
+    #expect(list([hosted([agent("here", "working")]), server]).sections.map(\.namesDesktop) == [false, false])
+    #expect(sections[0].rows.map { $0.host(namingComputer: false) } == ["Studio", nil])
+  }
+
   @Test func readsAStateWithoutAVerdict() {
     func state(_ state: String, _ fields: [String: JSONValue] = [:]) -> AgentListState {
       list([hosted([agent("a", state, listed: nil, fields)])]).rows[0].state
@@ -201,5 +215,52 @@ import Testing
     #expect(ask("WebFetch", "https://www.apple.com/x") == .web(site: "apple.com"))
     #expect(ask("WebSearch", "swift") == .web(site: nil))
     #expect(ask("mcp__linear__create_issue", nil) == .tool("linear"))
+  }
+}
+
+@Suite struct ServersOnHomeTests {
+  private func server(_ id: String, installation: String?, runtime: String? = nil, distro: String? = nil) throws -> RelayedServer {
+    var json: [String: JSONValue] = ["hostId": .string("runtime:\(id)"), "label": .string(id), "health": "available", "relay": "ready"]
+    json["installationId"] = installation.map(JSONValue.string)
+    json["runtimeId"] = runtime.map(JSONValue.string)
+    json["wsl"] = distro.map { .object(["distro": .string($0)]) }
+    return try #require(RelayedServer(.object(json)))
+  }
+
+  @Test func aServerTwoComputersReachIsListedOnce() throws {
+    let picks = RelayedServer.once([
+      ("mac", [try server("a", installation: "i"), try server("anonymous", installation: nil)]),
+      ("pc", [try server("b", installation: "i"), try server("anonymous", installation: nil)]),
+    ])
+    #expect(picks.map(\.computer) == ["mac", "mac", "pc"])
+    #expect(picks.map(\.server.label) == ["a", "anonymous", "anonymous"])
+  }
+
+  @Test func aDistroIsListedThroughItsOwnComputer() throws {
+    let picks = RelayedServer.once([
+      ("mac", [try server("ubuntu", installation: "i")]), ("pc", [try server("wsl", installation: "i", distro: "Ubuntu")]),
+    ])
+    #expect(picks.map(\.computer) == ["pc"])
+    #expect(picks.first?.server.wslDistro == "Ubuntu")
+  }
+
+  @Test func copiesOfAStoreRunningApartAreBothListed() throws {
+    let picks = RelayedServer.once([
+      ("mac", [try server("a", installation: "i", runtime: "1")]), ("pc", [try server("b", installation: "i", runtime: "2")]),
+    ])
+    #expect(picks.count == 2)
+  }
+
+  @Test func whatAServerIsSurvivesTheCache() throws {
+    let wsl = try server("wsl", installation: "i", runtime: "1", distro: "Ubuntu")
+    #expect(RelayedServer(wsl.json) == wsl)
+  }
+
+  @Test func aServersNameLeadsItsComputers() {
+    let computer = AgentListHost.Computer(id: UUID(), name: "Mac")
+    #expect(AgentListHost.place("Studio", behind: computer, namingComputer: false) == "Studio")
+    #expect(AgentListHost.place("Studio", behind: computer, namingComputer: true) == "Studio · Mac")
+    #expect(AgentListHost.place("Mac", behind: nil, namingComputer: false) == nil)
+    #expect(AgentListHost.place("Mac", behind: nil, namingComputer: true) == "Mac")
   }
 }

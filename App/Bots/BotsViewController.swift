@@ -12,9 +12,10 @@ enum BotDirectory {
   /// The paired desktops, each followed by the servers behind it (home-relayed-bot-groups.ts): none while its own Bots
   /// are off, nor one that is down with nothing kept to show.
   static func sessions(_ model: AppModel) -> [HostSession] {
-    model.orderedHosts.compactMap { model.session(for: $0.id) }.flatMap { computer -> [HostSession] in
-      guard computer.botsAvailability != .off else { return [computer] }
-      let behind = HostServers.shown(computer).compactMap { server -> HostSession? in
+    let computers = model.orderedHosts.compactMap { model.session(for: $0.id) }
+    let servers = RelayedServer.once(computers.filter { $0.botsAvailability != .off }.map { ($0, HostServers.shown($0)) })
+    return computers.flatMap { computer -> [HostSession] in
+      let behind = servers.filter { $0.computer === computer }.compactMap { _, server -> HostSession? in
         guard let session = computer.session(forServer: server.id) else { return nil }
         // Reading one that sleeps would wake it.
         if server.relay == .ready { Task { session.start() } }

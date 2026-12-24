@@ -68,6 +68,16 @@ extension Worktree.Agent {
 
 /// One desktop's agents as the list reads them.
 public struct AgentListHost: Sendable {
+  public struct Computer: Sendable, Equatable {
+    public var id: UUID
+    public var name: String
+
+    public init(id: UUID, name: String) {
+      self.id = id
+      self.name = name
+    }
+  }
+
   public var id: UUID
   public var name: String
   public var connected: Bool
@@ -75,14 +85,24 @@ public struct AgentListHost: Sendable {
   public var live: Bool
   public var seenAt: Date?
   public var worktrees: [Worktree]
+  /// For a server, the computer it is behind: its agents are listed under that one.
+  public var computer: Computer?
 
-  public init(id: UUID, name: String, connected: Bool, live: Bool, seenAt: Date?, worktrees: [Worktree]) {
+  public init(
+    id: UUID, name: String, connected: Bool, live: Bool, seenAt: Date?, worktrees: [Worktree], computer: Computer? = nil
+  ) {
     self.id = id
     self.name = name
     self.connected = connected
     self.live = connected && live
     self.seenAt = seenAt
     self.worktrees = worktrees
+    self.computer = computer
+  }
+
+  static func place(_ name: String, behind computer: Computer?, namingComputer: Bool) -> String? {
+    let names = [computer == nil ? nil : name, namingComputer ? computer?.name ?? name : nil].compactMap { $0 }
+    return names.isEmpty ? nil : names.joined(separator: " · ")
   }
 }
 
@@ -107,6 +127,8 @@ public struct AgentListRow: Sendable, Equatable, Identifiable {
   public var id: String { "\(hostId.uuidString):\(agent.paneKey)" }
   public var hostId: UUID
   public var hostName: String
+  /// The computer its server is behind; nil when it runs on the computer itself.
+  public var computer: AgentListHost.Computer? = nil
   public var worktreeId: String
   public var workspaceName: String
   public var branch: String
@@ -130,6 +152,14 @@ public struct AgentListRow: Sendable, Equatable, Identifiable {
   public var depth: Int
   /// Everything under it, in tree order.
   public var workers: [AgentListRow]
+
+  /// The paired computer it is listed under.
+  public var computerId: UUID { computer?.id ?? hostId }
+
+  /// The server it runs on, always, and its computer once a list holds more than one.
+  public func host(namingComputer: Bool) -> String? {
+    AgentListHost.place(hostName, behind: computer, namingComputer: namingComputer)
+  }
 
   public var needsYou: Bool { !stale && state.group == .needsYou }
   public var activityThrough: Double { max(timeAt, agent.activityThrough) }
@@ -237,7 +267,7 @@ public struct AgentList: Sendable {
       let change = pending["\(host.id.uuidString):\(agent.paneKey)"].flatMap { $0.applies(to: agent) ? $0.kind : nil }
       let workers = branch.children.flatMap { rows($0, depth: depth + 1) }
       var row = AgentListRow(
-        hostId: host.id, hostName: host.name, worktreeId: worktree.id, workspaceName: worktree.title, branch: worktree.branch,
+        hostId: host.id, hostName: host.name, computer: host.computer, worktreeId: worktree.id, workspaceName: worktree.title, branch: worktree.branch,
         repoId: worktree.repoId, repo: worktree.repo, agent: agent, typeLabel: label, title: title,
         forked: agent.conversationForked
           && title == agent.conversationName?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -251,6 +281,16 @@ public struct AgentList: Sendable {
     return HostRows(host: host, roots: Worktree.Agent.lineage(agents, forAgentsTab: true).flatMap { rows($0, depth: 0) })
   }
 
+  /// A server's agents join those of the computer it is behind.
+  private static func byComputer(_ hosts: [HostRows]) -> [HostRows] {
+    var computers = hosts.filter { $0.host.computer == nil }
+    for server in hosts {
+      guard let computer = server.host.computer, let index = computers.firstIndex(where: { $0.host.id == computer.id }) else { continue }
+      computers[index].roots += server.roots
+    }
+    return computers
+  }
+
   /// Agents waiting on the user, workers included: the tab's badge.
   public static func needingYou(hosts: [AgentListHost], now: Double) -> Int {
     hosts.filter(\.live).reduce(0) { sum, host in
@@ -262,7 +302,7 @@ public struct AgentList: Sendable {
     hosts: [AgentListHost], view: AgentListView, query: String, now: Double, pending: [String: AgentActivityChange] = [:],
     typeLabel: (String?) -> String
   ) {
-    let hosts = hosts.map { Self.read($0, now: now, pending: pending, typeLabel: typeLabel) }
+    let hosts = Self.byComputer(hosts.map { Self.read($0, now: now, pending: pending, typeLabel: typeLabel) })
     anyLive = hosts.contains { $0.host.live }
     // Being paired isn't enough: with one computer's agents listed, its name on every row says nothing.
     let namesDesktop = hosts.count { !$0.roots.isEmpty } > 1
@@ -332,7 +372,7 @@ public struct AgentList: Sendable {
         guard groupBy != .agent else { return section }
         section.kind = groupBy == .workspace ? .workspace : .project
         section.title = groupBy == .workspace ? first.workspaceName : first.repo
-        section.hostName = namesDesktop ? first.hostName : nil
+        section.hostName = first.host(namingComputer: namesDesktop)
         section.footerNamesAgent = groupBy == .workspace
         section.namesDesktop = false
         return section

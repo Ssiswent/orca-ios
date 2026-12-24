@@ -26,7 +26,7 @@ final class BotAskReader {
 
   /// Reads again when a desktop connects or its count of waiting items moves. Call from `updateProperties()`.
   func readWhenMoved() {
-    let sessions = Array(AppModel.shared.sessions.values)
+    let sessions = BotDirectory.sessions(AppModel.shared)
     let now = sessions.filter { $0.connectionState == .connected }.map { session in
       let counts = session.bots.needsYou.filter { $0.value > 0 }.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
       return "\(session.host.id):\(session.bots.bots.count):\(counts.joined(separator: ","))"
@@ -53,7 +53,7 @@ final class BotAskReader {
     }
   }
 
-  func read() async { await AgentHome.shared.activity.refresh(Array(AppModel.shared.sessions.values)) }
+  func read() async { await AgentHome.shared.activity.refresh(BotDirectory.sessions(AppModel.shared)) }
 }
 
 extension BotItem {

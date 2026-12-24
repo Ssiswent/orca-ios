@@ -10,12 +10,17 @@ public struct WorkspacePlan: Sendable {
     /// Its projects, for the ones hidden on the desktop, and the groups they are filed under.
     public var repos: [Repo]
     public var groups: [ProjectGroup]
+    /// The source whose section these rows join when a list is grouped by computer: a WSL distro's, its computer.
+    public var computer: String?
 
-    public init(id: String = "", rows: [Worktree], repos: [Repo] = [], groups: [ProjectGroup] = []) {
+    public init(
+      id: String = "", rows: [Worktree], repos: [Repo] = [], groups: [ProjectGroup] = [], computer: String? = nil
+    ) {
       self.id = id
       self.rows = rows
       self.repos = repos
       self.groups = groups
+      self.computer = computer
     }
 
     /// Rows that `query` finds by their own names or by a group above their project.
@@ -115,7 +120,10 @@ public struct WorkspacePlan: Sendable {
       append(id, roots.filter { !$0.row.isFolderWorkspace } + roots.filter { $0.row.isFolderWorkspace })
     }
     if groupBySource {
-      for source in sources { lane("computer:\(source.id)", roots.filter { $0.source == source.id }) }
+      for source in sources where source.computer == nil {
+        let ids = Set(sources.filter { $0.id == source.id || $0.computer == source.id }.map(\.id))
+        lane("computer:\(source.id)", roots.filter { ids.contains($0.source) })
+      }
       return
     }
     lane("pinned", roots.filter(\.row.isPinned))
@@ -253,12 +261,12 @@ public struct HomeWorkspaceView: Sendable, Equatable {
     var rest = view
     rest.filterRepoIds = []
     return sources.map { source in
-      WorkspacePlan.Source(
-        id: source.id,
-        rows: source.rows.filter {
-          rest.keeps($0, knownRepoIds: [])
-            && ($0.isFolderWorkspace || projects.isEmpty || projects.contains(WorkspacePlan.key($0.repoId, in: source.id)))
-        }, repos: source.repos, groups: source.groups)
+      var source = source
+      source.rows = source.rows.filter {
+        rest.keeps($0, knownRepoIds: [])
+          && ($0.isFolderWorkspace || projects.isEmpty || projects.contains(WorkspacePlan.key($0.repoId, in: source.id)))
+      }
+      return source
     }
   }
 
