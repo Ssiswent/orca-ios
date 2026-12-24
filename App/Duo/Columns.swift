@@ -163,7 +163,30 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
   }
 
   /// The lists mark the row whose page is open beside them.
-  func pageChanged() { list.openRowChanged() }
+  func pageChanged() {
+    list.openRowChanged()
+    // The list can be put away only for a page to read instead.
+    let open = detailPage != nil
+    displayModeButtonVisibility = open ? .always : .never
+    showList(!open || !hidesList)
+  }
+
+  /// Put away by the button in the page's bar, and back by it; kept so through a fold or a turn.
+  private var hidesList = false
+
+  private func showList(_ shown: Bool) {
+    let mode = shown ? UISplitViewController.DisplayMode.oneBesideSecondary : .secondaryOnly
+    if preferredDisplayMode != mode { preferredDisplayMode = mode }
+  }
+
+  func splitViewController(_ svc: UISplitViewController, willChangeTo displayMode: UISplitViewController.DisplayMode) {
+    // On the way to one page the system brings the list back itself.
+    guard !isCollapsed, !movingColumns, detailPage != nil, traitCollection.horizontalSizeClass != .compact,
+      !traitOverrides.contains(UITraitHorizontalSizeClass.self)
+    else { return }
+    hidesList = displayMode == .secondaryOnly
+    showList(!hidesList)
+  }
 
   /// Back to the placeholder: the page on show went away (its workspace was deleted, its tab closed).
   func closeDetail() {
@@ -221,7 +244,7 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     _ svc: UISplitViewController, displayModeForExpandingToProposedDisplayMode proposedDisplayMode: UISplitViewController.DisplayMode
   ) -> UISplitViewController.DisplayMode {
     movingColumns = true
-    return .oneBesideSecondary
+    return hidesList && list.viewControllers.contains { $0 is DetailPage } ? .secondaryOnly : .oneBesideSecondary
   }
 
   /// A stack lets go of its old page on its next layout. Left until then, a page that has moved hears "gone" after
