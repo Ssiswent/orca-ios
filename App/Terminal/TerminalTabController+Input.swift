@@ -516,25 +516,45 @@ extension TerminalTabController: PHPickerViewControllerDelegate, UIDocumentPicke
     toolbar.setMicrophone(listening: true)
     toolbar.show(status: TerminalToolbarStatus(
       text: String(localized: "session.terminalLiveInputStatus.startingMic", defaultValue: "Starting mic"), busy: true, cancels: true))
-    let host = AppModel.shared.session(over: api.connection)
     Dictation.shared.start(
-      .init(
-        onChange: { [weak self] in self?.dictationChanged() }, onLevel: { _ in },
-        onText: { [weak self] words in
-          guard self?.input.dictation != nil else { return }
-          self?.input.dictation = words
-          self?.dictationEnded()
-        },
-        onProblem: { [weak self] message in
-          self?.dropDictation()
-          Toast.shared.show(message, kind: .error)
-        },
-        onNotice: { Toast.shared.show($0) },
-        onSetup: { [weak self] host in
-          self?.dropDictation()
-          self?.view.presentingController?.present(VoiceSettingsViewController.sheet(for: host), animated: true)
-        }),
-      host: host, worktreeId: worktreeId, held: false)
+      dictationListener(), host: AppModel.shared.session(over: api.connection), worktreeId: worktreeId, held: false,
+      home: (place?()).map { .init(key: handle, title: $0.title, link: $0.link, isTerminal: true) })
+  }
+
+  private func dictationListener() -> Dictation.Listener {
+    .init(
+      onChange: { [weak self] in self?.dictationChanged() }, onLevel: { _ in },
+      onText: { [weak self, model] words in
+        guard let self else {
+          // The terminal's screen is gone; the words still go to it.
+          TerminalInputHistory.shared.record(words, source: .dictation)
+          if let model { Task { _ = await model.sendDictated(words) } }
+          return
+        }
+        guard self.input.dictation != nil else { return }
+        self.input.dictation = words
+        self.dictationEnded()
+      },
+      onProblem: { [weak self] message in
+        self?.dropDictation()
+        Toast.shared.show(message, kind: .error)
+      },
+      onNotice: { Toast.shared.show($0) },
+      onSetup: { [weak self] host in
+        self?.dropDictation()
+        self?.view.presentingController?.present(VoiceSettingsViewController.sheet(for: host), animated: true)
+      })
+  }
+
+  func leaveDictation() {
+    if input.dictation != nil { Dictation.shared.leave() }
+  }
+
+  func resumeDictation() {
+    guard Dictation.shared.comeBack(to: handle, dictationListener()) else { return }
+    input.dictation = Dictation.shared.words
+    toolbar.setMicrophone(listening: true)
+    dictationChanged()
   }
 
   private func dictationChanged() {
@@ -543,6 +563,8 @@ extension TerminalTabController: PHPickerViewControllerDelegate, UIDocumentPicke
     case .recording, .finishing:
       input.dictation = Dictation.shared.words
       showInputStatus()
+    // Away from the terminal the pill offers another try.
+    case .kept where Dictation.shared.isAway: break
     case .kept(let reason):
       // The toolbar has no room to offer another try: what was heard goes in.
       input.dictation = Dictation.shared.words

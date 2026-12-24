@@ -129,7 +129,11 @@ final class ChatQueueView: ChatTrayCard {
     enum SendAll: Equatable { case ready, blocked(String) }
   }
 
-  enum RowAction { case send, edit, delete, moveUp, moveDown }
+  enum RowAction: Equatable {
+    case send, edit, delete, moveUp, moveDown
+    /// Dropped ahead of another message; nil puts it last.
+    case move(before: String?)
+  }
   enum QueueAction { case resume, sendAll, deleteAll }
   var onRow: ((String, RowAction) -> Void)?
   var onQueue: ((QueueAction) -> Void)?
@@ -141,6 +145,9 @@ final class ChatQueueView: ChatTrayCard {
   private let header = UIStackView()
   private let scroll = UIScrollView()
   private let list = UIStackView()
+  private var drag: Drag?
+  /// What arrived while a row was held; drawn once it is let go.
+  private var waiting: Content?
 
   init() {
     super.init(insets: .init(top: Spacing.sm, left: Spacing.lg, bottom: Spacing.sm, right: Spacing.sm))
@@ -183,6 +190,13 @@ final class ChatQueueView: ChatTrayCard {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   func show(_ next: Content) {
+    if let drag {
+      // The held message left the queue, or a request took the room: nothing to drop.
+      if next.isFolded || !next.rows.contains(where: { $0.id == drag.id }) { endDrag(drops: false) } else {
+        waiting = next
+        return
+      }
+    }
     guard next != shown else { return }
     let old = shown
     shown = next
@@ -240,6 +254,12 @@ final class ChatQueueView: ChatTrayCard {
     line.directionalLayoutMargins = .init(top: 5, leading: 0, bottom: 5, trailing: 0)
     line.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
     let id = row.id
+    line.accessibilityIdentifier = id
+    if row.movesUp || row.movesDown {
+      let hold = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
+      hold.minimumPressDuration = 0.25
+      line.addGestureRecognizer(hold)
+    }
     if row.isSending {
       let spinner = UIActivityIndicatorView(style: .medium)
       spinner.startAnimating()
@@ -286,6 +306,123 @@ final class ChatQueueView: ChatTrayCard {
           children: [UIAction(title: title, attributes: .destructive) { [weak self] _ in self?.onRow?(row.id, .delete) }]))
     }
     return actions
+  }
+
+  // MARK: Dragging a message to another place
+
+  private final class Drag {
+    let id: String
+    let gesture: UILongPressGestureRecognizer
+    /// The rows that change places, as they stood when the drag began.
+    let lines: [UIView]
+    let from: Int
+    let grip: CGFloat
+    var to: Int
+    var ticker: CADisplayLink?
+
+    init(id: String, gesture: UILongPressGestureRecognizer, lines: [UIView], from: Int, grip: CGFloat) {
+      (self.id, self.gesture, self.lines, self.from, self.grip, to) = (id, gesture, lines, from, grip, from)
+    }
+  }
+
+  @objc private func held(_ gesture: UILongPressGestureRecognizer) {
+    switch gesture.state {
+    case .began: beginDrag(gesture)
+    case .changed: moveDrag()
+    case .ended: endDrag(drops: true)
+    default: endDrag(drops: false)
+    }
+  }
+
+  private func beginDrag(_ gesture: UILongPressGestureRecognizer) {
+    guard drag == nil, let line = gesture.view, let id = line.accessibilityIdentifier else { return }
+    let movable = Set(shown.rows.filter { $0.movesUp || $0.movesDown }.map(\.id))
+    let lines = list.arrangedSubviews.filter { $0.accessibilityIdentifier.map(movable.contains) == true }
+    guard lines.count > 1, let from = lines.firstIndex(of: line) else { return }
+    let drag = Drag(id: id, gesture: gesture, lines: lines, from: from, grip: gesture.location(in: list).y - line.center.y)
+    self.drag = drag
+    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    list.bringSubviewToFront(line)
+    scroll.isScrollEnabled = false
+    line.layer.cornerRadius = Radius.tile
+    UIView.animate(withDuration: 0.16) { line.backgroundColor = Palette.bgRaised }
+    // The list is short; held near an edge, it scrolls.
+    let ticker = CADisplayLink(target: self, selector: #selector(scrollDrag))
+    ticker.add(to: .main, forMode: .common)
+    drag.ticker = ticker
+  }
+
+  private func moveDrag() {
+    guard let drag else { return }
+    let line = drag.lines[drag.from]
+    let first = drag.lines[0], last = drag.lines[drag.lines.count - 1]
+    let low = first.center.y - first.bounds.height / 2 + line.bounds.height / 2
+    let high = last.center.y + last.bounds.height / 2 - line.bounds.height / 2
+    let middle = min(max(drag.gesture.location(in: list).y - drag.grip, low), high)
+    line.transform = CGAffineTransform(translationX: 0, y: middle - line.center.y)
+    let top = middle - line.bounds.height / 2, bottom = middle + line.bounds.height / 2
+    var to = drag.from
+    for (index, other) in drag.lines.enumerated() where index != drag.from {
+      if index < drag.from, top < other.center.y { to = min(to, index) }
+      if index > drag.from, bottom > other.center.y { to = max(to, index) }
+    }
+    guard to != drag.to else { return }
+    drag.to = to
+    Haptics.select()
+    UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]) {
+      for (index, other) in drag.lines.enumerated() where index != drag.from {
+        let shift: CGFloat =
+          index >= to && index < drag.from ? line.bounds.height : index <= to && index > drag.from ? -line.bounds.height : 0
+        other.transform = CGAffineTransform(translationX: 0, y: shift)
+      }
+    }
+  }
+
+  @objc private func scrollDrag() {
+    guard let drag else { return }
+    let y = drag.gesture.location(in: scroll).y - scroll.contentOffset.y
+    let step: CGFloat = y < 24 ? -4 : y > scroll.bounds.height - 24 ? 4 : 0
+    let end = max(0, scroll.contentSize.height - scroll.bounds.height)
+    let next = min(max(scroll.contentOffset.y + step, 0), end)
+    guard step != 0, next != scroll.contentOffset.y else { return }
+    scroll.contentOffset.y = next
+    moveDrag()
+  }
+
+  private func endDrag(drops: Bool) {
+    guard let drag else { return }
+    self.drag = nil
+    drag.ticker?.invalidate()
+    drag.gesture.isEnabled = false
+    drag.gesture.isEnabled = true
+    scroll.isScrollEnabled = true
+    let moved = drops && drag.to != drag.from
+    if moved {
+      // Kept in its new place until the host answers with the queue as it now is.
+      let line = drag.lines[drag.from]
+      let start = list.arrangedSubviews.firstIndex(of: drag.lines[0]) ?? 0
+      list.insertArrangedSubview(line, at: start + drag.to)
+      var ids = drag.lines.compactMap(\.accessibilityIdentifier)
+      ids.insert(ids.remove(at: drag.from), at: drag.to)
+      drag.lines.forEach { $0.transform = .identity }
+      onRow?(drag.id, .move(before: drag.to + 1 < ids.count ? ids[drag.to + 1] : nil))
+    }
+    UIView.animate(withDuration: 0.2) {
+      drag.lines.forEach { $0.transform = .identity }
+      drag.lines[drag.from].backgroundColor = nil
+      self.list.layoutIfNeeded()
+    }
+    if let waiting {
+      self.waiting = nil
+      show(waiting)
+    }
+  }
+
+  /// Puts the rows back as the queue has them, after a move the host refused.
+  func redraw() {
+    guard drag == nil else { return }
+    list.arrangedSubviews.forEach { $0.removeFromSuperview() }
+    shown.rows.forEach { list.addArrangedSubview(view(for: $0)) }
   }
 }
 

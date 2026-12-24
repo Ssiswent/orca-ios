@@ -175,7 +175,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     // Already looking at it (the banner came while it was open, or the app was left on it): stay, on the
     // tab that raised it.
     if let worktreeId, PushCenter.isViewing(hostId: (session.computer ?? session).host.id, worktreeId: worktreeId, server: session.server?.id) {
-      if let pane = item("pane") { SessionViewController.visible?.focus(sessionId: nil, paneKey: pane) }
+      if item("pane") != nil || item("session") != nil {
+        SessionViewController.visible?.focus(sessionId: item("session"), paneKey: item("pane"))
+      }
       return
     }
     // A group's room opens from the desktop's list of groups, which arrives after it connects.
@@ -195,7 +197,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       if let group {
         BotGroupViewController(session: session, group: group)
       } else if let worktreeId {
-        SessionViewController(session: session, worktreeId: worktreeId, paneKey: item("pane"))
+        SessionViewController(session: session, worktreeId: worktreeId, sessionId: item("session"), paneKey: item("pane"))
       } else {
         nil
       }

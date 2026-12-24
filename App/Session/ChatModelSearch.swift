@@ -56,7 +56,7 @@ final class ChatModelSearchController: UITableViewController, UISearchResultsUpd
     let words = (searchController.searchBar.text ?? "").lowercased().split(separator: " ")
     let all = words.isEmpty ? groups.current + (showsMore ? groups.legacy : []) : groups.current + groups.hidden + groups.legacy
     shown = all.filter { model in
-      let text = [model.label, model.id, model.description ?? ""].joined(separator: " ").lowercased()
+      let text = [model.label, model.id, model.description ?? "", Self.words(about: model) ?? ""].joined(separator: " ").lowercased()
       return words.allSatisfy { text.contains($0) }
     }
     if shown.isEmpty {
@@ -103,8 +103,29 @@ final class ChatModelSearchController: UITableViewController, UISearchResultsUpd
   static func detail(_ model: ChatOptions.Model, isLegacy: Bool = false) -> String? {
     let marker = model.isDefault ? String(localized: "chat.sessionOptionRows.defaultMarker", defaultValue: "Default") : nil
     let legacy = isLegacy ? String(localized: "chat.sessionOptionRows.legacyTag", defaultValue: "Legacy") : nil
-    let all = [legacy, marker, model.description].compactMap { $0 }.filter { !$0.isEmpty }
+    let all = [legacy, marker, words(about: model)].compactMap { $0 }.filter { !$0.isEmpty }
     return all.isEmpty ? nil : all.joined(separator: " · ")
+  }
+
+  /// The host's words about a model; Orca's own about the ones it lists itself, in the phone's language.
+  static func words(about model: ChatOptions.Model) -> String? {
+    switch (model.id, model.description) {
+    case ("fable", "Most capable for the hardest, longest-running tasks"):
+      String(localized: "agentOptions.modelDescription.claudeFable", defaultValue: "Most capable for the hardest, longest-running tasks")
+    case ("opus", "Best for everyday, complex tasks"):
+      String(localized: "agentOptions.modelDescription.claudeOpus", defaultValue: "Best for everyday, complex tasks")
+    case ("sonnet", "Efficient for routine tasks"):
+      String(localized: "agentOptions.modelDescription.claudeSonnet", defaultValue: "Efficient for routine tasks")
+    case ("haiku", "Fastest for quick answers"):
+      String(localized: "agentOptions.modelDescription.claudeHaiku", defaultValue: "Fastest for quick answers")
+    case ("grok-4.7", "xAI's latest frontier model"):
+      String(localized: "agentOptions.modelDescription.grok47", defaultValue: "xAI's latest frontier model")
+    case ("grok-4.6", "xAI's previous frontier model"):
+      String(localized: "agentOptions.modelDescription.grok46", defaultValue: "xAI's previous frontier model")
+    case ("grok-4.5", "An earlier xAI frontier model"):
+      String(localized: "agentOptions.modelDescription.grok45", defaultValue: "An earlier xAI frontier model")
+    default: model.description
+    }
   }
 
   override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {

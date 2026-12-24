@@ -49,7 +49,8 @@ extension LaunchPlaceProviding {
     components.scheme = "orca"
     components.host = "open"
     components.queryItems =
-      [URLQueryItem(name: "host", value: session.host.id.uuidString)]
+      [URLQueryItem(name: "host", value: (session.computer ?? session).host.id.uuidString)]
+      + (session.server.map { [URLQueryItem(name: "server", value: $0.id)] } ?? [])
       + items.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
     return components.url
   }

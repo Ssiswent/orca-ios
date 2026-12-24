@@ -661,6 +661,10 @@ final class SessionViewController: UIViewController, DetailPage {
           chat.onSignInAccount = { [weak self] agent in self?.signInAccount(agent) }
         }
         chat.onOpenChat = { [weak self] sessionId in self?.openChat(sessionId) }
+        chat.place = { [weak self] in
+          let title = self?.tabs.tabs.first { if case .agentSession(sessionId, _) = $0.kind { true } else { false } }?.title
+          return (title ?? "", self.flatMap { $0.openLink($0.session, ["worktree": $0.worktreeId, "session": sessionId]) })
+        }
         chat.onOpenSender = { [weak self] sender, messageIds in self?.openSender(sender, messageIds: messageIds) }
         chat.links.openWeb = { [weak self] in self?.openLink($0, at: $1, $2) }
         chat.onOpenBotPage = { [weak self] botId, page in self?.openBotPage(botId, page) }
@@ -784,6 +788,12 @@ final class SessionViewController: UIViewController, DetailPage {
       terminal.onOpenFile = { [weak self] path in
         guard let self else { return }
         path.open(in: self.session, worktreeId: self.worktreeId, from: self)
+      }
+      terminal.place = { [weak self] in
+        let tab = self?.tabs.tabs.first { $0.terminalHandle == handle }
+        var items = ["worktree": self?.worktreeId ?? ""]
+        if let parent = tab?.parentTabId, let leaf = tab?.leafId { items["pane"] = "\(parent):\(leaf)" }
+        return (tab?.title ?? "", self.flatMap { $0.openLink($0.session, items) })
       }
       terminal.onOpenLink = { [weak self] url, anchor in self?.openLink(url, at: anchor) }
       terminal.onQuickCommands = { [weak self] in self?.openQuickCommands(runsHere: true) }

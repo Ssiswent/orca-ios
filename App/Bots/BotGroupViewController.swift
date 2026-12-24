@@ -158,6 +158,11 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
     view.keyboardLayoutGuide.usesBottomSafeArea = true
     composer.onSend = { [weak self] text, attachments, _ in self?.send(text, attachments: attachments) }
     composer.dictationPlace = { [weak self] in (self?.session, nil) }
+    composer.dictationHome = { [weak self] in
+      guard let self else { return nil }
+      return .init(key: self.draftKey, title: self.group.name, link: self.launchPlace)
+    }
+    composer.onLateDictation = { [draftKey] words in ChatDraftStore.add(words, to: draftKey) }
     composer.onDictationSetup = { [weak self] host in self?.present(VoiceSettingsViewController.sheet(for: host), animated: true) }
     composer.onStop = { [weak self] in self?.stop() }
     composer.modelChip.configuration?.image = nil
@@ -265,6 +270,7 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
 
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
+    composer.resumeDictation()
     if followsTail { scrollToBottom(animated: false) }
     #if DEBUG && targetEnvironment(simulator)
     if previewOpensKeyboard {
@@ -289,7 +295,7 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
 
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
-    composer.endDictation()
+    composer.leaveDictation()
     readers.stop()
     for read in turnReads.values { read.cancel() }
     turnReads = [:]
