@@ -185,7 +185,7 @@ enum ChatNoticeWords {
       }
     let said = String(format: format, machine ?? String(localized: "chat.orcaStop.unnamedServer", defaultValue: "the remote server"))
     // Without a Continue button the sentence says a message does the same.
-    return canContinue ? said : said + " " + String(localized: "chat.orcaStop.canContinue", defaultValue: "You can continue in this conversation.")
+    return canContinue ? said : HostText.join([said, String(localized: "chat.orcaStop.canContinue", defaultValue: "You can continue in this conversation.")])
   }
 
   static func usageLimit(_ window: ChatNotice.UsageLimit.Window?) -> String {

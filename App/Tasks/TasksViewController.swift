@@ -2049,8 +2049,9 @@ final class TasksViewController: UIViewController {
       String.localizedStringWithFormat(
         String(localized: "orcaios.tasks.partialFailure", defaultValue: "%1$@ of %2$lld repositories failed to load."), String(failed), total)
     case .issues(_, let source, let message):
-      String(format: String(localized: "tasks.legacySurface.loadIssuesFailed", defaultValue: "Couldn't load issues from %1$@."), source)
-        + " " + message
+      HostText.join([
+        String(format: String(localized: "tasks.legacySurface.loadIssuesFailed", defaultValue: "Couldn't load issues from %1$@."), source), message,
+      ])
     case .fellBack(let repo):
       String(
         format: String(

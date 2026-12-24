@@ -38,17 +38,22 @@ enum HostText {
       let format = Bundle.main.localizedString(forKey: sentence.key, value: nil, table: nil)
       return String(format: format, arguments: sentence.values.map { $0 as NSString })
     }
-    return said.joined(separator: joiner)
+    return join(said)
+  }
+
+  /// Sentences in a row. Chinese and Japanese ones follow without a space, and some come without their full stop.
+  static func join(_ sentences: [String]) -> String {
+    let language = Bundle.main.preferredLocalizations.first ?? "en"
+    let said = sentences.filter { !$0.isEmpty }
+    guard language.hasPrefix("zh") || language.hasPrefix("ja") else { return said.joined(separator: " ") }
+    return said.dropLast().map { sentence in
+      sentence.last.map { "。！？.!?…：:".contains($0) } == true ? sentence : sentence + "。"
+    }.joined() + (said.last ?? "")
   }
 
   /// Why a chat didn't start; nil when the host gave only its own words.
   static func start(_ refusal: ChatWriteRefusal?, agent: String?) -> String? {
     refusal.map { words($0.startSentences(agent: agent, name: ChatViewController.agentName)) }
-  }
-
-  private static var joiner: String {
-    let language = Bundle.main.preferredLocalizations.first ?? "en"
-    return language.hasPrefix("zh") || language.hasPrefix("ja") ? "" : " "
   }
 
   static func localized(_ text: String) -> String {
@@ -76,6 +81,6 @@ enum HostText {
       said.append(translation == template.key ? String(string[..<end]) : String(format: translation, arguments: values))
       rest = string[end...].drop(while: \.isWhitespace)
     }
-    return said.joined(separator: joiner)
+    return join(said)
   }
 }

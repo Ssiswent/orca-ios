@@ -95,7 +95,7 @@ enum ChatAccountPicker {
 
   private static func fail(_ title: String, _ error: Error) {
     let reason = (error as? RPCError)?.message ?? error.localizedDescription
-    Toast.shared.show(reason.isEmpty ? title : "\(title) \(reason)", kind: .error, lines: 3)
+    Toast.shared.show(HostText.join([title, reason]), kind: .error, lines: 3)
   }
 
   private static func openAntigravity(session: HostSession, sessionId: String, from controller: UIViewController) {

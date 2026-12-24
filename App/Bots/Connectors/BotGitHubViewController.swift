@@ -314,7 +314,7 @@ final class BotGitHubSetupViewController: BotConnectorSetupController {
               ? String(localized: "bots.github.connect.signIn", defaultValue: "Sign in to GitHub")
               : String(localized: "bots.github.setup.retry", defaultValue: "Try again"), enabled: route.online
           ) { [weak self] in self.map { $0.trip.start(.github, switchAccount: $0.signIn) } },
-        ], footer: failure == nil ? where_ + " " + reads : nil, to: &sections)
+        ], footer: failure == nil ? HostText.join([where_, reads]) : nil, to: &sections)
       if let failure { sections.append(errorSection(ConnectorAccountText.failure(failure, .github, session: session))) }
     case .waiting:
       addHandoff(
