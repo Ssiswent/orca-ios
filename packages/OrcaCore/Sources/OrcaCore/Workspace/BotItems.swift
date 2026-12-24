@@ -38,10 +38,13 @@ public struct BotItem: Sendable, Equatable, Identifiable {
   public var madeByBotId: String?
   public var madeByName: String?
   public var question: String?
+  /// The questions of a decision ask, in order; empty when it is plain words.
+  public var decisions: [String] = []
   public var closeNote: String?
   public var waitText: String?
   public var links: [Link]
   public var othersLastEventId: String
+  public var lastEventId: String
   /// Epoch milliseconds.
   public var snoozedUntil: Double?
   public var lastActivityAt: Double
@@ -67,6 +70,7 @@ public struct BotItem: Sendable, Equatable, Identifiable {
     madeByBotId = json["madeBy"]?["botId"]?.stringValue
     madeByName = json["madeBy"]?["name"]?.stringValue
     question = json["question"]?["text"]?.stringValue
+    decisions = (json["question"]?["decisions"]?.arrayValue ?? []).compactMap { $0["question"]?.stringValue }
     closeNote = json["closeNote"]?.stringValue
     waitText = json["wait"]?["text"]?.stringValue
     links = (json["links"]?.arrayValue ?? []).compactMap { link in
@@ -83,6 +87,7 @@ public struct BotItem: Sendable, Equatable, Identifiable {
         prNumber: shownPr?["number"]?.intValue)
     }
     othersLastEventId = json["othersLastEventId"]?.stringValue ?? ""
+    lastEventId = json["lastEventId"]?.stringValue ?? othersLastEventId
     snoozedUntil = json["snoozedUntil"]?.doubleValue
     lastActivityAt = json["lastActivityAt"]?.doubleValue ?? 0
     createdAt = json["createdAt"]?.doubleValue ?? 0
