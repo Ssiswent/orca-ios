@@ -219,6 +219,14 @@ final class SimpleWorkspaceRowView: RowContentView, UIContentView {
     ].compactMap { $0 }.joined(separator: ", ")
   }
 
+  /// The folding line takes the row's whole foot, edge to edge: a finger that lands just off its words would open the
+  /// workspace instead.
+  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    guard let hit = super.hitTest(point, with: event) else { return nil }
+    guard !children.isHidden, point.y >= children.convert(children.bounds, to: self).minY - 6 else { return hit }
+    return children
+  }
+
   /// The line that folds a parent's children, naming how many wait on you.
   private func configureChildren(_ row: SimpleWorkspaceRowConfiguration) -> String? {
     children.isHidden = row.childCount == 0 || row.onToggleChildren == nil
