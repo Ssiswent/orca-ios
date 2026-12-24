@@ -203,6 +203,7 @@ final class ChatViewController: UIViewController {
     view.addSubview(toBottom)
     view.addLayoutGuide(deck)
 
+    toBottomEdge = toBottom.bottomAnchor.constraint(equalTo: view.topAnchor)
     // With the keyboard up on a wide screen there is little room: the queue scrolls in what is left.
     let trayRoom = dock.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor)
     trayRoom.priority = .init(710)
@@ -218,7 +219,7 @@ final class ChatViewController: UIViewController {
       toBottom.centerXAnchor.constraint(equalTo: composer.centerXAnchor),
       toBottom.widthAnchor.constraint(equalToConstant: 44),
       toBottom.heightAnchor.constraint(equalToConstant: 44),
-      toBottom.bottomAnchor.constraint(equalTo: dock.topAnchor, constant: -Spacing.sm),
+      toBottomEdge,
       suggestions.bottomAnchor.constraint(equalTo: deck.bottomAnchor),
       dock.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       quoteBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Spacing.lg),
@@ -377,6 +378,8 @@ final class ChatViewController: UIViewController {
     composer.room = keys >= view.bounds.maxY - view.safeAreaInsets.bottom - 1 ? .infinity : (keys - view.safeAreaInsets.top) * 0.65
   }
 
+  /// The way to the end sits just over whatever is over the composer: a dock that is hidden still has its frame.
+  private var toBottomEdge: NSLayoutConstraint!
   /// The dock on a line of its own over the cards, or on the pills' line.
   private var dockStacked: [NSLayoutConstraint] = []
   private var dockBeside: [NSLayoutConstraint] = []
@@ -413,6 +416,7 @@ final class ChatViewController: UIViewController {
       top = min(
         dock.isHidden ? .infinity : dock.frame.minY, trays.frame.minY, quoteBar.isHidden ? composer.frame.minY : quoteBar.frame.minY)
     }
+    if abs(toBottomEdge.constant - (top - Spacing.sm)) > 0.5 { toBottomEdge.constant = top - Spacing.sm }
     // The list ends at a crease; its controls reach over it only when the keyboard has the lower half.
     let bottom =
       Spacing.sm

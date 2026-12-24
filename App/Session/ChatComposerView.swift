@@ -437,12 +437,32 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     return width < (shape == .card ? room - 40 : room - 4)
   }
 
-  /// On one line of a narrow screen the words have the chip's room too.
-  private var hidesModel: Bool { isCollapsed || shape == .slim && bounds.width < 760 }
+  private var hidesModel: Bool { isCollapsed }
+  /// On one line of a narrow screen the chip names the model alone, and the words have the rest of its room.
+  private var shortensModel: Bool { shape == .slim && bounds.width < 760 }
+  private var modelWords: (title: String?, detail: String?) = (nil, nil)
+  private var modelIsShort = false
+
+  private func titleModel() {
+    let short = shortensModel
+    modelIsShort = short
+    var configuration = modelChip.configuration
+    configuration?.attributedTitle = modelWords.title.map {
+      let size: CGFloat = short ? 14 : 15
+      var text = AttributedString($0, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: size, weight: .medium), .foregroundColor: Palette.textPrimary]))
+      if let detail = modelWords.detail, !short {
+        text += AttributedString(" \(detail)", attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: size), .foregroundColor: Palette.textMuted]))
+      }
+      return text
+    }
+    modelChip.configuration = configuration
+    modelChip.invalidateIntrinsicContentSize()
+  }
 
   /// In or out of the row at once, so the field never slides under its words. A stack view told the same thing twice
   /// during an animation loses count and draws it over the field.
   private func placeModel() {
+    if modelIsShort != shortensModel, !modelChip.isMenuOpen { UIView.performWithoutAnimation { titleModel() } }
     let hidden = hidesModel || modelChip.menu == nil
     guard modelChip.isHidden != hidden else { return }
     UIView.performWithoutAnimation {
@@ -550,14 +570,9 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       modelChip.whenClosed = { [weak self] in self?.setModel(title: title, detail: detail, fullAccess: fullAccess, waits: waits, menu: menu) }
       return
     }
+    modelWords = (title, detail)
+    titleModel()
     var configuration = modelChip.configuration
-    configuration?.attributedTitle = title.map {
-      var text = AttributedString($0, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 15, weight: .medium), .foregroundColor: Palette.textPrimary]))
-      if let detail {
-        text += AttributedString(" \(detail)", attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 15), .foregroundColor: Palette.textMuted]))
-      }
-      return text
-    }
     configuration?.image = waits
       ? Lucide.clock.image(size: 15, strokeWidth: 2).withTintColor(Palette.textMuted, renderingMode: .alwaysOriginal) : fullAccess
       ? Lucide.shieldAlert.image(size: 15, strokeWidth: 2).withTintColor(Palette.statusAmber, renderingMode: .alwaysOriginal) : nil

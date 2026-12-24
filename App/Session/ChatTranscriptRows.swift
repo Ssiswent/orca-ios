@@ -988,6 +988,8 @@ final class UserMessageView: UIView {
     files.axis = .vertical
     files.alignment = .leading
     files.spacing = Spacing.xs
+    // Empty until a message names some: shown, it would take a gap's height from the words.
+    files.isHidden = true
     let column = UIStackView(arrangedSubviews: [quoted, text, files, images])
     column.axis = .vertical
     column.alignment = .leading
