@@ -451,7 +451,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   /// The model chip's label and menu, from the session's options.
   /// "Opus 5.5 Med": the model in the primary colour, its effort muted, as the official chip.
   /// A shield marks a chat that asks for no approvals.
-  func setModel(title: String?, detail: String? = nil, fullAccess: Bool = false, menu: UIMenu?) {
+  func setModel(title: String?, detail: String? = nil, fullAccess: Bool = false, waits: Bool = false, menu: UIMenu?) {
     modelChip.isHidden = title == nil || isCollapsed
     var configuration = modelChip.configuration
     configuration?.attributedTitle = title.map {
@@ -461,7 +461,8 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       }
       return text
     }
-    configuration?.image = fullAccess
+    configuration?.image = waits
+      ? Lucide.clock.image(size: 15, strokeWidth: 2).withTintColor(Palette.textMuted, renderingMode: .alwaysOriginal) : fullAccess
       ? Lucide.shieldAlert.image(size: 15, strokeWidth: 2).withTintColor(Palette.statusAmber, renderingMode: .alwaysOriginal) : nil
     modelChip.configuration = configuration
     modelChip.accessibilityLabel = title.map { name in

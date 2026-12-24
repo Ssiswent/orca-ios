@@ -75,6 +75,11 @@ public final class ChatSessionModel {
   public private(set) var phase: Phase = .loading
   public private(set) var isLoadingOlder = false
   public internal(set) var options: ChatOptions?
+  /// Picks the host hasn't answered for: on their way, or held until the computer is reachable again.
+  public internal(set) var pickedOptions: [String: String] = [:]
+  /// A held pick the chat refused once it was sent.
+  public internal(set) var refusedPick: RefusedPick?
+  var sendingPicks = false
   public private(set) var commands: [ChatCommand] = []
   /// The session said what it offers; before that, its folders say.
   private(set) var reportsCommands = false
@@ -442,6 +447,14 @@ public final class ChatSessionModel {
 
   /// Switches model, effort, fast mode or plan mode. Returns the refusal message when the host declines.
   public func setOption(_ key: String, _ value: String) async -> String? {
+    pickedOptions[key] = value
+    guard isReachable else { return nil }
+    let refusal = await sendOption(key, value)
+    if pickedOptions[key] == value { pickedOptions[key] = nil }
+    return refusal
+  }
+
+  func sendOption(_ key: String, _ value: String) async -> String? {
     let mutation = AgentSessionMutation(
       method: "agentSession.setOption", sessionId: sessionId,
       fields: ["key": .string(key), "value": .string(value)], expectedRuntimeFence: transcript.fence)
@@ -626,6 +639,7 @@ public final class ChatSessionModel {
     // A snapshot follows a reconnect: what it doesn't name, the host never took.
     if type == "snapshot" {
       resendUnconfirmed(reconnected: true)
+      sendHeldPicks()
       sendOffline()
     }
   }

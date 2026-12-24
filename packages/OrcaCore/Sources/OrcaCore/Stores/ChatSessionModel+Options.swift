@@ -4,10 +4,49 @@ import Foundation
 extension ChatSessionModel {
   /// Nil for an agent without a choice, or before the host has said.
   public var permissions: ChatPermissions? {
-    ChatPermissions(
-      agent: agent, options: options, status: host?.chatStatuses[sessionId], fence: transcript.fence,
+    var status = host?.chatStatuses[sessionId]
+    if let picked = pickedOptions["permissionMode"], status?.permissionMode != nil { status?.permissionMode = picked }
+    return ChatPermissions(
+      agent: agent, options: shownOptions, status: status, fence: transcript.fence,
       hostHasModes: capabilities.contains(HostCapability.permissionModes))
   }
+
+  public struct RefusedPick: Sendable, Equatable {
+    public var key: String
+    public var picked: String
+  }
+
+  /// The options with what was picked laid over them, the model before what depends on it.
+  public var shownOptions: ChatOptions? {
+    guard var shown = options, !pickedOptions.isEmpty else { return options }
+    for (key, value) in pickedOptions.sorted(by: { ($0.key == "model" ? 0 : 1, $0.key) < ($1.key == "model" ? 0 : 1, $1.key) }) {
+      shown = shown.setting(key, to: value)
+    }
+    return shown
+  }
+
+  /// What was picked waits for the computer.
+  public var holdsPicks: Bool { !pickedOptions.isEmpty && !isReachable }
+
+  /// Picks made while the computer was away, before the messages written after them.
+  func sendHeldPicks() {
+    guard !pickedOptions.isEmpty, !sendingPicks, isReachable else { return }
+    sendingPicks = true
+    let held = pickedOptions.sorted { ($0.key == "model" ? 0 : 1, $0.key) < ($1.key == "model" ? 0 : 1, $1.key) }
+    Task {
+      for (key, value) in held where pickedOptions[key] == value {
+        let refusal = await sendOption(key, value)
+        // Losing the connection again is no answer.
+        guard isReachable else { break }
+        if pickedOptions[key] == value { pickedOptions[key] = nil }
+        if refusal != nil { refusedPick = RefusedPick(key: key, picked: value) }
+      }
+      sendingPicks = false
+      sendOffline()
+    }
+  }
+
+  public func clearRefusedPick() { refusedPick = nil }
 
   public var offersPermissions: Bool { capabilities.contains(HostCapability.permissionModes) }
 

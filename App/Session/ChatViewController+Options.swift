@@ -122,7 +122,8 @@ extension ChatViewController {
     guard models.count >= 11 else { return nil }
     let title = String(localized: "chat.sessionOptionPickers.searchModels", defaultValue: "Search models")
     return UIAction(title: title, image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
-      let sheet = ChatModelSearchController.sheet(models: models, current: options.currentModel?.id) { set("model", $0) }
+      let sheet = ChatModelSearchController.sheet(
+        groups: ChatModelGroups(models, agent: self?.model.pendingSwitch?.agent ?? self?.model.agent, selected: options.currentModel?.id), current: options.currentModel?.id) { set("model", $0) }
       self?.present(sheet, animated: true)
     }
   }

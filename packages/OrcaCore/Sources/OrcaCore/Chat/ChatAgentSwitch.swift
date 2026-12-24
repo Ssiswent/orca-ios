@@ -216,6 +216,17 @@ extension ChatOptions {
     return options
   }
 
+  /// These choices with one picked and not yet answered for.
+  public func setting(_ key: String, to value: String) -> ChatOptions {
+    if key == "model" || key == "effort" || key == "serviceTier" || key == "fastMode" {
+      return applying(ChatTargetSelection(agent: "", options: [key: value]))
+    }
+    var options = self
+    if key == "interactionMode" { options.interactionMode = value }
+    if key == "permissionMode" { options.permissionMode = value }
+    return options
+  }
+
   /// `target` with one option changed. A new model drops the picks it doesn't have.
   public func changing(_ key: String, to value: String, in target: ChatTargetSelection) -> ChatTargetSelection {
     var target = target

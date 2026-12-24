@@ -255,7 +255,7 @@ extension ChatSessionModel {
 
   /// Sends what waited, in order. A held one keeps those behind it waiting.
   func sendOffline() {
-    guard !flushingOffline, isReachable, phase == .ready else { return }
+    guard !flushingOffline, !sendingPicks, isReachable, phase == .ready else { return }
     flushingOffline = true
     Task {
       defer { flushingOffline = false }

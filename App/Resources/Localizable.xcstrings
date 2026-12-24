@@ -90251,6 +90251,12 @@
             "state": "translated",
             "value": "正在应用…"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在套用…"
+          }
         }
       }
     },
@@ -90313,6 +90319,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 在此聊天中不可用，已保留 %2$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此聊天無法使用 %1$@。已保留 %2$@。"
           }
         }
       }
@@ -90399,6 +90411,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "聊天连接后生效"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聊天連線後套用"
           }
         }
       }
@@ -90577,6 +90595,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "較少模型"
+          }
+        }
+      }
+    },
+    "chat.sessionOptionRows.legacyTag": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legacy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旧版"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "舊版"
           }
         }
       }

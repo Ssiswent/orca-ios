@@ -477,6 +477,7 @@ final class ChatViewController: UIViewController {
   static func agentName(_ agent: String) -> String { NewWorkspaceViewController.agentNames[agent] ?? agent }
 
   private func updateModelChip() {
+    sayRefusedPick()
     if let agent = model.agent, agent != lastAgent {
       // The chat runs another agent now: its models and levels are different.
       if lastAgent != nil { Task { await model.loadOptions() } }
@@ -494,7 +495,7 @@ final class ChatViewController: UIViewController {
         })
       return
     }
-    guard let options = model.options else {
+    guard let options = model.shownOptions else {
       let agent = model.canSwitchAgent ? model.agent : nil
       composer.setModel(title: agent.map(Self.agentName), menu: agent == nil ? nil : optionsMenu(nil) { _, _ in })
       return
@@ -502,7 +503,7 @@ final class ChatViewController: UIViewController {
     // "Opus 5.5 Med": the model's label, then the effort's.
     composer.setModel(
       title: options.currentModel?.label ?? (model.canSwitchAgent ? model.agent.map(Self.agentName) : nil),
-      detail: Self.chipEffort(options), fullAccess: model.permissions?.isFullAccess == true,
+      detail: Self.chipEffort(options), fullAccess: model.permissions?.isFullAccess == true, waits: model.holdsPicks,
       menu: optionsMenu(options) { [weak self] key, value in self?.setOption(key, value) })
   }
 
@@ -590,10 +591,9 @@ final class ChatViewController: UIViewController {
          _ in set("model", choice.id)
       }
     }
-    let common = Self.commonModels(all, current: current?.id)
-    var restSeen = Set(common.map(\.label))
-    let rest = all.filter { model in !common.contains { $0.id == model.id } && restSeen.insert(model.label).inserted }
-    var modelItems: [UIMenuElement] = common.map(action)
+    let groups = ChatModelGroups(options.models, agent: model.pendingSwitch?.agent ?? model.agent, selected: current?.id)
+    let rest = groups.legacy
+    var modelItems: [UIMenuElement] = groups.current.map(action)
     if let search = modelSearch(options, set: set) { modelItems.insert(UIMenu(options: .displayInline, children: [search]), at: 0) }
     if !rest.isEmpty {
       modelItems.append(
@@ -660,34 +660,43 @@ final class ChatViewController: UIViewController {
         ) { _ in set("interactionMode", planning ? "default" : "plan") })
     }
     if !toggles.isEmpty { children.append(UIMenu(options: .displayInline, children: toggles)) }
-    return UIMenu(title: title, children: children)
+    let menu = UIMenu(title: title, children: children)
+    if model.pendingSwitch == nil {
+      menu.subtitle =
+        !model.isReachable
+        ? String(localized: "chat.sessionOptionPickers.onAttach", defaultValue: "Applies when the chat attaches")
+        : model.pickedOptions.isEmpty ? nil : String(localized: "chat.sessionOptionPickers.applying", defaultValue: "Applying…")
+    }
+    return menu
   }
 
-  /// The newest model of each family ("Opus 5.5" over "Opus 4.8"), the default, and the one in use, in the
-  /// host's order. A label without a version stays in the list.
-  private static func commonModels(_ models: [ChatOptions.Model], current: String?) -> [ChatOptions.Model] {
-    func parts(_ label: String) -> (family: String, version: [Int])? {
-      let words = label.split(separator: " ")
-      guard let family = words.first, words.count > 1,
-        let version = words.dropFirst().first.map({ $0.split(separator: ".").compactMap { Int($0) } }), !version.isEmpty
-      else { return nil }
-      return (family.lowercased(), version)
+  /// "Opus isn't available in this chat. Kept Sonnet.", for a pick held until the computer was back.
+  private func sayRefusedPick() {
+    guard let refused = model.refusedPick, let options = model.options else { return }
+    model.clearRefusedPick()
+    func name(_ value: String?) -> String {
+      let label: String? =
+        switch refused.key {
+        case "model": options.models.first { $0.id == value }?.label
+        case "effort": options.currentModel?.efforts.first { $0.id == value }.map(Self.effortLabel)
+        case "permissionMode": value.map { Self.permissionName($0, agent: model.agent ?? "") }
+        default: nil
+        }
+      return label ?? value ?? ""
     }
-    var newest: [String: [Int]] = [:]
-    for model in models {
-      guard let (family, version) = parts(model.label) else { continue }
-      if newest[family].map({ version.lexicographicallyPrecedes($0) == false }) ?? true { newest[family] = version }
-    }
-    let picked = models.filter { model in
-      if model.id == current || model.isDefault { return true }
-      guard let (family, version) = parts(model.label) else { return true }
-      return newest[family] == version
-    }
-    // The host can list one model under two ids (an alias and the version it points at); one row each,
-    // the one in use where it is one of them.
-    var seen = Set<String>()
-    return picked.sorted { a, _ in a.id == current }.filter { seen.insert($0.label).inserted }
-      .sorted { a, b in (picked.firstIndex { $0.id == a.id } ?? 0) < (picked.firstIndex { $0.id == b.id } ?? 0) }
+    let kept: String? =
+      switch refused.key {
+      case "model": options.currentModel?.id
+      case "effort": options.effort
+      case "permissionMode": options.permissionMode
+      case "serviceTier": options.serviceTier
+      case "fastMode": options.fastMode.map { $0 ? "true" : "false" }
+      default: options.interactionMode
+      }
+    say(
+      String(
+        localized: "chat.sessionOptionPickers.heldPickRefused",
+        defaultValue: "\(name(refused.picked)) isn't available in this chat. Kept \(name(kept))."))
   }
 
   /// An effort as the official picker names it, by its id.
