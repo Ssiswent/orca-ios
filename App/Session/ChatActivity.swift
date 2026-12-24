@@ -393,6 +393,7 @@ final class ThoughtTextView: UIView {
   var onHeightChange: (() -> Void)?
   var onOpenURL: ((URL) -> Void)? { didSet { body.onOpenURL = onOpenURL } }
   var onOpenPath: ((String) -> Void)? { didSet { body.onOpenPath = onOpenPath } }
+  var links: ChatFileLinks? { didSet { body.links = links } }
 
   private let body = ChatAnswerMarkdownView()
   private let scroll = UIScrollView()

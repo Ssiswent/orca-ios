@@ -203,7 +203,7 @@ extension HostAPI {
   /// A stored attachment in `agentSessionAttachment.readTextChunk` ranges (any stored file, despite the
   /// name), every range pinned to the first one's snapshot; nil past 10 MiB
   /// (agent-session-attachment-paged-read.ts).
-  func readStoredAttachmentInRanges(_ path: String, maxBytes: Int = 10 * 1024 * 1024) async throws -> Data? {
+  public func readStoredAttachmentInRanges(_ path: String, maxBytes: Int = 10 * 1024 * 1024) async throws -> Data? {
     // A multiple of 3 under the 256 KiB range cap, so the base64 pieces join without padding.
     let chunk = (256 * 1024) / 3 * 3
     let probe = try await connection.request(

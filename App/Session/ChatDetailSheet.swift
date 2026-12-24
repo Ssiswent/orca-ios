@@ -28,6 +28,7 @@ final class ChatDetailSheet: UIViewController {
 
   struct Links {
     var openFile: ((String) -> Void)?
+    var files: ChatFileLinks?
     var openURL: ((URL) -> Void)?
     /// A link part's id, or nil for the filled button.
     var follow: ((String?) -> Void)?
@@ -136,6 +137,7 @@ final class ChatDetailSheet: UIViewController {
       return view
     case .prose(let text):
       let prose = ChatAnswerMarkdownView()
+      prose.links = links.files
       prose.onOpenURL = { [weak self] url in self?.leave { $0.openURL?(url) } }
       prose.onOpenPath = { [weak self] path in self?.leave { $0.openFile?(path) } }
       let holder = ProseHolder(prose)

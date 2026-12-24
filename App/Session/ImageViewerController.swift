@@ -166,6 +166,7 @@ final class ImageViewerController: UIViewController, UIPageViewControllerDataSou
       ) { _ in
         UIPasteboard.general.image = image
         UINotificationFeedbackGenerator().notificationOccurred(.success)
+        Toast.shared.show(String(localized: "chat.nativeChatImageViewer.imageCopied", defaultValue: "Image copied"))
       },
       UIAction(
         title: String(localized: "chat.nativeChatImageViewer.saveImage", defaultValue: "Save image"),
@@ -194,6 +195,7 @@ final class ImageViewerController: UIViewController, UIPageViewControllerDataSou
         Task { @MainActor [weak self] in
           if ok {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
+            Toast.shared.show(String(localized: "chat.nativeChatImageViewer.imageSaved", defaultValue: "Image saved"))
           } else {
             self?.alert(String(localized: "chat.nativeChatImageViewer.saveFailed", defaultValue: "Couldn't save image"))
           }

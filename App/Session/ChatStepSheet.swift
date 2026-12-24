@@ -26,6 +26,7 @@ import UIKit
 final class ToolStepController: UIViewController {
   struct Links {
     var openFile: ((String) -> Void)?
+    var files: ChatFileLinks?
     var openURL: ((URL) -> Void)?
   }
 
@@ -249,6 +250,7 @@ final class ToolStepController: UIViewController {
 
   private func prose(_ text: String, id: String) {
     let view = ChatAnswerMarkdownView()
+    view.links = links.files
     view.onOpenURL = { [weak self] url in self?.leave { $0.openURL?(url) } }
     view.onOpenPath = { [weak self] path in self?.leave { $0.openFile?(path) } }
     let holder = ProseHolder(view)

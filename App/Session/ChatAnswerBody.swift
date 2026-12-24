@@ -6,6 +6,7 @@ import UIKit
 final class AnswerServices {
   var images: ChatImageLoader?
   var visuals: ChatVisualLoader?
+  var links: ChatFileLinks?
   /// Opens a picture by its source, among all the chat's.
   var openImage: ((String) -> Void)?
   var present: ((UIViewController) -> Void)?
@@ -88,6 +89,7 @@ final class AnswerBodyView: UIView {
       let last = index == segments.count - 1
       block.view.measures = measures
       block.view.reveals = reveals && last
+      block.view.links = services?.links
       if width > 0 { block.view.setWidth(width) }
       block.view.show(text, streaming: streaming && last, identity: key, scale: scale)
       return true

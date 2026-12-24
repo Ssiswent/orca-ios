@@ -590,6 +590,7 @@ final class SessionViewController: UIViewController, DetailPage {
         let chat = ChatViewController(model: model)
         chat.worktreeId = worktreeId
         chat.rootPath = worktree?.path
+        chat.fileLinks = ChatFileLinks(api: session.api, worktreeId: worktreeId, root: worktree?.path, repoId: worktree?.repoId)
         chat.imageLoader = ChatImageLoader(api: session.api, worktreeId: worktreeId)
         chat.isBotChat = bot != nil
         chat.botId = bot?.id
@@ -671,7 +672,9 @@ final class SessionViewController: UIViewController, DetailPage {
       if let terminalChat {
         let chat = ChatViewController(model: ChatSessionModel(api: session.api, terminal: terminalChat), terminalGround: ground)
         chat.readOnly = true
-        chat.rootPath = session.worktree(id: worktreeId)?.path
+        let worktree = session.worktree(id: worktreeId)
+        chat.rootPath = worktree?.path
+        chat.fileLinks = ChatFileLinks(api: session.api, worktreeId: worktreeId, root: worktree?.path, repoId: worktree?.repoId)
         chat.imageLoader = ChatImageLoader(api: session.api, worktreeId: worktreeId)
         chat.onOpenPath = { [weak self] in self?.openPath($0) }
         chat.onActivity = { [weak self] _, _ in self?.setNeedsUpdateProperties() }
@@ -838,9 +841,16 @@ final class SessionViewController: UIViewController, DetailPage {
 
   /// A path from a chat, resolved by the desktop as the official file tap does: relative, absolute or `~/…`,
   /// in this workspace, a sibling one, or anywhere the desktop grants a read.
-  private func openPath(_ path: String) {
+  private func openPath(_ written: String) {
     // One lookup at a time: taps while it runs (or a tap reaching here twice) are dropped.
     guard !resolvingPath else { return }
+    if ChatAttachmentReferences.isStored(written) {
+      navigationController?.pushViewController(ChatAttachmentViewController(api: session.api, path: written), animated: true)
+      return
+    }
+    // The line it names stays with the file it opens.
+    let reference = ChatPathReference(written)
+    let path = reference.path
     resolvingPath = true
     UIImpactFeedbackGenerator(style: .light).impactOccurred()
     let api = session.api

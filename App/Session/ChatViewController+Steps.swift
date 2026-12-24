@@ -14,7 +14,7 @@ extension ChatViewController {
 
   private var stepLinks: ToolStepController.Links {
     .init(
-      openFile: onOpenPath.map { open in { path in open(path) } },
+      openFile: onOpenPath.map { open in { path in open(path) } }, files: fileLinks,
       openURL: { [weak self] url in self?.open(url) })
   }
 

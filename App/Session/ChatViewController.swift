@@ -57,6 +57,8 @@ final class ChatViewController: UIViewController {
   private var allChanges: Set<String> = []
   /// The workspace's folder on its computer: an edit may spell a file whole or from there.
   var rootPath: String?
+  /// Which paths in the chat's words are files; without it a path is a link by its looks.
+  var fileLinks: ChatFileLinks?
   /// Long messages of the person's shown in full.
   private var openUserMessages: Set<String> = []
   private var lastWorking: Bool?
@@ -250,6 +252,9 @@ final class ChatViewController: UIViewController {
       emptyState.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
       emptyState.bottomAnchor.constraint(equalTo: readOnly && !model.isTerminalChat ? view.safeAreaLayoutGuide.bottomAnchor : composer.topAnchor),
     ])
+    let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
+    pinch.delaysTouchesBegan = false
+    collection.addGestureRecognizer(pinch)
     model.start()
     if !model.isTerminalChat { Task { await model.loadOptions() } }
     if readOnly {
@@ -262,6 +267,21 @@ final class ChatViewController: UIViewController {
       }
       dock.isHidden = true
       quoteBar.isHidden = true
+    }
+  }
+
+  private var pinchedFrom = ChatTextSettings.defaultSize
+
+  /// Two fingers step the chat's text size a point at a time, in every chat (mobile-native-chat-pinch-zoom.tsx).
+  @objc private func pinched(_ pinch: UIPinchGestureRecognizer) {
+    switch pinch.state {
+    case .began: pinchedFrom = ChatTextSettings.current.size
+    case .changed:
+      let size = min(ChatTextSettings.maxSize, max(ChatTextSettings.minSize, Int((CGFloat(pinchedFrom) * pinch.scale).rounded())))
+      guard size != ChatTextSettings.current.size else { return }
+      UISelectionFeedbackGenerator().selectionChanged()
+      ChatTextSettings.current.size = size
+    default: break
     }
   }
 
@@ -295,7 +315,10 @@ final class ChatViewController: UIViewController {
   override func updateProperties() {
     super.updateProperties()
     let connected = model.host.map { $0.connectionState == .connected } ?? true
-    if connected, !wasConnected { imageLoader?.retryFailed() }
+    if connected, !wasConnected {
+      imageLoader?.retryFailed()
+      fileLinks?.recheck()
+    }
     wasConnected = connected
     projection = ChatProjection(
       rows: model.rows, expanded: expanded, openThoughts: openThoughts, openRuns: openRuns, transcript: model.transcript,
@@ -349,6 +372,7 @@ final class ChatViewController: UIViewController {
       buzzPending = true
       DispatchQueue.main.async { [weak self] in self?.buzzIfDone() }
     }
+    if lastWorking == true, !model.isWorking { fileLinks?.recheck() }
     lastWorking = model.isWorking
     updateLiveClock()
     if !readOnly {
@@ -1138,6 +1162,7 @@ final class ChatViewController: UIViewController {
   private lazy var answerServices: AnswerServices = {
     let services = AnswerServices()
     services.images = imageLoader
+    services.links = fileLinks
     if case let sessionId = model.sessionId, !model.isTerminalChat, !sessionId.isEmpty {
       services.visuals = ChatVisualLoader(api: model.api, sessionId: sessionId)
     }
@@ -1402,10 +1427,11 @@ final class ChatViewController: UIViewController {
           // Measuring needs the thumbnails' room, not the pictures: nothing is read from the host for it.
           let images = measuring ? Self.blankImages(message.imagePaths.count) : self.imageSources(message.imagePaths)
           view.show(
-            text: message.text, images: images, at: item.observedAt, sending: false, marks: self.marks(item, message),
+            text: message.text, images: images, drawn: message.imagePaths, at: item.observedAt, sending: false, marks: self.marks(item, message),
             width: self.collection.bounds.width, open: self.openUserMessages.contains(id), whole: self.model.wholeState(id))
           view.onFold = { [weak self] in self?.toggleFold(id) }
           view.onOpenURL = { [weak self] url in self?.open(url) }
+          view.onOpenFile = { [weak self] path in self?.onOpenPath?(path) }
           view.moreActions = { [weak self] in self?.userActions(item, message) ?? [] }
           view.onOpenImage = { [weak self] index in
             guard message.imagePaths.indices.contains(index) else { return }
@@ -1416,7 +1442,8 @@ final class ChatViewController: UIViewController {
         if let send = self.projection.pending[id] {
           let stuck = Self.isStuck(send)
           view.show(
-            text: send.text, images: Self.localImages(send.attachments), at: nil, sending: true,
+            text: send.text, images: Self.localImages(send.attachments),
+            files: send.attachments.filter { $0.kind == .file }.map(\.name), at: nil, sending: true,
             notice: stuck ? String(localized: "session.structuredSendDelivery.messageNotSent", defaultValue: "Message not sent") : nil,
             width: self.collection.bounds.width, open: self.openUserMessages.contains(id))
           view.onFold = { [weak self] in self?.toggleFold(id) }
@@ -1504,6 +1531,7 @@ final class ChatViewController: UIViewController {
       view.onHeightChange = { [weak self] in self?.rowGrew() }
       view.onOpenURL = { [weak self] in self?.open($0) }
       view.onOpenPath = { [weak self] in self?.onOpenPath?($0) }
+      view.links = self.fileLinks
       view.show(message.text, id: id, streaming: message.isStreaming, measuring: measuring, width: self.collection.bounds.width)
     }
     let files = registration(ChangedFilesView.init) { [weak self] view, line, _ in

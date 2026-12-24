@@ -853,6 +853,8 @@ final class UserMessageView: UIView {
   private let text = TextLabel(size: ChatProse.bodySize, lines: 0)
   private let quoted = ChatQuoteBlock()
   private let images = ChatImageStack()
+  private let files = UIStackView()
+  private var shownFiles: [String] = []
   private let sender = UIButton(configuration: .plain())
   private let fold = UIButton(configuration: .plain())
   private let goalMark = UIStackView()
@@ -868,6 +870,8 @@ final class UserMessageView: UIView {
   }
   var onFold: (() -> Void)?
   var onOpenURL: ((URL) -> Void)?
+  /// An attached file's path.
+  var onOpenFile: ((String) -> Void)?
   /// What the menu offers besides copying: between Copy and Select text.
   var moreActions: (() -> [UIMenuElement])?
 
@@ -877,7 +881,10 @@ final class UserMessageView: UIView {
     bubble.backgroundColor = Palette.chatUserSurface
     bubble.layer.cornerRadius = Radius.surface
     bubble.layer.borderWidth = 1
-    let column = UIStackView(arrangedSubviews: [quoted, text, images])
+    files.axis = .vertical
+    files.alignment = .leading
+    files.spacing = Spacing.xs
+    let column = UIStackView(arrangedSubviews: [quoted, text, files, images])
     column.axis = .vertical
     column.alignment = .leading
     column.spacing = Spacing.sm
@@ -940,9 +947,10 @@ final class UserMessageView: UIView {
     return height > line * (CGFloat(foldedLines) + 0.5)
   }
 
-  /// `width` lets a long message fold; without it the whole message shows.
+  /// `width` lets a long message fold; without it the whole message shows. `files` names attachments still on this
+  /// phone; `drawn` are the paths its pictures already show.
   func show(
-    text value: String, images sources: [ImageViewerController.Source] = [], at time: Double?, sending: Bool,
+    text value: String, images sources: [ImageViewerController.Source] = [], files names: [String] = [], drawn: [String] = [], at time: Double?, sending: Bool,
     notice problem: String? = nil, sendingStatus: String? = nil, scale: CGFloat = 1, marks: Marks = Marks(), width: CGFloat? = nil,
     open: Bool = false, whole: ChatSessionModel.WholeState? = nil
   ) {
@@ -962,10 +970,13 @@ final class UserMessageView: UIView {
     // A quote it opens with draws as its own block over the words.
     let parts = ChatQuote.split(value)
     quoted.show(parts.quote)
+    let attached = ChatAttachmentReferences(parts.body)
+    let body = attached.text
+    show(files: names.isEmpty ? attached.paths.filter { !drawn.contains($0) } : names, opens: names.isEmpty)
     let base = ChatProse.bodyAttributes(color: Palette.chatForegroundStrong, scale: scale)
-    text.styledText = ChatMarkdown.linkingPaths(ChatMarkdown.inline(parts.body, color: Palette.chatForegroundStrong, base: base))
-    text.isHidden = parts.body.isEmpty
-    let long = width.map { Self.folds(parts.body, width: $0, scale: scale) } ?? false
+    text.styledText = ChatMarkdown.linkingPaths(ChatMarkdown.inline(body, color: Palette.chatForegroundStrong, base: base))
+    text.isHidden = body.isEmpty
+    let long = width.map { Self.folds(body, width: $0, scale: scale) } ?? false
     text.numberOfLines = long && !open ? Self.foldedLines : 0
     fold.isHidden = !long && whole != .available && whole != .loading && whole != .failed
     fold.isEnabled = whole != .loading
@@ -978,6 +989,30 @@ final class UserMessageView: UIView {
     images.show(sources)
     // One that didn't go keeps its full colour: it is waiting on the person, not on the host.
     bubble.alpha = sending && problem == nil ? 0.6 : 1
+  }
+
+  /// The files it attaches, by name; one still uploading has nothing to open yet.
+  private func show(files paths: [String], opens: Bool) {
+    guard paths != shownFiles else { return }
+    shownFiles = paths
+    files.isHidden = paths.isEmpty
+    files.arrangedSubviews.forEach { $0.removeFromSuperview() }
+    for path in paths {
+      var configuration = UIButton.Configuration.plain()
+      configuration.contentInsets = .init(top: 4, leading: 0, bottom: 4, trailing: 0)
+      configuration.image = Lucide.fileText.image(size: 15, strokeWidth: 2)
+      configuration.imagePadding = 6
+      configuration.baseForegroundColor = Palette.textSecondary
+      configuration.titleLineBreakMode = .byTruncatingMiddle
+      let name =
+        ChatAttachmentReferences.name(path)
+        ?? String(localized: "chat.textAttachmentPreview.pastedText", defaultValue: "Pasted text")
+      configuration.attributedTitle = AttributedString(
+        name, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 14, weight: .medium)]))
+      let button = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in self?.onOpenFile?(path) })
+      button.isUserInteractionEnabled = opens
+      files.addArrangedSubview(button)
+    }
   }
 
   override func traitCollectionDidChange(_ previous: UITraitCollection?) {
