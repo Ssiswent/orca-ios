@@ -97,7 +97,8 @@ final class ChatPromptCard: ChatTrayCard {
     let header = UIStackView(arrangedSubviews: [icon, names, place, fold])
     header.alignment = .center
     header.spacing = Spacing.sm
-    names.setContentHuggingPriority(.defaultLow, for: .horizontal)
+    // On a wide card the spare room goes to the words, or the arrow is stretched and drifts off the edge.
+    for view in [place, fold] { view.setContentHuggingPriority(.required, for: .horizontal) }
     names.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     header.heightAnchor.constraint(greaterThanOrEqualToConstant: 36).isActive = true
 
