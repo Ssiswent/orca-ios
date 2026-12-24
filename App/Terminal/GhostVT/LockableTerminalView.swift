@@ -79,6 +79,7 @@ final class LockableTerminalView: TerminalView {
     var terminalColumns: (@MainActor () -> Int?)?
 
     var onFind: (@MainActor (String?) -> Void)?
+    var onOpenLink: (@MainActor (URL) -> Void)?
 
     /// What the terminal offers UIKit as its keyboard while locked. An empty
     /// view keeps first-responder status — and with it the hardware key
@@ -548,8 +549,8 @@ final class LockableTerminalView: TerminalView {
                     title: String(localized: "Open Link"),
                     image: UIImage(systemName: "safari"),
                     identifier: UIAction.Identifier("ighostvt.openLink"),
-                ) { _ in
-                    UIApplication.shared.open(url)
+                ) { [weak self] _ in
+                    self?.onOpenLink?(url)
                 })
             }
             let selection = context.selectedText

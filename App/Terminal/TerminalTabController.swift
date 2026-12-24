@@ -57,6 +57,9 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
   /// The desktop's palette for this terminal, so its background also paints the area around the grid.
   private let colors: [String: String]?
 
+  /// Where a web link tapped in the output opens.
+  var onOpenLink: ((URL) -> Void)?
+
   init(api: HostAPI, handle: String, sendsQueryReplies: Bool, colors: [String: String]? = nil) {
     self.colors = colors
     self.api = api
@@ -88,6 +91,7 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     terminal.uploadDroppedFiles = { [weak self] files in await self?.upload(files) ?? files.map { _ in nil } }
     terminal.awaitConnection = { [weak self] in self?.model?.phase == .live }
     terminal.terminalColumns = { [weak self] in self?.hostGrid?.cols }
+    terminal.onOpenLink = { [weak self] in self?.openLink($0) }
     terminal.onFind = { [weak self] needle in self?.search.present(needle: needle) }
     search.view = terminal
     search.isAvailable = { [weak self] in self?.model?.phase == .live }
@@ -422,8 +426,12 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     guard let link = URL(string: url), ["http", "https"].contains(link.scheme?.lowercased() ?? "") else {
       return false
     }
-    UIApplication.shared.open(link)
+    openLink(link)
     return true
+  }
+
+  private func openLink(_ link: URL) {
+    if let onOpenLink { onOpenLink(link) } else { UIApplication.shared.open(link) }
   }
 
   func terminalDidRequestClipboardConfirmation(_ request: TerminalClipboardConfirmationRequest) {

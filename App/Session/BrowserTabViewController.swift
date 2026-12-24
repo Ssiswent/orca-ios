@@ -2,34 +2,25 @@ import OrcaCore
 import UIKit
 
 /// A desktop browser tab (browser/MobileBrowserPane.tsx): the page streams from the desktop as JPEG frames
-/// (`browser.screencast`), and taps, drags and typing go back as page commands. Above it, back, forward,
-/// reload, the address and the web/mobile view switch; under it, click modifiers, keys and a line to type.
-final class BrowserTabViewController: UIViewController, WorkspaceContent, UITextFieldDelegate, UIGestureRecognizerDelegate {
-  private enum Modifier: String, CaseIterable {
-    case cmd, ctrl, alt, shift
-    var label: String { rawValue == "cmd" ? "Cmd" : rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
-  }
-
+/// (`browser.screencast`), and taps, drags and typing go back as page commands. Its controls sit in a bar under it.
+final class BrowserTabViewController: UIViewController, WorkspaceContent, UIGestureRecognizerDelegate {
   private let api: HostAPI
   private let worktreeId: String
-  private let streamingSupported: Bool?
-  /// The host takes a certificate warning's Proceed from a phone.
-  private let certificateTrustSupported: Bool
+  /// Nil until the host has said what it can do.
+  private var capabilities: Set<String>?
   private var page: BrowserTabState
+  /// The address on screen: the stream and a finished navigation know it before the tab list does.
+  private var url: String
 
-  private let toolbar = UIView()
-  private let backButton = BrowserTabViewController.toolbarButton(.chevronLeft)
-  private let forwardButton = BrowserTabViewController.toolbarButton(.chevronRight)
-  private let reloadButton = BrowserTabViewController.toolbarButton(.refreshCw)
-  private let address = UITextField()
-  private let progress = UIProgressView(progressViewStyle: .bar)
-  private var modeButtons: [BrowserViewMode: UIButton] = [:]
+  private let bar = BrowserBottomBar()
+  private let keyboard: BrowserPageKeyboard
   private let viewport = UIView()
   private let frameBox = UIView()
   private let frameImage = UIImageView()
-  private let overlay = UIStackView()
   private let spinner = UIActivityIndicatorView(style: .medium)
-  private let errorLabel = StreamErrorLabel()
+  private let notice = UIStackView()
+  private let noticeText = TextLabel(size: 13, alignment: .center, lines: 0)
+  private let reconnectButton = UIButton(configuration: .glass())
   private let failure = UIView()
   private let failureTitle = TextLabel(size: Typography.titleSize, weight: .semibold, lines: 0)
   private let failureText = TextLabel(size: Typography.bodySize, color: Palette.textSecondary, lineHeight: 20, lines: 0)
@@ -39,38 +30,62 @@ final class BrowserTabViewController: UIViewController, WorkspaceContent, UIText
   private let proceedButton = UIButton(type: .system)
   /// Proceed for one challenge: on its way, or what the host said instead.
   private var proceed: (challengeId: String, failure: BrowserCertificateProceedFailure?)?
-  private var modifierButtons: [Modifier: UIButton] = [:]
-  private var keyButtons: [UIButton] = []
-  private let input = UITextField()
-  private let sendButton = UIButton(type: .system)
 
-  private var viewMode: BrowserViewMode
-  private var modifiers: [Modifier] = []
+  /// Nil until the pane's size is known, which decides it for a page never seen here.
+  private var viewMode: BrowserViewMode?
   private var metadata: BrowserFrameMetadata?
   private var zoom = BrowserFrameGeometry.Zoom.none
   private var streamTask: Task<Void, Never>?
   private var startupTimer: Task<Void, Never>?
+  private var resizeTimer: Task<Void, Never>?
   private var streamedSize: CGSize = .zero
   private var subscriptionId: String?
   private var busy = false
+  private var isGoing = false
   private var hasFrame = false
-  private var error: String?
-  private var dialogShown = false
+  /// Why no frames come, and whether trying again could help.
+  private var problem: (text: String, canReconnect: Bool)?
+  private var focusesAddress: Bool
   private var foregroundObservers: [NSObjectProtocol] = []
-  /// One wheel on the wire at a time; drags while it runs add up into the next.
-  private var wheelInFlight = false
-  private var pendingWheel: (x: Double, y: Double, dx: Double, dy: Double)?
-  private var lastWheel: (translation: CGPoint, at: Date) = (.zero, .distantPast)
-  private var panZoomStart: BrowserFrameGeometry.Zoom?
+
+  private lazy var queue = BrowserInputQueue { [weak self] step in await self?.type(step) ?? true }
+  private var scroll = BrowserWheelBatch()
+  private var scrollAnchor: (x: Double, y: Double)?
+  private var scrollsInFlight = 0
+  private var lastScroll = Date.distantPast
+  /// The host moves the pointer as part of a wheel, so a move of its own isn't needed first.
+  private var hostPositionsWheel = false
+  private var lastDrag = CGPoint.zero
+  private var glide: (link: CADisplayLink, velocity: CGPoint)?
+  /// When a touch stopped a gliding page; that touch does nothing else.
+  private var glideStoppedAt: TimeInterval?
   private var pinchStart: BrowserFrameGeometry.Zoom?
 
-  init(api: HostAPI, worktreeId: String, tab: BrowserTabState, streamingSupported: Bool?, certificateTrustSupported: Bool = false) {
+  private struct PageDialog {
+    var type: String
+    var message: String
+    var text: String
+    var origin: String?
+    var failed = false
+  }
+  private var dialog: PageDialog?
+  private var prompts: [BrowserPagePrompt] = []
+  private var failedPrompt: String?
+  /// Answered here, and not yet taken by the host.
+  private var answering: Set<String> = []
+  /// The question on screen, by `dialog` or its prompt's id.
+  private var asked: (id: String, alert: UIAlertController)?
+
+  init(
+    api: HostAPI, worktreeId: String, tab: BrowserTabState, capabilities: Set<String>?, hostPlatform: String?, focusesAddress: Bool = false
+  ) {
     self.api = api
     self.worktreeId = worktreeId
     self.page = tab
-    self.streamingSupported = streamingSupported
-    self.certificateTrustSupported = certificateTrustSupported
-    viewMode = BrowserViewMode.initial(for: tab.url)
+    self.url = tab.url
+    self.capabilities = capabilities
+    self.focusesAddress = focusesAddress
+    keyboard = BrowserPageKeyboard(hostPlatform: hostPlatform)
     super.init(nibName: nil, bundle: nil)
   }
 
@@ -79,42 +94,52 @@ final class BrowserTabViewController: UIViewController, WorkspaceContent, UIText
   deinit {
     streamTask?.cancel()
     startupTimer?.cancel()
+    resizeTimer?.cancel()
     foregroundObservers.forEach(NotificationCenter.default.removeObserver)
   }
 
   func close() {
-    streamTask?.cancel()
-    streamTask = nil
-    startupTimer?.cancel()
+    stopStream()
+    stopGlide()
+    resizeTimer?.cancel()
   }
 
-  private var controlsDisabled: Bool { page.pageId == nil || streamingSupported != true }
+  private func supports(_ capability: String) -> Bool { capabilities?.contains(capability) == true }
+  private var controlsDisabled: Bool { page.pageId == nil || !supports(BrowserCapability.screencast) }
+  private var certificateTrustSupported: Bool { supports(BrowserCertificateTrustCapability.certificateTrust) }
 
   // MARK: Layout
 
   override func viewDidLoad() {
     super.viewDidLoad()
     view.backgroundColor = Palette.bgBase
-    buildToolbar()
+    view.addSubview(keyboard)
     buildViewport()
-    let dock = buildDock()
-    for part in [toolbar, viewport, dock] {
+    buildBar()
+    for part in [viewport, bar] as [UIView] {
       part.translatesAutoresizingMaskIntoConstraints = false
       view.addSubview(part)
     }
+    let safe = view.safeAreaLayoutGuide
+    let rest = bar.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -Spacing.xs)
+    rest.priority = .defaultHigh
     NSLayoutConstraint.activate([
-      toolbar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-      toolbar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      toolbar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      viewport.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
+      viewport.topAnchor.constraint(equalTo: safe.topAnchor),
       viewport.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       viewport.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      viewport.bottomAnchor.constraint(equalTo: dock.topAnchor),
-      dock.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      dock.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      // The dock rides the keyboard; without one it sits on the home indicator's inset.
-      dock.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+      // Not tied to the bar: the page keeps its size while the bar rides the keyboard.
+      viewport.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -(BrowserBottomBar.height + Spacing.xs + Spacing.sm)),
+      bar.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: Spacing.md),
+      bar.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -Spacing.md),
+      rest,
     ])
+    barOverKeyboard = bar.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor, constant: -Spacing.sm)
+    keyboard.onSteps = { [weak self] in self?.queue.add($0) }
+    queue.onFocusMove = { [weak self] in self?.keyboard.forget() }
+    queue.onTypingLost = { [weak self] in
+      self?.keyboard.forget()
+      _ = self?.keyboard.resignFirstResponder()
+    }
     let center = NotificationCenter.default
     foregroundObservers = [
       center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
@@ -124,119 +149,107 @@ final class BrowserTabViewController: UIViewController, WorkspaceContent, UIText
         MainActor.assumeIsolated { self?.restartStream() }
       },
     ]
-    apply(page)
+    updateControls()
   }
+
+  private var barOverKeyboard: NSLayoutConstraint?
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
     layoutFrame()
-    // A new pane size asks the host for frames that fit it.
-    if viewport.bounds.size != streamedSize, viewport.bounds.width > 0 {
-      restartStream()
+    let size = viewport.bounds.size
+    guard size != streamedSize, size.width > 0 else { return }
+    guard streamedSize != .zero else { return restartStream() }
+    // A new pane size asks the host for frames that fit it, once it has settled.
+    resizeTimer?.cancel()
+    resizeTimer = Task { [weak self] in
+      guard (try? await Task.sleep(for: .milliseconds(150))) != nil, let self, self.viewport.bounds.size != self.streamedSize else { return }
+      self.restartStream()
     }
   }
 
-  private static func toolbarButton(_ icon: Lucide) -> UIButton {
-    var configuration = UIButton.Configuration.plain()
-    configuration.image = icon.image(size: 15)
-    configuration.contentInsets = .zero
-    configuration.background.cornerRadius = Radius.control
-    let button = UIButton(configuration: configuration)
-    button.tintColor = Palette.textSecondary
-    button.configurationUpdateHandler = { button in
-      button.configuration?.background.backgroundColor = button.isHighlighted ? Palette.bgRaised : .clear
-      button.alpha = button.isEnabled ? 1 : 0.35
-    }
-    button.translatesAutoresizingMaskIntoConstraints = false
-    NSLayoutConstraint.activate([
-      button.widthAnchor.constraint(equalToConstant: 26), button.heightAnchor.constraint(equalToConstant: 26),
-    ])
-    return button
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    askNext()
+    focusAddressIfNew()
   }
 
-  private func buildToolbar() {
-    toolbar.backgroundColor = Palette.bgPanel
-    backButton.accessibilityLabel = String(localized: "common.back", defaultValue: "Back")
-    backButton.addAction(UIAction { [weak self] _ in self?.navigate("browser.back") }, for: .touchUpInside)
-    forwardButton.accessibilityLabel = String(localized: "browser.paneView.forward", defaultValue: "Forward")
-    forwardButton.addAction(UIAction { [weak self] _ in self?.navigate("browser.forward") }, for: .touchUpInside)
-    reloadButton.accessibilityLabel = String(localized: "browser.paneView.reload", defaultValue: "Reload")
-    reloadButton.addAction(UIAction { [weak self] _ in self?.navigate("browser.reload") }, for: .touchUpInside)
+  /// A tab just opened here is blank until told where to go.
+  private func focusAddressIfNew() {
+    guard focusesAddress, !controlsDisabled, view.window != nil else { return }
+    focusesAddress = false
+    if BrowserURL.isBlank(url) { bar.edit() }
+  }
 
-    address.font = Typography.font(16)
-    address.textColor = Palette.textPrimary
-    address.backgroundColor = Palette.composerSurface
-    address.layer.borderWidth = 1
-    address.layer.borderColor = Palette.inputBorder.cgColor
-    address.layer.cornerRadius = Radius.control
-    address.leftView = UIView(frame: CGRect(x: 0, y: 0, width: Spacing.md, height: 1))
-    address.leftViewMode = .always
-    address.rightView = UIView(frame: CGRect(x: 0, y: 0, width: Spacing.md, height: 1))
-    address.rightViewMode = .always
-    address.attributedPlaceholder = NSAttributedString(
-      string: String(localized: "browser.addressField.urlPlaceholder", defaultValue: "URL"),
-      attributes: [.foregroundColor: Palette.textMuted])
-    address.keyboardType = .URL
-    address.autocapitalizationType = .none
-    address.autocorrectionType = .no
-    address.returnKeyType = .go
-    address.clearButtonMode = .whileEditing
-    address.delegate = self
-    address.translatesAutoresizingMaskIntoConstraints = false
-    address.heightAnchor.constraint(equalToConstant: 28).isActive = true
-    // The page's load shows as a thin line under the address.
-    progress.progressTintColor = Palette.accentBlue
-    progress.trackTintColor = .clear
-    progress.translatesAutoresizingMaskIntoConstraints = false
-    address.addSubview(progress)
-    NSLayoutConstraint.activate([
-      progress.leadingAnchor.constraint(equalTo: address.leadingAnchor, constant: Radius.control / 2),
-      progress.trailingAnchor.constraint(equalTo: address.trailingAnchor, constant: -Radius.control / 2),
-      progress.bottomAnchor.constraint(equalTo: address.bottomAnchor, constant: -1),
-      progress.heightAnchor.constraint(equalToConstant: 2),
-    ])
-
-    let modes = UIStackView()
-    modes.backgroundColor = Palette.bgRaised
-    modes.layer.cornerRadius = Radius.control
-    modes.isLayoutMarginsRelativeArrangement = true
-    modes.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 2, leading: 2, bottom: 2, trailing: 2)
-    for (mode, icon, label) in [
-      (BrowserViewMode.web, Lucide.monitor, String(localized: "browser.viewModeSwitch.webView", defaultValue: "Show web website view")),
-      (.mobile, .smartphone, String(localized: "browser.viewModeSwitch.mobileView", defaultValue: "Show mobile website view")),
-    ] {
-      var configuration = UIButton.Configuration.plain()
-      configuration.image = icon.image(size: 14)
-      configuration.contentInsets = .zero
-      configuration.background.cornerRadius = Radius.control
-      let button = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in self?.select(mode) })
-      button.accessibilityLabel = label
-      button.translatesAutoresizingMaskIntoConstraints = false
-      NSLayoutConstraint.activate([
-        button.widthAnchor.constraint(equalToConstant: 32), button.heightAnchor.constraint(equalToConstant: 24),
-      ])
-      modeButtons[mode] = button
-      modes.addArrangedSubview(button)
+  private func buildBar() {
+    bar.onBack = { [weak self] in self?.navigate("browser.back") }
+    bar.onReload = { [weak self] in self?.navigate("browser.reload") }
+    bar.onStop = { [weak self] in self?.stopLoading() }
+    bar.onType = { [weak self] in
+      guard let self else { return }
+      self.keyboard.forget()
+      self.keyboard.becomeFirstResponder()
     }
+    bar.onGo = { [weak self] text in
+      guard let url = BrowserURL.normalize(text) else {
+        Toast.shared.show(String(localized: "browser.pane.invalidUrl", defaultValue: "Enter a valid URL."), kind: .error)
+        return false
+      }
+      self?.go(to: url)
+      return true
+    }
+    bar.onEditing = { [weak self] editing in
+      self?.barOverKeyboard?.isActive = editing
+    }
+    bar.menu = { [weak self] in self?.pageMenu() ?? [] }
+  }
 
-    let row = UIStackView(arrangedSubviews: [backButton, forwardButton, reloadButton, address, modes])
-    row.alignment = .center
-    row.spacing = Spacing.xs
-    row.translatesAutoresizingMaskIntoConstraints = false
-    toolbar.addSubview(row)
-    let border = Hairline()
-    border.heightAnchor.constraint(equalToConstant: 1).priority = .required
-    toolbar.addSubview(border)
-    NSLayoutConstraint.activate([
-      row.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor, constant: Spacing.sm),
-      row.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor, constant: -Spacing.sm),
-      row.topAnchor.constraint(equalTo: toolbar.topAnchor, constant: 2),
-      row.bottomAnchor.constraint(equalTo: border.topAnchor, constant: -2),
-      toolbar.heightAnchor.constraint(greaterThanOrEqualToConstant: 32),
-      border.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor),
-      border.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor),
-      border.bottomAnchor.constraint(equalTo: toolbar.bottomAnchor),
-    ])
+  private func pageMenu() -> [UIMenuElement] {
+    var pageItems: [UIMenuElement] = []
+    if page.canGoForward {
+      pageItems.append(
+        UIAction(
+          title: String(localized: "browser.paneView.forward", defaultValue: "Forward"), image: Lucide.arrowRight.image(size: 18)
+        ) { [weak self] _ in self?.navigate("browser.forward") })
+    }
+    pageItems.append(
+      UIAction(
+        title: String(localized: "browser.pageMenu.desktopSite", defaultValue: "Desktop site"), image: Lucide.monitor.image(size: 18),
+        state: viewMode == .web ? .on : .off
+      ) { [weak self] _ in self?.select(self?.viewMode == .web ? .mobile : .web) })
+    if supports(BrowserCapability.hardReload) {
+      pageItems.append(
+        UIAction(
+          title: String(localized: "orcaios.browser.hardReload", defaultValue: "Hard reload"), image: Lucide.refreshCw.image(size: 18)
+        ) { [weak self] _ in self?.navigate("browser.reload", ["ignoreCache": true]) })
+    }
+    var link: [UIMenuElement] = []
+    let url = url
+    if !BrowserURL.isBlank(url) {
+      link.append(
+        UIAction(
+          title: String(localized: "session.linkActionSheet.copyLink", defaultValue: "Copy link"), image: Lucide.copy.image(size: 18)
+        ) { _ in
+          UIPasteboard.general.string = url
+          Toast.shared.show(String(localized: "session.sheets.linkCopied", defaultValue: "Link copied"))
+        })
+    }
+    if BrowserURL.opensOnPhone(url), let external = URL(string: url) {
+      link.append(
+        UIAction(
+          title: String(localized: "session.linkActionSheet.openInBrowser", defaultValue: "Open in system browser"),
+          image: Lucide.externalLink.image(size: 18)
+        ) { _ in UIApplication.shared.open(external) })
+    }
+    var unsafe: [UIMenuElement] = []
+    if shownFailure?.proceedChallenge != nil {
+      unsafe.append(
+        UIAction(
+          title: String(localized: "browser.loadFailure.proceedUnsafe", defaultValue: "Proceed anyway (unsafe)"),
+          image: Lucide.triangleAlert.image(size: 18), attributes: .destructive
+        ) { [weak self] _ in self?.proceedCertificate() })
+    }
+    return [pageItems, link, unsafe].filter { !$0.isEmpty }.map { UIMenu(options: .displayInline, children: $0) }
   }
 
   private func buildViewport() {
@@ -249,45 +262,45 @@ final class BrowserTabViewController: UIViewController, WorkspaceContent, UIText
     viewport.addSubview(frameBox)
 
     let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
+    let secondary = UITapGestureRecognizer(target: self, action: #selector(secondaryTapped(_:)))
+    secondary.allowedTouchTypes = [UITouch.TouchType.indirectPointer.rawValue as NSNumber]
+    secondary.buttonMaskRequired = .secondary
     let press = UILongPressGestureRecognizer(target: self, action: #selector(pressed(_:)))
     press.minimumPressDuration = 0.55
     let pan = UIPanGestureRecognizer(target: self, action: #selector(dragged(_:)))
-    pan.maximumNumberOfTouches = 1
+    pan.maximumNumberOfTouches = 2
+    pan.allowedScrollTypesMask = .all
     let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
     tap.require(toFail: press)
-    for recognizer in [tap, press, pan, pinch] as [UIGestureRecognizer] {
+    for recognizer in [tap, secondary, press, pan, pinch] as [UIGestureRecognizer] {
       recognizer.delegate = self
       viewport.addGestureRecognizer(recognizer)
     }
 
-    overlay.axis = .vertical
-    overlay.alignment = .center
-    overlay.spacing = Spacing.sm
-    overlay.isUserInteractionEnabled = false
-    overlay.backgroundColor = UIColor(red: 13 / 255, green: 15 / 255, blue: 24 / 255, alpha: 0.2)
-    overlay.isLayoutMarginsRelativeArrangement = true
-    overlay.directionalLayoutMargins = NSDirectionalEdgeInsets(
-      top: Spacing.xl, leading: Spacing.xl, bottom: Spacing.xl, trailing: Spacing.xl)
     spinner.color = Palette.textSecondary
-    errorLabel.font = Typography.font(13)
-    errorLabel.textColor = Palette.textPrimary
-    errorLabel.textAlignment = .center
-    errorLabel.numberOfLines = 0
-    errorLabel.backgroundColor = Palette.bgPanel
-    errorLabel.layer.borderWidth = 1
-    errorLabel.layer.borderColor = Palette.borderSubtle.cgColor
-    errorLabel.layer.cornerRadius = Radius.surface
-    errorLabel.clipsToBounds = true
-    let centered = UIStackView(arrangedSubviews: [spinner, errorLabel])
-    centered.axis = .vertical
-    centered.alignment = .center
-    centered.spacing = Spacing.sm
-    overlay.addArrangedSubview(UIView())
-    overlay.addArrangedSubview(centered)
-    overlay.addArrangedSubview(UIView())
-    overlay.distribution = .equalCentering
-    viewport.addSubview(overlay)
-    overlay.pin(to: viewport)
+    spinner.isUserInteractionEnabled = false
+    noticeText.textColor = Palette.textPrimary
+    reconnectButton.configuration?.title = String(localized: "browser.paneView.reconnect", defaultValue: "Reconnect")
+    reconnectButton.addAction(UIAction { [weak self] _ in self?.restartStream() }, for: .primaryActionTriggered)
+    notice.axis = .vertical
+    notice.alignment = .center
+    notice.spacing = Spacing.md
+    notice.addArrangedSubview(noticeText)
+    notice.addArrangedSubview(reconnectButton)
+    notice.backgroundColor = Palette.bgPanel
+    notice.layer.cornerRadius = Radius.surface
+    notice.isLayoutMarginsRelativeArrangement = true
+    notice.directionalLayoutMargins = NSDirectionalEdgeInsets(
+      top: Spacing.md, leading: Spacing.lg, bottom: Spacing.md, trailing: Spacing.lg)
+    for part in [spinner, notice] as [UIView] {
+      part.translatesAutoresizingMaskIntoConstraints = false
+      viewport.addSubview(part)
+      NSLayoutConstraint.activate([
+        part.centerXAnchor.constraint(equalTo: viewport.centerXAnchor),
+        part.centerYAnchor.constraint(equalTo: viewport.centerYAnchor),
+        part.widthAnchor.constraint(lessThanOrEqualTo: viewport.widthAnchor, constant: -2 * Spacing.xl),
+      ])
+    }
 
     // A page that failed to load (MobileBrowserLoadFailure.tsx): the desktop failure page's words over the frame,
     // which shows only a blank page; Retry loads the failed address, Proceed passes a certificate warning.
@@ -335,185 +348,49 @@ final class BrowserTabViewController: UIViewController, WorkspaceContent, UIText
     AttributedString(title, attributes: AttributeContainer([.font: Typography.font(Typography.bodySize, .semibold)]))
   }
 
-  private func keyButton(_ title: String, action: @escaping () -> Void) -> UIButton {
-    var configuration = UIButton.Configuration.filled()
-    configuration.attributedTitle = AttributedString(title, attributes: AttributeContainer([.font: Typography.mono(12)]))
-    configuration.baseBackgroundColor = Palette.bgRaised
-    configuration.baseForegroundColor = Palette.textSecondary
-    configuration.cornerStyle = .fixed
-    configuration.background.cornerRadius = Radius.control
-    configuration.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: Spacing.sm, bottom: 0, trailing: Spacing.sm)
-    let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in action() })
-    button.translatesAutoresizingMaskIntoConstraints = false
-    NSLayoutConstraint.activate([
-      button.heightAnchor.constraint(greaterThanOrEqualToConstant: 30),
-      button.widthAnchor.constraint(greaterThanOrEqualToConstant: 42),
-    ])
-    return button
-  }
-
-  private func buildDock() -> UIView {
-    let dock = UIView()
-    dock.backgroundColor = Palette.bgPanel
-    let border = Hairline()
-    dock.addSubview(border)
-
-    let modifierRow = UIStackView()
-    for modifier in Modifier.allCases {
-      let button = keyButton(modifier.label) { [weak self] in self?.toggle(modifier) }
-      button.accessibilityLabel = String(
-        format: String(localized: "browser.pointerModifiers.clickModifier", defaultValue: "%1$@ click modifier"), modifier.label)
-      modifierButtons[modifier] = button
-      modifierRow.addArrangedSubview(button)
-    }
-    let keyRow = UIStackView()
-    for key in ["Enter", "Backspace", "Tab", "Escape"] {
-      let title = key == "Backspace" ? "⌫" : key == "Escape" ? "Esc" : key
-      let button = keyButton(title) { [weak self] in self?.sendKey(key) }
-      keyButtons.append(button)
-      keyRow.addArrangedSubview(button)
-    }
-    for row in [modifierRow, keyRow] {
-      row.spacing = Spacing.xs
-      row.addArrangedSubview(UIView())
-    }
-
-    input.font = Typography.mono(16)
-    input.textColor = Palette.textPrimary
-    input.backgroundColor = Palette.composerSurface
-    input.layer.borderWidth = 1
-    input.layer.borderColor = Palette.inputBorder.cgColor
-    input.layer.cornerRadius = Radius.control
-    input.leftView = UIView(frame: CGRect(x: 0, y: 0, width: Spacing.md, height: 1))
-    input.leftViewMode = .always
-    input.attributedPlaceholder = NSAttributedString(
-      string: String(localized: "browser.paneView.keyboardPlaceholder", defaultValue: "Type on page…"),
-      attributes: [.foregroundColor: Palette.textMuted])
-    input.autocapitalizationType = .none
-    input.autocorrectionType = .no
-    input.returnKeyType = .send
-    input.delegate = self
-    input.addAction(UIAction { [weak self] _ in self?.updateControls() }, for: .editingChanged)
-    var send = UIButton.Configuration.filled()
-    send.image = Lucide.arrowUp.image(size: 18)
-    send.baseBackgroundColor = Palette.bgRaised
-    send.baseForegroundColor = Palette.textSecondary
-    send.cornerStyle = .fixed
-    send.background.cornerRadius = Radius.control
-    sendButton.configuration = send
-    sendButton.accessibilityLabel = String(localized: "browser.paneView.sendText", defaultValue: "Send text to browser")
-    sendButton.addAction(UIAction { [weak self] _ in self?.sendText() }, for: .touchUpInside)
-    let inputRow = UIStackView(arrangedSubviews: [input, sendButton])
-    inputRow.spacing = Spacing.sm
-    inputRow.alignment = .center
-    NSLayoutConstraint.activate([
-      input.heightAnchor.constraint(equalToConstant: 34),
-      sendButton.widthAnchor.constraint(equalToConstant: 34),
-      sendButton.heightAnchor.constraint(equalToConstant: 34),
-    ])
-
-    let column = UIStackView(arrangedSubviews: [modifierRow, keyRow, inputRow])
-    column.axis = .vertical
-    column.spacing = Spacing.xs
-    column.setCustomSpacing(Spacing.xs, after: keyRow)
-    column.isLayoutMarginsRelativeArrangement = true
-    column.directionalLayoutMargins = NSDirectionalEdgeInsets(top: Spacing.xs, leading: Spacing.sm, bottom: Spacing.xs + 2, trailing: Spacing.sm)
-    inputRow.isLayoutMarginsRelativeArrangement = true
-    inputRow.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: Spacing.md - Spacing.sm, bottom: 0, trailing: Spacing.md - Spacing.sm)
-    column.translatesAutoresizingMaskIntoConstraints = false
-    dock.addSubview(column)
-    NSLayoutConstraint.activate([
-      border.topAnchor.constraint(equalTo: dock.topAnchor),
-      border.leadingAnchor.constraint(equalTo: dock.leadingAnchor),
-      border.trailingAnchor.constraint(equalTo: dock.trailingAnchor),
-      column.topAnchor.constraint(equalTo: border.bottomAnchor),
-      column.leadingAnchor.constraint(equalTo: dock.leadingAnchor),
-      column.trailingAnchor.constraint(equalTo: dock.trailingAnchor),
-      column.bottomAnchor.constraint(equalTo: dock.bottomAnchor),
-    ])
-    return dock
-  }
-
   // MARK: State
 
   /// The tab as the desktop now describes it: its address, whether it can go back or forward, and how it loads.
-  func apply(_ next: BrowserTabState) {
+  func apply(_ next: BrowserTabState, capabilities: Set<String>?) {
+    let learned = capabilities != nil && capabilities != self.capabilities
+    if let capabilities { self.capabilities = capabilities }
     let pageChanged = next.pageId != page.pageId
     let urlChanged = next.url != page.url
     page = next
+    if urlChanged || pageChanged { url = next.url }
     guard isViewLoaded else { return }
-    if !address.isFirstResponder { address.text = BrowserURL.display(next.url) }
     if urlChanged { resetZoom() }
     if pageChanged {
-      viewMode = BrowserViewMode.initial(for: next.url)
-      restartStream()
+      viewMode = nil
+      keyboard.forget()
     }
+    if pageChanged || (learned && streamTask == nil) { restartStream() }
     updateControls()
+    focusAddressIfNew()
   }
 
   private func updateControls() {
     let disabled = controlsDisabled
-    backButton.isEnabled = !disabled && page.canGoBack
-    forwardButton.isEnabled = !disabled && page.canGoForward
-    reloadButton.isEnabled = !disabled
-    address.isEnabled = !disabled
-    for (mode, button) in modeButtons {
-      let selected = mode == viewMode
-      button.configuration?.background.backgroundColor = selected ? Palette.textPrimary : .clear
-      button.tintColor = selected ? Palette.bgBase : Palette.textSecondary
-      button.isEnabled = !disabled
-      button.alpha = disabled ? 0.35 : 1
-      button.isSelected = selected
-    }
-    for (modifier, button) in modifierButtons {
-      let selected = modifiers.contains(modifier)
-      button.configuration?.baseBackgroundColor = selected ? Palette.textPrimary : Palette.bgRaised
-      button.configuration?.baseForegroundColor = selected ? Palette.bgBase : Palette.textSecondary
-      button.isEnabled = !disabled
-      button.alpha = disabled ? 0.35 : 1
-    }
-    for button in keyButtons {
-      button.isEnabled = !disabled
-      button.alpha = disabled ? 0.35 : 1
-    }
-    input.isEnabled = !disabled
-    let canSend = !disabled && !(input.text ?? "").isEmpty
-    sendButton.isEnabled = canSend
-    sendButton.alpha = canSend ? 1 : 0.35
-    progress.isHidden = !page.loading
-    progress.setProgress(page.loading ? 0.6 : 0, animated: false)
+    bar.apply(
+      .init(
+        url: url, isEnabled: !disabled, canGoBack: page.canGoBack, isLoading: page.loading || isGoing,
+        canStop: supports(BrowserCapability.stop)))
     renderFailure(controlsDisabled: disabled)
-    spinner.isHidden = !(busy || (!hasFrame && error == nil))
-    if spinner.isHidden { spinner.stopAnimating() } else { spinner.startAnimating() }
-    errorLabel.text = error
-    errorLabel.isHidden = error == nil
-    overlay.isHidden = hasFrame && !busy && error == nil
-  }
-
-  private func setError(_ message: String?) {
-    // A selector that moved mid-navigation is transient; the frames on screen still serve.
-    if let message, message.lowercased().contains("selector_not_found") || message.lowercased().contains("selector not found") {
-      return
-    }
-    error = message
-    updateControls()
+    noticeText.text = problem?.text
+    notice.isHidden = problem == nil || !failure.isHidden
+    reconnectButton.isHidden = problem?.canReconnect != true
+    let spins = busy && problem == nil && failure.isHidden && !hasFrame
+    spinner.isHidden = !spins
+    if spins { spinner.startAnimating() } else { spinner.stopAnimating() }
   }
 
   private func select(_ mode: BrowserViewMode) {
-    guard mode != viewMode else { return }
+    guard mode != viewMode, let pageId = page.pageId else { return }
     Haptics.select()
     viewMode = mode
+    BrowserPages.remember(mode, page: pageId, worktree: worktreeId)
     resetZoom()
     restartStream()
-  }
-
-  private func toggle(_ modifier: Modifier) {
-    if let index = modifiers.firstIndex(of: modifier) {
-      modifiers.remove(at: index)
-    } else {
-      modifiers.append(modifier)
-    }
-    updateControls()
   }
 
   // MARK: Stream
@@ -524,41 +401,70 @@ final class BrowserTabViewController: UIViewController, WorkspaceContent, UIText
     startupTimer?.cancel()
     subscriptionId = nil
     streamedSize = .zero
+    // The host tells a new stream what is still being asked.
+    dialog = nil
+    prompts = []
+    askNext()
+  }
+
+  private func fail(_ text: String, canReconnect: Bool = true) {
+    startupTimer?.cancel()
+    busy = false
+    problem = (text, canReconnect)
+    dialog = nil
+    prompts = []
+    askNext()
+    updateControls()
   }
 
   private func restartStream() {
     stopStream()
-    guard isViewLoaded, UIApplication.shared.applicationState != .background else { return }
     let size = viewport.bounds.size
+    guard isViewLoaded, size.width > 0, UIApplication.shared.applicationState != .background else { return }
     streamedSize = size
-    error = nil
-    guard streamingSupported == true, let pageId = page.pageId,
-      let request = BrowserScreencastRequest.params(
-        width: size.width, height: size.height, pixelRatio: view.traitCollection.displayScale, mode: viewMode)
-    else {
-      busy = false
-      if streamingSupported == false {
-        // Every host new enough to pair streams when it has a browser window, so a refusal means it has none.
-        error = String(localized: "browser.stream.hostCannotStream", defaultValue: "This host can't stream browser tabs here.")
-      } else if streamingSupported == nil {
-        error = String(localized: "browser.stream.checking", defaultValue: "Checking desktop browser streaming support.")
-      } else if page.pageId == nil {
-        error = String(localized: "browser.stream.pageUnavailable", defaultValue: "Browser page is not available yet.")
-      }
-      updateControls()
-      return
+    problem = nil
+    guard let capabilities else {
+      return fail(
+        String(localized: "browser.stream.checking", defaultValue: "Checking desktop browser streaming support."), canReconnect: false)
     }
+    // Every host new enough to pair streams when it has a browser window, so a refusal means it has none.
+    guard capabilities.contains(BrowserCapability.screencast) else {
+      return fail(
+        String(localized: "browser.stream.hostCannotStream", defaultValue: "This host can't stream browser tabs here."), canReconnect: false)
+    }
+    guard let pageId = page.pageId else {
+      return fail(
+        String(localized: "browser.stream.pageUnavailable", defaultValue: "Browser page is not available yet."), canReconnect: false)
+    }
+    let fitsDesktop = BrowserScreencastRequest.fitsDesktop(
+      width: size.width, height: size.height, isTablet: traitCollection.userInterfaceIdiom == .pad)
+    let mode = viewMode ?? BrowserPages.mode(page: pageId, worktree: worktreeId, url: url, fitsDesktop: fitsDesktop)
+    viewMode = mode
+    guard
+      let request = BrowserScreencastRequest.params(
+        width: size.width, height: size.height, pixelRatio: view.traitCollection.displayScale, mode: mode, sizeDesktopToPane: fitsDesktop)
+    else { return }
     busy = true
+    // The page as last seen here, until its first frame.
+    hasFrame = false
+    if let last = BrowserPages.frame(page: pageId, worktree: worktreeId, mode: mode) {
+      frameImage.image = last.image
+      metadata = last.metadata
+      hasFrame = true
+      layoutFrame()
+    }
     updateControls()
     startupTimer = Task { [weak self] in
       guard (try? await Task.sleep(for: .seconds(15))) != nil, let self else { return }
-      self.busy = false
-      self.setError(String(localized: "browser.stream.timedOut", defaultValue: "Browser stream timed out."))
+      // The stream stays open: a frame that still comes takes this away.
+      self.fail(String(localized: "browser.stream.timedOut", defaultValue: "Browser stream timed out."))
     }
     let api = api
     let worktreeId = worktreeId
+    let pagePrompts = supports(BrowserCapability.pagePrompts)
     streamTask = Task { [weak self] in
-      let subscription = await api.browserScreencast(worktreeId: worktreeId, pageId: pageId, request: request)
+      let subscription = await api.browserScreencast(
+        worktreeId: worktreeId, pageId: pageId, request: request, pagePrompts: pagePrompts)
       do {
         for try await frame in subscription.frames {
           guard let self, !Task.isCancelled else { return }
@@ -571,13 +477,12 @@ final class BrowserTabViewController: UIViewController, WorkspaceContent, UIText
             if let subscriptionId = self.subscriptionId {
               Task { await api.browserScreencastAck(worktreeId: worktreeId, subscriptionId: subscriptionId, seq: decoded.seq) }
             }
-            await self.show(decoded)
+            await self.show(decoded, pageId: pageId, mode: mode)
           }
         }
       } catch {
         guard let self, !Task.isCancelled else { return }
-        self.busy = false
-        self.setError((error as? RPCError)?.message ?? error.localizedDescription)
+        self.fail((error as? RPCError)?.message ?? error.localizedDescription)
       }
     }
   }
@@ -589,43 +494,68 @@ final class BrowserTabViewController: UIViewController, WorkspaceContent, UIText
       // Hosts that don't count frames never echo frameAck; they get no acks.
       self.subscriptionId = frameAck ? subscriptionId : nil
       busy = false
-      if let url, !address.isFirstResponder {
-        if url != page.url { resetZoom() }
-        address.text = BrowserURL.display(url)
-      }
+      if let url { settle(at: url) }
       updateControls()
     case .end:
-      startupTimer?.cancel()
-      busy = false
-      updateControls()
-    case .dialog(let type, let message, let defaultText, let origin):
-      showDialog(type: type, message: message, defaultText: defaultText, origin: origin)
-    case .dialogClosed:
-      if dialogShown, let alert = presentedViewController as? UIAlertController {
-        dialogShown = false
-        alert.dismiss(animated: true)
-      }
+      fail(String(localized: "browser.stream.stopped", defaultValue: "Stream stopped"))
     case .error(let message):
-      startupTimer?.cancel()
-      busy = false
-      setError(message)
+      // A selector that moved mid-navigation is transient; the frames on screen still serve.
+      let lowered = message.lowercased()
+      guard !lowered.contains("selector_not_found"), !lowered.contains("selector not found") else { return }
+      fail(message.isEmpty ? String(localized: "browser.stream.failed", defaultValue: "Browser stream failed.") : message)
+    case .dialog(let type, let message, let defaultText, let origin):
+      dialog = PageDialog(type: type, message: message, text: defaultText, origin: origin)
+      askNext()
+    case .dialogClosed:
+      dialog = nil
+      askNext()
+    case .pagePrompt(let prompt):
+      prompts.removeAll { $0.requestId == prompt.requestId }
+      prompts.append(prompt)
+      askNext()
+    case .pagePromptClosed(let id):
+      prompts.removeAll { $0.requestId == id }
+      askNext()
+    case .clipboardWrite(let text):
+      if !text.isEmpty { UIPasteboard.general.string = text }
+    case .download(let download):
+      Toast.shared.show(Self.text(download), kind: download == .failed ? .error : .info, lines: 3)
     case .other:
       break
     }
   }
 
+  private static func text(_ download: BrowserDownload) -> String {
+    switch download {
+    case .started(let path):
+      String(format: String(localized: "browser.pagePrompt.downloadStarted", defaultValue: "Downloading to %1$@ on the host"), path)
+    case .saved(let path):
+      String(format: String(localized: "browser.pagePrompt.downloadSaved", defaultValue: "Saved to %1$@ on the host"), path)
+    case .canceled: String(localized: "browser.pagePrompt.downloadCanceled", defaultValue: "Download canceled.")
+    case .failed: String(localized: "browser.pagePrompt.downloadFailed", defaultValue: "Couldn't finish the download.")
+    }
+  }
+
+  private func settle(at next: String) {
+    guard next != url else { return }
+    url = next
+    resetZoom()
+  }
+
   /// Decodes off the main thread, then swaps the picture in; the newest frame always wins.
-  private func show(_ frame: BrowserScreencastFrame) async {
+  private func show(_ frame: BrowserScreencastFrame, pageId: String, mode: BrowserViewMode) async {
     let image = await Task.detached(priority: .userInitiated) { UIImage(data: frame.image)?.preparingForDisplay() }.value
     guard let image, !Task.isCancelled else { return }
     frameImage.image = image
+    BrowserPages.keep(image, frame.metadata, page: pageId, worktree: worktreeId, mode: mode)
     if metadata != frame.metadata {
       metadata = frame.metadata
       layoutFrame()
     }
-    if !hasFrame || busy {
+    if !hasFrame || busy || problem != nil {
       hasFrame = true
       busy = false
+      problem = nil
       updateControls()
     }
   }
@@ -650,63 +580,106 @@ final class BrowserTabViewController: UIViewController, WorkspaceContent, UIText
     layoutFrame()
   }
 
-  // MARK: Input
+  // MARK: Gestures
 
   func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-    // A dialog or a failed load holds the page; nothing reaches it past them.
-    !dialogShown && failure.isHidden
+    // A failed load covers the page, and its card has buttons of its own.
+    guard failure.isHidden, touch.view?.isDescendant(of: notice) != true else { return false }
+    if glide != nil {
+      stopGlide()
+      glideStoppedAt = touch.timestamp
+    }
+    let stops = gestureRecognizer is UITapGestureRecognizer || gestureRecognizer is UILongPressGestureRecognizer
+    return !(stops && glideStoppedAt == touch.timestamp)
   }
 
   func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
     gestureRecognizer is UIPinchGestureRecognizer || other is UIPinchGestureRecognizer
   }
 
-  private func pagePoint(_ point: CGPoint) -> (x: Double, y: Double)? {
-    geometry?.pagePoint(x: point.x, y: point.y, zoom: zoom)
+  private func pagePoint(_ point: CGPoint, clamping: Bool = false) -> (x: Double, y: Double)? {
+    geometry?.pagePoint(x: point.x, y: point.y, zoom: zoom, clamping: clamping)
   }
 
   @objc private func tapped(_ recognizer: UITapGestureRecognizer) {
+    if bar.isEditing { view.endEditing(true) }
     guard let point = pagePoint(recognizer.location(in: viewport)) else { return }
     click(point, button: "left")
+  }
+
+  @objc private func secondaryTapped(_ recognizer: UITapGestureRecognizer) {
+    guard let point = pagePoint(recognizer.location(in: viewport)) else { return }
+    click(point, button: "right")
   }
 
   @objc private func pressed(_ recognizer: UILongPressGestureRecognizer) {
     guard recognizer.state == .began, let point = pagePoint(recognizer.location(in: viewport)) else { return }
     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     click(point, button: "right")
-    Toast.shared.show("Right click")
+    Toast.shared.show(String(localized: "browser.interactions.rightClick", defaultValue: "Right click"))
   }
 
   @objc private func dragged(_ recognizer: UIPanGestureRecognizer) {
     let translation = recognizer.translation(in: viewport)
     switch recognizer.state {
     case .began:
-      panZoomStart = zoom.scale > BrowserFrameGeometry.minZoom ? zoom : nil
-      lastWheel = (.zero, .distantPast)
+      stopGlide()
+      scroll = BrowserWheelBatch()
+      lastDrag = .zero
+      // What was under the finger when it landed scrolls, wherever the finger goes.
+      let location = recognizer.location(in: viewport)
+      scrollAnchor = pagePoint(CGPoint(x: location.x - translation.x, y: location.y - translation.y), clamping: true)
     case .changed:
-      // Zoomed in, a drag moves the picture; at 1× it scrolls the page.
-      if let start = panZoomStart, let geometry {
-        zoom = geometry.clamped(.init(scale: start.scale, offsetX: start.offsetX + translation.x, offsetY: start.offsetY + translation.y))
-        layoutFrame()
-        return
-      }
-      let now = Date()
-      guard now.timeIntervalSince(lastWheel.at) >= 0.07 else { return }
-      let dx = translation.x - lastWheel.translation.x
-      let dy = translation.y - lastWheel.translation.y
-      guard abs(dx) + abs(dy) >= 8, let point = pagePoint(recognizer.location(in: viewport)), let geometry else { return }
-      lastWheel = (translation, now)
-      let delta = geometry.wheelDelta(screenDx: dx, screenDy: dy, zoomScale: zoom.scale)
-      guard abs(delta.dx) >= 1 || abs(delta.dy) >= 1 else { return }
-      if let pending = pendingWheel {
-        pendingWheel = (point.x, point.y, pending.dx + delta.dx, pending.dy + delta.dy)
-      } else {
-        pendingWheel = (point.x, point.y, delta.dx, delta.dy)
-      }
-      flushWheel()
+      defer { lastDrag = translation }
+      guard pinchStart == nil else { return }
+      drag(dx: translation.x - lastDrag.x, dy: translation.y - lastDrag.y)
+    case .ended:
+      let velocity = recognizer.velocity(in: viewport)
+      let speed = hypot(velocity.x, velocity.y)
+      guard speed >= 300, pinchStart == nil, zoom.scale <= BrowserFrameGeometry.minZoom else { return flushScroll(least: 1) }
+      let factor = min(1, 6000 / speed)
+      startGlide(CGPoint(x: velocity.x * factor, y: velocity.y * factor))
     default:
-      panZoomStart = nil
+      flushScroll(least: 1)
     }
+  }
+
+  /// Zoomed in, a drag moves the picture until its edge; the rest of it, and all of it at 1×, scrolls the page.
+  private func drag(dx: Double, dy: Double) {
+    guard let geometry else { return }
+    let wanted = BrowserFrameGeometry.Zoom(scale: zoom.scale, offsetX: zoom.offsetX + dx, offsetY: zoom.offsetY + dy)
+    let clamped = geometry.clamped(wanted)
+    if clamped != zoom {
+      zoom = clamped
+      layoutFrame()
+    }
+    let wheel = geometry.wheelDelta(
+      screenDx: wanted.offsetX - clamped.offsetX, screenDy: wanted.offsetY - clamped.offsetY, zoomScale: zoom.scale)
+    scroll.add(dx: wheel.dx, dy: wheel.dy)
+    if Date().timeIntervalSince(lastScroll) >= 0.024 { flushScroll(least: 8) }
+  }
+
+  private func startGlide(_ velocity: CGPoint) {
+    let link = CADisplayLink(target: BrowserGlideTarget { [weak self] in self?.glideStep($0) }, selector: #selector(BrowserGlideTarget.step(_:)))
+    glide = (link, velocity)
+    link.add(to: .main, forMode: .common)
+  }
+
+  private func glideStep(_ seconds: Double) {
+    guard var current = glide else { return }
+    let decay = exp(-seconds / 0.5)
+    current.velocity = CGPoint(x: current.velocity.x * decay, y: current.velocity.y * decay)
+    glide = current
+    drag(dx: current.velocity.x * seconds, dy: current.velocity.y * seconds)
+    if hypot(current.velocity.x, current.velocity.y) < 120 {
+      stopGlide()
+      flushScroll(least: 1)
+    }
+  }
+
+  private func stopGlide() {
+    glide?.link.invalidate()
+    glide = nil
   }
 
   @objc private func pinched(_ recognizer: UIPinchGestureRecognizer) {
@@ -730,20 +703,29 @@ final class BrowserTabViewController: UIViewController, WorkspaceContent, UIText
     }
   }
 
-  private func flushWheel() {
-    guard !wheelInFlight, let wheel = pendingWheel, let pageId = page.pageId else { return }
-    pendingWheel = nil
-    wheelInFlight = true
+  // MARK: Commands
+
+  /// Wheels while others are on their way add up into the next.
+  private func flushScroll(least: Double) {
+    guard scrollsInFlight < (hostPositionsWheel ? 2 : 1), let anchor = scrollAnchor, let pageId = page.pageId, !controlsDisabled,
+      let wheel = scroll.take(least: least)
+    else { return }
+    lastScroll = Date()
+    scrollsInFlight += 1
     let api = api
     let worktreeId = worktreeId
+    let moves = !hostPositionsWheel
+    let at: [String: JSONValue] = ["x": .number(anchor.x), "y": .number(anchor.y)]
     Task { [weak self] in
       // Scroll bursts race navigation; a failed wheel is dropped rather than shown.
-      _ = try? await api.browserCommand(
-        "browser.mouseMove", worktreeId: worktreeId, pageId: pageId, ["x": .number(wheel.x), "y": .number(wheel.y)])
-      _ = try? await api.browserCommand(
-        "browser.mouseWheel", worktreeId: worktreeId, pageId: pageId, ["dx": .number(wheel.dx), "dy": .number(wheel.dy)])
-      self?.wheelInFlight = false
-      self?.flushWheel()
+      if moves { _ = try? await api.browserCommand("browser.mouseMove", worktreeId: worktreeId, pageId: pageId, at) }
+      let reply = try? await api.browserCommand(
+        "browser.mouseWheel", worktreeId: worktreeId, pageId: pageId,
+        at.merging(["dx": .number(wheel.dx), "dy": .number(wheel.dy)]) { $1 })
+      guard let self else { return }
+      if reply?["positioned"]?.boolValue == true { self.hostPositionsWheel = true }
+      self.scrollsInFlight -= 1
+      self.flushScroll(least: 8)
     }
   }
 
@@ -751,120 +733,115 @@ final class BrowserTabViewController: UIViewController, WorkspaceContent, UIText
     guard let pageId = page.pageId, !controlsDisabled else { return }
     let api = api
     let worktreeId = worktreeId
-    let modifiers = modifiers
-    var fields: [String: JSONValue] = [
-      "x": .number(point.x), "y": .number(point.y), "button": .string(button),
-      "modifiers": .array(modifiers.map { .string($0.rawValue) }),
-    ]
-    if button == "left", let geometry {
-      fields["radius"] = .number(geometry.clickRadius(zoomScale: zoom.scale))
-    }
-    Task {
-      do {
-        try await api.browserCommand("browser.mouseClick", worktreeId: worktreeId, pageId: pageId, fields, timeout: .seconds(5))
-      } catch is RPCError where modifiers.isEmpty {
-        // A host without mouseClick: the same press as move, down and up. A timed-out click may still run,
-        // so only a refusal is replayed.
-        let base: [String: JSONValue] = ["button": .string(button)]
-        _ = try? await api.browserCommand(
-          "browser.mouseMove", worktreeId: worktreeId, pageId: pageId, ["x": .number(point.x), "y": .number(point.y)])
-        _ = try? await api.browserCommand("browser.mouseDown", worktreeId: worktreeId, pageId: pageId, base)
-        _ = try? await api.browserCommand("browser.mouseUp", worktreeId: worktreeId, pageId: pageId, base)
-      } catch {}
-    }
+    let at: [String: JSONValue] = ["x": .number(point.x), "y": .number(point.y)]
+    var press: [String: JSONValue] = ["button": .string(button)]
+    // What a tap copies on the page lands on the phone's clipboard.
+    if button == "left" { press["captureClipboard"] = true }
+    var fields = at.merging(press) { $1 }
+    fields["fileChooserRefusal"] = 1
+    if button == "left", let geometry { fields["radius"] = .number(geometry.clickRadius(zoomScale: zoom.scale)) }
+    queue.add([
+      .run { [fields, press] in
+        do {
+          let reply = try await api.browserCommand(
+            "browser.mouseClick", worktreeId: worktreeId, pageId: pageId, fields, timeout: .seconds(5))
+          await Self.takeClipboard(reply)
+        } catch let error as RPCError {
+          if error.code == "browser_file_chooser_opened" {
+            await Toast.shared.show(error.message, kind: .error, lines: 3)
+            return
+          }
+          // A host without mouseClick: the same press as move, down and up. Only a refusal is replayed; a click
+          // that timed out may still run.
+          _ = try? await api.browserCommand("browser.mouseMove", worktreeId: worktreeId, pageId: pageId, at)
+          let down = try? await api.browserCommand("browser.mouseDown", worktreeId: worktreeId, pageId: pageId, press)
+          let up = try? await api.browserCommand("browser.mouseUp", worktreeId: worktreeId, pageId: pageId, press)
+          if await !Self.takeClipboard(up) { await Self.takeClipboard(down) }
+        } catch {}
+      }
+    ])
   }
 
-  private func navigate(_ method: String) {
+  @discardableResult
+  private static func takeClipboard(_ reply: JSONValue?) -> Bool {
+    guard let text = reply?["clipboardText"]?.stringValue, !text.isEmpty else { return false }
+    UIPasteboard.general.string = text
+    return true
+  }
+
+  private func navigate(_ method: String, _ fields: [String: JSONValue] = [:]) {
     guard let pageId = page.pageId, !controlsDisabled else { return }
     Haptics.select()
     let api = api
     let worktreeId = worktreeId
-    Task { _ = try? await api.browserCommand(method, worktreeId: worktreeId, pageId: pageId) }
+    queue.add([.run { _ = try? await api.browserCommand(method, worktreeId: worktreeId, pageId: pageId, fields) }])
   }
 
-  private func go(to url: String) {
+  /// Not queued: it must reach a page whose load holds everything else up.
+  private func stopLoading() {
+    guard let pageId = page.pageId else { return }
+    Haptics.select()
+    let api = api
+    let worktreeId = worktreeId
+    Task { _ = try? await api.browserCommand("browser.stop", worktreeId: worktreeId, pageId: pageId) }
+  }
+
+  private func go(to target: String) {
     guard let pageId = page.pageId, !controlsDisabled else { return }
-    busy = true
+    isGoing = true
     updateControls()
     let api = api
     let worktreeId = worktreeId
-    Task { [weak self] in
-      do {
-        let settled = try await api.browserGoto(worktreeId: worktreeId, pageId: pageId, url: url)
-        guard let self else { return }
-        self.busy = false
-        if let settled {
-          self.address.text = BrowserURL.display(settled)
-          self.resetZoom()
+    queue.add([
+      .run { [weak self] in
+        do {
+          let settled = try await api.browserGoto(worktreeId: worktreeId, pageId: pageId, url: target)
+          await self?.went(to: settled, error: nil)
+        } catch {
+          await self?.went(to: nil, error: (error as? RPCError)?.message ?? error.localizedDescription)
         }
-        self.setError(nil)
-      } catch {
-        self?.busy = false
-        self?.setError((error as? RPCError)?.message ?? "Browser command failed")
       }
-    }
+    ])
+  }
+
+  private func went(to settled: String?, error: String?) {
+    isGoing = false
+    if let settled { settle(at: settled) }
+    // A page that failed to load says so itself.
+    if let error, page.loadError == nil { Toast.shared.show(error, kind: .error, lines: 3) }
+    updateControls()
   }
 
   /// As desktop's streamed pane: reloading the host's error page only refreshes it, so load the failed URL again.
   private func retryFailedLoad() {
-    let url = page.loadError?.validatedUrl ?? ""
-    go(to: url.isEmpty ? page.url : url)
+    let failed = page.loadError?.validatedUrl ?? ""
+    go(to: failed.isEmpty ? page.url : failed)
   }
 
-  private func sendKey(_ key: String) {
-    guard let pageId = page.pageId, !controlsDisabled else { return }
-    let api = api
-    let worktreeId = worktreeId
-    Task { _ = try? await api.browserCommand("browser.keypress", worktreeId: worktreeId, pageId: pageId, ["key": .string(key)]) }
-  }
-
-  private func sendText() {
-    let text = input.text ?? ""
-    guard !text.isEmpty, let pageId = page.pageId, !controlsDisabled else { return }
-    input.text = ""
-    updateControls()
-    let api = api
-    let worktreeId = worktreeId
-    Task { [weak self] in
-      do {
+  /// Sends typing or a key; false when it may not have reached the page.
+  private func type(_ step: BrowserInputStep) async -> Bool {
+    guard let pageId = page.pageId, !controlsDisabled else { return false }
+    do {
+      switch step {
+      case .text(let text):
         try await api.browserCommand("browser.keyboardInsertText", worktreeId: worktreeId, pageId: pageId, ["text": .string(text)])
-        Toast.shared.show(String(localized: "browser.useBrowserCommands.sent", defaultValue: "Sent"))
-      } catch {
-        guard let self else { return }
-        // The draft comes back so nothing typed is lost.
-        self.input.text = text + (self.input.text ?? "")
-        self.updateControls()
-        if !(error is RPCError) {
-          Toast.shared.show(
-            String(
-              localized: "browser.useBrowserCommands.deliveryUnconfirmed",
-              defaultValue: "Delivery unconfirmed — check page before retrying"), kind: .error)
-        }
+      case .key(let key):
+        var fields: [String: JSONValue] = ["key": .string(key)]
+        // The keys that press a page's Copy button.
+        if ["Enter", "Space", "Shift+Space", " "].contains(key) { fields["captureClipboard"] = true }
+        Self.takeClipboard(try await api.browserCommand("browser.keypress", worktreeId: worktreeId, pageId: pageId, fields))
+      case .run: break
       }
+      return true
+    } catch {
+      let unknown = (error as? ConnectionError)?.leavesOutcomeUnknown == true
+      Toast.shared.show(
+        unknown
+          ? String(
+            localized: "browser.useBrowserCommands.deliveryUnconfirmed", defaultValue: "Delivery unconfirmed — check page before retrying")
+          : String(localized: "browser.useBrowserCommands.typingFailed", defaultValue: "Typing didn't reach the page"), kind: .error)
+      return false
     }
-  }
-
-  func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-    if textField === address {
-      guard let url = BrowserURL.normalize(address.text ?? "") else {
-        setError(String(localized: "browser.pane.invalidUrl", defaultValue: "Enter a valid URL."))
-        return false
-      }
-      textField.resignFirstResponder()
-      go(to: url)
-    } else {
-      sendText()
-    }
-    return true
-  }
-
-  func textFieldDidEndEditing(_ textField: UITextField) {
-    // Leaving the address without going restores where the page is.
-    if textField === address { address.text = BrowserURL.display(page.url) }
-  }
-
-  func textFieldDidBeginEditing(_ textField: UITextField) {
-    if textField === address { textField.selectAll(nil) }
   }
 
   // MARK: Load failure
@@ -1016,69 +993,297 @@ final class BrowserTabViewController: UIViewController, WorkspaceContent, UIText
     }
   }
 
-  // MARK: Dialogs
+  // MARK: Questions from the page
 
-  /// The page's alert, confirm or prompt, answered on the page; the host's `dialogClosed` takes it away.
-  private func showDialog(type: String, message: String, defaultText: String, origin: String?) {
-    guard !dialogShown, presentedViewController == nil else { return }
+  private static let dialogId = "dialog"
+
+  /// Shows the page's own dialog, or else the oldest thing it asks; takes away one the host has closed.
+  private func askNext() {
+    let prompt = prompts.first { !answering.contains($0.requestId) }
+    let wanted = dialog != nil ? Self.dialogId : prompt?.requestId
+    if let asked {
+      guard asked.id != wanted else { return }
+      self.asked = nil
+      asked.alert.dismiss(animated: true) { [weak self] in self?.askNext() }
+      return
+    }
+    guard let wanted, isViewLoaded, view.window != nil else { return }
+    var presenter: UIViewController = self
+    while let next = presenter.presentedViewController { presenter = next }
+    guard !presenter.isBeingDismissed, !(presenter is UIAlertController) else {
+      // Whatever is on its way out, or being answered, goes first.
+      Task { [weak self] in
+        try? await Task.sleep(for: .milliseconds(400))
+        self?.askNext()
+      }
+      return
+    }
+    guard let alert = dialog.map(dialogAlert) ?? prompt.map(promptAlert) else { return }
+    asked = (wanted, alert)
+    presenter.present(alert, animated: true)
+  }
+
+  /// The page's alert, confirm or prompt; the host's `dialogClosed` takes it away too.
+  private func dialogAlert(_ dialog: PageDialog) -> UIAlertController {
     let title =
-      origin.map {
-        String(format: String(localized: "browser.paneView.dialogTitleWithOrigin", defaultValue: "%1$@ says"), $0)
+      dialog.origin.map {
+        String(format: String(localized: "browser.paneView.dialogTitleWithOrigin", defaultValue: "%1$@ says"), Self.site($0))
       } ?? String(localized: "browser.paneView.dialogTitleNoOrigin", defaultValue: "This page says")
-    let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-    if type == "prompt" {
+    let failed = String(localized: "browser.useBrowserCommands.dialogAnswerFailed", defaultValue: "That answer did not reach the page.")
+    let alert = UIAlertController(
+      title: title, message: dialog.failed ? "\(dialog.message)\n\n\(failed)" : dialog.message, preferredStyle: .alert)
+    if dialog.type == "prompt" {
       alert.addTextField { field in
-        field.text = defaultText
+        field.text = dialog.text
         field.accessibilityLabel = String(localized: "browser.paneView.dialogAnswer", defaultValue: "Answer")
         field.autocapitalizationType = .none
         field.autocorrectionType = .no
       }
     }
-    if type != "alert" {
+    if dialog.type != "alert" {
       alert.addAction(
         UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel) { [weak self] _ in
-          self?.answerDialog("browser.dialogDismiss", text: nil)
+          self?.answer(dialog, accept: false, text: nil)
         })
     }
     alert.addAction(
       UIAlertAction(title: String(localized: "common.ok", defaultValue: "OK"), style: .default) { [weak self, weak alert] _ in
-        self?.answerDialog("browser.dialogAccept", text: type == "prompt" ? alert?.textFields?.first?.text ?? "" : nil)
+        self?.answer(dialog, accept: true, text: dialog.type == "prompt" ? alert?.textFields?.first?.text ?? "" : nil)
       })
-    dialogShown = true
-    present(alert, animated: true)
+    return alert
   }
 
-  private func answerDialog(_ method: String, text: String?) {
-    dialogShown = false
+  private func answer(_ dialog: PageDialog, accept: Bool, text: String?) {
+    self.dialog = nil
+    asked = nil
     guard let pageId = page.pageId else { return }
+    // A default left as it was is the page's own to fill in.
+    let typed = text == dialog.text ? nil : text
     let api = api
     let worktreeId = worktreeId
-    Task {
+    Task { [weak self] in
       do {
         try await api.browserCommand(
-          method, worktreeId: worktreeId, pageId: pageId, text.map { ["text": .string($0)] } ?? [:], timeout: .seconds(5))
+          accept ? "browser.dialogAccept" : "browser.dialogDismiss", worktreeId: worktreeId, pageId: pageId,
+          typed.map { ["text": .string($0)] } ?? [:], timeout: .seconds(5))
       } catch {
-        Toast.shared.show(
-          String(localized: "browser.useBrowserCommands.dialogAnswerFailed", defaultValue: "That answer did not reach the page."),
-          kind: .error)
+        // The page still waits, so the question comes back.
+        guard let self, self.dialog == nil, self.streamTask != nil, (error as? RPCError)?.isUnsupportedMethod != true else { return }
+        var again = dialog
+        again.failed = true
+        if let text { again.text = text }
+        self.dialog = again
+        self.askNext()
       }
+      self?.askNext()
+    }
+  }
+
+  private static func site(_ origin: String) -> String {
+    if origin == "file://" { return String(localized: "browser.pagePrompt.localFiles", defaultValue: "Local files") }
+    return origin.hasPrefix("https://") ? String(origin.dropFirst("https://".count)) : origin
+  }
+
+  private func promptAlert(_ prompt: BrowserPagePrompt) -> UIAlertController {
+    let copy = Self.copy(prompt.kind)
+    var lines = copy.lines
+    if failedPrompt == prompt.requestId {
+      lines.append(String(localized: "browser.pagePrompt.answerFailed", defaultValue: "That answer did not reach the page."))
+    }
+    let alert = UIAlertController(title: copy.title, message: lines.joined(separator: "\n"), preferredStyle: .alert)
+    var signsIn = false
+    if case .signIn = prompt.kind {
+      signsIn = true
+      alert.addTextField { field in
+        field.placeholder = String(localized: "browser.pagePrompt.username", defaultValue: "Username")
+        field.textContentType = .username
+        field.autocapitalizationType = .none
+        field.autocorrectionType = .no
+      }
+      alert.addTextField { field in
+        field.placeholder = String(localized: "browser.pagePrompt.password", defaultValue: "Password")
+        field.textContentType = .password
+        field.isSecureTextEntry = true
+      }
+    }
+    alert.addAction(
+      UIAlertAction(title: copy.decline, style: .cancel) { [weak self] _ in self?.answer(prompt, .no) })
+    alert.addAction(
+      UIAlertAction(title: copy.accept, style: .default) { [weak self, weak alert] _ in
+        let fields = alert?.textFields ?? []
+        self?.answer(
+          prompt, signsIn ? .credentials(username: fields.first?.text ?? "", password: fields.last?.text ?? "") : .yes)
+      })
+    return alert
+  }
+
+  private func answer(_ prompt: BrowserPagePrompt, _ answer: BrowserPagePrompt.Answer) {
+    asked = nil
+    answering.insert(prompt.requestId)
+    let api = api
+    Task { [weak self] in
+      let took = await api.answerBrowserPrompt(prompt, answer)
+      self?.answering.remove(prompt.requestId)
+      // Declining always closes it: the host times the question out itself.
+      if !took, answer != .no {
+        self?.failedPrompt = prompt.requestId
+        self?.askNext()
+        return
+      }
+      self?.prompts.removeAll { $0.requestId == prompt.requestId }
+      self?.askNext()
+      if case .externalApp(let scheme, _, let url) = prompt.kind, answer == .yes { Self.open(url, scheme: scheme) }
+    }
+  }
+
+  /// A streamed page's link opens on the phone, never on the host; Orca's own links don't.
+  private static func open(_ link: String?, scheme: String) {
+    let failed = {
+      Toast.shared.show(
+        String(
+          format: String(localized: "browser.pagePrompt.openFailed", defaultValue: "Couldn't open an app for this %1$@ link."), scheme),
+        kind: .error, lines: 2)
+    }
+    guard let url = link.flatMap(URL.init(string:)), url.scheme?.lowercased() != "orca" else { return failed() }
+    UIApplication.shared.open(url) { opened in if !opened { failed() } }
+  }
+
+  private static func copy(_ kind: BrowserPagePrompt.Kind) -> (title: String, lines: [String], decline: String, accept: String) {
+    let cancel = String(localized: "common.cancel", defaultValue: "Cancel")
+    switch kind {
+    case .sitePermission(let origin, let permissions):
+      return (
+        origin == "file://"
+          ? String(
+            localized: "browser.pagePrompt.fileTitle",
+            defaultValue: "All local files in this browser share these permissions on the host computer")
+          : String(
+            format: String(localized: "browser.pagePrompt.permissionTitle", defaultValue: "On the computer running this page, %1$@ wants to:"),
+            site(origin)),
+        permissions.map(permissionLine), String(localized: "browser.pagePrompt.block", defaultValue: "Block"),
+        String(localized: "browser.pagePrompt.allow", defaultValue: "Allow")
+      )
+    case .signIn(let origin, let retry):
+      var lines = [
+        String(
+          format: String(localized: "browser.pagePrompt.signInDescription", defaultValue: "%1$@ is asking for a username and password."),
+          origin)
+      ]
+      if origin.hasPrefix("http:") {
+        lines.append(
+          String(
+            localized: "browser.pagePrompt.signInInsecure",
+            defaultValue: "The computer running this page has an unencrypted connection to this site."))
+      }
+      if retry {
+        lines.append(String(localized: "browser.pagePrompt.signInRetry", defaultValue: "That username or password didn't work."))
+      }
+      return (
+        String(localized: "browser.pagePrompt.signInTitle", defaultValue: "Sign in"), lines, cancel,
+        String(localized: "browser.pagePrompt.signIn", defaultValue: "Sign in")
+      )
+    case .externalApp(let scheme, let origin, _):
+      return (
+        String(
+          format: String(localized: "browser.pagePrompt.openLinkTitle", defaultValue: "Open this %1$@ link on this device?"), scheme),
+        [
+          origin.map {
+            String(
+              format: String(
+                localized: "browser.pagePrompt.openLinkDescription", defaultValue: "%1$@ wants to open another app on this device."), $0)
+          }
+            ?? String(
+              localized: "browser.pagePrompt.openLinkAnonymous",
+              defaultValue: "A page in the browser wants to open another app on this device.")
+        ], cancel, String(localized: "browser.pagePrompt.openLink", defaultValue: "Open link")
+      )
+    case .cookieImport(let refresh, let sites, let more, let source):
+      let list = sites.joined(separator: ", ") + (more > 0 ? " +\(more)" : "")
+      let total = sites.count + max(more, 0)
+      return (
+        total == 1 && sites.count == 1
+          ? String(
+            format: String(localized: "browser.pagePrompt.cookieImportTitleSingle", defaultValue: "An agent wants your %1$@ sign-in"),
+            sites[0])
+          : String.localizedStringWithFormat(
+            String(localized: "browser.pagePrompt.cookieImportTitleMany", defaultValue: "An agent wants sign-ins for %1$lld sites"), total),
+        [
+          String(
+            format: refresh
+              ? String(
+                localized: "browser.pagePrompt.cookieRefreshDescription",
+                defaultValue: "Refresh %1$@ cookies from %2$@ into this profile. Other sites aren't touched.")
+              : String(
+                localized: "browser.pagePrompt.cookieImportDescription",
+                defaultValue: "Import %1$@ cookies from %2$@ into this profile. Other sites aren't touched."), list, source)
+        ], String(localized: "browser.pagePrompt.dontAllow", defaultValue: "Don't allow"),
+        refresh
+          ? String(localized: "browser.pagePrompt.refresh", defaultValue: "Refresh")
+          : String(localized: "browser.pagePrompt.import", defaultValue: "Import")
+      )
+    }
+  }
+
+  private static func permissionLine(_ permission: String) -> String {
+    switch permission {
+    case "camera": String(localized: "browser.pagePrompt.ask.camera", defaultValue: "Use the camera")
+    case "microphone": String(localized: "browser.pagePrompt.ask.microphone", defaultValue: "Use the microphone")
+    case "location": String(localized: "browser.pagePrompt.ask.location", defaultValue: "Get the computer’s location")
+    case "notifications": String(localized: "browser.pagePrompt.ask.notifications", defaultValue: "Show notifications")
+    case "clipboard":
+      String(localized: "browser.pagePrompt.ask.clipboard", defaultValue: "See text and images copied to the clipboard")
+    case "midi": String(localized: "browser.pagePrompt.ask.midi", defaultValue: "Use connected MIDI devices")
+    case "window-management":
+      String(localized: "browser.pagePrompt.ask.windowManagement", defaultValue: "Manage windows on all connected displays")
+    case "idle-detection":
+      String(localized: "browser.pagePrompt.ask.idleDetection", defaultValue: "Know when someone is actively using the computer")
+    case "local-network":
+      String(
+        localized: "browser.pagePrompt.ask.localNetwork", defaultValue: "Access apps on the computer and devices on its local network")
+    default: permission
     }
   }
 }
 
-/// A label with room around its text, for the stream's error card.
-private final class StreamErrorLabel: UILabel {
-  private let insets = UIEdgeInsets(top: Spacing.sm, left: Spacing.md, bottom: Spacing.sm, right: Spacing.md)
+/// A display link holds its target, so the page isn't it.
+private final class BrowserGlideTarget: NSObject {
+  private let onStep: (Double) -> Void
+  init(_ onStep: @escaping (Double) -> Void) { self.onStep = onStep }
+  @objc func step(_ link: CADisplayLink) { onStep(min(link.targetTimestamp - link.timestamp, 0.05)) }
+}
 
-  override func drawText(in rect: CGRect) { super.drawText(in: rect.inset(by: insets)) }
+/// What the phone remembers of the pages it showed: their view, and the last picture of a few.
+@MainActor
+enum BrowserPages {
+  private static let viewModes = "orcaios.browserViewModes"
+  private static var openedHere: Set<String> = []
+  private static var frames: [(key: String, image: UIImage, metadata: BrowserFrameMetadata?)] = []
 
-  override var intrinsicContentSize: CGSize {
-    let size = super.intrinsicContentSize
-    return CGSize(width: size.width + insets.left + insets.right, height: size.height + insets.top + insets.bottom)
+  static func markOpenedHere(page: String, worktree: String) { openedHere.insert("\(worktree):\(page)") }
+
+  /// The view chosen before; else the pane's own fit, the phone's for a page opened from it, or the file's.
+  static func mode(page: String, worktree: String, url: String, fitsDesktop: Bool) -> BrowserViewMode {
+    let key = "\(worktree):\(page)"
+    if let kept = kept.first(where: { $0.first == key })?.last.flatMap(BrowserViewMode.init) { return kept }
+    if fitsDesktop { return .web }
+    return openedHere.contains(key) ? .mobile : BrowserViewMode.initial(for: url)
   }
 
-  override func textRect(forBounds bounds: CGRect, limitedToNumberOfLines numberOfLines: Int) -> CGRect {
-    let rect = super.textRect(forBounds: bounds.inset(by: insets), limitedToNumberOfLines: numberOfLines)
-    return rect.inset(by: UIEdgeInsets(top: -insets.top, left: -insets.left, bottom: -insets.bottom, right: -insets.right))
+  static func remember(_ mode: BrowserViewMode, page: String, worktree: String) {
+    let key = "\(worktree):\(page)"
+    UserDefaults.standard.set(Array(([[key, mode.rawValue]] + kept.filter { $0.first != key }).prefix(40)), forKey: viewModes)
+  }
+
+  private static var kept: [[String]] { UserDefaults.standard.array(forKey: viewModes) as? [[String]] ?? [] }
+
+  static func frame(page: String, worktree: String, mode: BrowserViewMode) -> (image: UIImage, metadata: BrowserFrameMetadata?)? {
+    frames.first { $0.key == "\(worktree):\(page):\(mode.rawValue)" }.map { ($0.image, $0.metadata) }
+  }
+
+  static func keep(_ image: UIImage, _ metadata: BrowserFrameMetadata?, page: String, worktree: String, mode: BrowserViewMode) {
+    let key = "\(worktree):\(page):\(mode.rawValue)"
+    frames.removeAll { $0.key == key }
+    frames.insert((key, image, metadata), at: 0)
+    if frames.count > 4 { frames.removeLast() }
   }
 }

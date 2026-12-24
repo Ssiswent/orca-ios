@@ -36,6 +36,10 @@ final class SessionViewController: UIViewController, DetailPage {
   private var focusPaneKey: String?
   /// The profile a new browser tab opens in; nil lets the host apply desktop's rule (repo, workspace, host default).
   private var browserProfileId: String?
+  private var isOpeningBrowser = false
+  /// The blank page this phone just opened, whose address takes the keyboard when it shows.
+  private var blankPageId: String?
+  private static let floatingWorkspaceId = "global-floating-terminal"
   /// The title for a workspace the list doesn't carry, such as the Floating Workspace.
   var fallbackTitle: String?
 
@@ -303,7 +307,7 @@ final class SessionViewController: UIViewController, DetailPage {
     updateTerminalChatToggle(available: readable != nil, showingChat: terminalChat != nil)
     // A browser tab's address and back/forward change under the same page; the pane on screen takes them.
     if let tab, tab.id == shownTabId, let state = tab.browser {
-      (current as? BrowserTabViewController)?.apply(state)
+      (current as? BrowserTabViewController)?.apply(state, capabilities: session.status?.capabilities)
     }
     // The same tab is shown again when what it holds changed: a new terminal tab gets its terminal a moment
     // after it appears.
@@ -385,10 +389,12 @@ final class SessionViewController: UIViewController, DetailPage {
         chat.onActivity = { [weak self] _, _ in self?.setNeedsUpdateProperties() }
         next = chat
       } else {
-        next = TerminalTabController(
+        let terminal = TerminalTabController(
           api: session.api, handle: handle,
           sendsQueryReplies: session.status?.supports(HostCapability.terminalQueryReply) ?? false,
           colors: tab?.terminalColors)
+        terminal.onOpenLink = { [weak self] in self?.openLink($0) }
+        next = terminal
       }
     case .markdown(let path):
       // The desktop editor's text, unsaved edits included.
@@ -403,8 +409,9 @@ final class SessionViewController: UIViewController, DetailPage {
       // The desktop's page, streamed; nil support means the host's capabilities haven't been read yet.
       next = BrowserTabViewController(
         api: session.api, worktreeId: worktreeId, tab: tab?.browser ?? BrowserTabState([:]),
-        streamingSupported: session.status?.supports(BrowserCapability.screencast),
-        certificateTrustSupported: session.status?.supports(BrowserCertificateTrustCapability.certificateTrust) == true)
+        capabilities: session.status?.capabilities, hostPlatform: session.status?.hostPlatform,
+        focusesAddress: blankPageId != nil && tab?.browser?.pageId == blankPageId)
+      if tab?.browser?.pageId == blankPageId { blankPageId = nil }
     case nil where tabsLoaded:
       let api = session.api
       let selector = selector
@@ -689,7 +696,7 @@ final class SessionViewController: UIViewController, DetailPage {
           children: [
             UIAction(
               title: String(localized: "session.sheets.browser", defaultValue: "Browser"), image: Lucide.globe.image(size: 18)
-            ) { [weak self] _ in self?.promptNewBrowser() },
+            ) { [weak self] _ in self?.openBrowser() },
             browserProfileMenu(),
             UIAction(
               title: String(localized: "session.sheets.markdownNote", defaultValue: "Markdown Note"),
@@ -781,41 +788,65 @@ final class SessionViewController: UIViewController, DetailPage {
     }
   }
 
-  /// The official New Browser prompt: a URL, or blank for a new tab. Hosts that can't stream a page to the
-  /// phone don't get one opened from it.
-  private func promptNewBrowser() {
-    guard session.status?.supports(BrowserCapability.screencast) == true else {
+  private var canOpenBrowser: Bool {
+    guard let status = session.status, status.supports(BrowserCapability.screencast) else { return false }
+    return worktreeId != Self.floatingWorkspaceId || status.supports(BrowserCapability.floatingWorkspace)
+  }
+
+  /// A new browser tab, blank with its address ready to type unless a link says where. Hosts that can't stream a
+  /// page to the phone don't get one opened from it.
+  private func openBrowser(_ url: String = "about:blank") {
+    guard canOpenBrowser else {
       Toast.shared.show(
         String(localized: "session.sheets.browserStreamingUnavailable", defaultValue: "This host can't stream browser tabs"),
         kind: .error)
       return
     }
-    let alert = UIAlertController(
-      title: String(localized: "session.sheets.newBrowser", defaultValue: "New Browser"),
-      message: String(localized: "session.sheets.urlPrompt", defaultValue: "Enter a URL, or leave blank for a new tab."),
-      preferredStyle: .alert)
-    alert.addTextField { field in
-      field.placeholder = "https://example.com"
-      field.keyboardType = .URL
-      field.autocapitalizationType = .none
-      field.autocorrectionType = .no
-      field.returnKeyType = .go
-    }
-    alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
+    guard !isOpeningBrowser else { return }
+    isOpeningBrowser = true
+    // Named here, so the tab is known as this phone's when it arrives before the answer.
+    let pageId = UUID().uuidString.lowercased()
+    BrowserPages.markOpenedHere(page: pageId, worktree: worktreeId)
+    if BrowserURL.isBlank(url) { blankPageId = pageId }
     let api = session.api
     let selector = selector
-    let open = UIAlertAction(title: String(localized: "common.open", defaultValue: "Open"), style: .default) { [weak self, weak alert] _ in
-      guard let url = BrowserURL.normalize(alert?.textFields?.first?.text ?? "") else {
-        Toast.shared.show(
-          String(localized: "session.useContentCreateActions.invalidUrl", defaultValue: "Enter a valid URL"), kind: .error)
-        return
-      }
-      let profileId = self?.browserProfileId
-      self?.run { try await api.createBrowserTab(worktree: selector, url: url, profileId: profileId) }
+    let worktreeId = worktreeId
+    let profileId = browserProfileId
+    run { [weak self] in
+      defer { self?.isOpeningBrowser = false }
+      let created = try await api.createBrowserTab(worktree: selector, url: url, pageId: pageId, profileId: profileId)
+      BrowserPages.markOpenedHere(page: created, worktree: worktreeId)
     }
-    alert.addAction(open)
-    alert.preferredAction = open
-    present(alert, animated: true)
+  }
+
+  /// A web link from a terminal, by Settings › Browser. One naming the computer that printed it opens there:
+  /// on the phone it would be the phone.
+  private func openLink(_ url: URL) {
+    let text = url.absoluteString
+    let inOrca = canOpenBrowser && session.connectionState == .connected
+    if inOrca, BrowserURL.isLoopback(text) { return openBrowser(text) }
+    switch PhoneSettings.linkOpenMode {
+    case .orcaBrowser where inOrca: openBrowser(text)
+    case .orcaBrowser, .phoneBrowser: UIApplication.shared.open(url)
+    case .ask:
+      let alert = UIAlertController(title: nil, message: text, preferredStyle: .alert)
+      if inOrca {
+        alert.addAction(
+          UIAlertAction(
+            title: String(localized: "session.linkActionSheet.openInOrca", defaultValue: "Open in Orca browser"), style: .default
+          ) { [weak self] _ in self?.openBrowser(text) })
+      }
+      alert.addAction(
+        UIAlertAction(
+          title: String(localized: "session.linkActionSheet.openInBrowser", defaultValue: "Open in system browser"), style: .default
+        ) { _ in UIApplication.shared.open(url) })
+      alert.addAction(
+        UIAlertAction(title: String(localized: "session.linkActionSheet.copyLink", defaultValue: "Copy link"), style: .default) { _ in
+          UIPasteboard.general.string = text
+        })
+      alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
+      present(alert, animated: true)
+    }
   }
 
   private static func icon(for tab: SessionTab) -> UIImage? {

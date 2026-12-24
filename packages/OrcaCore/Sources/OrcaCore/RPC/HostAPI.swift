@@ -183,11 +183,17 @@ public struct HostAPI: Sendable {
   }
 
   /// A browser tab on a blank page (`browser.tabCreate`), shown on the desktop as the workspace's new tab.
-  /// No `profileId` lets the host pick the profile by desktop's rule.
-  public func createBrowserTab(worktree selector: String, url: String = "about:blank", profileId: String? = nil) async throws {
-    var params: [String: JSONValue] = ["worktree": .string(selector), "url": .string(url), "activate": true]
+  /// No `profileId` lets the host pick the profile by desktop's rule. `pageId` is what the phone calls the page
+  /// until the host answers with its own; older hosts ignore it.
+  public func createBrowserTab(
+    worktree selector: String, url: String = "about:blank", pageId: String, profileId: String? = nil
+  ) async throws -> String {
+    var params: [String: JSONValue] = [
+      "worktree": .string(selector), "url": .string(url), "page": .string(pageId), "activate": true, "waitForRegistration": true,
+    ]
     if let profileId { params["profileId"] = .string(profileId) }
-    _ = try await connection.request("browser.tabCreate", .object(params))
+    let reply = try await connection.request("browser.tabCreate", .object(params), timeout: .seconds(30))
+    return reply["browserPageId"]?.stringValue ?? pageId
   }
 
   /// A new Markdown note opened as a tab, as the official New tab sheet makes one: `untitled.md`, or the first

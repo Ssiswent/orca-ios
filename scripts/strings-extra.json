@@ -144,6 +144,7 @@
         "tabsFooter": "Hide the tabs you don't use. Feed always shows."
       },
       "browser": {
+        "hardReload": "Hard reload",
         "loadFailure": {
           "notRunningTitle": "Nothing is running on {{host}} yet",
           "notRunningDescription": "Start the dev server for this address.",
@@ -362,6 +363,7 @@
         "tabsFooter": "隐藏不常用的标签，「动态」始终显示。"
       },
       "browser": {
+        "hardReload": "强制刷新",
         "loadFailure": {
           "notRunningTitle": "{{host}} 上还没有运行任何服务",
           "notRunningDescription": "请启动此地址的开发服务器",
@@ -601,6 +603,7 @@
         "tabsFooter": "隱藏不常用的標籤，「動態」始終顯示。"
       },
       "browser": {
+        "hardReload": "強制重新整理",
         "loadFailure": {
           "notRunningTitle": "{{host}} 上尚未執行任何服務",
           "notRunningDescription": "請啟動此位址的開發伺服器。",
