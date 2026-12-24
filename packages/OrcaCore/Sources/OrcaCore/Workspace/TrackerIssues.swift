@@ -224,20 +224,27 @@ extension HostAPI {
     }
   }
 
-  /// Linear issues for one of the official filters (`all`, `assigned`, `created`, `completed`), or matching a search,
-  /// from one workspace (`all` for every one) when given.
-  public func linearIssues(filter: String, query: String = "", limit: Int = 50, workspaceId: String? = nil) async throws
-    -> [TrackerIssue]
-  {
+  /// Linear issues for one of the official filters (`all`, `open`, `assigned`, `created`, `completed`), or matching a
+  /// search, from one workspace (`all` for every one) when given. `teamIds` narrows `open` to those teams on the host.
+  public func linearIssues(
+    filter: String, query: String = "", limit: Int = 50, workspaceId: String? = nil, teamIds: Set<String> = []
+  ) async throws -> [TrackerIssue] {
     let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
     var params: [String: JSONValue] = ["limit": .number(Double(limit))]
     if let workspaceId { params["workspaceId"] = .string(workspaceId) }
     if trimmed.isEmpty {
       params["filter"] = .string(filter)
+      if filter == "open", !teamIds.isEmpty { params["teamIds"] = .array(teamIds.sorted().map { .string($0) }) }
     } else {
       params["query"] = .string(trimmed)
     }
-    let reply = try await connection.request(trimmed.isEmpty ? "linear.listIssues" : "linear.searchIssues", .object(params))
+    let reply: JSONValue
+    do {
+      reply = try await connection.request(trimmed.isEmpty ? "linear.listIssues" : "linear.searchIssues", .object(params))
+    } catch let error as RPCError where error.code == "invalid_argument" && trimmed.isEmpty && filter == "open" {
+      // Older hosts reject the open preset before asking Linear.
+      return try await linearIssues(filter: "all", limit: limit, workspaceId: workspaceId)
+    }
     return TrackerIssue.rows(reply).compactMap(TrackerIssue.init(linear:))
   }
 

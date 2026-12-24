@@ -65,6 +65,24 @@ import Testing
     await connection.close()
   }
 
+  @Test func openLinearIssuesFallBackOnAnOlderHost() async {
+    let (feed, host, connection) = await feed { request, socket in
+      if request["params"]?["filter"] == "open" {
+        return socket.reply(["id": request["id"] ?? .null, "ok": false, "error": ["code": "invalid_argument", "message": "filter"]])
+      }
+      socket.succeed(request, [])
+    }
+    var query = TaskQuery(tab: .issues, sources: [.linear])
+    query.linearTeamIds = ["b", "a"]
+    feed.read(query, repos: [])
+    await settle { !feed.isReading }
+    #expect(feed.failure == nil)
+    let asked = host.seenRequests.filter { $0["method"] == "linear.listIssues" }.compactMap { $0["params"] }
+    #expect(asked.map { $0["filter"]?.stringValue } == ["open", "all"])
+    #expect(asked.first?["teamIds"] == ["a", "b"] && asked.last?["teamIds"] == nil)
+    await connection.close()
+  }
+
   @Test func readingMoreAppendsUntilAShortPage() async {
     let (feed, _, connection) = await feed { request, socket in
       let page = request["params"]?["page"]?.intValue ?? 1

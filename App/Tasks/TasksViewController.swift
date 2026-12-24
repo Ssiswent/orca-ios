@@ -1623,6 +1623,11 @@ final class TasksViewController: UIViewController {
     query.text = list == .forYou ? "" : typed
     query.repoIds = selectedRepoIds
     if query.reads.contains(.linear) { query.linearWorkspaceId = linearAccount?.selectedWorkspaceId }
+    if query.reads.contains(.linear), list == .issues, query.state == .open, query.text.isEmpty, teamsNarrowed,
+      selectedTeamIds.count <= TaskQuery.linearTeamLimit
+    {
+      query.linearTeamIds = selectedTeamIds
+    }
     if query.reads.contains(.jira) { query.jiraSite = jiraAccount?.selection }
     if list == .forYou { query.inboxRepoId = prefs.inboxRepoId }
     return query

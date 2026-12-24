@@ -14,6 +14,10 @@ public struct TaskQuery: Hashable, Sendable {
   /// The picked projects; empty reads every one.
   public var repoIds: Set<String> = []
   public var linearWorkspaceId: String?
+  /// The picked Linear teams, when the host can narrow to them; the list drops other teams' rows either way.
+  public var linearTeamIds: Set<String> = []
+  /// The most teams a host takes in one read.
+  public static let linearTeamLimit = 100
   public var jiraSite: String?
   /// The project whose GitLab account's todos For you reads; nil for the first.
   public var inboxRepoId: String?
@@ -28,10 +32,11 @@ public struct TaskQuery: Hashable, Sendable {
   /// Its answers' name on the phone; a typed search isn't kept.
   var page: String? {
     guard text.isEmpty else { return nil }
-    let parts = [
+    var parts = [
       tab.rawValue, state.rawValue, sources.map(\.rawValue).sorted().joined(separator: "+"), repoIds.sorted().joined(separator: "+"),
       linearWorkspaceId ?? "", jiraSite ?? "", inboxRepoId ?? "",
     ]
+    if !linearTeamIds.isEmpty { parts.append(linearTeamIds.sorted().joined(separator: "+")) }
     return "tasks-" + SHA256.hash(data: Data(parts.joined(separator: "|").utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
   }
 
@@ -348,8 +353,10 @@ public struct TaskSnapshot: Sendable {
     case .gitlab: return await gitlab(query, repos: repos, refresh: refresh, api: api)
     case .linear:
       return await tracker(.linear) {
-        let filter = query.tab == .forYou ? "assigned" : query.state == .open ? "all" : "completed"
-        return (try await api.linearIssues(filter: filter, query: query.text, workspaceId: query.linearWorkspaceId).map(TaskItem.linear), nil)
+        let filter = query.tab == .forYou ? "assigned" : query.state == .open ? "open" : "completed"
+        let issues = try await api.linearIssues(
+          filter: filter, query: query.text, workspaceId: query.linearWorkspaceId, teamIds: query.linearTeamIds)
+        return (issues.map(TaskItem.linear), nil)
       }
     case .jira:
       return await tracker(.jira) {
