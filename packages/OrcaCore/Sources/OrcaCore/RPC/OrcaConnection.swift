@@ -1241,6 +1241,7 @@ public actor OrcaConnection {
       relayHostId: transport == .relay ? relay?.relayHostId : nil)
     dialingPath = route.isRelay ? .relay : .direct
     let socket = dialer.dial(url)
+    session.precomputeSharedSecret()
     self.socket = socket
     dialStartedAt = clock.now
     let budget: DialBudget

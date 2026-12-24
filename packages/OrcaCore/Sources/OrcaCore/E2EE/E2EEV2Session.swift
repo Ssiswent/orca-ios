@@ -68,6 +68,7 @@ public final class E2EEV2ClientSession {
   private let clientSecretKey: [UInt8]
   private let pinnedDesktopPublicKey: [UInt8]
   private var schedule: E2EEV2KeySchedule?
+  private var sharedSecret: [UInt8]?
   private var inboundCounter: UInt64 = 0
   private var outboundCounter: UInt64 = 0
 
@@ -107,6 +108,11 @@ public final class E2EEV2ClientSession {
     schedule.map { Base64.encode($0.transcriptHash) }
   }
 
+  /// Works out the shared secret while the socket is still opening, so the ready frame waits on nothing.
+  func precomputeSharedSecret() {
+    if sharedSecret == nil { sharedSecret = NaCl.boxBeforeNM(secretKey: clientSecretKey, peerPublicKey: pinnedDesktopPublicKey) }
+  }
+
   /// Accepts the host's plaintext ready frame; false leaves the session unkeyed.
   public func acceptReady(_ text: String) -> Bool {
     guard
@@ -115,7 +121,7 @@ public final class E2EEV2ClientSession {
       let ready = E2EEV2Ready.parse(value, for: hello),
       // The host must prove the key pinned at pairing, not just any key.
       NaCl.constantTimeEquals(ready.desktopPublicKey, pinnedDesktopPublicKey),
-      let sharedSecret = NaCl.boxBeforeNM(secretKey: clientSecretKey, peerPublicKey: pinnedDesktopPublicKey)
+      let sharedSecret = sharedSecret ?? NaCl.boxBeforeNM(secretKey: clientSecretKey, peerPublicKey: pinnedDesktopPublicKey)
     else {
       return false
     }

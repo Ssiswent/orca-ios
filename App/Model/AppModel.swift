@@ -58,6 +58,7 @@ final class AppModel {
       guard let self, foreground else { return }
       for session in sessions.values { session.revive(.networkChange) }
     }
+    if !credentialsUnavailable { recoverPairing() }
     // Two weeks without a write means nothing here has been opened in as long.
     Task.detached(priority: .background) { FrameCache.removeStale() }
   }
@@ -71,15 +72,59 @@ final class AppModel {
 
   /// Pairs with the desktop that showed `offer`; re-pairing the same desktop renews its entry in place.
   func pair(_ offer: PairingOffer, onLog: (@Sendable (ConnectionLogEntry) -> Void)? = nil) async throws -> PairedHost {
-    let paired = try await PairingFlow.pair(
-      offer, name: nextHostName, deviceLabel: Self.deviceLabel, onLog: onLog)
+    // One left unfinished may be of this very desktop; a new code doesn't wait on it for long.
+    await settlePairing(within: .seconds(8))
+    let paired: PairedHost
+    do {
+      paired = try await PairingFlow.pair(
+        offer, name: nextHostName, deviceLabel: Self.deviceLabel, journals: journals, onLog: onLog)
+    } catch {
+      if !Task.isCancelled { recoverPairing() }
+      throw error
+    }
     try Task.checkCancellation()
+    let host = try await adopt(paired)
+    if let journal = try? await journals.load(), journal.offer.publicKeyB64 == paired.publicKeyB64 { try? await journals.clear(journal.id) }
+    return host
+  }
+
+  private func adopt(_ paired: PairedHost) async throws -> PairedHost {
     hosts = try await store.add(paired)
     guard let host = hosts.first(where: { $0.publicKeyB64 == paired.publicKeyB64 }) else { return paired }
     sessions.removeValue(forKey: host.id)?.stop()
     PushCenter.shared.forget(host.id)
     startSession(for: host)
     return host
+  }
+
+  @ObservationIgnored private let journals = PairingJournalStore()
+  @ObservationIgnored private var recovery: Task<Void, Never>?
+
+  /// Finishes a pairing cut off midway: by a kill, or by a connection that dropped once the desktop had agreed.
+  private func recoverPairing() {
+    guard recovery == nil else { return }
+    recovery = Task {
+      defer { recovery = nil }
+      guard let journal = try? await journals.load() else { return }
+      if hosts.contains(where: { $0.publicKeyB64 == journal.offer.publicKeyB64 && $0.pairedAt >= journal.startedAt }) {
+        try? await journals.clear(journal.id)
+        return
+      }
+      switch await PairingFlow.recover(journal, in: journals, deviceLabel: Self.deviceLabel) {
+      case .recovered(let host):
+        // A code scanned since then took its place.
+        guard (try? await journals.load())?.id == journal.id, (try? await adopt(host)) != nil else { return }
+        try? await journals.clear(journal.id)
+      case .abandoned: try? await journals.clear(journal.id)
+      case .deferred: break
+      }
+    }
+  }
+
+  private func settlePairing(within limit: Duration) async {
+    recoverPairing()
+    let deadline = ContinuousClock.now + limit
+    while recovery != nil, ContinuousClock.now < deadline, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
   }
 
   /// "Host 2" for a desktop that gives no name of its own (host-name-identity.ts).
@@ -117,6 +162,7 @@ final class AppModel {
       Task { await load() }
     }
     setForeground(true)
+    if loaded, !credentialsUnavailable { recoverPairing() }
     let reason: RevivalReason = leftForeground ? .appResume : .focus
     leftForeground = false
     for session in sessions.values {
