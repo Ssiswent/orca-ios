@@ -213,6 +213,39 @@ final class RelayUpdates: @unchecked Sendable {
     #expect(paired.deviceToken.range(of: "^[0-9a-f]{48}$", options: .regularExpression) != nil)
   }
 
+  /// Away from home the desktop's own address neither answers nor fails; the relay's answer must win at once.
+  @Test func pairsOverTheRelayWhileTheAddressStaysSilent() async throws {
+    let installedHash = LockedBox("")
+    let host = FakeHost(acceptedToken: "scanned") { request, socket in
+      let result: JSONValue = ["currentVersion": 1, "resumeExpiresAt": .number(RelayTests.farFuture)]
+      let answer: JSONValue
+      switch request["method"]?.stringValue {
+      case "status.get": answer = ["machineName": "Studio", "capabilities": ["pairing.ticket-exchange.v1"]]
+      case "pairing.provisionRelay":
+        installedHash.set(request["params"]?["newResumeTokenHash"]?.stringValue ?? "")
+        answer = result
+      case "pairing.getEndpoints": answer = ["installStatus": ["state": "committed", "result": result]]
+      default: answer = .null
+      }
+      // The answer comes back after a round trip, once everything on the phone is waiting for it.
+      Task {
+        try? await Task.sleep(for: .milliseconds(50))
+        socket.succeed(request, answer)
+      }
+    }
+    host.directSilent = true
+    host.relayAnswer = { _ in ("invite", nil) }
+    let offer = PairingOffer(
+      endpoint: "ws://192.168.1.20:6768", deviceToken: "scanned", publicKeyB64: host.publicKeyB64,
+      relay: .init(directorUrl: "https://director.test", cellUrl: "https://cell-1.test", assignmentEpoch: 3,
+                   relayHostId: "AbCdEf0123_-xyZ9", inviteToken: String(repeating: "i", count: 43), inviteExpiresAt: 0))
+
+    let started = ContinuousClock.now
+    let paired = try await PairingFlow.pair(offer, name: "Desktop", dialer: host, timeout: .seconds(5))
+    #expect(ContinuousClock.now - started < .seconds(3))
+    #expect(paired.relayCredentials?.current.hash == installedHash.get())
+  }
+
   /// A desktop that kept the credential and the token, as it stands after an app was killed before saving.
   @Test func finishesAPairingTheDesktopHadAgreedTo() async throws {
     let asked = LockedBox<[String]>([])

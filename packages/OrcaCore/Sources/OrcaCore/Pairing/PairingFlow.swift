@@ -144,30 +144,40 @@ public enum PairingFlow {
     return undialable ? [relayed] : [direct(offer), relayed]
   }
 
+  /// What one path came to. Keep it a struct: with a tuple holding a `Result` here, builds optimized by Swift 6.4.2
+  /// lost the winning answer and every pairing timed out, while debug builds worked.
+  private struct Answer: Sendable {
+    let connection: OrcaConnection
+    var status: JSONValue?
+    var error: Error?
+  }
+
   /// The first path to answer a status read wins. Nil when none did in time; throws when the desktop refused the code.
   private static func race(_ candidates: [OrcaConnection], timeout: Duration) async throws -> (OrcaConnection?, JSONValue) {
     for connection in candidates { await connection.start() }
-    return try await withThrowingTaskGroup(of: (OrcaConnection, Result<JSONValue, Error>).self) { group in
+    return try await withThrowingTaskGroup(of: Answer.self) { group in
       for connection in candidates {
         group.addTask {
           do {
-            return (connection, .success(try await status(over: connection, timeout: timeout)))
+            return Answer(connection: connection, status: try await status(over: connection, timeout: timeout))
           } catch {
-            return (connection, .failure(error))
+            return Answer(connection: connection, error: error)
           }
         }
       }
       var refused = false
       var answered = false
-      for try await (connection, result) in group {
-        switch result {
-        case .success(let status):
-          for other in candidates where other !== connection { await other.close() }
+      for try await answer in group {
+        if let status = answer.status {
+          for other in candidates where other !== answer.connection { await other.close() }
           group.cancelAll()
-          return (connection, status)
-        case .failure(let error):
-          if await connection.state == .authFailed { refused = true }
-          if case ConnectionError.timedOut = error { await connection.noteUnanswered("status.get") } else { answered = true }
+          return (answer.connection, status)
+        }
+        if await answer.connection.state == .authFailed { refused = true }
+        if let error = answer.error as? ConnectionError, case .timedOut = error {
+          await answer.connection.noteUnanswered("status.get")
+        } else {
+          answered = true
         }
       }
       try Task.checkCancellation()

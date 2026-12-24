@@ -8,6 +8,13 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 out="${1:-$root/.build/Orca-unsigned.ipa}"
 derived="$root/.build/DerivedData-release"
 cd "$root"
+# The tests as shipped code runs them: the optimizer has broken what passes in a debug build.
+tests="$(mktemp)"
+if ! swift test --package-path packages/OrcaCore -c release -Xswiftc -enable-testing --scratch-path "$root/.build/release-tests" > "$tests" 2>&1; then
+  grep -E "error:|✘" "$tests" | head -20
+  exit 1
+fi
+rm -f "$tests"
 xcodegen --quiet
 log="$(mktemp)"
 if ! xcodebuild -project Orca.xcodeproj -scheme Orca -configuration Release -destination 'generic/platform=iOS' \
