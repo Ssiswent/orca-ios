@@ -16,6 +16,8 @@ final class HostViewController: UIViewController {
   private enum Item: Hashable {
     /// Why some of the computer's own projects aren't here.
     case notice(String)
+    /// The phone holds another Orca app's link, so the desktop keeps its chats from it.
+    case chatsHidden
     case bots(BotHostRow)
     /// By `WorkspacePlan.key`: a server behind the desktop may use an id the desktop has too.
     case worktree(String)
@@ -315,9 +317,11 @@ final class HostViewController: UIViewController {
 
   private func applySnapshot() {
     var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
-    if session.server == nil, let missing = HostServers.missing(on: session) {
+    var notices: [Item] = session.hidesChats ? [.chatsHidden] : []
+    if session.server == nil, let missing = HostServers.missing(on: session) { notices.append(.notice(missing)) }
+    if !notices.isEmpty {
       snapshot.appendSections([.notice])
-      snapshot.appendItems([.notice(missing)], toSection: .notice)
+      snapshot.appendItems(notices, toSection: .notice)
     }
     // A search narrows the bots to the ones it names, and drops the section when none match.
     let botRows = bots.rows(search: query)
@@ -598,8 +602,25 @@ final class HostViewController: UIViewController {
       cell.contentConfiguration = content
       cell.backgroundConfiguration = .clear()
     }
+    let chatsHiddenCell = UICollectionView.CellRegistration<UICollectionViewListCell, Bool> { cell, _, _ in
+      var content = UIListContentConfiguration.subtitleCell()
+      content.text = String(
+        localized: "components.desktopLinkPairing.message",
+        defaultValue:
+          "This phone was paired with a link for another Orca app, so its chats are hidden. Pair again with the code in Settings → Mobile on your computer, or run orca pair --mobile on your server."
+      )
+      content.textProperties.font = .systemFont(ofSize: 13)
+      content.textProperties.color = Palette.statusRed
+      content.secondaryText = String(localized: "components.desktopLinkPairing.repair", defaultValue: "Pair again")
+      content.secondaryTextProperties.font = .systemFont(ofSize: 13, weight: .semibold)
+      content.secondaryTextProperties.color = Palette.accentBlue
+      content.textToSecondaryTextVerticalPadding = 8
+      cell.contentConfiguration = content
+      cell.accessibilityTraits = .button
+    }
     dataSource = UICollectionViewDiffableDataSource(collectionView: collection) { collection, indexPath, item in
       switch item {
+      case .chatsHidden: collection.dequeueConfiguredReusableCell(using: chatsHiddenCell, for: indexPath, item: true)
       case .notice(let text): collection.dequeueConfiguredReusableCell(using: noticeCell, for: indexPath, item: text)
       case .bots(let row): collection.dequeueConfiguredReusableCell(using: botCell, for: indexPath, item: row)
       case .worktree(let id): collection.dequeueConfiguredReusableCell(using: worktreeCell, for: indexPath, item: id)
@@ -799,6 +820,8 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
       applySnapshot()
     case .server(let id):
       if let server = session.session(forServer: id) { push(HostViewController(session: server)) }
+    case .chatsHidden:
+      present(UINavigationController(rootViewController: PairingViewController()), animated: true)
     default:
       break
     }
@@ -806,7 +829,7 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
 
   func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
     switch dataSource.itemIdentifier(for: indexPath) {
-    case .worktree, .more, .server: return true
+    case .worktree, .more, .server, .chatsHidden: return true
     case .bots(let row): return bots.takesTap(row)
     default: return false
     }
@@ -819,7 +842,7 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
     let id: String
     switch item {
     case .worktree(let worktree): id = worktree
-    case .more, .server, .notice: return nil
+    case .more, .server, .notice, .chatsHidden: return nil
     case .bots(let row):
       if let menu = bots.menu(row) {
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in menu }

@@ -198,14 +198,18 @@ enum BotNoteWords {
     }
   }
 
-  /// Who changed it, when it wasn't this chat's bot, or whose it is.
+  /// Whose it is, and who changed it when it wasn't this chat's bot.
   static func context(_ note: BotItemNote) -> String? {
-    switch note.by {
-    case .owner: return String(localized: "bots.items.chat.card.byYou", defaultValue: "by you")
-    case .otherAgent: return String(localized: "bots.items.chat.card.byAnotherAgent", defaultValue: "by another agent")
-    case .chat: return chat(note).map { String(localized: "bots.items.chat.card.inChat", defaultValue: "in \($0)") }
-    case .bot: return note.ownerName.map { String(localized: "bots.items.chat.card.forOwner", defaultValue: "for \($0)") }
-    }
+    let actor: String? =
+      switch note.by {
+      case .owner: String(localized: "bots.items.chat.card.byYou", defaultValue: "by you")
+      case .otherAgent: String(localized: "bots.items.chat.card.byAnotherAgent", defaultValue: "by another agent")
+      case .chat: chat(note).map { String(localized: "bots.items.chat.card.inChat", defaultValue: "in \($0)") }
+      case .bot: nil
+      }
+    let owner = note.ownerName.map { String(localized: "bots.items.chat.card.forOwner", defaultValue: "for \($0)") }
+    let parts = [owner, actor].compactMap { $0 }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
   }
 
   static func chat(_ note: BotItemNote) -> String? {

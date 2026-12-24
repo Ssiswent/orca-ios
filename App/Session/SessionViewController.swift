@@ -215,7 +215,8 @@ final class SessionViewController: UIViewController, DetailPage {
     default: return .offline(host: host)
     }
     guard tabsLoaded else { return tabsStalled ? .tabsStalled : .loadingTabs }
-    return creating ? .creating : .noTabs(failure: createFailure)
+    if creating { return .creating }
+    return session.hidesChats ? .chatsHidden(failure: createFailure) : .noTabs(failure: createFailure)
   }
 
   func refreshBodyState() {
@@ -233,7 +234,7 @@ final class SessionViewController: UIViewController, DetailPage {
       startStalled = false
       refreshBodyState()
       if let tab = tabs.tabs.first(where: { $0.id == shownTabId }) { startTerminal(of: tab) }
-    case .noTabs: openNewTab()
+    case .noTabs, .chatsHidden: openNewTab()
     default: break
     }
   }

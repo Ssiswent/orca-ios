@@ -12,6 +12,8 @@ final class SessionStateViewController: UIViewController {
     case creating
     /// `failure`: why the last try to open one didn't.
     case noTabs(failure: String?)
+    /// No tab the phone may see: the host keeps chats from one paired with another Orca app's link.
+    case chatsHidden(failure: String?)
     case loadingTerminal(title: String)
     case terminalStalled
     case unsupported
@@ -72,6 +74,22 @@ final class SessionStateViewController: UIViewController {
         .squareTerminal, String(localized: "session.activeContent.noTabs", defaultValue: "No tabs open"),
         failure ?? String(localized: "session.activeContent.noTabsStart", defaultValue: "Start an agent or a terminal."),
         action: String(localized: "session.sheets.newTab", defaultValue: "New tab"))
+    case .chatsHidden(let failure):
+      say(
+        .circleAlert, String(localized: "components.desktopLinkPairing.title", defaultValue: "Chats are hidden on this phone"),
+        failure
+          ?? String(
+            localized: "components.desktopLinkPairing.message",
+            defaultValue:
+              "This phone was paired with a link for another Orca app, so its chats are hidden. Pair again with the code in Settings → Mobile on your computer, or run orca pair --mobile on your server."
+          ),
+        action: String(localized: "session.sheets.newTab", defaultValue: "New tab"),
+        second: (
+          String(localized: "components.desktopLinkPairing.repair", defaultValue: "Pair again"),
+          { [weak self] in
+            self?.present(UINavigationController(rootViewController: PairingViewController()), animated: true)
+          }
+        ))
     case .unsupported:
       say(
         .circleAlert, String(localized: "orcaios.session.tabUnsupported", defaultValue: "This tab can't be opened on the phone yet"),
@@ -87,7 +105,7 @@ final class SessionStateViewController: UIViewController {
     contentUnavailableConfiguration = configuration
   }
 
-  private func say(_ icon: Lucide, _ title: String, _ message: String?, action: String?) {
+  private func say(_ icon: Lucide, _ title: String, _ message: String?, action: String?, second: (title: String, run: () -> Void)? = nil) {
     var configuration = UIContentUnavailableConfiguration.empty()
     configuration.image = icon.image(size: 34, strokeWidth: 1.6)
     configuration.imageProperties.tintColor = Palette.textMuted
@@ -105,6 +123,12 @@ final class SessionStateViewController: UIViewController {
         guard let self else { return }
         self.onAction(self.view)
       }
+    }
+    if let second {
+      var button = UIButton.Configuration.plain()
+      button.title = second.title
+      configuration.secondaryButton = button
+      configuration.secondaryButtonProperties.primaryAction = UIAction { _ in second.run() }
     }
     contentUnavailableConfiguration = configuration
   }

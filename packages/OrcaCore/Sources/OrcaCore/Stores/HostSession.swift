@@ -608,6 +608,9 @@ public final class HostSession {
     api.answers?.removeAll()
   }
 
+  /// The desktop keeps its chats from this phone, which was paired with another Orca app's link.
+  public var hidesChats: Bool { server == nil && status?.agentSessionsHidden == true }
+
   /// Whether this app and the desktop can work together; compatible until the desktop has said otherwise.
   public var compatibility: ProtocolCompatibility {
     status?.compatibility ?? .compatible
