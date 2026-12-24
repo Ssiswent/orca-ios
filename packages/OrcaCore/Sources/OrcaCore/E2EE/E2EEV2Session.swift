@@ -68,6 +68,7 @@ public final class E2EEV2ClientSession {
   private let clientSecretKey: [UInt8]
   private let pinnedDesktopPublicKey: [UInt8]
   private var schedule: E2EEV2KeySchedule?
+  private var sharedSecret: [UInt8]?
   private var inboundCounter: UInt64 = 0
   private var outboundCounter: UInt64 = 0
 
@@ -107,6 +108,11 @@ public final class E2EEV2ClientSession {
     schedule.map { Base64.encode($0.transcriptHash) }
   }
 
+  /// Works out the shared secret while the socket is still opening, so the ready frame waits on nothing.
+  func precomputeSharedSecret() {
+    if sharedSecret == nil { sharedSecret = NaCl.boxBeforeNM(secretKey: clientSecretKey, peerPublicKey: pinnedDesktopPublicKey) }
+  }
+
   /// Accepts the host's plaintext ready frame; false leaves the session unkeyed.
   public func acceptReady(_ text: String) -> Bool {
     guard
@@ -115,7 +121,7 @@ public final class E2EEV2ClientSession {
       let ready = E2EEV2Ready.parse(value, for: hello),
       // The host must prove the key pinned at pairing, not just any key.
       NaCl.constantTimeEquals(ready.desktopPublicKey, pinnedDesktopPublicKey),
-      let sharedSecret = NaCl.boxBeforeNM(secretKey: clientSecretKey, peerPublicKey: pinnedDesktopPublicKey)
+      let sharedSecret = sharedSecret ?? NaCl.boxBeforeNM(secretKey: clientSecretKey, peerPublicKey: pinnedDesktopPublicKey)
     else {
       return false
     }
@@ -138,16 +144,28 @@ public final class E2EEV2ClientSession {
     )
   }
 
-  /// The sealed auth frame of a device known by its key: a proof over this session's transcript, no token.
-  public func sealDeviceKeyAuth(_ key: DeviceKey, clientCapabilities: [String]) throws -> String {
-    guard let transcriptHashB64, let hash = Base64.decodeCanonical(transcriptHashB64, length: 32) else {
+  /// The same frame signed with this phone's own key instead of the shared token. `clientCapabilities` is for a host
+  /// that takes no `runtime.clientCapabilities.update` from this phone.
+  func sealDeviceKeyAuth(_ key: DeviceKey, clientCapabilities: [String]? = nil) throws -> String {
+    guard let transcriptHashB64, let deviceId = key.deviceId else {
       throw E2EEError.notReady
     }
-    return try sealText(
-      Self.serialize([
-        "type": "e2ee_auth", "v": 2, "transcriptHashB64": transcriptHashB64, "deviceId": key.deviceId,
-        "deviceProofB64": Base64.encode(try key.proof("auth", transcriptHash: hash)), "clientCapabilities": clientCapabilities,
-      ]))
+    var frame: [String: Any] = [
+      "type": "e2ee_auth", "v": 2, "transcriptHashB64": transcriptHashB64, "deviceId": deviceId,
+      "deviceProofB64": try key.proof(.auth, transcriptHashB64: transcriptHashB64),
+    ]
+    if let clientCapabilities { frame["clientCapabilities"] = clientCapabilities }
+    return try sealText(Self.serialize(frame))
+  }
+
+  /// A ready that is well formed but proves another key: some other Orca answers at this address.
+  func isFromAnotherHost(_ readyText: String) -> Bool {
+    guard let value = try? JSONSerialization.jsonObject(with: Data(readyText.utf8)),
+      let ready = E2EEV2Ready.parse(value, for: hello)
+    else {
+      return false
+    }
+    return !NaCl.constantTimeEquals(ready.desktopPublicKey, pinnedDesktopPublicKey)
   }
 
   /// Whether a decrypted reply is exactly this session's `e2ee_authenticated`.

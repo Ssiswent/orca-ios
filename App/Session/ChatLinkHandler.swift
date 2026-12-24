@@ -1,13 +1,16 @@
 import OrcaCore
 import SafariServices
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 /// Transcript links follow the phone's browser preference in every chat.
 @MainActor
 final class ChatLinkHandler {
   private var lastOpenedURL: (url: URL, at: Date)?
+  /// Opens a web link where the workspace's own browser can take it; without it, the link opens on the phone.
+  var openWeb: ((URL, UIView, CGRect) -> Void)?
 
-  func open(_ url: URL, from presenter: UIViewController, anchor: UIView? = nil, onItem: ((String) -> Void)? = nil) {
+  func open(_ url: URL, from presenter: UIViewController, anchor: UIView? = nil, spot: CGRect? = nil, onItem: ((String) -> Void)? = nil) {
     // One tap can arrive twice from the Markdown view.
     let now = Date()
     if let lastOpenedURL, lastOpenedURL.url == url, now.timeIntervalSince(lastOpenedURL.at) <= 1 { return }
@@ -19,6 +22,10 @@ final class ChatLinkHandler {
     }
     guard url.scheme == "http" || url.scheme == "https" else {
       UIApplication.shared.open(url)
+      return
+    }
+    if let openWeb, let view = anchor ?? presenter.view {
+      openWeb(url, view, spot ?? view.bounds)
       return
     }
     let inApp = { [weak presenter] in presenter?.present(SFSafariViewController(url: url), animated: true) }
@@ -37,7 +44,7 @@ final class ChatLinkHandler {
       // Anchored to the tapped row where the caller knows it; never to a whole page.
       if let anchor {
         sheet.popoverPresentationController?.sourceView = anchor
-        sheet.popoverPresentationController?.sourceRect = anchor.bounds
+        sheet.popoverPresentationController?.sourceRect = spot ?? anchor.bounds
       }
       presenter.present(sheet, animated: true)
     }
@@ -64,5 +71,23 @@ final class ChatLinkHandler {
       title: String(localized: "bots.groups.linkUnavailable", defaultValue: "Couldn’t open this link"), message: nil, preferredStyle: .alert)
     alert.addAction(UIAlertAction(title: String(localized: "common.ok", defaultValue: "OK"), style: .default))
     presenter.present(alert, animated: true)
+  }
+}
+
+/// Remembers where the last touch landed, so a sheet can point at the word that was tapped. Never recognizes.
+final class TouchSpot: UIGestureRecognizer {
+  private(set) var rect: CGRect?
+
+  init() {
+    super.init(target: nil, action: nil)
+    cancelsTouchesInView = false
+    delaysTouchesEnded = false
+  }
+
+  override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+    if let touch = touches.first, let view {
+      rect = CGRect(origin: touch.location(in: view), size: .zero).insetBy(dx: -8, dy: -8)
+    }
+    state = .failed
   }
 }

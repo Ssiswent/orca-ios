@@ -148,7 +148,8 @@ public enum ChatMessageBody {
   }
 
   /// The `body` field of `agentSession.send`: text first, then one block per image. Nil when there is nothing to send.
-  public static func send(text: String, filePaths: [String], imagePaths: [String]) -> JSONValue? {
+  /// `skills`: files the person picked from the menu; one whose `$name` the words no longer carry isn't sent.
+  public static func send(text: String, filePaths: [String], imagePaths: [String], skills: [PickedSkill] = []) -> JSONValue? {
     let text = Self.text(text, filePaths: filePaths)
     var blocks: [JSONValue] = []
     if !text.allSatisfy(\.isWhitespace) {
@@ -158,8 +159,36 @@ public enum ChatMessageBody {
     guard !blocks.isEmpty else {
       return nil
     }
-    return ["kind": "message", "role": "user", "blocks": .array(blocks)]
+    var body: [String: JSONValue] = ["kind": "message", "role": "user", "blocks": .array(blocks)]
+    let named = skills.filter { $0.isNamed(in: text) }.prefix(PickedSkill.maxPerMessage)
+    if !named.isEmpty { body["skills"] = .array(named.map(\.json)) }
+    return .object(body)
   }
+}
+
+/// A skill picked for a message, by the file its agent reads it from.
+public struct PickedSkill: Codable, Hashable, Sendable {
+  public var name: String
+  public var path: String
+  public static let maxPerMessage = 16
+
+  public init(name: String, path: String) {
+    self.name = name
+    self.path = path
+  }
+
+  func isNamed(in text: String) -> Bool {
+    var from = text.startIndex
+    while let hit = text.range(of: "$" + name, range: from..<text.endIndex) {
+      let before = hit.lowerBound == text.startIndex || text[text.index(before: hit.lowerBound)].isWhitespace
+      let after = hit.upperBound == text.endIndex || !(text[hit.upperBound].isLetter || text[hit.upperBound].isNumber || "-_:".contains(text[hit.upperBound]))
+      if before, after { return true }
+      from = hit.upperBound
+    }
+    return false
+  }
+
+  var json: JSONValue { ["name": .string(name), "path": .string(path)] }
 }
 
 public struct BotGroupPost: Equatable, Sendable {

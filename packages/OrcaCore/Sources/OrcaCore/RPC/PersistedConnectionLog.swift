@@ -119,6 +119,11 @@ extension ConnectionLogEntry {
     if let code { row["code"] = code.rawValue }
     if let path { row["path"] = path.rawValue }
     if let relayCloseCode { row["relayCloseCode"] = relayCloseCode }
+    if relayCredentialRejected { row["relayCredentialRejected"] = true }
+    if repeatCount > 1 {
+      row["repeatCount"] = repeatCount
+      row["firstTs"] = ((firstDate ?? date).timeIntervalSince1970 * 1000).rounded()
+    }
     return row
   }
 
@@ -128,17 +133,25 @@ extension ConnectionLogEntry {
       let level = (row["level"] as? String).flatMap(Level.init(rawValue:)), let message = row["message"] as? String
     else { return nil }
     if row["detail"] != nil, !(row["detail"] is String) { return nil }
-    self.init(
+    let entry = ConnectionLogEntry(
       id: id, date: Date(timeIntervalSince1970: ts / 1000), level: level, message: message, detail: row["detail"] as? String,
       code: (row["code"] as? String).flatMap(Code.init(rawValue:)), path: (row["path"] as? String).flatMap(Path.init(rawValue:)),
-      relayCloseCode: (row["relayCloseCode"] as? NSNumber)?.intValue)
+      relayCloseCode: (row["relayCloseCode"] as? NSNumber)?.intValue,
+      relayCredentialRejected: row["relayCredentialRejected"] as? Bool == true)
+    if let count = (row["repeatCount"] as? NSNumber)?.intValue, count > 1 {
+      let first = (row["firstTs"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
+      self = entry.repeated(count, from: first ?? entry.date, at: entry.date)
+    } else {
+      self = entry
+    }
   }
 
   /// The entry with secrets taken out of its message and detail.
   func redacted() -> ConnectionLogEntry {
-    ConnectionLogEntry(
+    let entry = ConnectionLogEntry(
       id: id, date: date, level: level, message: ConnectionLogRedaction.redact(message), detail: detail.map(ConnectionLogRedaction.redact),
-      code: code, path: path, relayCloseCode: relayCloseCode)
+      code: code, path: path, relayCloseCode: relayCloseCode, relayCredentialRejected: relayCredentialRejected)
+    return repeatCount > 1 ? entry.repeated(repeatCount, from: firstDate ?? date, at: date) : entry
   }
 }
 

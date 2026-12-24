@@ -11,10 +11,16 @@ public final class HostSession {
 
   public private(set) var connectionState: ConnectionState = .disconnected
   public private(set) var status: HostStatus?
+  /// The rows as last read, with this phone's unconfirmed changes on top.
   public private(set) var worktrees: [Worktree] = []
   /// A catalog read succeeded on the current connection. Disk and previous connection data don't qualify.
   public private(set) var hasLiveWorktrees = false
   public private(set) var repos: [Repo] = []
+  public private(set) var projectGroups: [ProjectGroup] = []
+  /// The desktop's Workspace options, as last read or as changed here.
+  public private(set) var workspaceView = WorkspaceView()
+  /// When a connection that had come up was lost; nil while connected or never connected.
+  public private(set) var offlineSince: Date?
   /// Chats by session id, once `watchChatStatuses` has been called.
   public private(set) var chatStatuses: [String: ChatStatus] = [:]
   @ObservationIgnored private var statusFeedTask: Task<Void, Never>?
@@ -33,10 +39,20 @@ public final class HostSession {
   /// The newest steps of dialing this desktop, oldest first, for Network diagnostics: kept across launches.
   public private(set) var connectionLog: [ConnectionLogEntry] = []
   @ObservationIgnored private let logStore: PersistedConnectionLog?
+  /// The path in use and, while nothing is connected, the one being tried, as the diagnosis names them.
+  public var logPath: ConnectionLogEntry.Path? { connectionState == .connected ? path.map(logName) : nil }
+  public var pendingLogPath: ConnectionLogEntry.Path? { connectionState == .connected ? nil : health.pendingPath.map(logName) }
+  private func logName(_ path: ConnectionPath) -> ConnectionLogEntry.Path {
+    path == .relay ? .relay : HostEndpoint.isTailscale(host.endpoint) ? .tailscale : .lan
+  }
+
   /// When the connection last came up, for the diagnostics report.
   public private(set) var lastConnectedAt: Date?
 
   @ObservationIgnored private var catalog = WorktreeCatalog()
+  /// Changes shown before the desktop confirms them; each stays on top of every read until its write ends.
+  @ObservationIgnored private var pendingEdits: [(id: UUID, worktreeId: String, change: (inout Worktree) -> Void)] = []
+  @ObservationIgnored private var hiddenWorktrees: Set<String> = []
   @ObservationIgnored private var tasks: [Task<Void, Never>] = []
   @ObservationIgnored private var statusTask: Task<Void, Never>?
   @ObservationIgnored private var eventsTask: Task<Void, Never>?
@@ -57,21 +73,84 @@ public final class HostSession {
   public private(set) var path: ConnectionPath?
   /// Another person's computer, which answers for the one agent shared from it: its bots list and that agent's chats.
   public let isSharedAgent: Bool
+  /// How the connection reads to the user: a drop that heals within seconds never shows.
+  public private(set) var verdict = ConnectionVerdict.dialing(.connecting)
+  /// The device id this connection signed in with, once the desktop has taken this phone's own key.
+  public private(set) var signedInDeviceId: String?
+  /// The user hung up on this desktop, or it waits its turn; it stays down until they connect again or open it.
+  public private(set) var isHeldByUser = false
+  /// Down only because others were used more recently (`AutoConnect`).
+  public private(set) var isWaiting = false
+  /// The state or the count of failed dials changed.
+  @ObservationIgnored public var onConnectionChange: (() -> Void)?
 
-  /// `onRelayUpdate` receives relay assignments and credentials to save with the host.
+  /// The desktop's own Orca update, and its agent CLIs', as this phone follows them.
+  @ObservationIgnored public private(set) lazy var orcaUpdate = HostOrcaUpdate(connection: api.connection.base)
+  @ObservationIgnored public private(set) lazy var agentCLIUpdates = HostAgentCLIUpdates(connection: api.connection.base)
+
+  /// The servers this desktop passes the phone on to, as it last listed them; the list stands while it is away.
+  public private(set) var servers: [RelayedServer] = []
+  /// Set on the session of such a server, which lives on `computer`'s connection.
+  public private(set) var server: RelayedServer?
+  @ObservationIgnored public private(set) weak var computer: HostSession?
+  /// Why a server's workspaces can't be listed.
+  public private(set) var rowsFailure: RelayedRowsFailure?
+  @ObservationIgnored private var serverSessions: [String: HostSession] = [:]
+  @ObservationIgnored private var serversTask: Task<Void, Never>?
+  @ObservationIgnored private var serversQueued = false
+  /// The desktop on this very connection said it passes requests on.
+  @ObservationIgnored private var relays = false
+
+  @ObservationIgnored private var health = ConnectionHealth()
+  @ObservationIgnored private var calm = CalmConnection()
+  @ObservationIgnored private var calmTimer: Task<Void, Never>?
+  @ObservationIgnored private var keeper: HostPathKeeper?
+  @ObservationIgnored private var keyTask: Task<Void, Never>?
+  @ObservationIgnored private let persist: Persist?
+  @ObservationIgnored private let deviceLabel: String
+
+  /// Edits this host's saved record; false when it could not be saved or the pairing is gone.
+  public typealias Persist = @Sendable (@escaping @Sendable (inout PairedHost) -> Void) async -> Bool
+
+  /// `persist` keeps what the connection learns: relay credentials, this phone's key, the desktop's address.
+  /// Without it none of them changes. `deviceLabel` names the phone in the desktop's device list.
   public init(
     host: PairedHost, clientId: String, dialer: any WebSocketDialer = URLSessionWebSocketDialer(),
-    logStore: PersistedConnectionLog? = .shared,
-    onRelayUpdate: (@Sendable (RelayEndpoint, RelayCredentialBundle) -> Void)? = nil
+    logStore: PersistedConnectionLog? = .shared, deviceLabel: String = "iPhone", persist: Persist? = nil
   ) {
     self.host = host
     isSharedAgent = false
     self.logStore = logStore
+    self.persist = persist
+    self.deviceLabel = deviceLabel
     connectionLog = PersistedConnectionLog.merge(stored: logStore?.load(hostId: host.id.uuidString) ?? [], live: [])
     var configuration = host.connectionConfiguration
     configuration.clientCapabilities = ClientCapability.all
-    configuration.onRelayUpdate = onRelayUpdate
-    api = HostAPI(connection: OrcaConnection(configuration: configuration, dialer: dialer), clientId: clientId)
+    if let persist {
+      let memory = HostPathMemory(hostId: host.id)
+      let endpoint = host.endpoint
+      configuration.rememberedPath = { memory.path(endpoint: endpoint) }
+      configuration.onPathConnected = { memory.record($0) }
+      configuration.onRelayUpdate = { endpoint, credentials in
+        Task {
+          await persist {
+            $0.relay = endpoint
+            $0.relayCredentials = credentials
+            $0.relayInstall = nil
+          }
+        }
+      }
+      configuration.onRelayInstall = { pending in await persist { $0.relayInstall = pending } }
+      configuration.onDeviceKeyRevoked = { key in Task { await persist { $0.deviceKey = key } } }
+    }
+    let key = host.deviceKey
+    api = HostAPI(
+      connection: OrcaConnection(configuration: configuration, dialer: dialer),
+      clientId: key?.state == .active ? key?.deviceId ?? clientId : clientId, answers: HostAnswers(hostId: host.id.uuidString))
+    if let persist {
+      keeper = HostPathKeeper(
+        connection: api.connection.base, dialer: dialer, host: { [weak self] in self?.host ?? host }, save: { _ = await persist($0) })
+    }
     restoreFromCache()
   }
 
@@ -83,12 +162,120 @@ public final class HostSession {
     host = PairedHost(sharedAgent: sharedAgent)
     isSharedAgent = true
     logStore = nil
+    persist = nil
+    deviceLabel = ""
     var configuration = sharedAgent.connectionConfiguration
     configuration.clientCapabilities = ClientCapability.all
     configuration.onRelayUpdate = onRelayUpdate
-    api = HostAPI(connection: OrcaConnection(configuration: configuration, dialer: dialer), clientId: clientId)
+    api = HostAPI(
+      connection: OrcaConnection(configuration: configuration, dialer: dialer), clientId: clientId,
+      answers: HostAnswers(hostId: sharedAgent.sessionId.uuidString))
     botGroupListingState = .unavailable
     restoreFromCache()
+  }
+
+  /// A server behind `computer`: the same calls over the same connection, with lists and caches of its own.
+  private init(server: RelayedServer, through computer: HostSession) {
+    var host = computer.host
+    host.id = RelayedServer.sessionId(server.id, on: computer.host.id)
+    host.personalName = server.label
+    host.knownMachine = nil
+    self.host = host
+    self.server = server
+    self.computer = computer
+    logStore = nil
+    isSharedAgent = false
+    persist = nil
+    deviceLabel = computer.deviceLabel
+    api = computer.api.reaching(server: server.id, answers: HostAnswers(hostId: host.id.uuidString))
+    botGroupsForeground = computer.botGroupsForeground
+    restoreFromCache()
+  }
+
+  // MARK: Servers behind the desktop
+
+  /// Made when first asked for. It reads nothing until `connect()`: asking a server that sleeps wakes it.
+  public func session(forServer id: String) -> HostSession? {
+    if let made = serverSessions[id] { return made }
+    guard let server = servers.first(where: { $0.id == id }) else { return nil }
+    let made = HostSession(server: server, through: self)
+    serverSessions[id] = made
+    return made
+  }
+
+  /// The session of a server by its own id, as links and saved places name it.
+  public func serverSession(id: UUID) -> HostSession? {
+    servers.first { RelayedServer.sessionId($0.id, on: host.id) == id }.flatMap { session(forServer: $0.id) }
+  }
+
+  public var openServerSessions: [HostSession] { Array(serverSessions.values) }
+
+  /// Under which ids this desktop and its servers keep things on the phone.
+  public var savedIds: [UUID] { [host.id] + servers.map { RelayedServer.sessionId($0.id, on: host.id) } }
+
+  private func scheduleServers() {
+    guard server == nil, relays, connectionState == .connected else { return }
+    serversQueued = true
+    guard serversTask == nil else { return }
+    serversTask = Task { [weak self] in
+      defer { self?.serversTask = nil }
+      while let self, serversQueued, !Task.isCancelled {
+        serversQueued = false
+        let connectedAt = lastConnectedAt
+        let listed = try? await api.relayedServers()
+        guard let listed, connectionState == .connected, lastConnectedAt == connectedAt, !Task.isCancelled else { continue }
+        guard listed != servers else { continue }
+        servers = listed
+        for session in serverSessions.values { session.settle() }
+        saveToCache()
+      }
+    }
+  }
+
+  /// A server's state is its desktop's while that is away, else what the desktop says of the server.
+  private func settle() {
+    guard let server, let computer, !tasks.isEmpty else { return }
+    let listed = computer.servers.first { $0.id == server.id }
+    if let listed, listed != server {
+      self.server = listed
+      host.personalName = listed.label
+    }
+    let next: ConnectionState =
+      computer.connectionState != .connected
+      ? computer.connectionState : !computer.relays ? .connecting : listed?.connection ?? .disconnected
+    let wasConnected = connectionState == .connected
+    if connectionState != next { connectionState = next }
+    if path != computer.path { path = computer.path }
+    if next != .connected, wasConnected {
+      offlineSince = Date()
+      hasLiveWorktrees = false
+      statusTask?.cancel()
+    } else if next == .connected, !wasConnected {
+      offlineSince = nil
+      lastConnectedAt = Date()
+      connected()
+    }
+    let shown: ConnectionVerdict =
+      switch next {
+      case _ where computer.connectionState != .connected: computer.verdict
+      case .connected: .connected
+      case .connecting: .dialing(lastConnectedAt == nil ? .connecting : .reconnecting)
+      default: .disconnected
+      }
+    if verdict != shown { verdict = shown }
+  }
+
+  /// The desktop's events reach its servers' pages too: it republishes what it sees of them.
+  private func pass(_ event: JSONValue) {
+    let type = event["type"]?.stringValue
+    if type == "relayHostsChanged" || type == "ready" { scheduleServers() }
+    let changed = type == "relayHostRowsChanged" ? event["hostId"]?.stringValue : nil
+    for (id, session) in serverSessions where !session.tasks.isEmpty {
+      if id == changed { session.scheduleRefresh() }
+      // Workspace options are the desktop's, whichever server's list they arrange.
+      if type == "workspaceViewChanged" || type == "settingsChanged" { session.readWorkspaceView() }
+      for observer in session.eventObservers.values { observer.yield(event) }
+    }
   }
 
   // MARK: Cache
@@ -108,43 +295,69 @@ public final class HostSession {
     if let repos = saved["repos"] {
       savedRepos = repos
       self.repos = (repos["repos"]?.arrayValue ?? []).compactMap(Repo.init)
+      projectGroups = (repos["groups"]?.arrayValue ?? []).compactMap(ProjectGroup.init)
+    }
+    if let view = saved["view"] {
+      savedView = view
+      workspaceView = WorkspaceView(view)
     }
     if let bots = saved["bots"] {
       savedBots = bots
       self.bots = BotsListing(bots)
     }
+    if let servers = saved["servers"]?.arrayValue { self.servers = servers.compactMap(RelayedServer.init) }
   }
 
   @ObservationIgnored private var savedRepos: JSONValue?
   @ObservationIgnored private var savedBots: JSONValue?
+  @ObservationIgnored private var savedView: JSONValue?
+  @ObservationIgnored private var viewTask: Task<Void, Never>?
+  /// Changes still being written. A read that started before one ended would undo it.
+  @ObservationIgnored private var viewWrites = 0
+  @ObservationIgnored private var collapseSequence = 0
 
   private func saveToCache() {
     var saved: [String: JSONValue] = ["worktrees": .array(catalog.rawRows.filter { $0 != .null })]
     if let savedRepos { saved["repos"] = savedRepos }
     if let savedBots { saved["bots"] = savedBots }
+    if !servers.isEmpty { saved["servers"] = .array(servers.map(\.json)) }
+    if let savedView { saved["view"] = savedView }
     cache.record(.object(saved), isSnapshot: true)
   }
 
   /// Nothing of a computer this phone can no longer reach stays on it.
-  func discardCache() { cache.discard() }
+  func discardCache() { cache.remove() }
 
   public func start() {
     guard tasks.isEmpty else {
       return
     }
-    let connection = api.connection
-    let api = api
+    guard server == nil else {
+      tasks.append(poll())
+      settle()
+      return
+    }
+    let connection = api.connection.base
+    tasks.append(Task { [weak self] in
+      for await health in await connection.healthUpdates() {
+        guard let self else { return }
+        self.health = health
+        self.updateVerdict()
+      }
+    })
     tasks.append(Task { [weak self] in
       for await entry in await connection.logEvents() {
         guard let self else {
           return
         }
-        self.connectionLog = PersistedConnectionLog.trimmed(self.connectionLog + [entry.redacted()])
+        var log = self.connectionLog
+        log.fold(entry.redacted())
+        self.connectionLog = PersistedConnectionLog.trimmed(log)
         self.logStore?.save(hostId: self.host.id.uuidString, entries: self.connectionLog)
       }
     })
     tasks.append(Task { [weak self] in
-      await connection.start()
+      if self?.isHeldByUser != true { await connection.start() }
       for await state in await connection.states() {
         guard let self else {
           return
@@ -152,25 +365,37 @@ public final class HostSession {
         let wasConnected = self.connectionState == .connected
         self.connectionState = state
         if state != .connected {
+          self.relays = false
+          if wasConnected { self.offlineSince = Date() }
           self.hasLiveWorktrees = false
           self.statusTask?.cancel()
         }
-        if state == .authFailed { self.markBotGroupsUnavailable() }
+        if state == .authFailed { self.pairingRefused() }
         self.path = await connection.path
         if state == .connected, !wasConnected {
           self.lastConnectedAt = Date()
+          self.offlineSince = nil
+          self.signedInDeviceId = await connection.authenticatedDeviceId
           self.connected()
+        } else if state != .connected, wasConnected {
+          self.keeper?.disconnected()
         }
+        self.updateVerdict()
       }
     })
-    tasks.append(Task { [weak self] in
+    tasks.append(poll())
+  }
+
+  private func poll() -> Task<Void, Never> {
+    Task { [weak self] in
       while (try? await Task.sleep(for: Self.pollInterval)) != nil {
         self?.scheduleRefresh()
         self?.scheduleBotReads()
         self?.scheduleGroupRefresh()
         self?.invalidateGroups()
+        self?.scheduleServers()
       }
-    })
+    }
   }
 
   public func stop() {
@@ -179,6 +404,9 @@ public final class HostSession {
     }
     tasks = []
     statusTask?.cancel()
+    keyTask?.cancel()
+    calmTimer?.cancel()
+    keeper?.stop()
     eventsTask?.cancel()
     refreshTask?.cancel()
     botReadsTask?.cancel()
@@ -189,22 +417,208 @@ public final class HostSession {
     groupObservers.removeAll()
     for continuation in eventObservers.values { continuation.finish() }
     eventObservers.removeAll()
+    for session in serverSessions.values { session.stop() }
+    serversTask?.cancel()
     let connection = api.connection
     Task { await connection.close() }
   }
 
+  /// Asks the desktop about itself again, for a screen waiting on what it can do.
+  public func readStatus() async {
+    if let status = try? await api.status() { self.status = status }
+  }
+
   /// A manual Reconnect can recheck relay credentials. Foreground refreshes just wake backoff.
   public func nudge(retryRelay: Bool = false) {
-    let connection = api.connection
-    Task { await connection.nudge(retryRelay: retryRelay) }
+    computer?.nudge(retryRelay: retryRelay)
+    let connection = api.connection.base
+    if retryRelay, isHeldByUser {
+      connect()
+      return
+    }
+    if server == nil { Task { await connection.nudge(retryRelay: retryRelay) } }
     scheduleRefresh()
     scheduleBotReads()
     scheduleGroupRefresh()
     invalidateGroups()
   }
 
+  /// The phone woke or moved to another network.
+  public func revive(_ reason: RevivalReason) {
+    guard !isHeldByUser else { return }
+    if reason == .appResume { calm.resumed() }
+    if reason == .networkChange { keeper?.networkMoved() }
+    let connection = api.connection.base
+    Task { await connection.revive(reason) }
+    if reason != .networkChange {
+      scheduleRefresh()
+      scheduleGroupRefresh()
+      invalidateGroups()
+    }
+  }
+
+  /// Whether the app is on screen; path changes are only looked for while it is.
+  public func setForeground(_ foreground: Bool) {
+    keeper?.setForeground(foreground && !isHeldByUser)
+    botGroupsForeground = foreground
+    for session in serverSessions.values { session.setForeground(foreground) }
+  }
+
+  /// The app is about to be suspended (or has come back): see `OrcaConnection.setParked`.
+  public func setParked(_ parked: Bool) async {
+    await api.connection.base.setParked(parked)
+  }
+
+  /// Hangs up until `connect()`; coming back to the app does not redial.
+  public func disconnect() {
+    if let computer { return computer.disconnect() }
+    guard !isHeldByUser else { return }
+    isHeldByUser = true
+    keeper?.setForeground(false)
+    let connection = api.connection.base
+    Task { await connection.disconnect() }
+    updateVerdict()
+  }
+
+  public func connect() {
+    if let computer {
+      computer.connect()
+      start()
+    }
+    guard isHeldByUser else { return }
+    isHeldByUser = false
+    isWaiting = false
+    keeper?.setForeground(botGroupsForeground)
+    let connection = api.connection.base
+    Task {
+      await connection.connect()
+      // One that waited its turn was never started.
+      await connection.start()
+    }
+    updateVerdict()
+  }
+
+  /// Leaves the desktop undialed until its turn comes or a page of it opens. Only before `start()`.
+  public func waitForTurn() {
+    guard tasks.isEmpty else { return }
+    isHeldByUser = true
+    isWaiting = true
+    updateVerdict()
+  }
+
+  /// How the desktop stands for `AutoConnect`; nil once the user hung up on it.
+  public var turn: AutoConnect.Host? {
+    guard !isHeldByUser || isWaiting else { return nil }
+    let refused = connectionState == .authFailed || [.hostOffline, .signedOut, .credentialRefused].contains(health.relay)
+    return AutoConnect.Host(
+      id: host.id, lastUsed: max(host.lastConnectedAt ?? host.pairedAt, host.pairedAt), connected: connectionState == .connected,
+      dialing: connectionState == .connecting || connectionState == .handshaking, refused: refused,
+      attempts: health.reconnectAttempts,
+      patience: host.relay != nil
+        ? ReconnectSchedule.attemptLimit : lastConnectedAt == nil ? AutoConnect.coldPatience : AutoConnect.knownPatience)
+  }
+
+  private func updateVerdict() {
+    defer {
+      onConnectionChange?()
+      for session in serverSessions.values { session.settle() }
+    }
+    let actual = isHeldByUser
+      ? ConnectionVerdict.disconnected
+      : .classify(state: connectionState, health: health, endpoint: host.endpoint, lastConnectedAt: lastConnectedAt)
+    let up = connectionState == .connected
+    // A drop that has a named cause, or that the user made, will not heal by itself in a moment.
+    let healing = lastConnectedAt != nil && !isHeldByUser && connectionState != .authFailed && health.relay == .connecting
+    let step = calm.step(connected: up, healing: healing, now: .now)
+    // Coming back shows at once; only the drop waits.
+    let next = up || step.visible ? actual : .connected
+    if verdict != next { verdict = next }
+    calmTimer?.cancel()
+    calmTimer = step.recheckIn.map { delay in
+      Task { [weak self] in
+        guard (try? await Task.sleep(for: delay)) != nil else { return }
+        self?.updateVerdict()
+      }
+    }
+  }
+
+  /// The desktop dropped this phone, so what it showed of the desktop goes too.
+  private func pairingRefused() {
+    markBotGroupsUnavailable()
+    catalog = WorktreeCatalog()
+    worktrees = []
+    repos = []
+    projectGroups = []
+    bots = BotsListing()
+    savedRepos = nil
+    savedBots = nil
+    chatStatuses = [:]
+    for id in savedIds.dropFirst() { FrameCache.removeAll(containing: id.uuidString) }
+    for session in serverSessions.values { session.pairingRefused() }
+    servers = []
+    cache.remove()
+    api.answers?.removeAll()
+  }
+
+  /// Whether this app and the desktop can work together; compatible until the desktop has said otherwise.
+  public var compatibility: ProtocolCompatibility {
+    status?.compatibility ?? .compatible
+  }
+
   public func setBotGroupsForeground(_ foreground: Bool) {
     botGroupsForeground = foreground
+  }
+
+  // MARK: Workspace options
+
+  /// Reads the desktop's Workspace options again, on reconnect and when it says they changed.
+  public func readWorkspaceView() {
+    viewTask?.cancel()
+    viewTask = Task { [weak self, api] in
+      guard let ui = try? await api.workspaceViewReply(), let self, !Task.isCancelled, viewWrites == 0 else { return }
+      let view = WorkspaceView(ui)
+      if view != workspaceView { workspaceView = view }
+      let kept = (ui.objectValue ?? [:]).filter { WorkspaceView.cachedFields.contains($0.key) }
+      if savedView != .object(kept) {
+        savedView = .object(kept)
+        saveToCache()
+      }
+    }
+  }
+
+  /// Shows `view` at once and sends what changed. A refusal reads back what the desktop keeps, then throws.
+  public func setWorkspaceView(_ view: WorkspaceView) async throws {
+    let old = workspaceView
+    guard view != old else { return }
+    workspaceView = view
+    try await writeView { [api] in try await api.setWorkspaceView(from: old, to: view) }
+  }
+
+  public func setCollapsed(_ collapsed: Bool, group key: String) async throws {
+    var groups = workspaceView.collapsedGroups
+    if collapsed { groups.insert(key) } else { groups.remove(key) }
+    guard groups != workspaceView.collapsedGroups else { return }
+    workspaceView.collapsedGroups = groups
+    collapseSequence += 1
+    let sequence = collapseSequence
+    try await writeView { [api, groups] in
+      try await api.setCollapsed(collapsed, group: key, sequence: sequence, all: groups)
+    }
+  }
+
+  private func writeView(_ write: () async throws -> Void) async throws {
+    viewWrites += 1
+    defer {
+      viewWrites -= 1
+      readWorkspaceView()
+    }
+    try await write()
+  }
+
+  /// A project just added from here shows at once; the read after it confirms it.
+  public func adopt(_ repo: Repo) {
+    if !repos.contains(where: { $0.id == repo.id }) { repos.append(repo) }
+    Task { await refresh() }
   }
 
   /// Reads the workspace list now. Calls made while one read is running fold into a single follow-up.
@@ -221,9 +635,50 @@ public final class HostSession {
     repos.first { $0.id == id }
   }
 
+  private func publishWorktrees() {
+    var rows = catalog.worktrees
+    if !hiddenWorktrees.isEmpty { rows.removeAll { hiddenWorktrees.contains($0.id) } }
+    for edit in pendingEdits {
+      if let index = rows.firstIndex(where: { $0.id == edit.worktreeId }) { edit.change(&rows[index]) }
+    }
+    if worktrees != rows { worktrees = rows }
+  }
+
+  /// Shows `change` on the row at once, sends `write`, then reads the list again. A refusal puts the row back.
+  public func edit(
+    worktree id: String, _ change: @escaping (inout Worktree) -> Void, write: () async throws -> Void
+  ) async throws {
+    let edit = UUID()
+    pendingEdits.append((edit, id, change))
+    publishWorktrees()
+    defer {
+      pendingEdits.removeAll { $0.id == edit }
+      publishWorktrees()
+    }
+    try await write()
+    await refresh()
+  }
+
+  /// Takes a row being deleted off the list; showing it again undoes that.
+  public func setHidden(_ hidden: Bool, worktree id: String) {
+    if hidden { hiddenWorktrees.insert(id) } else { hiddenWorktrees.remove(id) }
+    publishWorktrees()
+  }
+
+  /// Opening an unread workspace reads it. Nobody waits for the answer, and its agents' alerts stay.
+  public func markArrived(_ worktree: Worktree) {
+    guard worktree.unread, !worktree.isFolderWorkspace, connectionState != .authFailed else { return }
+    let api = api
+    Task {
+      try? await edit(worktree: worktree.id) { $0.unread = false } write: {
+        try await api.setUnread(false, worktree: worktree.selector)
+      }
+    }
+  }
+
   /// The name this phone gave the desktop, else the one it reports.
   public var name: String {
-    host.personalName ?? status?.machineName ?? host.name
+    host.personalName ?? status?.machineName ?? host.knownMachine?.name ?? host.name
   }
 
   /// Apply the address and mode together. Credential renewals and name edits leave the socket alone.
@@ -235,7 +690,7 @@ public final class HostSession {
     }
     Task {
       // Read the latest values in case two saves completed before this task ran.
-      await api.connection.updateRouting(endpoint: self.host.endpoint, mode: self.host.connectionMode)
+      await api.connection.base.updateRouting(endpoint: self.host.endpoint, mode: self.host.connectionMode)
     }
   }
 
@@ -245,10 +700,29 @@ public final class HostSession {
     let connectedAt = lastConnectedAt
     let api = api
     statusTask?.cancel()
+    keeper?.connected(over: path)
     statusTask = Task { [weak self] in
-      let status = try? await api.status()
+      // Every feature gate hangs on this answer, so one lost reply must not close them until the next connection.
+      var status = try? await api.status()
+      var retry: Duration = .seconds(1)
+      while status == nil, !Task.isCancelled {
+        if self?.groupStatusPending == true { self?.statusUnanswered() }
+        guard (try? await Task.sleep(for: retry)) != nil else { return }
+        retry = min(retry * 2, .seconds(15))
+        status = try? await api.status()
+      }
       guard let self, !Task.isCancelled, connectionState == .connected, lastConnectedAt == connectedAt else { return }
-      if let status { self.status = status }
+      if let status {
+        self.status = status
+        remember(status)
+        settleDeviceKey(status)
+        if server == nil {
+          relays = status.supports(HostCapability.desktopRelay)
+          if !relays, !servers.isEmpty { servers = [] }
+          for session in serverSessions.values { session.settle() }
+          scheduleServers()
+        }
+      }
       groupStatusPending = false
       if isSharedAgent { return }
       if let status, !status.supports(HostCapability.botGroups) {
@@ -263,34 +737,107 @@ public final class HostSession {
     // The rest is the owner's.
     if isSharedAgent { return }
     scheduleBotReads()
+    readWorkspaceView()
 
     // OrcaConnection replays open streams. Start a new one only if the host ended the old one.
-    guard eventsTask == nil else {
+    guard server == nil, eventsTask == nil else {
       return
     }
     eventsTask = Task { [weak self] in
       defer { self?.eventsTask = nil }
-      let events = await api.clientEvents()
-      do {
-        for try await event in events.events {
-          guard let self else { return }
-          for observer in self.eventObservers.values { observer.yield(event) }
-          switch event["type"]?.stringValue {
-          case "ready", "worktreesChanged", "reposChanged", "worktreeRowsChanged", "agentListChanged", "workspaceMetadataSet",
-            "botsChanged":
-            self.scheduleRefresh()
-          default:
-            break
+      while !Task.isCancelled {
+        let events = await api.clientEvents()
+        var opened = false
+        do {
+          for try await event in events.events {
+            guard let self else { return }
+            opened = true
+            for observer in self.eventObservers.values { observer.yield(event) }
+            self.pass(event)
+            switch event["type"]?.stringValue {
+            case "ready", "worktreesChanged", "reposChanged", "worktreeRowsChanged", "agentListChanged", "workspaceMetadataSet",
+              "botsChanged", "pullRequestChanged", "sshStateChanged":
+              self.scheduleRefresh()
+            case "workspaceViewChanged", "settingsChanged":
+              self.readWorkspaceView()
+            case "agentCliUpdateFinished":
+              if let agent = event["agent"]?.stringValue { self.agentCLIUpdates.finished(agent) }
+            default:
+              break
+            }
+            if let change = BotChangeScope(event: event) { self.botsChanged(change) }
+            if let change = BotGroupChange(event: event) {
+              self.scheduleGroupRefresh()
+              self.invalidateGroups(change.groupIds)
+            }
           }
-          if let change = BotChangeScope(event: event) { self.botsChanged(change) }
-          if let change = BotGroupChange(event: event) {
-            self.scheduleGroupRefresh()
-            self.invalidateGroups(change.groupIds)
-          }
-        }
-      } catch {
-        // Polling keeps the lists and any open room fresh on hosts without this stream.
+        } catch let error as RPCError where error.isMethodUnavailable {
+          // Polling keeps the lists and any open room fresh on hosts without this stream.
+          return
+        } catch ConnectionError.authenticationRejected, ConnectionError.closed {
+          return
+        } catch {}
+        // The host ended it on a live socket: open another, without hammering one that keeps refusing.
+        guard (try? await Task.sleep(for: opened ? .milliseconds(200) : .seconds(5))) != nil else { return }
       }
+    }
+  }
+
+  /// Rooms can be read before the capability answer; they are refused one by one if the host has none.
+  private func statusUnanswered() {
+    groupStatusPending = false
+    scheduleGroupRefresh()
+    invalidateGroups()
+  }
+
+  /// Keeps what the desktop said of itself, so its row still names it while it is offline.
+  private func remember(_ status: HostStatus) {
+    guard let persist else { return }
+    let machine = KnownMachine(status)
+    let connectedAt = lastConnectedAt
+    Task {
+      _ = await persist {
+        $0.knownMachine = machine
+        $0.lastConnectedAt = connectedAt
+      }
+    }
+  }
+
+  /// Moves this pairing from the shared token to a key only this phone holds, or refreshes the phone's name on it.
+  /// Mirrors `mobile-host-device-key-migration.ts`; the token stays saved for a desktop that is later downgraded.
+  private func settleDeviceKey(_ status: HostStatus) {
+    guard let persist, status.supports(HostCapability.deviceKey), keyTask == nil else { return }
+    let connection = api.connection.base
+    let label = deviceLabel
+    let api = api
+    keyTask = Task { [weak self] in
+      defer { self?.keyTask = nil }
+      guard let saved = self?.host else { return }
+      if await connection.authenticatedDeviceId != nil {
+        guard status.supports(HostCapability.deviceLabelRefresh), var key = saved.deviceKey, key.reportedLabel != label,
+          (try? await connection.registerDeviceKey(key, label: label)) != nil
+        else { return }
+        key.reportedLabel = label
+        let refreshed = key
+        _ = await persist { $0.deviceKey = refreshed }
+        return
+      }
+      // An active key on a token socket means the host refused it; it is not offered again.
+      guard saved.deviceKey == nil || saved.deviceKey?.state == .pending else { return }
+      var key = saved.deviceKey ?? DeviceKey()
+      let pending = key
+      guard await persist({ $0.deviceKey = pending }), !Task.isCancelled,
+        let deviceId = try? await connection.registerDeviceKey(key, label: label)
+      else { return }
+      key.state = .active
+      key.deviceId = deviceId
+      key.reportedLabel = label
+      let active = key
+      guard await persist({ $0.deviceKey = active }) else { return }
+      // The host lists the key as a device of its own, so the token's push registration would alert twice.
+      if status.supports(HostCapability.remotePush) { try? await api.unregisterPush() }
+      await connection.adoptDeviceKey(active)
+      await connection.reconnectWhenIdle()
     }
   }
 
@@ -315,6 +862,8 @@ public final class HostSession {
     }
   }
 
+  /// Which conversation each chat holds. A member not seen before means history rows read earlier are out of date.
+  public var chatAssociations: Set<String> { Set(chatStatuses.values.map(\.association)) }
   // MARK: Bots
 
   public func bot(id: String) -> Bot? { bots.bots.first { $0.id == id } }
@@ -518,7 +1067,8 @@ public final class HostSession {
 
   private func load() async {
     // Also when a reply from a dropped connection is thrown away below.
-    defer { isLoading = false }
+    var awaited = false
+    defer { isLoading = awaited }
     var catalog = catalog
     let connectedAt = lastConnectedAt
     if isSharedAgent {
@@ -537,13 +1087,16 @@ public final class HostSession {
     do {
       async let repos = api.reposReply()
       async let bots = api.botsReply()
-      try await api.refresh(&catalog)
+      if let computer {
+        try await api.refreshRelayed(&catalog, deltas: computer.status?.supports(HostCapability.relayedRowDeltas) == true)
+      } else {
+        try await api.refresh(&catalog)
+      }
       guard connectionState == .connected, lastConnectedAt == connectedAt, !Task.isCancelled else { return }
       self.catalog = catalog
+      if rowsFailure != nil { rowsFailure = nil }
       if !hasLiveWorktrees { hasLiveWorktrees = true }
-      if worktrees != catalog.worktrees {
-        worktrees = catalog.worktrees
-      }
+      publishWorktrees()
       // An old host without `repo.list` still has a usable workspace list.
       let repoReply = try? await repos
       let botResult: Result<(bots: BotsListing, raw: JSONValue), Error>
@@ -555,6 +1108,9 @@ public final class HostSession {
       if let repos = repoReply {
         savedRepos = repos.raw
         if repos.repos != self.repos { self.repos = repos.repos }
+        // A failed read of the groups alone keeps the ones on show.
+        let groups = repos.raw["groups"]?.arrayValue?.compactMap(ProjectGroup.init)
+        if let groups, groups != projectGroups { projectGroups = groups }
       }
       switch botResult {
       case .success(let reply):
@@ -575,14 +1131,22 @@ public final class HostSession {
     } catch {
       guard connectionState == .connected, lastConnectedAt == connectedAt, !Task.isCancelled else { return }
       hasLiveWorktrees = false
-      loadError = Self.describe(error)
+      if let failure = error as? RelayedRowsFailure {
+        rowsFailure = failure
+        awaited = failure == .notReadYet && worktrees.isEmpty
+        if failure == .tooMany {
+          self.catalog = WorktreeCatalog()
+          publishWorktrees()
+        }
+      }
+      loadError = awaited ? nil : Self.describe(error)
     }
   }
 
-  nonisolated static func describe(_ error: Error) -> String {
+  public nonisolated static func describe(_ error: Error) -> String {
+    // The app gives connection failures their words in its own language.
+    if let text = (error as? any LocalizedError)?.errorDescription { return text }
     switch error {
-    case let error as RPCError:
-      return error.message.isEmpty ? error.code : error.message
     case ConnectionError.timedOut:
       return "The desktop did not answer in time."
     case ConnectionError.authenticationRejected:

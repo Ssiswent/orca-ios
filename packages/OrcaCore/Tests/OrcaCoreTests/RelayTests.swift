@@ -211,6 +211,67 @@ final class RelayUpdates: @unchecked Sendable {
     #expect(paired.deviceToken.range(of: "^[0-9a-f]{48}$", options: .regularExpression) != nil)
   }
 
+  /// A desktop that kept the credential and the token, as it stands after an app was killed before saving.
+  @Test func finishesAPairingTheDesktopHadAgreedTo() async throws {
+    let asked = LockedBox<[String]>([])
+    let host = FakeHost(acceptedToken: "exchanged") { request, socket in
+      let method = request["method"]?.stringValue ?? ""
+      asked.set(asked.get() + [method])
+      switch method {
+      case "status.get": socket.succeed(request, ["machineName": "Studio", "capabilities": ["pairing.ticket-exchange.v1"]])
+      case "pairing.getEndpoints":
+        let result: JSONValue = ["currentVersion": 1, "resumeExpiresAt": .number(RelayTests.farFuture)]
+        socket.succeed(request, ["installStatus": ["state": "committed", "result": result]])
+      default: socket.succeed(request, .null)
+      }
+    }
+    host.directReachable = false
+    host.relayAnswer = { (credential: String) -> (kind: String?, refusal: Int?) in
+      credential == "installed-token" ? ("resume", nil) : (nil, 4401)
+    }
+    var journal = PairingJournal(
+      offer: PairingOffer(
+        endpoint: "ws://192.168.1.20:6768", deviceToken: "scanned", publicKeyB64: host.publicKeyB64,
+        relay: .init(directorUrl: "https://director.test", cellUrl: "https://cell-1.test", assignmentEpoch: 3,
+                     relayHostId: "AbCdEf0123_-xyZ9", inviteToken: String(repeating: "i", count: 43), inviteExpiresAt: 0)),
+      name: "Desktop")
+    journal.install = .init(token: "installed-token", hash: RelayCrypto.hash("installed-token"), reqId: "install-1")
+    journal.deviceToken = "exchanged"
+    let store = PairingJournalStore(storage: MemoryStorage())
+    try await store.save(journal)
+    #expect(try await store.load() == journal)
+
+    guard case .recovered(let paired) = await PairingFlow.recover(journal, in: store, dialer: host, timeout: .seconds(3)) else {
+      Issue.record("not recovered")
+      return
+    }
+    #expect(paired.deviceToken == "exchanged")
+    #expect(paired.relayCredentials?.current.token == "installed-token")
+    #expect(!asked.get().contains("pairing.provisionRelay"))
+    #expect(!asked.get().contains("pairing.exchangeTicket"))
+    try await store.clear(UUID())
+    #expect(try await store.load() != nil)
+    try await store.clear(journal.id)
+    #expect(try await store.load() == nil)
+  }
+
+  @Test func keepsAnUnansweredPairingUntilItCannotBeFinished() async throws {
+    let host = FakeHost(acceptedToken: "scanned") { request, socket in socket.succeed(request, .null) }
+    host.directReachable = false
+    let store = PairingJournalStore(storage: MemoryStorage())
+    var journal = PairingJournal(
+      offer: PairingOffer(endpoint: "ws://192.168.1.20:6768", deviceToken: "scanned", publicKeyB64: host.publicKeyB64), name: "Desktop")
+    guard case .deferred = await PairingFlow.recover(journal, in: store, dialer: host, timeout: .milliseconds(200)) else {
+      Issue.record("not deferred")
+      return
+    }
+    journal.startedAt = Date().addingTimeInterval(-PairingJournal.keptFor - 1)
+    guard case .abandoned = await PairingFlow.recover(journal, in: store, dialer: host, timeout: .milliseconds(200)) else {
+      Issue.record("not abandoned")
+      return
+    }
+  }
+
   @Test func reportsARevokedCode() async throws {
     let host = FakeHost(acceptedToken: "other") { request, socket in socket.succeed(request, .null) }
     let offer = PairingOffer(endpoint: "ws://192.168.1.20:6768", deviceToken: "stale", publicKeyB64: host.publicKeyB64)

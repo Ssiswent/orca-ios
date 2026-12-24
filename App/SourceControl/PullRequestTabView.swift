@@ -23,13 +23,28 @@ struct PullRequestTabContent {
     stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
     switch controller.state {
     case .idle, .loading:
-      stack.addArrangedSubview(stateView(.loading(String(localized: "components.prSidebar.loading", defaultValue: "Loading pull request…"))))
+      stack.addArrangedSubview(
+        stateView(
+          .loading(
+            controller.isGitLab
+              ? String(localized: "components.prSidebar.loadingMr", defaultValue: "Loading merge request…")
+              : String(localized: "components.prSidebar.loading", defaultValue: "Loading pull request…"))))
     case .error(let message):
       stack.addArrangedSubview(stateView(.error(message)))
+    case .blocked(let message):
+      stack.addArrangedSubview(stateView(.blocked(message)))
     case .none(let orphan):
       buildEmpty(into: stack, orphan: orphan)
     case .ready(let pr):
       buildReady(pr, into: stack, expandedDescription: expandedDescription, toggleDescription: toggleDescription)
+    }
+    if controller.refreshFailed {
+      let row = ListRowView(
+        title: controller.isGitLab
+          ? String(localized: "session.prActionsEngine.refreshFailedMr", defaultValue: "Failed to refresh merge request.")
+          : String(localized: "session.prActionsEngine.refreshFailed", defaultValue: "Failed to refresh pull request."),
+        value: String(localized: "common.retry", defaultValue: "Retry"), onPress: retry)
+      stack.insertArrangedSubview(ListGroupView(rows: [row]), at: 0)
     }
     if let notice = controller.error {
       stack.addArrangedSubview(TextLabel(notice, size: Typography.metaSize, color: Palette.statusRed, lines: 0))
@@ -38,7 +53,7 @@ struct PullRequestTabContent {
 
   private enum StateKind {
     case loading(String)
-    case error(String)
+    case error(String), blocked(String)
   }
 
   private func stateView(_ kind: StateKind) -> UIView {
@@ -47,6 +62,17 @@ struct PullRequestTabContent {
     case .loading(let title):
       config = .loading()
       config.text = title
+    case .blocked(let message):
+      // The account is what has to change, so there is no Retry.
+      config = .empty()
+      config.image = Lucide.gitPullRequest.image(size: 28, strokeWidth: 1.6)
+      config.secondaryText =
+        message.isEmpty
+        ? controller.isGitLab
+          ? String(
+            localized: "components.prSidebar.notPermittedGitLab", defaultValue: "Not permitted — your GitLab account is not connected.")
+          : String(localized: "components.prSidebar.notPermitted", defaultValue: "Not permitted — your GitHub account is not connected.")
+        : message
     case .error(let message):
       config = .empty()
       config.image = Lucide.gitPullRequest.image(size: 28, strokeWidth: 1.6)
@@ -66,20 +92,32 @@ struct PullRequestTabContent {
   // MARK: Empty
 
   private func buildEmpty(into stack: UIStackView, orphan: Int?) {
+    let gitLab = controller.isGitLab
     let icon = LucideView(.gitPullRequest, size: 28, strokeWidth: 1.6, color: Palette.textMuted)
     let title = TextLabel(
       orphan.map {
         String(
-          format: String(
-            localized: "pullRequest.prSidebarCreateEmptyState.linkedPrUnavailable", defaultValue: "Linked PR #%1$@ unavailable"),
+          format: gitLab
+            ? String(
+              localized: "pullRequest.prSidebarCreateEmptyState.linkedMrUnavailable", defaultValue: "Linked MR !%1$@ unavailable")
+            : String(
+              localized: "pullRequest.prSidebarCreateEmptyState.linkedPrUnavailable", defaultValue: "Linked PR #%1$@ unavailable"),
           "\($0)")
-      } ?? String(localized: "pullRequest.emptyState.title", defaultValue: "No pull request yet"),
+      }
+        ?? (gitLab
+          ? String(localized: "pullRequest.emptyState.titleMr", defaultValue: "No merge request yet")
+          : String(localized: "pullRequest.emptyState.title", defaultValue: "No pull request yet")),
       size: 16, weight: .semibold, alignment: .center, lines: 0)
     let body: String
     if orphan != nil {
-      body = String(
-        localized: "pullRequest.prSidebarCreateEmptyState.refreshOrCreate",
-        defaultValue: "Refresh to check again, or create a new PR for this branch.")
+      body =
+        gitLab
+        ? String(
+          localized: "pullRequest.prSidebarCreateEmptyState.refreshOrCreateMr",
+          defaultValue: "Refresh to check again, or create a new MR for this branch.")
+        : String(
+          localized: "pullRequest.prSidebarCreateEmptyState.refreshOrCreate",
+          defaultValue: "Refresh to check again, or create a new PR for this branch.")
     } else if let branch, let ahead = commitsAhead, ahead.count > 0 {
       body = String.localizedStringWithFormat(
         String(
@@ -87,13 +125,21 @@ struct PullRequestTabContent {
           defaultValue: "%1$lld commits on %2$@ are ready to go into %3$@."), ahead.count, branch, ahead.base)
     } else if let branch {
       body = String(
-        format: String(
-          localized: "pullRequest.prSidebarCreateEmptyState.branchNotLinked", defaultValue: "%1$@ is not linked to an open PR."),
+        format: gitLab
+          ? String(
+            localized: "pullRequest.prSidebarCreateEmptyState.branchNotLinkedMr", defaultValue: "%1$@ is not linked to an open MR.")
+          : String(
+            localized: "pullRequest.prSidebarCreateEmptyState.branchNotLinked", defaultValue: "%1$@ is not linked to an open PR."),
         branch)
     } else {
-      body = String(
-        localized: "pullRequest.prSidebarCreateEmptyState.currentBranchNotLinked",
-        defaultValue: "The current branch is not linked to an open PR.")
+      body =
+        gitLab
+        ? String(
+          localized: "pullRequest.prSidebarCreateEmptyState.currentBranchNotLinkedMr",
+          defaultValue: "The current branch is not linked to an open MR.")
+        : String(
+          localized: "pullRequest.prSidebarCreateEmptyState.currentBranchNotLinked",
+          defaultValue: "The current branch is not linked to an open PR.")
     }
     let text = TextLabel(body, size: Typography.bodySize, color: Palette.textSecondary, lineHeight: 20, alignment: .center, lines: 0)
     let empty = UIStackView(arrangedSubviews: [icon, title, text])
@@ -104,7 +150,9 @@ struct PullRequestTabContent {
     empty.directionalLayoutMargins = NSDirectionalEdgeInsets(top: Spacing.xl * 2, leading: Spacing.xl, bottom: Spacing.xl, trailing: Spacing.xl)
     stack.addArrangedSubview(empty)
     let link = ListRowView(
-      title: String(localized: "pullRequest.prSidebarCreateEmptyState.linkExistingPullRequest", defaultValue: "Link pull request"),
+      title: gitLab
+        ? String(localized: "pullRequest.linkMrForm.linkButton", defaultValue: "Link merge request")
+        : String(localized: "pullRequest.prSidebarCreateEmptyState.linkExistingPullRequest", defaultValue: "Link pull request"),
       leading: LucideView(.link2, size: 18, strokeWidth: 2, color: Palette.textSecondary), navigates: true,
       onPress: linkPullRequest)
     link.isEnabled = !controller.isBusy(.link)
@@ -146,7 +194,7 @@ struct PullRequestTabContent {
         String(format: String(localized: "pullRequest.tab.updated", defaultValue: "updated %1$@"), $0)
       },
     ].compactMap { $0 }.joined(separator: " · ")
-    let number = TextLabel("#\(pr.number)", size: 13, weight: .semibold)
+    let number = TextLabel(pr.label, size: 13, weight: .semibold)
     number.setContentHuggingPriority(.required, for: .horizontal)
     let metaLabel = TextLabel(meta, size: Typography.metaSize, color: Palette.textSecondary)
     metaLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -188,9 +236,11 @@ struct PullRequestTabContent {
     let deletions = files.reduce(0) { $0 + $1.deletions }
     let viewed = files.filter(\.viewed).count
     let inline = details.comments.filter { $0.path != nil }
-    var meta = [
-      String(format: String(localized: "pullRequest.tab.viewedOf", defaultValue: "%1$@ of %2$@ viewed"), "\(viewed)", "\(files.count)")
-    ]
+    let tracksViewed = files.contains(where: \.hasViewedState)
+    var meta =
+      tracksViewed
+      ? [String(format: String(localized: "pullRequest.tab.viewedOf", defaultValue: "%1$@ of %2$@ viewed"), "\(viewed)", "\(files.count)")]
+      : []
     if !inline.isEmpty {
       meta.append(
         String(
@@ -210,6 +260,7 @@ struct PullRequestTabContent {
     top.alignment = .center
     title.setContentHuggingPriority(.defaultLow, for: .horizontal)
     let progress = UIProgressView(progressViewStyle: .bar)
+    progress.isHidden = !tracksViewed
     progress.progress = Float(viewed) / Float(files.count)
     progress.progressTintColor = Palette.accentBlue
     progress.trackTintColor = Palette.translucentFill
@@ -253,7 +304,7 @@ struct PullRequestTabContent {
       let spinner = UIActivityIndicatorView(style: .medium)
       spinner.startAnimating()
       column.addArrangedSubview(spinner)
-    } else if controller.detailsFailed && details == nil {
+    } else if details == nil || details?.bodyUnavailable == true {
       column.addArrangedSubview(
         TextLabel(
           String(
@@ -448,7 +499,11 @@ enum PullRequestGates {
   }
 
   private static func approvalsGate(pr: PullRequestInfo, details: PullRequestDetails?, loading: Bool) -> Row {
-    let decision = details?.reviewDecision ?? pr.reviewDecision
+    var decision = details?.reviewDecision ?? pr.reviewDecision
+    if pr.isGitLab {
+      if pr.mergeStateStatus?.lowercased() == "requested_changes" { decision = "CHANGES_REQUESTED" }
+      if pr.mergeStateStatus?.lowercased() == "not_approved" || (details?.approvalsLeft ?? 0) > 0 { decision = "REVIEW_REQUIRED" }
+    }
     let reviews = details?.latestReviews ?? []
     let approved = reviews.filter { $0.state == "APPROVED" }.map(\.login)
     let changes = reviews.filter { $0.state == "CHANGES_REQUESTED" }.map(\.login)
@@ -504,9 +559,10 @@ enum PullRequestGates {
           : String.localizedStringWithFormat(String(localized: "pullRequest.gates.conflictFiles", defaultValue: "%lld files"), files),
         target: nil)
     }
-    // Green only on GitHub's word: UNKNOWN or missing metadata means it is still computing.
+    // Green only on the service's word: UNKNOWN or missing metadata means it is still computing.
     let clean =
-      pr.mergeable == "MERGEABLE" || ["CLEAN", "UNSTABLE", "HAS_HOOKS", "BLOCKED", "BEHIND"].contains(pr.mergeStateStatus ?? "")
+      pr.isGitLab && ["mergeable", "not_approved", "requested_changes", "need_rebase"].contains(pr.mergeStateStatus?.lowercased() ?? "")
+      || pr.mergeable == "MERGEABLE" || ["CLEAN", "UNSTABLE", "HAS_HOOKS", "BLOCKED", "BEHIND"].contains(pr.mergeStateStatus ?? "")
     guard clean else {
       return Row(
         key: "conflicts", tone: .idle,

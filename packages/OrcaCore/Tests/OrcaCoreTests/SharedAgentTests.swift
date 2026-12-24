@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import Testing
 
@@ -9,7 +8,6 @@ import Testing
   private final class Team: @unchecked Sendable {
     let shares = LockedBox<[String]>(["share-1"])
     let requests = LockedBox<[JSONValue]>([])
-    let phoneKey = LockedBox<String>("")
     let provisions = LockedBox(0)
     /// The offer names another host than the desktop pinned.
     let swapsHost = LockedBox(false)
@@ -38,13 +36,6 @@ import Testing
         }
       }
       owner.relayAnswer = { $0 == "invite" ? ("invite", nil) : ("resume", nil) }
-      owner.acceptsDevice = { [phoneKey] auth, hash in
-        guard auth["deviceId"] == "phone-1", auth["deviceToken"] == nil,
-          let key = Data(base64Encoded: phoneKey.get()).flatMap({ try? Curve25519.Signing.PublicKey(rawRepresentation: $0) }),
-          let proof = auth["deviceProofB64"]?.stringValue.flatMap({ Data(base64Encoded: $0) })
-        else { return false }
-        return key.isValidSignature(proof, for: Data("orca-device-proof/v1\0auth\0".utf8) + Data(hash))
-      }
       let hostKey = owner.publicKeyB64
       desktop = FakeHost { [self] request, socket in
         let params = request["params"] ?? .null
@@ -60,7 +51,7 @@ import Testing
           socket.succeed(request, ["answered": true])
         case "sharedBots.phone.provision":
           provisions.set(provisions.get() + 1)
-          phoneKey.set(params["devicePublicKey"]?.stringValue ?? "")
+          owner.deviceKeys["phone-1"] = params["devicePublicKey"]?.stringValue
           let offer: JSONValue = [
             "v": 1, "deviceId": "phone-1", "botId": "b1",
             "hostPublicKeyB64": .string(swapsHost.get() ? Base64.encode(NaCl.randomBytes(32)) : hostKey), "relay": Self.relay,
@@ -116,6 +107,7 @@ import Testing
     let kept = try SharedAgentStore(storage: storage).load()[0]
     #expect(kept.invite == nil && !kept.needsKey(nowMs: 0))
     #expect(team.owner.seenRequests.allSatisfy { $0["deviceToken"] == nil })
+    #expect(team.owner.signIns.allSatisfy { $0["deviceToken"] == nil && $0["clientCapabilities"]?.arrayValue?.isEmpty == false })
     // Nothing of the owner's own is asked for.
     #expect(!team.owner.seenRequests.contains { $0["method"] == "worktree.ps" })
     agents.forget(pairedHostId: id)

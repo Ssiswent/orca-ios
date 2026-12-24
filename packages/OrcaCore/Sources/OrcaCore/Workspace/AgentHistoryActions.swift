@@ -24,6 +24,9 @@ public struct RestartOffer: Sendable, Equatable {
 }
 
 extension AgentHistorySession {
+  /// Its chat is a bot's seat in a group, answered in the group's room and never in a terminal.
+  public var isGroupMember: Bool { structuredSessionId?.hasPrefix("bot-group-member-") == true }
+
   /// The live workspace that picks this session up: its own, else the one the list was opened from. Either must
   /// run on the computer that holds the transcript.
   public func resumeTarget(worktrees: [Worktree], repos: [Repo], activeWorktreeId: String?) throws -> Worktree {
@@ -62,10 +65,11 @@ extension AgentHistorySession {
     let folders = ([cwd].compactMap { $0 } + cwdAliases).map(Self.normalizedPath)
     var best: (worktree: Worktree, rest: Int)?
     for worktree in worktrees where !worktree.path.isEmpty {
-      let root = Self.normalizedPath(worktree.path)
-      for folder in folders where folder == root || folder.hasPrefix(root == "/" ? root : root + "/") {
-        let rest = folder.count - root.count
-        if best.map({ rest < $0.rest }) ?? true { best = (worktree, rest) }
+      for root in AgentHistoryScope.workspacePaths(worktree, worktrees: worktrees).map(Self.normalizedPath) {
+        for folder in folders where folder == root || folder.hasPrefix(root == "/" ? root : root + "/") {
+          let rest = folder.count - root.count
+          if best.map({ rest < $0.rest }) ?? true { best = (worktree, rest) }
+        }
       }
     }
     return best?.worktree
@@ -120,12 +124,6 @@ extension CharacterSet {
     charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
 }
 
-public enum ReopenChatFailure: Error, Sendable, Equatable {
-  /// Nothing happened on the host, so the conversation may still be resumed in a terminal.
-  case unsupported
-  case gone, workspaceRemoved, unreachable
-}
-
 extension HostAPI {
   /// Asks the host to write a new agent's first prompt from a past session (`aiVault.prepareSessionHandoffPrompt`).
   /// Nil when the session has nothing to hand off.
@@ -144,33 +142,28 @@ extension HostAPI {
     return SessionHandoffPrompts(focused: focused, full: reply["full"]?.stringValue)
   }
 
-  /// Brings a chat back as a tab, wherever it is on the host (`agentSession.reveal`). `link` is the thread a bot
-  /// link named, which the host checks still leads to this chat.
-  public func revealChat(sessionId: String, link: JSONValue? = nil) async throws -> (worktreeId: String, sessionId: String) {
-    let failure = { (code: String?) -> ReopenChatFailure in
-      switch code {
-      case "invalid_argument", "method_not_found", "forbidden", "structured_agent_session_unsupported",
-        "runtime_compat_block":
-        .unsupported
-      case "agent_session_workspace_removed": .workspaceRemoved
-      case "agent_session_identity_required": .gone
-      default: .unreachable
+  /// The room a group member's chat is answered in, now or before it left; nil when no group has it.
+  public func groupRoom(ofSession sessionId: String) async throws -> (group: BotGroup, threadId: String?)? {
+    let reply = try await connection.request("bots.groups.list", [:])
+    guard let room = Self.groupRoom(ofSession: sessionId, in: reply),
+      let group = try BotGroupListing(reply).groups.first(where: { $0.id == room.groupId })
+    else { return nil }
+    return (group, room.threadId)
+  }
+
+  static func groupRoom(ofSession sessionId: String, in reply: JSONValue) -> BotGroupRoom? {
+    let holds = { (room: JSONValue) -> Bool in
+      (room["members"]?.arrayValue ?? []).contains { $0["sessionId"]?.stringValue == sessionId }
+        || (room["formerSessionIds"]?.arrayValue ?? []).contains { $0.stringValue == sessionId }
+    }
+    for group in reply["groups"]?.arrayValue ?? [] {
+      guard let id = group["id"]?.stringValue else { continue }
+      if holds(group) { return BotGroupRoom(groupId: id) }
+      if let thread = group["threads"]?.arrayValue?.first(where: holds) {
+        return BotGroupRoom(groupId: id, threadId: thread["id"]?.stringValue)
       }
     }
-    let reply: JSONValue
-    do {
-      var params: [String: JSONValue] = ["sessionId": .string(sessionId), "navigation": "caller"]
-      if let link { params["botLinkTarget"] = link }
-      reply = try await connection.request("agentSession.reveal", .object(params), timeout: .seconds(15))
-    } catch let error as RPCError {
-      throw failure(error.code)
-    } catch is ConnectionError {
-      throw ReopenChatFailure.unreachable
-    }
-    guard reply["ok"]?.boolValue == true, let worktreeId = reply["workspaceId"]?.stringValue else {
-      throw failure(reply["refusal"]?["code"]?.stringValue)
-    }
-    return (worktreeId, reply["sessionId"]?.stringValue ?? sessionId)
+    return nil
   }
 
   /// Continues a past session in a new terminal of `worktree` and returns the pane it runs in. The host is asked

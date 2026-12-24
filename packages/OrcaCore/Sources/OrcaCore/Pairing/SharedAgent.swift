@@ -1,24 +1,4 @@
-import CryptoKit
 import Foundation
-
-/// A key a host knows this phone by. The seed never leaves the phone.
-public struct DeviceKey: Sendable, Equatable, Codable {
-  /// The host's id for this phone.
-  public var deviceId: String
-  var seed: Data
-
-  static func newSeed() -> Data { Data(NaCl.randomBytes(32)) }
-
-  static func publicKeyB64(seed: Data) throws -> String {
-    Base64.encode(Array(try Curve25519.Signing.PrivateKey(rawRepresentation: seed).publicKey.rawRepresentation))
-  }
-
-  /// `orca-device-proof/v1 \0 purpose \0 transcriptHash` (device-key-proof.ts): one connection, one purpose.
-  func proof(_ purpose: String, transcriptHash: [UInt8]) throws -> [UInt8] {
-    let message = Array("orca-device-proof/v1\0\(purpose)\0".utf8) + transcriptHash
-    return Array(try Curve25519.Signing.PrivateKey(rawRepresentation: seed).signature(for: message))
-  }
-}
 
 /// An agent another person shared with a paired desktop's account, as that desktop lists it (bot-share-phone.ts).
 public struct SharedAgentListing: Sendable, Equatable {
@@ -94,20 +74,20 @@ public struct SharedAgentsList: Sendable, Equatable {
 
 /// The keys this phone makes to ask for a share: only their public halves and the credential's hash leave it.
 struct SharedAgentAsk {
-  let seed: Data
+  let key: DeviceKey
   /// What would hold messages in Orca Cloud; the host needs its hash to add this phone.
   let credential: String
   private let seal = NaCl.generateKeyPair()
 
   /// Asking again keeps the key and credential, so the host renews this phone's one row.
   init(keeping kept: SharedAgent?) {
-    seed = kept?.deviceKey.seed ?? DeviceKey.newSeed()
+    key = kept?.deviceKey ?? DeviceKey()
     credential = kept?.credential ?? RelayCrypto.newToken()
   }
 
-  func params(shareId: String) throws -> JSONValue {
+  func params(shareId: String) -> JSONValue {
     [
-      "shareId": .string(shareId), "devicePublicKey": .string(try DeviceKey.publicKeyB64(seed: seed)),
+      "shareId": .string(shareId), "devicePublicKey": .string(key.publicKeyB64),
       "sealKey": .string(Base64.encode(seal.publicKey)), "credentialHash": .string(RelayCrypto.hash(credential)),
     ]
   }
@@ -124,10 +104,13 @@ struct SharedAgentAsk {
       let invite = offer["relay"]?["inviteToken"]?.stringValue, let expiresAt = offer["relay"]?["inviteExpiresAt"]?.doubleValue
     else { return nil }
     let token = RelayCrypto.newToken()
+    var key = key
+    key.state = .active
+    key.deviceId = deviceId
     return SharedAgent(
       pairedHostId: pairedHostId, sessionId: sessionId, shareId: share.shareId, botId: share.botId, botName: share.botName,
       ownerName: share.ownerName, environmentId: share.environmentId, hostKey: hostKey,
-      deviceKey: DeviceKey(deviceId: deviceId, seed: seed), credential: credential, relay: relay,
+      deviceKey: key, credential: credential, relay: relay,
       invite: .init(token: invite, expiresAt: expiresAt),
       pending: .init(token: token, hash: RelayCrypto.hash(token), reqId: RelayCrypto.newRequestId("share")))
   }
@@ -181,7 +164,8 @@ public struct SharedAgent: Sendable, Equatable, Codable {
     configuration.deviceKey = deviceKey
     configuration.relay = relay
     configuration.relayCredential = resume.map(RelayCredentialSource.resume) ?? invite.map { .invite($0.token) }
-    configuration.pendingInstall = pending
+    configuration.relayInstall = pending
+    configuration.signsInWithKeyOnly = true
     return configuration
   }
 }

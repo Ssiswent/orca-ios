@@ -11,10 +11,9 @@ final class ChatDockView: UIView {
   var onOpen: ((BackgroundTask) -> Void)?
   var onSubagent: ((ChatSubagent) -> Void)?
   var onWorker: ((ChatWorker) -> Void)?
+  /// Everything still running, in one list.
+  var onRunning: (() -> Void)?
   var onGoal: ((ChatSessionModel.GoalChange) -> Void)?
-  enum QueuedAction { case send, edit, delete }
-  var onQueued: ((QueuedMessage, QueuedAction) -> Void)?
-
   /// The agent the next message goes to, when it isn't the chat's own.
   struct PendingAgent: Equatable {
     var agent: String
@@ -31,9 +30,14 @@ final class ChatDockView: UIView {
   private var tasks: [BackgroundTask] = []
   private var subagents: [ChatSubagent] = []
   private var workers: [ChatWorker] = []
+  private var docked: [DockWorker] = []
+  /// The workers waiting on an answer from the person.
+  private var asking: Set<String> = []
+  /// Beside a segment, how long its oldest work has run.
+  private var clocks: [(label: TextLabel, start: () -> Date?)] = []
+  private var clock: Timer?
   private var stopsAll = false
   private var goal: ChatOptions.Goal?
-  private var queued: [QueuedMessage] = []
   private var pending: PendingAgent?
   /// What the row shows, segment by segment: while it stays the same the buttons stay, so an open menu
   /// isn't torn down by a running task's ticking time or tokens.
@@ -79,23 +83,24 @@ final class ChatDockView: UIView {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   func show(
-    tasks: [BackgroundTask], subagents: [ChatSubagent], workers: [ChatWorker], stopsAll: Bool,
-    goal: ChatOptions.Goal?, queued: [QueuedMessage], pending: PendingAgent? = nil
+    tasks: [BackgroundTask], subagents: [ChatSubagent], workers: [ChatWorker], docked: [DockWorker] = [], asking: Set<String> = [], stopsAll: Bool,
+    goal: ChatOptions.Goal?, pending: PendingAgent? = nil
   ) {
-    guard tasks != self.tasks || subagents != self.subagents || workers != self.workers || stopsAll != self.stopsAll
-      || goal != self.goal || queued != self.queued || pending != self.pending else { return }
+    guard tasks != self.tasks || subagents != self.subagents || workers != self.workers || docked != self.docked || asking != self.asking || stopsAll != self.stopsAll
+      || goal != self.goal || pending != self.pending else { return }
     self.tasks = tasks
     self.subagents = subagents
     self.workers = workers
+    self.docked = docked
+    self.asking = asking
     self.stopsAll = stopsAll
     self.goal = goal
-    self.queued = queued
     self.pending = pending
     redraw()
   }
 
   private func redraw() {
-    var segments: [(key: String, make: () -> UIButton)] = []
+    var segments: [(key: String, make: () -> UIView)] = []
     // Agents, shells, then everything else the host runs in the background, in the official order.
     let groups: [(kinds: Set<String>?, key: String, icon: Lucide)] = [
       (["agent"], "session.backgroundTask.countAgents", .bot),
@@ -114,6 +119,8 @@ final class ChatDockView: UIView {
         self.segment(icon: group.icon, title: title) { [weak self] in
           guard let self else { return nil }
           return self.taskMenu(self.members(of: group.kinds), showSubagents: hasSubagents)
+        }.clocked(by: self) { [weak self] in
+          self?.members(of: group.kinds).compactMap(\.startedAt).filter { $0 > 0 }.min().map { Date(timeIntervalSince1970: $0 / 1000) }
         }
       }))
     }
@@ -123,12 +130,28 @@ final class ChatDockView: UIView {
         self.segment(icon: .workflow, title: title) { [weak self] in self?.workerMenu() }
       }))
     }
-    if !queued.isEmpty {
-      let title = String.localizedStringWithFormat(
-        String(localized: "chat.queuedMessages.queuedCount", defaultValue: "%lld queued"), queued.count)
-      segments.insert((title, { [unowned self] in
-        self.segment(icon: .listEnd, title: title) { [weak self] in self?.queuedMenu() }
-      }), at: 0)
+    let failed = docked.filter(\.hasFailed)
+    let live = docked.filter { !$0.hasFailed }
+    let waiting = live.filter { $0.needsYou || asking.contains($0.dispatchId) }
+    if !failed.isEmpty {
+      let title = failed.count == 1
+        ? String(localized: "chat.liveRail.failed", defaultValue: "Failed")
+        : String(format: String(localized: "chat.liveRail.failedCount", defaultValue: "%1$lld failed"), failed.count)
+      segments.append((title, { [unowned self] in self.runningSegment(.circleAlert, title, color: Palette.statusRed) }))
+    }
+    // While one asks, it stands for the workers.
+    if !waiting.isEmpty {
+      let title = waiting.count == 1
+        ? String(localized: "chat.liveRail.needsYou", defaultValue: "Needs you")
+        : String(format: String(localized: "chat.liveRail.needYouCount", defaultValue: "%1$lld need you"), waiting.count)
+      segments.append((title, { [unowned self] in self.runningSegment(.messageSquareMore, title, color: Palette.statusAmber) }))
+    } else if !live.isEmpty {
+      let title = live.count == 1 ? live[0].name
+        : String.localizedStringWithFormat(
+          Bundle.main.localizedString(forKey: "chat.liveRail.workerCount", value: "%lld workers", table: nil), live.count)
+      segments.append(("workers " + title, { [unowned self] in
+        self.runningSegment(.workflow, title).clocked(by: self) { [weak self] in self?.docked.compactMap(\.startedAt).min() }
+      }))
     }
     if let goal {
       segments.append(("goal \(goal)", { [unowned self] in self.goalSegment(goal) }))
@@ -141,6 +164,7 @@ final class ChatDockView: UIView {
     guard keys != drawn else { return }
     drawn = keys
     row.arrangedSubviews.forEach { $0.removeFromSuperview() }
+    clocks = []
     let made = segments.map { $0.make() }
     for (index, segment) in made.enumerated() {
       if index > 0 {
@@ -155,6 +179,46 @@ final class ChatDockView: UIView {
       row.addArrangedSubview(segment)
     }
     isHidden = segments.isEmpty
+    tick()
+    watchClock()
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    watchClock()
+  }
+
+  private func watchClock() {
+    clock?.invalidate()
+    clock = window == nil || clocks.isEmpty ? nil : Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated { self?.tick() }
+    }
+  }
+
+  private func tick() {
+    for clock in clocks {
+      let start = clock.start()
+      clock.label.isHidden = start == nil
+      if let start { clock.label.text = Self.clock(since: start) }
+    }
+  }
+
+  fileprivate func addClock(_ label: TextLabel, start: @escaping () -> Date?) { clocks.append((label, start)) }
+
+  /// "6:30", or "1:02:03" past an hour.
+  static func clock(since start: Date) -> String {
+    let total = max(0, Int(Date().timeIntervalSince(start)))
+    let seconds = String(format: "%02d", total % 60)
+    return total < 3600 ? "\(total / 60):\(seconds)" : "\(total / 3600):" + String(format: "%02d", total / 60 % 60) + ":\(seconds)"
+  }
+
+  /// Opens the list of everything running.
+  private func runningSegment(_ icon: Lucide, _ title: String, color: UIColor = Palette.textPrimary) -> UIButton {
+    let button = segment(icon: icon, title: title, color: color) { nil }
+    button.menu = nil
+    button.showsMenuAsPrimaryAction = false
+    button.addAction(UIAction { [weak self] _ in self?.onRunning?() }, for: .primaryActionTriggered)
+    return button
   }
 
   private func members(of kinds: Set<String>?) -> [BackgroundTask] {
@@ -199,6 +263,14 @@ final class ChatDockView: UIView {
     var children: [UIMenuElement] = agents + members.map { task in
       taskSubmenu(task, title: task.label.isEmpty ? task.kind : task.label, subtitle: Self.facts(task)) { [weak self] in self?.onOpen?(task) }
     }
+    children.append(
+      UIMenu(
+        options: .displayInline,
+        children: [
+          UIAction(title: String(localized: "chat.liveRail.title", defaultValue: "Running now"), image: Lucide.listTodo.image(size: 18)) {
+            [weak self] _ in self?.onRunning?()
+          }
+        ]))
     if stopsAll && tasks.count > 1 {
       let stopAll = String(localized: "session.backgroundTask.stopAll", defaultValue: "Stop background tasks")
       children.append(
@@ -270,40 +342,6 @@ final class ChatDockView: UIView {
     }
   }
 
-  /// Each queued message as a submenu: send it now, take it back to edit, or delete it (confirmed).
-  private func queuedMenu() -> UIMenu {
-    UIMenu(children: queued.map { message in
-      let delete = String(localized: "chat.queuedMessages.deleteMessage", defaultValue: "Delete message")
-      let title = message.text.replacingOccurrences(of: "\n", with: " ")
-      let submenu = UIMenu(
-        title: title.isEmpty ? "…" : String(title.prefix(80)), image: Lucide.messageSquare.image(size: 18),
-        children: [
-          UIAction(
-            title: String(localized: "chat.composer.sendSteer", defaultValue: "Steer"), image: Lucide.send.image(size: 18)
-          ) { [weak self] _ in self?.onQueued?(message, .send) },
-          UIAction(
-            title: String(localized: "chat.queuedMessages.editMessage", defaultValue: "Edit message"),
-            image: Lucide.pencil.image(size: 18)
-          ) { [weak self] _ in self?.onQueued?(message, .edit) },
-          UIMenu(
-            title: delete, image: Lucide.trash2.image(size: 18), options: .destructive,
-            children: [
-              UIAction(title: delete, attributes: .destructive) { [weak self] _ in self?.onQueued?(message, .delete) }
-            ]),
-        ])
-      submenu.subtitle =
-        message.state == "returned"
-        ? String(localized: "chat.queuedMessages.pausedState", defaultValue: "Paused")
-        : String(localized: "chat.queuedMessages.queuedState", defaultValue: "Queued")
-      if let agent = message.targetAgent {
-        submenu.subtitle = String(
-          format: String(localized: "chat.harnessSwitch.queuedMessageSwitchesTo", defaultValue: "Queued message switches to %@"),
-          NewWorkspaceViewController.agentNames[agent] ?? agent)
-      }
-      return submenu
-    })
-  }
-
   /// "Switches to Codex for your next message", with the way back out of it.
   private func switchSegment(_ pending: PendingAgent) -> UIButton {
     var title = String(
@@ -359,7 +397,7 @@ final class ChatDockView: UIView {
     return button
   }
 
-  private static func icon(_ task: BackgroundTask) -> Lucide {
+  static func icon(_ task: BackgroundTask) -> Lucide {
     switch task.kind {
     case "command": .squareTerminal
     case "monitor": .activity
@@ -369,7 +407,7 @@ final class ChatDockView: UIView {
   }
 
   /// How long it has run and what it has spent, as the official strip writes them.
-  private static func facts(_ task: BackgroundTask) -> String? {
+  static func facts(_ task: BackgroundTask) -> String? {
     var facts: [String] = []
     if let started = task.startedAt, started > 0 {
       facts.append(WorkSummaryView.duration(max(1, Int(Date().timeIntervalSince1970 - started / 1000))))
@@ -387,5 +425,20 @@ final class ChatDockView: UIView {
     case ..<1_000_000: return String(format: "%.1fk", Double(value) / 1000)
     default: return String(format: "%.*fM", millionDigits, Double(value) / 1_000_000)
     }
+  }
+}
+
+extension UIButton {
+  /// The segment with a running clock after its words, kept apart so a second passing never touches an open menu.
+  fileprivate func clocked(by dock: ChatDockView, start: @escaping () -> Date?) -> UIView {
+    let label = TextLabel(size: 13, color: Palette.textMuted, tabular: true)
+    label.isUserInteractionEnabled = false
+    dock.addClock(label, start: start)
+    configuration?.contentInsets.trailing = 6
+    let row = UIStackView(arrangedSubviews: [self, label])
+    row.alignment = .center
+    row.isLayoutMarginsRelativeArrangement = true
+    row.directionalLayoutMargins = .init(top: 0, leading: 0, bottom: 0, trailing: 8)
+    return row
   }
 }

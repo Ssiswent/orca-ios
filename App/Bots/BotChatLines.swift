@@ -276,10 +276,10 @@ enum BotChatText {
     case .askingBot: return String(localized: "bots.chats.askingBot", defaultValue: "Asking \(bot)")
     case .running:
       if worker.idle || worker.waitsOnBackground { return String(localized: "bots.row.idle", defaultValue: "Idle") }
-      return ChatViewController.shortDuration(max(0, Int((now - worker.startedAt) / 1000)))
+      return ToolStepWords.duration(max(0, Int((now - worker.startedAt) / 1000)))
     case .done, .failed:
       guard let settled = worker.settledAt, !worker.settledUndated, worker.startedAt > 0 else { return nil }
-      return ChatViewController.shortDuration(max(0, Int((settled - worker.startedAt) / 1000)))
+      return ToolStepWords.duration(max(0, Int((settled - worker.startedAt) / 1000)))
     }
   }
 }
@@ -364,7 +364,7 @@ struct BotChatLineConfiguration: UIContentConfiguration {
   }
 }
 
-final class BotChatLineView: UIView, UIContentView {
+final class BotChatLineView: RowContentView, UIContentView {
   private let icon = UIImageView()
   private let badge = UIView()
   private let badgeText = TextLabel("?", size: 9, weight: .heavy, color: .white, alignment: .center)

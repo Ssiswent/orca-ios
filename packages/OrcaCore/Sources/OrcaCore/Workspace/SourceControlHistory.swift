@@ -189,18 +189,51 @@ extension HostAPI {
         "git.branchCompare", worktreeParams(worktreeId, ["baseRef": .string(baseRef)]), timeout: .seconds(60)))
   }
 
+  /// What the branch is compared with and rebased onto (mobile-branch-base-ref.ts).
+  public struct BranchBase: Sendable, Equatable {
+    /// The base PRs and rebases target.
+    public var base: String?
+    /// What "On this branch" compares with: the base, or the branch's upstream when the desktop is set to.
+    public var compare: String?
+    /// The branch's pull request pushes somewhere this app doesn't know to aim a force push at.
+    public var hasPushTarget: Bool
+    /// The project's own word on writing messages with AI, over the desktop's.
+    public var writesWithAI: Bool?
+  }
+
+  /// `upstream` is the branch's upstream when the desktop compares with it, else nil.
+  public func branchBase(worktreeId: String, repoId: String, upstream: String?) async -> BranchBase {
+    async let worktree = try? connection.request("worktree.show", ["worktree": .string("id:\(worktreeId)")])
+    async let repos = try? connection.request("repo.list", [:])
+    let (shown, list) = await (worktree?["worktree"], repos)
+    let repo = (list?["repos"]?.arrayValue ?? []).first { $0["id"]?.stringValue == repoId }
+    var result = BranchBase(
+      base: nil, compare: nil, hasPushTarget: shown?["pushTarget"]?.objectValue != nil,
+      writesWithAI: repo?["sourceControlAi"]?["enabled"]?.boolValue)
+    for pinned in [shown?["baseRef"]?.stringValue, repo?["worktreeBaseRef"]?.stringValue] {
+      if let pinned, !pinned.isEmpty {
+        result.base = pinned
+        result.compare = pinned
+        return result
+      }
+    }
+    let fallback = try? await connection.request("repo.baseRefDefault", ["repo": .string("id:\(repoId)")])
+    result.base = fallback?["defaultBaseRef"]?.stringValue.map { $0.trimmingCharacters(in: .whitespaces) }
+      .flatMap { $0.isEmpty ? nil : $0 }
+    result.compare = upstream ?? result.base
+    return result
+  }
+
+  /// A commit's page on its host (`git.remoteCommitUrl`); nil without a remote this host can link to.
+  public func gitRemoteCommitURL(worktreeId: String, sha: String) async -> URL? {
+    let reply = try? await connection.request("git.remoteCommitUrl", worktreeParams(worktreeId, ["sha": .string(sha)]))
+    return reply?.stringValue.flatMap(URL.init(string:))
+  }
+
   /// The base PRs and rebases target (mobile-branch-base-ref.ts): the workspace's own, else the repo's
   /// pinned one, else the repo's default; nil when the repo has none.
   public func effectiveBaseRef(worktreeId: String, repoId: String) async -> String? {
-    async let worktree = try? connection.request("worktree.show", ["worktree": .string("id:\(worktreeId)")])
-    async let repos = try? connection.request("repo.list", [:])
-    let (shown, list) = await (worktree, repos)
-    if let base = shown?["worktree"]?["baseRef"]?.stringValue, !base.isEmpty { return base }
-    let repo = (list?["repos"]?.arrayValue ?? []).first { $0["id"]?.stringValue == repoId }
-    if let base = repo?["worktreeBaseRef"]?.stringValue, !base.isEmpty { return base }
-    let fallback = try? await connection.request("repo.baseRefDefault", ["repo": .string("id:\(repoId)")])
-    return fallback?["defaultBaseRef"]?.stringValue.map { $0.trimmingCharacters(in: .whitespaces) }
-      .flatMap { $0.isEmpty ? nil : $0 }
+    await branchBase(worktreeId: worktreeId, repoId: repoId, upstream: nil).base
   }
 
   /// Rebases the branch onto its remote base (`git.rebaseFromBase`).
@@ -217,10 +250,29 @@ extension HostAPI {
       return message
     }
     if reply["canceled"]?.boolValue == true { return nil }
-    throw PullRequestReplyError.refused(reply["error"]?.stringValue ?? "No commit message generated")
+    throw TextGenerationFailure(reply, fallback: "No commit message generated")
   }
 
   public func cancelGenerateCommitMessage(worktreeId: String) async {
     _ = try? await connection.request("git.cancelGenerateCommitMessage", worktreeParams(worktreeId))
   }
+}
+
+/// Why the host's agent wrote nothing: its own English, and the code and values other languages are written from.
+public struct TextGenerationFailure: LocalizedError, Equatable {
+  public var message: String
+  public var code: String?
+  public var params: [String: String]
+  public var detail: String?
+
+  public init(_ reply: JSONValue, fallback: String) {
+    message = reply["error"]?.stringValue ?? fallback
+    code = reply["errorCode"]?.stringValue
+    params = (reply["errorParams"]?.objectValue ?? [:]).compactMapValues { value in
+      value.stringValue ?? value.doubleValue.map { $0 == $0.rounded() ? String(Int($0)) : String($0) }
+    }
+    detail = reply["errorDetail"]?.stringValue
+  }
+
+  public var errorDescription: String? { message }
 }

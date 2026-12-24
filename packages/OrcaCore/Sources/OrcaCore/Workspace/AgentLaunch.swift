@@ -20,16 +20,18 @@ public struct AgentLaunchResult: Sendable, Equatable {
     paneKey = outcome["paneKey"]?.stringValue
     let delivery = json["prompt"]?["outcome"]?.stringValue
     promptDelivered = delivery != nil && delivery != "not-delivered"
-    var notes = [json["warning"]?.stringValue]
-    let receipt = json["receipt"]
-    if receipt?["mode"]?.stringValue == "terminal", receipt?["preferred"]?.stringValue == "structured",
-      receipt?["reason"]?.stringValue != "agent_without_structured_session"
-    {
-      notes.append(receipt?["detail"]?.stringValue)
-    }
-    let text = notes.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    let text = [json["warning"]?.stringValue, Self.chatFallbackReason(json)].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
       .joined(separator: " ")
     notice = text.isEmpty ? nil : text
+  }
+
+  /// Why a terminal opened where a chat was asked for.
+  static func chatFallbackReason(_ json: JSONValue) -> String? {
+    let receipt = json["receipt"]
+    guard receipt?["mode"]?.stringValue == "terminal", receipt?["preferred"]?.stringValue == "structured",
+      receipt?["reason"]?.stringValue != "agent_without_structured_session"
+    else { return nil }
+    return receipt?["detail"]?.stringValue
   }
 }
 
@@ -55,22 +57,92 @@ public enum AgentLaunchFailure: Error, Sendable, Equatable {
   }
 }
 
+/// The ids a launch asks its tab to take, so the tab is known the moment the host lists it, before it answers.
+public struct AgentLaunchReservation: Sendable, Equatable {
+  public var tabId = UUID().uuidString.lowercased()
+  public var leafId = UUID().uuidString.lowercased()
+  public var sessionId: String
+
+  public init(agent: String, capabilities: Set<String>) {
+    let id = UUID().uuidString.lowercased()
+    // Hosts before `launchPlainSessionId` refuse any other spelling.
+    sessionId = capabilities.contains(HostCapability.launchPlainSessionId)
+      ? id : "\(agent)_\(id.replacingOccurrences(of: "-", with: "_"))"
+  }
+
+  public var paneKey: String { "\(tabId):\(leafId)" }
+
+  /// The tab it became, chat or terminal.
+  public func tab(in tabs: SessionTabs) -> SessionTab? { tabs.agentTab(sessionId: sessionId, paneKey: paneKey) }
+}
+
 extension HostAPI {
+  /// Starts an agent in an existing workspace. A lost reply is replayed once under the same operation id, which the
+  /// host answers with the first launch's result; still lost, the launch is `unconfirmed` and must not be repeated.
+  /// `cwd` outside the workspace makes the host start a terminal rather than a chat. `asChat` is a preference; nil
+  /// starts the agent the way its host would. `chatOnly`: refuse rather than start a CLI that isn't installed.
+  public func launchAgent(
+    _ agent: String, worktree selector: String, prompt: String? = nil, cwd: String? = nil, asChat: Bool? = nil,
+    chatOnly: Bool = false, choices: AgentLaunchChoices? = nil, reservation: AgentLaunchReservation? = nil,
+    after tabId: String? = nil, source: String = "mobile"
+  ) async throws -> AgentLaunchResult {
+    var params: [String: JSONValue] = [
+      "agent": .string(agent),
+      "operationId": .string(AgentSessionMutation.newOperationId()),
+      "target": ["kind": "existing", "worktree": .string(selector)],
+      "launchSource": .string(source),
+    ]
+    if let asChat = asChat ?? (choices?.prefersChat == true ? true : nil) {
+      params["nativeChatDefault"] = .bool(asChat)
+    } else if case .unset = await chatDefaults() {
+      // A host with no window has no choice of its own and leaves it to its clients, which open chats.
+      params["nativeChatDefault"] = true
+    }
+    if chatOnly { params["surface"] = "chat" } else if choices?.terminalOnly == true { params["surface"] = "terminal" }
+    if let arguments = choices?.arguments { params["agentArgs"] = .string(arguments) }
+    if let options = choices?.options, !options.isEmpty { params["chatOptions"] = .object(options.mapValues(JSONValue.string)) }
+    if let reservation {
+      params["paneKey"] = .string(reservation.paneKey)
+      params["sessionId"] = .string(reservation.sessionId)
+    }
+    if let tabId { params["placement"] = ["afterTabId": .string(tabId)] }
+    if let cwd, !cwd.isEmpty { params["cwd"] = .string(cwd) }
+    if let prompt, !prompt.isEmpty {
+      params["prompt"] = ["text": .string(prompt), "delivery": "submit"]
+    }
+    // The host waits up to a minute for a terminal agent to be ready before it pastes the prompt.
+    let timeout: Duration? = prompt == nil ? nil : .seconds(90)
+    var replayed = false
+    while true {
+      do {
+        return try AgentLaunchResult(await connection.request("agent.launchReplay", .object(params), timeout: timeout))
+      } catch let error as RPCError {
+        throw AgentLaunchFailure(error, replayed: replayed)
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch let error as ConnectionError where !replayed && (error == .interrupted || error == .notSent || error == .closed) {
+        replayed = true
+      } catch {
+        throw AgentLaunchFailure.unconfirmed(nil)
+      }
+    }
+  }
+
   /// The agents a new tab in the workspace can start: installed there and not turned off, the host's default
   /// first, the rest in its catalog order. Nil when the host couldn't be asked.
   public func launchableAgents(worktreeId: String) async -> [String]? {
     async let found = try? detectAgents(worktreeId: worktreeId)
     async let policy = agentLaunchPolicy()
     let (detected, launch) = await (found, policy)
-    return detected.map { Self.ordered($0, policy: launch) }
+    guard let detected else { return nil }
+    return Self.listed(detected, defaultAgent: launch?.defaultAgent, disabled: launch?.disabled ?? [])
   }
 
-  /// The detected agents that aren't turned off, the default first, the rest in catalog order.
-  static func ordered(_ detected: [String], policy: (defaultAgent: String?, disabled: Set<String>)?) -> [String] {
-    let order = Self.agentOrder
-    var agents = detected.filter { policy?.disabled.contains($0) != true }
+  static func listed(_ detected: [String], defaultAgent: String?, disabled: Set<String>) -> [String] {
+    let order = agentOrder
+    var agents = detected.filter { !disabled.contains($0) }
       .sorted { (order.firstIndex(of: $0) ?? order.count) < (order.firstIndex(of: $1) ?? order.count) }
-    if let first = policy?.defaultAgent, let index = agents.firstIndex(of: first) {
+    if let first = defaultAgent, let index = agents.firstIndex(of: first) {
       agents.insert(agents.remove(at: index), at: 0)
     }
     return agents

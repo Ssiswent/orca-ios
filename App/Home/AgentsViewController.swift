@@ -1,138 +1,228 @@
 import OrcaCore
 import UIKit
 
-/// The Agents tab groups related panes before placing them in Needs you, Working or Done.
+/// Sessions (home/tabs/MobileHomeAgentsTab.tsx): every desktop's agents, grouped and filtered as the user picks, each
+/// section cut to its first rows until asked for more; or, on its other segment, every desktop's workspaces.
 final class AgentsViewController: UIViewController {
-  struct Row: Hashable {
-    let hostId: UUID
-    let worktreeId: String
-    let paneKey: String
+  private enum Item: Hashable {
+    /// An agent, under its coordinator when it is one of its workers.
+    case agent(String)
+    case moreWorkers(String)
+    case more(section: String)
+    case clearAll
+    case moreGroups
   }
-
-  private struct Entry {
-    let agent: Worktree.Agent
-    let worktree: Worktree
-    let session: HostSession
-    let depth: Int
-
-    var title: String { agent.listTitle.flatMap { $0.isEmpty ? nil : $0 } ?? agent.title }
-    var state: String { agent.listState ?? agent.mainState ?? agent.state }
-    var section: Section { Section.of(state) }
-    var stamp: Double { agent.listSortAt ?? agent.updatedAt ?? 0 }
-  }
-
-  enum Section: Int, CaseIterable {
-    case needsYou, working, done
-
-    var title: String {
-      switch self {
-      case .needsYou: String(localized: "agents.sections.needsYou", defaultValue: "Needs you")
-      case .working: String(localized: "agents.sections.working", defaultValue: "Working")
-      case .done: String(localized: "agents.sections.done", defaultValue: "Done")
-      }
-    }
-
-    static func of(_ state: String) -> Section {
-      switch state {
-      case "permission", "waiting", "blocked", "failed": .needsYou
-      case "working", "monitoring": .working
-      default: .done
-      }
-    }
-  }
+  private static let groupsSection = "\u{0}groups"
 
   private let model = AppModel.shared
+  private let home = AgentHome.shared
   private lazy var collection = UICollectionView(frame: .zero, collectionViewLayout: layout())
-  private var dataSource: UICollectionViewDiffableDataSource<Section, Row>!
-  private let empty = TextLabel(
-    String(localized: "agents.list.emptyTitle", defaultValue: "No agents running"), size: 15,
-    color: Palette.textSecondary, alignment: .center)
+  private var dataSource: UICollectionViewDiffableDataSource<String, Item>!
   private let search = UISearchController(searchResultsController: nil)
+  private lazy var segments = UISegmentedControl(items: [
+    HomeTab.agents.title, String(localized: "homeSessions.segments.workspaces", defaultValue: "Workspaces"),
+  ])
+  private lazy var workspaces = HomeWorkspacesViewController(page: self)
+  private var showsWorkspaces: Bool { segments.selectedSegmentIndex == 1 }
+  private lazy var workspaceOptionsButton = UIBarButtonItem(
+    image: Lucide.slidersHorizontal.image(size: 20, strokeWidth: 2),
+    primaryAction: UIAction { [weak self] _ in
+      guard let self else { return }
+      topPresenter.present(workspaces.optionsSheet(), animated: true)
+    })
   private var query = ""
-  /// Rebuilt with each snapshot, so cells read the agent they were given.
-  private var entries: [Row: Entry] = [:]
-  var onNeedsYouChange: ((Int) -> Void)?
+  private var options = AgentsViewController.savedOptions
+  private var hostFilter: UUID?
+  private var paging = AgentListPaging()
+  private var disclosure = UserDefaults.standard.dictionary(forKey: "orca.agents.disclosure") as? [String: Bool] ?? [:]
+  // Rebuilt with each snapshot, so cells read what they were given.
+  private var list = AgentList(hosts: [], view: AgentListView(), query: "", now: 0) { _ in "" }
+  private var window = AgentListWindow()
+  private var rows: [String: (row: AgentListRow, workersOpen: Bool?, section: AgentListSection)] = [:]
+  private var clock: Task<Void, Never>?
+  private lazy var filterButton = UIBarButtonItem(
+    image: Lucide.slidersHorizontal.image(size: 20, strokeWidth: 2),
+    menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] in $0(self?.optionsMenu() ?? []) }]))
+  private lazy var newButton = UIBarButtonItem(
+    image: Lucide.plus.image(size: 20, strokeWidth: 2),
+    menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] in $0(self.map { HomeStart(screen: $0).workspaceMenu(only: $0.showsWorkspaces ? nil : $0.hostFilter) } ?? []) }]))
+
+  private static var savedOptions: AgentListView {
+    get {
+      UserDefaults.standard.data(forKey: "orca.agents.view").flatMap { try? JSONDecoder().decode(AgentListView.self, from: $0) }
+        ?? AgentListView()
+    }
+    set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "orca.agents.view") }
+  }
 
   override func viewDidLoad() {
     super.viewDidLoad()
     title = HomeTab.agents.title
     view.backgroundColor = Palette.bgBase
     navigationItem.largeTitleDisplayMode = .inline
-    search.searchBar.placeholder = String(localized: "agents.search.placeholder", defaultValue: "Search agents")
+    segments.selectedSegmentIndex = 0
+    segments.addAction(UIAction { [weak self] _ in self?.showSegment() }, for: .valueChanged)
+    navigationItem.titleView = segments
+    workspaces.onFiltersChange = { [weak self] in self?.setNeedsUpdateProperties() }
     search.searchResultsUpdater = self
     search.obscuresBackgroundDuringPresentation = false
     navigationItem.searchController = search
     navigationItem.preferredSearchBarPlacement = .integratedButton
-    navigationItem.rightBarButtonItem = UIBarButtonItem(
-      image: Lucide.slidersHorizontal.image(size: 20, strokeWidth: 2), menu: optionsMenu())
+    newButton.accessibilityLabel = String(localized: "home.bottomBar.newWorkspace", defaultValue: "New workspace")
 
     collection.backgroundColor = Palette.bgBase
     collection.delegate = self
+    collection.refreshControl = UIRefreshControl(
+      frame: .zero,
+      primaryAction: UIAction { [weak self] _ in
+        Task {
+          await AgentHome.refresh()
+          self?.collection.refreshControl?.endRefreshing()
+          self?.restartPaging(keepsGroups: false)
+        }
+      })
     view.addSubview(collection)
     collection.pin(to: view)
-    view.addSubview(empty)
-    NSLayoutConstraint.activate([
-      empty.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-      empty.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-    ])
     configureDataSource()
+    showSegment()
+  }
+
+  /// Sessions, whichever segment was left open.
+  func showSessions() {
+    guard isViewLoaded, showsWorkspaces else { return }
+    segments.selectedSegmentIndex = 0
+    showSegment()
+  }
+
+  private func showSegment() {
+    search.searchBar.text = nil
+    search.searchBar.placeholder = showsWorkspaces
+      ? String(localized: "homeWorkspaces.search", defaultValue: "Search workspaces")
+      : String(localized: "homeSessions.search", defaultValue: "Search sessions")
+    query = ""
+    collection.isHidden = showsWorkspaces
+    if showsWorkspaces, workspaces.parent == nil {
+      addChild(workspaces)
+      view.addSubview(workspaces.view)
+      workspaces.view.pin(to: view)
+      workspaces.didMove(toParent: self)
+    } else if !showsWorkspaces, workspaces.parent != nil {
+      workspaces.search("")
+      workspaces.willMove(toParent: nil)
+      workspaces.view.removeFromSuperview()
+      workspaces.removeFromParent()
+    }
+    setNeedsUpdateProperties()
+  }
+
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    setNeedsUpdateProperties()
+    // Ages move, and a silent terminal's state goes stale, without anything arriving.
+    clock = Task { [weak self] in
+      while (try? await Task.sleep(for: .seconds(60))) != nil { self?.setNeedsUpdateProperties() }
+    }
+  }
+
+  override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    clock?.cancel()
   }
 
   override func updateProperties() {
     super.updateProperties()
-    var grouped: [Section: [(rows: [Row], stamp: Double)]] = [:]
-    entries = [:]
-    var needsYou = 0
-    let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-    for host in model.hosts {
-      guard let session = model.session(for: host.id) else { continue }
-      var panes: [Worktree.Agent] = []
-      var worktreesByPane: [String: Worktree] = [:]
-      for worktree in session.worktrees where !worktree.isArchived {
-        for agent in worktree.agents where agent.listed != false && worktreesByPane[agent.paneKey] == nil {
-          panes.append(agent)
-          worktreesByPane[agent.paneKey] = worktree
+    if let hostFilter, model.session(for: hostFilter) == nil { self.hostFilter = nil }
+    let hosts = home.hosts(only: hostFilter)
+    let searching = !query.isEmpty
+    list = AgentList(
+      hosts: hosts, view: options, query: query, now: AgentHome.now, pending: home.writes.pending, typeLabel: AgentHome.typeLabel)
+    window = paging.window(list.sections, groupBy: options.groupBy, searching: searching, disclosure: disclosure)
+
+    rows = [:]
+    var snapshot = NSDiffableDataSourceSnapshot<String, Item>()
+    for section in window.sections {
+      snapshot.appendSections([section.id])
+      var items: [Item] = []
+      for item in section.items {
+        switch item {
+        case .row(let row, let coordinator, let workersOpen):
+          let key = coordinator.map { "\($0)>\(row.id)" } ?? row.id
+          rows[key] = (row, workersOpen, section.section)
+          items.append(.agent(key))
+        case .moreWorkers(let coordinator, _): items.append(.moreWorkers(coordinator))
         }
       }
-      func visibleRows(_ branch: AgentBranch<Worktree.Agent>, depth: Int) -> [(Row, Entry)] {
-        let agent = branch.entry
-        guard let worktree = worktreesByPane[agent.paneKey] else { return [] }
-        let entry = Entry(agent: agent, worktree: worktree, session: session, depth: depth)
-        let children = branch.children.flatMap { visibleRows($0, depth: depth + 1) }
-        let text = [entry.title, agent.lastAssistantMessage ?? "", worktree.title].joined(separator: " ")
-        guard query.isEmpty || text.localizedStandardContains(query) || !children.isEmpty else { return [] }
-        return [(Row(hostId: host.id, worktreeId: worktree.id, paneKey: agent.paneKey), entry)] + children
-      }
-      for branch in Worktree.Agent.lineage(panes, forAgentsTab: true) {
-        let family = visibleRows(branch, depth: 0)
-        guard let section = family.map({ $0.1.section }).min(by: { $0.rawValue < $1.rawValue }) else { continue }
-        for (row, entry) in family {
-          entries[row] = entry
-          if entry.section == .needsYou { needsYou += 1 }
-        }
-        // Keep the family together even if the worker needs attention after its coordinator finishes.
-        let stamp = family.lazy.map(\.1).filter { $0.section == section }.map(\.stamp).max() ?? 0
-        grouped[section, default: []].append((family.map(\.0), stamp))
-      }
+      if section.remaining > 0, !searching { items.append(.more(section: section.id)) }
+      if section.section.kind == .status(.done), section.open, list.rows.contains(where: Self.isFinished) { items.append(.clearAll) }
+      snapshot.appendItems(items, toSection: section.id)
     }
-    var snapshot = NSDiffableDataSourceSnapshot<Section, Row>()
-    for section in Section.allCases {
-      guard let rows = grouped[section], !rows.isEmpty else { continue }
-      snapshot.appendSections([section])
-      snapshot.appendItems(rows.sorted { $0.stamp > $1.stamp }.flatMap(\.rows), toSection: section)
+    if window.groupsRemaining > 0 {
+      snapshot.appendSections([Self.groupsSection])
+      snapshot.appendItems([.moreGroups])
     }
     snapshot.reconfigureItems(snapshot.itemIdentifiers)
     dataSource.apply(snapshot, animatingDifferences: view.window != nil)
-    empty.isHidden = !snapshot.itemIdentifiers.isEmpty
-    onNeedsYouChange?(needsYou)
+    refreshHeaders()
+
+    collection.backgroundView = window.sections.isEmpty ? emptyState() : nil
+    let filterButton = showsWorkspaces ? workspaceOptionsButton : filterButton
+    navigationItem.rightBarButtonItems = HomeStart.connected.isEmpty ? [filterButton] : [filterButton, newButton]
+    let active = showsWorkspaces ? workspaces.activeFilterCount : activeFilters
+    filterButton.badge = active > 0 ? .count(active) : nil
+    filterButton.accessibilityLabel = active > 0
+      ? String(localized: "agents.filterSheet.activeLabel", defaultValue: "Filter, \(active) active")
+      : showsWorkspaces
+        ? String(localized: "hostScreen.hostBottomBar.workspaceOptions", defaultValue: "Workspace options")
+        : String(localized: "agents.filterSheet.title", defaultValue: "Filter")
   }
 
+  private var activeFilters: Int {
+    let plain = AgentListView()
+    return [options.groupBy != plain.groupBy, options.showWorkers != plain.showWorkers, options.unreadOnly, hostFilter != nil].count { $0 }
+  }
+
+  private static func isFinished(_ row: AgentListRow) -> Bool {
+    row.clearable && (row.state.group == .done || row.state.group == .idle)
+  }
+
+  private func emptyState() -> UIView {
+    if !model.loaded || model.hosts.isEmpty {
+      guard model.loaded else { return UIView() }
+      return HomeListState.view(
+        String(localized: "homeSessions.emptyTitle", defaultValue: "No sessions yet"),
+        String(localized: "homeSessions.pairComputer", defaultValue: "Pair a computer to see its sessions here."))
+    }
+    if !query.isEmpty {
+      return HomeListState.view(String(localized: "homeSessions.noMatches", defaultValue: "No sessions match “\(query)”"))
+    }
+    if !list.anyLive {
+      let sessions = model.sessions.values.filter { hostFilter == nil || $0.host.id == hostFilter }
+      if sessions.contains(where: { $0.connectionState == .connected || HomeListState.isReaching($0) }) {
+        return HomeListState.view(String(localized: "homeSessions.loading", defaultValue: "Loading sessions…"), loading: true)
+      }
+      return HomeListState.view(
+        String(localized: "agents.list.noComputerTitle", defaultValue: "No computer connected"),
+        String(localized: "homeSessions.noComputerBody", defaultValue: "Sessions show up here once a computer connects."))
+    }
+    if options.unreadOnly {
+      return HomeListState.view(String(localized: "activity.empty.noUnread", defaultValue: "No unread activity"))
+    }
+    return HomeListState.view(
+      String(localized: "homeSessions.emptyTitle", defaultValue: "No sessions yet"),
+      String(localized: "homeSessions.emptyBody", defaultValue: "Start an agent and its session shows up here."))
+  }
+
+  // MARK: List
+
   private func layout() -> UICollectionViewLayout {
-    UICollectionViewCompositionalLayout { _, environment in
+    UICollectionViewCompositionalLayout { [weak self] index, environment in
       var list = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
       list.backgroundColor = Palette.bgBase
-      list.headerMode = .supplementary
+      let id = self?.dataSource?.sectionIdentifier(for: index)
+      list.headerMode = id == Self.groupsSection ? .none : .supplementary
       list.separatorConfiguration.color = Palette.borderSubtle
+      list.leadingSwipeActionsConfigurationProvider = { path in self?.row(at: path).flatMap(AgentRowActions.readSwipe) }
+      list.trailingSwipeActionsConfigurationProvider = { path in self?.row(at: path).flatMap(AgentRowActions.clearSwipe(for:)) }
       let section = NSCollectionLayoutSection.list(using: list, layoutEnvironment: environment)
       section.contentInsets.leading = Spacing.lg
       section.contentInsets.trailing = Spacing.lg
@@ -140,160 +230,308 @@ final class AgentsViewController: UIViewController {
     }
   }
 
+  private func row(at path: IndexPath) -> AgentListRow? {
+    guard case .agent(let key) = dataSource.itemIdentifier(for: path) else { return nil }
+    return rows[key]?.row
+  }
+
   private func configureDataSource() {
-    let cell = UICollectionView.CellRegistration<UICollectionViewListCell, Row> { [weak self] cell, _, row in
-      guard let self, let entry = self.entries[row] else { return }
-      cell.contentConfiguration = AgentCardConfiguration(
-        agent: entry.agent, title: entry.title, state: entry.state, stamp: entry.stamp,
-        workspace: entry.worktree.title, depth: entry.depth)
+    func panel() -> UIBackgroundConfiguration {
       var background = UIBackgroundConfiguration.listCell()
       background.backgroundColor = Palette.bgPanel
-      cell.backgroundConfiguration = background
+      return background
     }
-    let header = UICollectionView.SupplementaryRegistration<HomeSectionHeader>(
+    let cell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [weak self] cell, _, key in
+      guard let self, let (row, workersOpen, section) = self.rows[key] else { return }
+      let bot = section.footerNamesAgent ? nil : self.home.bot(of: row)
+      let place = [
+        section.footerNamesAgent ? row.typeLabel : bot?.name ?? row.workspaceName, section.namesDesktop ? row.hostName : nil,
+      ]
+      cell.contentConfiguration = AgentCardConfiguration(
+        row: row, place: place.compactMap { $0 }.joined(separator: " · "), bot: bot, workersOpen: workersOpen
+      ) { [weak self] in self?.toggle(AgentListPaging.workersKey(row.id), open: workersOpen == true) }
+      cell.backgroundConfiguration = panel()
+    }
+    let actionCell = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { [weak self] cell, _, item in
+      var content = UIListContentConfiguration.valueCell()
+      let words = self?.words(for: item)
+      content.text = words?.title
+      content.secondaryText = words?.aside
+      content.textProperties.font = .systemFont(ofSize: 14, weight: .medium)
+      content.textProperties.color = Palette.accentBlue
+      content.secondaryTextProperties.font = .systemFont(ofSize: 13)
+      content.secondaryTextProperties.color = Palette.textMuted
+      cell.contentConfiguration = content
+      cell.backgroundConfiguration = panel()
+      cell.accessibilityTraits = .button
+    }
+    let header = UICollectionView.SupplementaryRegistration<AgentSectionHeader>(
       elementKind: UICollectionView.elementKindSectionHeader
-    ) { [weak self] header, _, indexPath in
-      guard let self, let section = self.dataSource.sectionIdentifier(for: indexPath.section) else { return }
-      let count = self.dataSource.snapshot().itemIdentifiers(inSection: section).count { self.entries[$0]?.section == section }
-      header.label.runs = [(section.title, Palette.textPrimary), ("  \(count)", Palette.textMuted)]
+    ) { [weak self] header, _, path in self?.configure(header, at: path.section) }
+    dataSource = UICollectionViewDiffableDataSource(collectionView: collection) { collection, path, item in
+      if case .agent(let key) = item { return collection.dequeueConfiguredReusableCell(using: cell, for: path, item: key) }
+      return collection.dequeueConfiguredReusableCell(using: actionCell, for: path, item: item)
     }
-    dataSource = UICollectionViewDiffableDataSource(collectionView: collection) { collection, indexPath, row in
-      collection.dequeueConfiguredReusableCell(using: cell, for: indexPath, item: row)
-    }
-    dataSource.supplementaryViewProvider = { collection, _, indexPath in
-      collection.dequeueConfiguredReusableSupplementary(using: header, for: indexPath)
+    dataSource.supplementaryViewProvider = { collection, _, path in
+      collection.dequeueConfiguredReusableSupplementary(using: header, for: path)
     }
   }
 
-  private func optionsMenu() -> UIMenu {
-    UIMenu(children: [
-      UIDeferredMenuElement.uncached { [weak self] completion in
-        guard let self else { return completion([]) }
-        let unread = self.agentKeys { worktree, _ in worktree.unread }
-        let finished = self.agentKeys { _, agent in Section.of(agent.listState ?? agent.mainState ?? agent.state) == .done }
-        let markRead = UIAction(
-          title: String(localized: "agents.options.markAllRead", defaultValue: "Mark all read"),
-          image: Lucide.checkCheck.image(size: 18), attributes: unread.isEmpty ? .disabled : []
-        ) { _ in
-          Task { for (session, keys) in unread { try? await session.api.setAgentsRead(keys, read: true); await session.refresh() } }
-        }
-        let clear = UIAction(
-          title: String(localized: "agents.options.clearFinished", defaultValue: "Clear finished"),
-          image: Lucide.trash2.image(size: 18), attributes: finished.isEmpty ? [.disabled, .destructive] : .destructive
-        ) { _ in
-          Task { for (session, keys) in finished { try? await session.api.clearAgents(keys); await session.refresh() } }
-        }
-        completion([markRead, clear])
+  private func words(for item: Item) -> (title: String, aside: String?) {
+    func more(_ remaining: Int) -> (String, String?) {
+      let shown = "\(min(remaining, AgentListPaging.page))"
+      let left = "\(remaining)"
+      return (
+        String(localized: "agents.list.showMore", defaultValue: "Show \(shown) more"),
+        remaining > AgentListPaging.page ? String(localized: "agents.list.remaining", defaultValue: "\(left) remaining") : nil
+      )
+    }
+    switch item {
+    case .agent: return ("", nil)
+    case .moreWorkers(let coordinator):
+      for case .moreWorkers(coordinator, let remaining) in window.sections.flatMap(\.items) { return more(remaining) }
+      return more(0)
+    case .more(let id): return more(window.sections.first { $0.id == id }?.remaining ?? 0)
+    case .clearAll: return (String(localized: "agents.sections.clearAll", defaultValue: "Clear all"), nil)
+    case .moreGroups:
+      let count = window.groupsRemaining
+      return switch options.groupBy {
+      case .project: (String(localized: "agents.list.showMoreProjects", defaultValue: "Show \(count) more projects"), nil)
+      case .agent: (String(localized: "agents.list.showMoreAgents", defaultValue: "Show \(count) more agents"), nil)
+      case .desktop: (String(localized: "agents.list.showMoreComputers", defaultValue: "Show \(count) more computers"), nil)
+      case .workspace, .status: (String(localized: "agents.list.showMoreWorkspaces", defaultValue: "Show \(count) more workspaces"), nil)
       }
-    ])
+    }
   }
 
-  /// The pane keys of the agents that pass, by their desktop.
-  private func agentKeys(_ passes: (Worktree, Worktree.Agent) -> Bool) -> [(HostSession, [String])] {
-    model.hosts.compactMap { host in
-      guard let session = model.session(for: host.id) else { return nil }
-      let keys = session.worktrees.filter { !$0.isArchived }.flatMap { worktree in
-        worktree.agents.filter { $0.listed != false && passes(worktree, $0) }.map(\.paneKey)
+  private func refreshHeaders() {
+    for path in collection.indexPathsForVisibleSupplementaryElements(ofKind: UICollectionView.elementKindSectionHeader) {
+      if let header = collection.supplementaryView(forElementKind: UICollectionView.elementKindSectionHeader, at: path) as? AgentSectionHeader {
+        configure(header, at: path.section)
       }
-      return keys.isEmpty ? nil : (session, keys)
     }
+  }
+
+  private func configure(_ header: AgentSectionHeader, at index: Int) {
+    guard let id = dataSource.sectionIdentifier(for: index), let entry = window.sections.first(where: { $0.id == id }) else { return }
+    let section = entry.section
+    header.show(
+      title: Self.title(of: section), count: section.rows.count, needsYou: entry.needsYou,
+      aside: section.lastSeen.flatMap(Self.lastSeen) ?? section.hostName, open: entry.disclosureKey == nil ? nil : entry.open
+    ) { [weak self] in
+      guard let key = entry.disclosureKey else { return }
+      if !entry.open { self?.paging.opened(entry.id) }
+      self?.toggle(key, open: entry.open)
+    }
+  }
+
+  private static func title(of section: AgentListSection) -> String {
+    switch section.kind {
+    case .status(.needsYou): String(localized: "agents.sections.needsYou", defaultValue: "Needs you")
+    case .status(.failed): String(localized: "agents.sections.failed", defaultValue: "Failed")
+    case .status(.working): String(localized: "agents.sections.working", defaultValue: "Working")
+    case .status(.done): String(localized: "agents.sections.done", defaultValue: "Done")
+    case .status(.idle): String(localized: "agents.sections.idle", defaultValue: "Idle")
+    case .search: String(localized: "agents.sections.results", defaultValue: "Results")
+    case .workspace, .project, .agent, .desktop: section.title
+    }
+  }
+
+  private static func lastSeen(_ seen: (offline: Bool, at: Date?)) -> String? {
+    guard let at = seen.at else {
+      return seen.offline ? String(localized: "agents.sections.offline", defaultValue: "Offline") : nil
+    }
+    guard at.timeIntervalSinceNow < -60, let ago = RelativeTime.short(at.timeIntervalSince1970 * 1000) else {
+      return seen.offline
+        ? String(localized: "agents.sections.offlineSeenJustNow", defaultValue: "Offline · seen just now")
+        : String(localized: "agents.sections.seenJustNow", defaultValue: "Seen just now")
+    }
+    return seen.offline
+      ? String(localized: "agents.sections.offlineSeenAgo", defaultValue: "Offline · seen \(ago) ago")
+      : String(localized: "agents.sections.seenAgo", defaultValue: "Seen \(ago) ago")
+  }
+
+  private func toggle(_ key: String, open: Bool) {
+    Haptics.select()
+    disclosure[key] = !open
+    // Which coordinators are unfolded is only for this visit.
+    UserDefaults.standard.set(disclosure.filter { $0.key.hasPrefix("agents:section:") || $0.key.hasPrefix("agents:idle:") }, forKey: "orca.agents.disclosure")
+    setNeedsUpdateProperties()
+  }
+
+  private func restartPaging(keepsGroups: Bool) {
+    paging.reset(keepsGroups: keepsGroups)
+    setNeedsUpdateProperties()
+  }
+
+  // MARK: Options
+
+  private func change(_ edit: (inout AgentListView) -> Void) {
+    edit(&options)
+    Self.savedOptions = options
+    restartPaging(keepsGroups: false)
+  }
+
+  private func optionsMenu() -> [UIMenuElement] {
+    let hosts = model.orderedHosts
+    let groupings: [(AgentListView.GroupBy, String)] = [
+      (.status, String(localized: "agents.groupBy.status", defaultValue: "Status")),
+      (.workspace, String(localized: "agents.groupBy.workspace", defaultValue: "Workspace")),
+      (.project, String(localized: "agents.groupBy.project", defaultValue: "Project")),
+      (.agent, String(localized: "agents.groupBy.agent", defaultValue: "Agent")),
+      (.desktop, String(localized: "agents.groupBy.computer", defaultValue: "Computer")),
+    ]
+    let groupBy = UIMenu(
+      title: String(localized: "agents.options.groupBy", defaultValue: "Group by"), subtitle: groupings.first { $0.0 == options.groupBy }?.1,
+      image: Lucide.layers.image(size: 18), options: .singleSelection,
+      children: groupings.filter { $0.0 != .desktop || hosts.count > 1 || options.groupBy == .desktop }.map { choice, title in
+        UIAction(title: title, state: options.groupBy == choice ? .on : .off) { [weak self] _ in self?.change { $0.groupBy = choice } }
+      })
+    var filters: [UIMenuElement] = [groupBy]
+    if hosts.count > 1 || hostFilter != nil {
+      let all = UIAction(
+        title: String(localized: "agents.filterSheet.allComputers", defaultValue: "All computers"), state: hostFilter == nil ? .on : .off
+      ) { [weak self] _ in self?.show(only: nil) }
+      let each = hosts.map { host in
+        UIAction(title: model.session(for: host.id)?.name ?? host.name, state: hostFilter == host.id ? .on : .off) { [weak self] _ in
+          self?.show(only: host.id)
+        }
+      }
+      filters.append(
+        UIMenu(
+          title: String(localized: "agents.filterSheet.computer", defaultValue: "Computer"),
+          subtitle: hostFilter.flatMap { model.session(for: $0)?.name }, image: Lucide.monitor.image(size: 18), options: .singleSelection,
+          children: [all] + each))
+    }
+    let show = [
+      UIAction(
+        title: String(localized: "agents.options.showWorkers", defaultValue: "Show worker agents"), state: options.showWorkers ? .on : .off
+      ) { [weak self] _ in self?.change { $0.showWorkers.toggle() } },
+      UIAction(
+        title: String(localized: "agents.options.unreadOnly", defaultValue: "Unread only"), state: options.unreadOnly ? .on : .off
+      ) { [weak self] _ in self?.change { $0.unreadOnly.toggle() } },
+    ]
+    var elements: [UIMenuElement] = [
+      UIMenu(options: .displayInline, children: filters), UIMenu(options: .displayInline, children: show),
+    ]
+    if activeFilters > 0 {
+      elements.append(
+        UIAction(title: String(localized: "agents.filterSheet.reset", defaultValue: "Reset"), image: Lucide.rotateCcw.image(size: 18)) {
+          [weak self] _ in
+          self?.hostFilter = nil
+          self?.change { $0 = AgentListView() }
+        })
+    }
+    let unread = list.rows.filter { $0.unread == true && !$0.offline }
+    let finished = list.rows.filter { Self.isFinished($0) && !$0.offline }
+    elements.append(
+      UIMenu(
+        options: .displayInline,
+        children: [
+          UIAction(
+            title: String(localized: "agents.options.markAllRead", defaultValue: "Mark all read"),
+            image: Lucide.checkCheck.image(size: 18), attributes: unread.isEmpty ? .disabled : []
+          ) { _ in AgentRowActions.setRead(unread, true) },
+          UIAction(
+            title: String(localized: "agents.options.clearFinished", defaultValue: "Clear finished"),
+            image: Lucide.x.image(size: 18), attributes: finished.isEmpty ? .disabled : []
+          ) { _ in AgentRowActions.clear(finished) },
+        ]))
+    return elements
+  }
+
+  private func show(only hostId: UUID?) {
+    hostFilter = hostId
+    restartPaging(keepsGroups: false)
   }
 }
 
 extension AgentsViewController: UICollectionViewDelegate, UISearchResultsUpdating {
   func updateSearchResults(for searchController: UISearchController) {
-    query = searchController.searchBar.text ?? ""
-    setNeedsUpdateProperties()
+    let text = (searchController.searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    if showsWorkspaces { return workspaces.search(text) }
+    guard text != query else { return }
+    query = text
+    restartPaging(keepsGroups: true)
   }
 
   func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-    Haptics.select()
     collectionView.deselectItem(at: indexPath, animated: true)
-    guard let row = dataSource.itemIdentifier(for: indexPath), let entry = entries[row] else { return }
-    let controller = SessionViewController(
-      session: entry.session, worktreeId: row.worktreeId, sessionId: entry.agent.orcaSessionId, paneKey: row.paneKey)
-    navigationController?.pushViewController(controller, animated: true)
+    guard let item = dataSource.itemIdentifier(for: indexPath) else { return }
+    Haptics.select()
+    switch item {
+    case .agent(let key):
+      if let row = rows[key]?.row { AgentRowActions(screen: self).open(row) }
+    case .moreWorkers(let coordinator): paging.showMoreWorkers(of: coordinator)
+    case .more(let id): if let section = window.sections.first(where: { $0.id == id }) { paging.showMore(section) }
+    case .clearAll: AgentRowActions.clear(list.rows.filter(Self.isFinished))
+    case .moreGroups: paging.showMoreGroups()
+    }
+    if case .agent = item { return }
+    setNeedsUpdateProperties()
+  }
+
+  /// A search has no "Show more": its next page comes as the last rows do.
+  func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
+    guard !query.isEmpty, let section = window.sections.first, section.remaining > 0, indexPath.item >= section.items.count - 5 else { return }
+    paging.showMore(section)
+    setNeedsUpdateProperties()
+  }
+
+  func collectionView(
+    _ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint
+  ) -> UIContextMenuConfiguration? {
+    guard let path = indexPaths.first, let row = row(at: path) else { return nil }
+    return UIContextMenuConfiguration(actionProvider: { [weak self] _ in
+      self.map { AgentRowActions(screen: $0).menu(for: row) }
+    })
   }
 }
 
-/// An agent card (agents/MobileAgentListRows.tsx): dot, title and time; the latest words; mark and workspace.
-struct AgentCardConfiguration: UIContentConfiguration {
-  let agent: Worktree.Agent
-  let title: String
-  let state: String
-  let stamp: Double
-  let workspace: String
-  let depth: Int
+/// A section's name and count, what in it needs the user, and a chevron when it folds.
+private final class AgentSectionHeader: UICollectionReusableView {
+  private let label = TextLabel(size: 15, weight: .semibold)
+  private let aside = TextLabel(size: 13, color: Palette.textMuted)
+  private let chevron = LucideView(.chevronDown, size: 15, strokeWidth: 2, color: Palette.textMuted)
+  private var onTap: (() -> Void)?
 
-  func makeContentView() -> UIView & UIContentView { AgentCardView(configuration: self) }
-  func updated(for state: UIConfigurationState) -> AgentCardConfiguration { self }
-}
-
-private final class AgentCardView: UIView, UIContentView {
-  private let dot = AgentStatusDot()
-  private let branch = LucideView(.cornerDownRight, size: 12, strokeWidth: 2, color: Palette.textMuted)
-  // agents/MobileAgentListRows.tsx: title 15/20, time 12, preview 14/19, place 12 under a 13 pt mark.
-  private let title = TextLabel(size: 15, lineHeight: 20)
-  private let time = TextLabel(size: 12, color: Palette.textMuted, tabular: true)
-  private let detail = TextLabel(size: 14, color: Palette.textSecondary, lineHeight: 19, lines: 2)
-  private let mark = FilledIconView(size: 13)
-  private let workspace = TextLabel(size: 12, color: Palette.textMuted)
-  private lazy var dotInset = dot.centerXAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg + 6)
-  private lazy var titleInset = title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg + 24)
-
-  var configuration: UIContentConfiguration { didSet { apply() } }
-
-  init(configuration: AgentCardConfiguration) {
-    self.configuration = configuration
-    super.init(frame: .zero)
-    let footer = UIStackView(arrangedSubviews: [mark, workspace])
-    footer.axis = .horizontal
-    footer.spacing = 6
-    footer.alignment = .center
-    footer.translatesAutoresizingMaskIntoConstraints = false
-    for view in [branch, dot, title, time, detail, footer] as [UIView] { addSubview(view) }
-    time.setContentCompressionResistancePriority(.required, for: .horizontal)
-    title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    NSLayoutConstraint.activate([
-      branch.trailingAnchor.constraint(equalTo: dot.leadingAnchor, constant: -4),
-      branch.centerYAnchor.constraint(equalTo: dot.centerYAnchor),
-      dotInset,
-      dot.centerYAnchor.constraint(equalTo: title.centerYAnchor),
-      titleInset,
-      title.topAnchor.constraint(equalTo: topAnchor, constant: 9),
-      time.leadingAnchor.constraint(greaterThanOrEqualTo: title.trailingAnchor, constant: Spacing.sm),
-      time.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
-      time.firstBaselineAnchor.constraint(equalTo: title.firstBaselineAnchor),
-      detail.leadingAnchor.constraint(equalTo: title.leadingAnchor),
-      detail.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
-      detail.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 3),
-      footer.leadingAnchor.constraint(equalTo: title.leadingAnchor),
-      footer.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -14),
-      footer.topAnchor.constraint(equalTo: detail.bottomAnchor, constant: 3),
-      footer.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
-    ])
-    apply()
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    let line = UIStackView(arrangedSubviews: [label, aside, chevron])
+    line.spacing = Spacing.sm
+    line.alignment = .center
+    line.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(line)
+    label.setContentHuggingPriority(.defaultLow, for: .horizontal)
+    label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    line.pin(to: self, insets: UIEdgeInsets(top: Spacing.xs, left: Spacing.xs, bottom: 7, right: Spacing.xs))
+    addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tap)))
+    isAccessibilityElement = true
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  private func apply() {
-    guard let configuration = configuration as? AgentCardConfiguration else { return }
-    let agent = configuration.agent
-    dot.set(status: configuration.state)
-    let indent = CGFloat(min(configuration.depth, 3)) * 16
-    dotInset.constant = Spacing.lg + 6 + indent
-    titleInset.constant = Spacing.lg + 24 + indent
-    branch.isHidden = configuration.depth == 0
-    title.text = configuration.title
-    time.text = RelativeTime.short(configuration.stamp)
-    detail.text = agent.lastAssistantMessage.map(MarkdownPreview.plain)
-    detail.isHidden = (agent.lastAssistantMessage ?? "").isEmpty
-    mark.icon = AgentMark.icon(for: agent.agentType)
-    mark.isHidden = mark.icon == nil
-    let worker = configuration.depth > 0 || agent.listParentPaneKey != nil
-    workspace.text = worker ? "\(WorkspaceAgentRole.worker.title) · \(configuration.workspace)" : configuration.workspace
-    isAccessibilityElement = true
-    accessibilityLabel = [configuration.title, detail.text, workspace.text].compactMap { $0 }.joined(separator: ", ")
+  func show(title: String, count: Int, needsYou: Int, aside words: String?, open: Bool?, onTap: @escaping () -> Void) {
+    self.onTap = open == nil ? nil : onTap
+    var runs = [(title, Palette.textPrimary)]
+    if count > 0 { runs.append(("  \(count)", Palette.textMuted)) }
+    if needsYou > 0 {
+      runs.append(("  " + String(localized: "agents.sections.needYouCount", defaultValue: "\(needsYou) need you"), Palette.statusRed))
+    }
+    label.runs = runs
+    aside.text = words
+    aside.isHidden = words == nil
+    chevron.isHidden = open == nil
+    chevron.icon = open == true ? .chevronDown : .chevronRight
+    accessibilityLabel = (runs.map { $0.0.trimmingCharacters(in: .whitespaces) } + [words].compactMap { $0 }).joined(separator: ", ")
+    accessibilityTraits = open == nil ? .header : [.header, .button]
+    accessibilityExpandedStatus = open.map { $0 ? .expanded : .collapsed } ?? .unsupported
+  }
+
+  @objc private func tap() { onTap?() }
+
+  override func accessibilityActivate() -> Bool {
+    onTap?()
+    return onTap != nil
   }
 }

@@ -49,6 +49,8 @@ final class BotRoute {
     }
   }
 
+  isolated deinit { updates?.cancel() }
+
   func stop() {
     updates?.cancel()
     updates = nil

@@ -100,9 +100,9 @@ struct BotItemLinkRows {
       let now = Date().timeIntervalSince1970 * 1000
       content.trailing = switch link.workerState {
       case .unreachable: String(localized: "bots.chats.statusUnknown", defaultValue: "Status unknown")
-      case .running: link.startedAt.map { ChatViewController.shortDuration(max(0, Int((now - $0) / 1000))) }
+      case .running: link.startedAt.map { ToolStepWords.duration(max(0, Int((now - $0) / 1000))) }
       default:
-        link.startedAt.flatMap { from in link.settledAt.map { ChatViewController.shortDuration(max(0, Int(($0 - from) / 1000))) } }
+        link.startedAt.flatMap { from in link.settledAt.map { ToolStepWords.duration(max(0, Int(($0 - from) / 1000))) } }
       }
       cell.contentConfiguration = content
       return

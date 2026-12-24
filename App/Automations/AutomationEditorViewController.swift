@@ -190,12 +190,11 @@ final class AutomationEditorViewController: SettingsActionPageController {
     if form.error == nil, form.agentFailure as? AutomationEditError == .agentCheckUnavailable {
       return sections.append(
         Section(rows: [
-          .status(
-            icon: .circleArrowUp, color: Palette.textSecondary,
-            title: String(localized: "host.updateNotice.title", defaultValue: "Update Orca on \(form.model.session.name)"),
-            detail: String(
+          HostUpdateNotice.row(
+            form.model.session,
+            feature: String(
               localized: "automations.mobile.agentVerificationNeedsNewerOrca",
-              defaultValue: "Checking this project’s agents needs a newer version."))
+              defaultValue: "Checking this project’s agents needs a newer version."), from: self)
         ]))
     }
     guard let note = form.error ?? form.agentFailure.map(AutomationPresentation.failure) else { return }

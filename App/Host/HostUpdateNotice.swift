@@ -1,0 +1,404 @@
+import OrcaCore
+import UIKit
+
+/// The one notice for a feature a desktop's Orca is too old for (host-update-notice/HostUpdateNotice.tsx): a whole
+/// screen, a row, or a toast. Each names the desktop and leads to its update.
+@MainActor
+enum HostUpdateNotice {
+  static func title(_ session: HostSession) -> String {
+    String(format: String(localized: "host.updateNotice.title", defaultValue: "Update Orca on %1$@"), session.name)
+  }
+
+  static func actionTitle(_ session: HostSession) -> String {
+    session.server == nil && session.status?.takesOrcaUpdateFromPhone == true
+      ? String(localized: "host.updateNotice.update", defaultValue: "Update")
+      : String(localized: "host.updateNotice.howToUpdate", defaultValue: "How to update")
+  }
+
+  /// `feature` in a few words, such as "Voice settings need a newer version."
+  static func row(_ session: HostSession, feature: String, from controller: UIViewController) -> SettingsPageViewController.Row {
+    .detail(
+      .init(
+        image: Lucide.circleArrowUp.image(size: 18, strokeWidth: 2).withTintColor(Palette.accentBlue, renderingMode: .alwaysOriginal),
+        title: title(session), subtitle: feature, subtitleLines: 3, accessory: .chevron,
+        action: { [weak controller] in open(session, from: controller) }))
+  }
+
+  static func screen(
+    _ session: HostSession, feature: String, from controller: UIViewController, recheck: (() -> Void)? = nil
+  ) -> UIContentUnavailableConfiguration {
+    var config = UIContentUnavailableConfiguration.empty()
+    config.image = Lucide.circleArrowUp.image(size: 34, strokeWidth: 1.6)
+    config.text = title(session)
+    config.secondaryText = feature
+    var update = UIButton.Configuration.glass()
+    update.title = actionTitle(session)
+    config.button = update
+    config.buttonProperties.primaryAction = UIAction { [weak controller] _ in open(session, from: controller) }
+    if let recheck {
+      var again = UIButton.Configuration.plain()
+      again.title = String(localized: "host.updates.checkAgain", defaultValue: "Check again")
+      config.secondaryButton = again
+      config.secondaryButtonProperties.primaryAction = UIAction { _ in recheck() }
+    }
+    return config
+  }
+
+  /// A one-off refusal, such as accepting a certificate, that only a newer Orca there takes.
+  static func toast(_ session: HostSession, from controller: UIViewController) {
+    Toast.shared.show(
+      String(format: String(localized: "host.updateNotice.toast", defaultValue: "Needs a newer Orca on %1$@"), session.name),
+      action: (actionTitle(session), { [weak controller] in open(session, from: controller) }))
+  }
+
+  static func open(_ session: HostSession, from controller: UIViewController?) {
+    guard let controller else { return }
+    // The updater this phone reaches is the desktop's; a server is updated where it runs.
+    if session.server != nil {
+      let steps = UIAlertController(
+        title: title(session), message: String(localized: "host.edit.updateStepsServer", defaultValue: "Update Orca on the server, then restart it."),
+        preferredStyle: .alert)
+      steps.addAction(UIAlertAction(title: String(localized: "common.ok", defaultValue: "OK"), style: .default))
+      controller.present(steps, animated: true)
+      return
+    }
+    let page = EditHostViewController(session: session, opensUpdate: true)
+    if let navigation = controller.navigationController {
+      navigation.pushViewController(page, animated: true)
+    } else {
+      page.navigationItem.leftBarButtonItem = UIBarButtonItem(
+        systemItem: .close, primaryAction: UIAction { [weak page] _ in page?.dismiss(animated: true) })
+      controller.present(UINavigationController(rootViewController: page), animated: true)
+    }
+  }
+}
+
+/// Edit computer's Updates group: the desktop's Orca, and its agent CLIs that have a newer release.
+@MainActor
+final class HostUpdatesSection {
+  private let session: HostSession
+  private weak var controller: SettingsPageViewController?
+  /// Arrived from a "needs a newer Orca" notice: open the update, or say how to update.
+  private let opensUpdate: Bool
+  private var opened = false
+  private weak var sheet: OrcaUpdateViewController?
+  private var copied: String?
+  private var readFor: Date?
+
+  init(session: HostSession, controller: SettingsPageViewController, opensUpdate: Bool) {
+    self.session = session
+    self.controller = controller
+    self.opensUpdate = opensUpdate
+    session.agentCLIUpdates.forgetDone()
+  }
+
+  private var online: Bool { session.connectionState == .connected }
+  private var clis: HostAgentCLIUpdates { session.agentCLIUpdates }
+  private var orca: HostOrcaUpdate { session.orcaUpdate }
+
+  /// Asks the desktop once per connection while the page is in front.
+  func read() {
+    guard online, let status = session.status, readFor != session.lastConnectedAt else { return }
+    readFor = session.lastConnectedAt
+    // It only reads the desktop's own updater: a check there would show on its screen.
+    if status.supports(HostCapability.updaterFromPhone) { Task { await orca.read() } }
+    if status.supports(HostCapability.agentCLIUpdates) { Task { await clis.read() } }
+  }
+
+  /// The page came back in front; the next `read` asks again.
+  func invalidate() { readFor = nil }
+
+  func section() -> SettingsPageViewController.Section? {
+    guard let status = session.status else { return nil }
+    let installed = orca.snapshot?.appVersion ?? status.appVersion
+    let rows = status.supports(HostCapability.agentCLIUpdates) ? clis.rows : []
+    var support = status
+    if let read = orca.snapshot?.support { support.updateSupport = read }
+    let due = orca.dueVersion(installed: installed)
+    announceEnd()
+    if opensUpdate, !opened, due != nil, support.takesOrcaUpdateFromPhone {
+      opened = true
+      DispatchQueue.main.async { [weak self] in self?.openSheet(installed) }
+    }
+    guard installed != nil || !rows.isEmpty else { return nil }
+    var steps = Self.manualSteps(support)
+    if steps == nil, opensUpdate, !support.takesOrcaUpdateFromPhone || due == nil {
+      steps =
+        support.updateSupport.map { $0.installMode != "interactive" } == true
+        ? String(localized: "host.edit.updateStepsServer", defaultValue: "Update Orca on the server, then restart it.")
+        : String(localized: "host.edit.updateStepsDesktop", defaultValue: "On the computer, open Orca and check for updates.")
+    }
+    if rows.isEmpty, due == nil {
+      let current = orca.snapshot?.state == .notAvailable(delayed: false) && support.updateSupport?.automatic == true
+      return .init(
+        footer: steps ?? (current ? String(localized: "host.updates.upToDate", defaultValue: "Up to date") : nil),
+        rows: [.value(title: String(localized: "host.edit.orcaVersion", defaultValue: "Orca version"), value: installed)])
+    }
+    var listed: [SettingsPageViewController.Row] = []
+    if let installed {
+      let offered = due != nil && support.takesOrcaUpdateFromPhone
+      listed.append(
+        .detail(
+          .init(
+            image: Lucide.monitor.image(size: 18, strokeWidth: 2), title: String(localized: "host.updates.orca", defaultValue: "Orca"),
+            subtitle: due.map { Self.versions(installed, $0) } ?? installed,
+            accessory: offered
+              ? .button(String(localized: "host.updates.update", defaultValue: "Update"), enabled: true) { [weak self] in
+                self?.openSheet(installed)
+              } : .none,
+            action: offered ? { [weak self] in self?.openSheet(installed) } : nil)))
+    }
+    listed += rows.map(row)
+    let doneNote = String(
+      localized: "host.updates.doneNote", defaultValue: "Updated rows leave the list next time you open this screen.")
+    let notes = [steps, rows.contains { $0.updatedTo != nil } ? doneNote : nil].compactMap { $0 }
+    let startable = rows.filter(\.canStart)
+    if startable.count > 1, startable.count == rows.filter({ $0.update?.isRunnable == true }).count {
+      listed.append(
+        .button(title: String(localized: "host.updates.updateAll", defaultValue: "Update all"), enabled: online) { [weak self] in
+          self?.run(startable.map(\.agent))
+        })
+    }
+    return .init(
+      header: String(localized: "host.updates.title", defaultValue: "Updates"),
+      footer: notes.isEmpty ? nil : notes.joined(separator: "\n"), rows: listed)
+  }
+
+  private static func versions(_ installed: String, _ latest: String) -> String {
+    String(format: String(localized: "host.updates.versions", defaultValue: "%1$@ → %2$@"), installed, latest)
+  }
+
+  /// How to update a desktop the phone can't (host-manual-update-steps.ts); nil where Orca's own app does it.
+  private static func manualSteps(_ status: HostStatus) -> String? {
+    guard let support = status.updateSupport, support.installMode != "interactive" else { return nil }
+    if support.automatic, status.supports(HostCapability.updaterRemoteControl) { return nil }
+    switch support.reason {
+    case "manual-service-update-required":
+      return String(
+        localized: "host.edit.updateStepsServiceManager", defaultValue: "Update it with its package manager or service manager.")
+    case "unpackaged-build":
+      return String(localized: "host.edit.updateStepsSourceCheckout", defaultValue: "Update it from its source checkout.")
+    case "updater-unavailable"
+    where status.hostPlatform == "linux" && support.installMode == "unsupported-headless-serve" && !support.manualOnly:
+      return String(
+        localized: "host.edit.updateStepsServerOld",
+        defaultValue:
+          "This server is on an older version that doesn't support cross-machine updates. Update it once on the server itself, then you can update it from here."
+      )
+    default:
+      return String(localized: "host.edit.updateStepsServer", defaultValue: "Update Orca on the server, then restart it.")
+    }
+  }
+
+  // MARK: Orca
+
+  private func openSheet(_ installed: String?) {
+    guard sheet == nil, let controller, controller.viewIfLoaded?.window != nil else { return }
+    let page = OrcaUpdateViewController(session: session)
+    sheet = page
+    let navigation = UINavigationController(rootViewController: page)
+    navigation.sheetPresentationController?.detents = [.medium(), .large()]
+    navigation.sheetPresentationController?.prefersGrabberVisible = true
+    controller.present(navigation, animated: true)
+    Task { await orca.prepare(installed: installed) }
+  }
+
+  /// An update that ended after its sheet was closed is said here instead.
+  private func announceEnd() {
+    guard sheet == nil else { return }
+    switch orca.phase {
+    case .updated(let version):
+      Toast.shared.show(String(format: String(localized: "host.updates.updatedTo", defaultValue: "Updated to %1$@"), version))
+      orca.settle()
+    case .current:
+      orca.settle()
+    default:
+      break
+    }
+  }
+
+  // MARK: Agent CLIs
+
+  private func run(_ agents: [String]) {
+    UISelectionFeedbackGenerator().selectionChanged()
+    Task { [weak self, clis] in
+      let failed = await withTaskGroup(of: Bool.self) { group in
+        for agent in agents { group.addTask { await clis.run(agent) } }
+        return await group.reduce(false) { $0 || $1 }
+      }
+      if failed, self?.controller?.viewIfLoaded?.window != nil { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+    }
+  }
+
+  private func row(_ row: HostAgentCLIUpdates.Row) -> SettingsPageViewController.Row {
+    var detail = SettingsPageViewController.Detail(image: AgentMark.menuImage(for: row.agent, size: 20), title: row.name)
+    if let version = row.updatedTo {
+      detail.subtitle =
+        version.isEmpty
+        ? String(localized: "host.updates.updated", defaultValue: "Updated")
+        : String(format: String(localized: "host.updates.updatedTo", defaultValue: "Updated to %1$@"), version)
+      detail.accessory = .icon(.check, Palette.textSecondary)
+      return .detail(detail)
+    }
+    switch row.run {
+    case .running:
+      detail.subtitle = String(localized: "host.updates.updating", defaultValue: "Updating…")
+      detail.accessory = .spinner
+      return .detail(detail)
+    case .queued:
+      detail.subtitle = String(localized: "host.updates.queued", defaultValue: "Queued")
+      return .detail(detail)
+    case .failed(let output, let command):
+      detail.subtitle = String(localized: "host.updates.updateFailed", defaultValue: "Update failed")
+      detail.subtitleColor = Palette.statusRed
+      detail.accessory =
+        row.update?.isRunnable == true
+        ? .button(String(localized: "host.updates.tryAgain", defaultValue: "Try again"), enabled: online) { [weak self] in
+          self?.run([row.agent])
+        } : .icon(.circleAlert, Palette.statusRed)
+      detail.action = { [weak self] in self?.showFailure(row, output: output, command: command) }
+      return .detail(detail)
+    case nil:
+      break
+    }
+    guard let update = row.update else { return .detail(detail) }
+    switch update.manual {
+    case .message(let message):
+      detail.subtitle = message
+      detail.subtitleLines = 6
+    case .page(let url):
+      let text = "\(String(localized: "host.updates.updateInstructions", defaultValue: "Update instructions:")) \(url.absoluteString)"
+      detail.subtitle = text
+      detail.subtitleLines = 4
+      detail.accessory = .icon(.externalLink, Palette.textSecondary)
+      detail.action = { UIApplication.shared.open(url) }
+    case .command(let command):
+      let isCopied = copied == command
+      detail.subtitle = command
+      detail.subtitleLines = 4
+      detail.monospaced = true
+      detail.accessory = .icon(isCopied ? .check : .copy, Palette.textSecondary)
+      detail.accessibilityLabel =
+        isCopied
+        ? String(localized: "common.copied", defaultValue: "Copied")
+        : String(format: String(localized: "host.updates.copyCommand", defaultValue: "Copy %1$@"), command)
+      detail.action = { [weak self] in self?.copy(command) }
+    case nil:
+      let versions = Self.versions(update.installedVersion, update.latestVersion)
+      detail.subtitle =
+        update.models.isEmpty
+        ? versions
+        : String(
+          format: String(localized: "host.updates.addsModels", defaultValue: "%1$@ · adds %2$@"), versions,
+          update.models.joined(separator: ", "))
+      detail.subtitleLines = 2
+      detail.accessory = .button(String(localized: "host.updates.update", defaultValue: "Update"), enabled: online) { [weak self] in
+        self?.run([row.agent])
+      }
+    }
+    return .detail(detail)
+  }
+
+  private func copy(_ command: String) {
+    UIPasteboard.general.string = command
+    copied = command
+    controller?.setNeedsUpdateProperties()
+    Task { [weak self] in
+      try? await Task.sleep(for: .seconds(2))
+      guard let self, copied == command else { return }
+      copied = nil
+      controller?.setNeedsUpdateProperties()
+    }
+  }
+
+  private func showFailure(_ row: HostAgentCLIUpdates.Row, output: String?, command: String?) {
+    let page = AgentCLIUpdateFailureViewController(
+      name: row.name, hostName: session.name,
+      output: output ?? String(localized: "host.updates.failedOffline", defaultValue: "Lost the connection to the computer."),
+      command: command, onRetry: row.update?.isRunnable == true ? { [weak self] in self?.run([row.agent]) } : nil)
+    let navigation = UINavigationController(rootViewController: page)
+    navigation.sheetPresentationController?.detents = [.medium(), .large()]
+    controller?.present(navigation, animated: true)
+  }
+}
+
+/// What an agent CLI update ran on the desktop and what it printed.
+private final class AgentCLIUpdateFailureViewController: SettingsPageViewController {
+  private let output: String
+  private let command: String?
+  private let onRetry: (() -> Void)?
+  private var copied = false
+
+  init(name: String, hostName: String, output: String, command: String?, onRetry: (() -> Void)?) {
+    self.output = output.trimmingCharacters(in: .whitespacesAndNewlines)
+    self.command = command
+    self.onRetry = onRetry
+    super.init()
+    title = String(format: String(localized: "host.updates.cliFailedTitle", defaultValue: "%1$@ update failed"), name)
+    navigationItem.subtitle = hostName
+    navigationItem.leftBarButtonItem = UIBarButtonItem(
+      systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    rebuild()
+  }
+
+  private func rebuild() {
+    var sections: [Section] = []
+    if let command {
+      sections.append(
+        Section(rows: [
+          .detail(
+            .init(
+              title: command, accessory: .icon(copied ? .check : .copy, Palette.textSecondary),
+              accessibilityLabel: String(format: String(localized: "host.updates.copyCommand", defaultValue: "Copy %1$@"), command),
+              action: { [weak self] in
+                UIPasteboard.general.string = command
+                self?.copied = true
+                self?.rebuild()
+              }))
+        ]))
+    }
+    sections.append(
+      Section(
+        footer: String(
+          localized: "host.updates.cliFailedHelp",
+          defaultValue: "Run it yourself on the computer, or fix what it printed and try again."),
+        rows: [
+          .custom(OutputCell(output.isEmpty ? String(localized: "host.updates.printedNothing", defaultValue: "The command printed nothing.") : output))
+        ]))
+    if let onRetry {
+      sections.append(
+        Section(rows: [
+          .button(title: String(localized: "host.updates.tryAgain", defaultValue: "Try again")) { [weak self] in
+            self?.dismiss(animated: true)
+            onRetry()
+          }
+        ]))
+    }
+    self.sections = sections
+  }
+
+  private final class OutputCell: UITableViewCell {
+    init(_ text: String) {
+      super.init(style: .default, reuseIdentifier: nil)
+      backgroundColor = Palette.bgRaised
+      selectionStyle = .none
+      let view = UITextView()
+      view.text = text
+      view.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+      view.textColor = Palette.textSecondary
+      view.backgroundColor = .clear
+      view.isEditable = false
+      view.isScrollEnabled = false
+      contentView.addSubview(view)
+      view.pin(to: contentView, insets: UIEdgeInsets(top: 4, left: 12, bottom: 4, right: 12))
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+  }
+}

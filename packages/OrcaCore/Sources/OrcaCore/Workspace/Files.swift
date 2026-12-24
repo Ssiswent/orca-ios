@@ -66,8 +66,18 @@ public enum FilePreviewContent: Sendable, Equatable {
 public enum ResolvedPath: Sendable, Equatable {
   /// Outside every workspace: readable through the terminal-artifact calls with this grant.
   public struct Grant: Sendable, Equatable {
+    /// The chat it was named in, which the desktop resolves it by.
+    public struct Chat: Sendable, Equatable {
+      var tabId: String
+      var sessionId: String
+    }
+
     public var absolutePath: String
     public var grantId: String
+    public var readOnly = false
+    /// As it was asked for, to ask again when the grant lapses.
+    var pathText = ""
+    var chat: Chat?
   }
 
   case worktree(worktreeId: String, relativePath: String, isDirectory: Bool)
@@ -119,6 +129,15 @@ extension HostAPI {
   public func readFilePreview(
     worktreeId: String, path: String, asImage: Bool, artifact: ResolvedPath.Grant? = nil
   ) async throws -> FilePreviewContent {
+    guard let artifact else { return try await readPreview(worktreeId: worktreeId, path: path, asImage: asImage, artifact: nil) }
+    return try await withGrant(worktreeId: worktreeId, artifact) {
+      try await readPreview(worktreeId: worktreeId, path: path, asImage: asImage, artifact: $0)
+    }
+  }
+
+  private func readPreview(
+    worktreeId: String, path: String, asImage: Bool, artifact: ResolvedPath.Grant?
+  ) async throws -> FilePreviewContent {
     let params: JSONValue =
       artifact.map {
         ["worktree": .string("id:\(worktreeId)"), "absolutePath": .string($0.absolutePath), "grantId": .string($0.grantId)]
@@ -147,20 +166,29 @@ extension HostAPI {
   /// relative paths all resolve. Nil when nothing is there.
   /// `chat` names the chat the path was written in (its tab and session), so the desktop can find what that
   /// agent wrote where it wrote it.
-  public func resolvePath(worktreeId: String, pathText: String, chat: (tabId: String, sessionId: String)? = nil)
-    async throws -> ResolvedPath?
-  {
+  /// `terminal` names the terminal it was printed in, with the directory its shell is in.
+  public func resolvePath(
+    worktreeId: String, pathText: String, chat: (tabId: String, sessionId: String)? = nil,
+    terminal: (handle: String, cwd: String?)? = nil
+  ) async throws -> ResolvedPath? {
     var params: [String: JSONValue] = [
       "worktree": .string("id:\(worktreeId)"), "pathText": .string(pathText), "crossWorkspace": .bool(true),
     ]
     if let chat { params["nativeChatContext"] = ["tabId": .string(chat.tabId), "sessionId": .string(chat.sessionId)] }
+    if let terminal {
+      params["terminal"] = .string(terminal.handle)
+      if let cwd = terminal.cwd { params["cwd"] = .string(cwd) }
+    }
     let result = try await connection.request("files.resolveTerminalPath", .object(params))
     guard result["exists"]?.boolValue == true else { return nil }
     let target = result["openTarget"]
     if target?["kind"]?.stringValue == "absolute-file", let path = target?["absolutePath"]?.stringValue,
       let grant = target?["grantId"]?.stringValue
     {
-      return .absolute(ResolvedPath.Grant(absolutePath: path, grantId: grant))
+      return .absolute(
+        ResolvedPath.Grant(
+          absolutePath: path, grantId: grant, readOnly: target?["readOnly"]?.boolValue ?? false, pathText: pathText,
+          chat: chat.map { ResolvedPath.Grant.Chat(tabId: $0.tabId, sessionId: $0.sessionId) }))
     }
     let relative =
       target?["kind"]?.stringValue == "worktree-file"
@@ -197,7 +225,7 @@ extension HostAPI {
   /// A stored attachment in `agentSessionAttachment.readTextChunk` ranges (any stored file, despite the
   /// name), every range pinned to the first one's snapshot; nil past 10 MiB
   /// (agent-session-attachment-paged-read.ts).
-  func readStoredAttachmentInRanges(_ path: String, maxBytes: Int = 10 * 1024 * 1024) async throws -> Data? {
+  public func readStoredAttachmentInRanges(_ path: String, maxBytes: Int = 10 * 1024 * 1024) async throws -> Data? {
     // A multiple of 3 under the 256 KiB range cap, so the base64 pieces join without padding.
     let chunk = (256 * 1024) / 3 * 3
     let probe = try await connection.request(
@@ -220,6 +248,7 @@ extension HostAPI {
   }
 
   /// Workspace files whose path matches `query`, for an @ mention (`files.searchPaths`).
+  /// A folder's path ends in `/`.
   public func searchPaths(worktreeId: String, query: String, limit: Int = 30) async throws -> [String] {
     let result = try await connection.request(
       "files.searchPaths",
@@ -227,20 +256,34 @@ extension HostAPI {
     return (result["files"]?.arrayValue ?? []).compactMap { $0["relativePath"]?.stringValue }
   }
 
-  public func statFile(worktreeId: String, path: String) async throws -> FileStat {
-    let result = try await connection.request("files.stat", fileParams(worktreeId, path))
+  public func statFile(worktreeId: String, path: String, artifact: ResolvedPath.Grant? = nil) async throws -> FileStat {
+    let result: JSONValue
+    if let artifact {
+      result = try await withGrant(worktreeId: worktreeId, artifact) {
+        try await connection.request("files.statTerminalArtifact", grantParams(worktreeId, $0))
+      }
+    } else {
+      result = try await connection.request("files.stat", fileParams(worktreeId, path))
+    }
     return FileStat(
       size: result["size"]?.intValue ?? 0, isDirectory: result["isDirectory"]?.boolValue ?? false,
       mtime: result["mtime"]?.doubleValue ?? 0)
   }
 
-  /// Copies a workspace file to `destination` in `files.readChunk` pieces (as the official media download does),
+  private func grantParams(_ worktreeId: String, _ grant: ResolvedPath.Grant, _ extra: [String: JSONValue] = [:]) -> JSONValue {
+    .object(
+      extra.merging(
+        ["worktree": .string("id:\(worktreeId)"), "absolutePath": .string(grant.absolutePath), "grantId": .string(grant.grantId)]
+      ) { $1 })
+  }
+
+  /// Copies a workspace file, or a granted one, to `destination` in `files.readChunk` pieces (as the official media download does),
   /// several pieces in flight at once, each written where it belongs; reports bytes read so far and the total.
   public func downloadFile(
     worktreeId: String, path: String, to destination: URL, maxBytes: Int = 256 * 1024 * 1024,
-    parallel: Int = 4, progress: @Sendable (Int, Int) -> Void = { _, _ in }
+    parallel: Int = 4, artifact: ResolvedPath.Grant? = nil, progress: @Sendable (Int, Int) -> Void = { _, _ in }
   ) async throws {
-    let stat = try await statFile(worktreeId: worktreeId, path: path)
+    let stat = try await statFile(worktreeId: worktreeId, path: path, artifact: artifact)
     guard !stat.isDirectory else { throw FileDownloadError.notAFile }
     guard stat.size <= maxBytes else { throw FileDownloadError.tooLarge }
     FileManager.default.createFile(atPath: destination.path, contents: nil)
@@ -256,7 +299,12 @@ extension HostAPI {
         let offset = offsets[next]
         let length = min(chunk, stat.size - offset)
         next += 1
-        group.addTask { (offset, try await self.readRange(worktreeId: worktreeId, path: path, offset: offset, length: length)) }
+        group.addTask { 
+          (
+            offset,
+            try await self.readRange(worktreeId: worktreeId, path: path, offset: offset, length: length, artifact: artifact)
+          )
+        }
       }
       for _ in 0..<max(1, parallel) { start() }
       // Writes stay on this task, one at a time; the reads overlap.
@@ -273,15 +321,23 @@ extension HostAPI {
   }
 
   /// Exactly `length` bytes from `offset`, asking again for any part a short reply left out.
-  private func readRange(worktreeId: String, path: String, offset: Int, length: Int) async throws -> Data {
+  private func readRange(
+    worktreeId: String, path: String, offset: Int, length: Int, artifact: ResolvedPath.Grant?
+  ) async throws -> Data {
     var data = Data()
     while data.count < length {
       try Task.checkCancellation()
       let at = offset + data.count
-      let result = try await connection.request(
-        "files.readChunk",
-        fileParams(worktreeId, path, ["offset": .number(Double(at)), "length": .number(Double(length - data.count))]),
-        timeout: .seconds(30))
+      let range: [String: JSONValue] = ["offset": .number(Double(at)), "length": .number(Double(length - data.count))]
+      let result: JSONValue
+      if let artifact {
+        result = try await withGrant(worktreeId: worktreeId, artifact) {
+          try await connection.request(
+            "files.readTerminalArtifactChunk", grantParams(worktreeId, $0, range), timeout: .seconds(30))
+        }
+      } else {
+        result = try await connection.request("files.readChunk", fileParams(worktreeId, path, range), timeout: .seconds(30))
+      }
       guard let base64 = result["contentBase64"]?.stringValue, let piece = Data(base64Encoded: base64), !piece.isEmpty,
         piece.count <= length - data.count
       else { throw FileDownloadError.changed }

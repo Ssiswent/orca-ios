@@ -118,6 +118,18 @@ public struct GitHubProjectSettings: Sendable, Equatable {
     next.activeProject = project
     return next
   }
+
+  /// A recent project can be pinned once it has a view to open; the pinned list holds twenty.
+  public func canPin(_ project: GitHubProjectRef) -> Bool {
+    lastViewByProject[project.key] != nil && pinned.count < 20 && !pinned.contains { $0.key == project.key }
+  }
+
+  public func pinning(_ project: GitHubProjectRef, _ on: Bool) -> GitHubProjectSettings {
+    var next = self
+    next.pinned.removeAll { $0.key == project.key }
+    if on { next.pinned = Array((next.pinned + [project]).prefix(20)) }
+    return next
+  }
 }
 
 /// A project the account can open (`github.project.listAccessible`).
@@ -154,6 +166,8 @@ public struct GitHubProjectField: Sendable, Equatable, Identifiable {
   public var dataType: String
   /// Single-select options and iterations, in the project's order, as `(id, name)`.
   public var choices: [(id: String, name: String)]
+  /// When each iteration runs, by its id: the first day (`yyyy-MM-dd`) and how many days.
+  public var iterations: [String: GitHubProjectIteration] = [:]
 
   public static func == (lhs: GitHubProjectField, rhs: GitHubProjectField) -> Bool {
     lhs.id == rhs.id && lhs.name == rhs.name && lhs.dataType == rhs.dataType
@@ -173,6 +187,41 @@ public struct GitHubProjectField: Sendable, Equatable, Identifiable {
       return (id, iteration["title"]?.stringValue ?? "")
     }
     choices = options + iterations
+    for iteration in json?["iterations"]?.arrayValue ?? [] {
+      guard let id = iteration["id"]?.stringValue, let start = iteration["startDate"]?.stringValue,
+        let days = iteration["duration"]?.intValue
+      else { continue }
+      self.iterations[id] = GitHubProjectIteration(startDate: start, duration: days)
+    }
+  }
+}
+
+/// When an iteration runs.
+public struct GitHubProjectIteration: Sendable, Equatable {
+  public var startDate: String
+  /// Days, the first included.
+  public var duration: Int
+
+  private static let utc: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
+    return calendar
+  }()
+
+  private var start: Date? { try? Date(startDate, strategy: .iso8601.year().month().day()) }
+
+  /// The last day, as `yyyy-MM-dd`.
+  public var endDate: String? {
+    start.flatMap { Self.utc.date(byAdding: .day, value: duration - 1, to: $0) }?
+      .formatted(.iso8601.year().month().day())
+  }
+
+  /// Whether the phone's own day falls inside.
+  public func isCurrent(at now: Date = Date(), calendar: Calendar = .current) -> Bool {
+    let day = calendar.dateComponents([.year, .month, .day], from: now)
+    guard let start, let today = Self.utc.date(from: day), let end = Self.utc.date(byAdding: .day, value: duration, to: start)
+    else { return false }
+    return today >= start && today < end
   }
 }
 
@@ -213,6 +262,12 @@ public enum GitHubProjectFieldValue: Sendable, Equatable {
 
 /// One project item (an issue, pull request or draft).
 public struct GitHubProjectRow: Sendable, Equatable, Identifiable {
+  public struct SubIssues: Sendable, Equatable {
+    public var completed: Int
+    public var total: Int
+    public var percent: Int
+  }
+
   public var id: String
   /// `ISSUE`, `PULL_REQUEST`, `DRAFT_ISSUE` or `REDACTED`.
   public var itemType: String
@@ -227,6 +282,12 @@ public struct GitHubProjectRow: Sendable, Equatable, Identifiable {
   public var labels: [String]
   public var assignees: [String]
   public var issueType: String?
+  public var parentIssue: Int?
+  /// Nil without sub-issues.
+  public var subIssues: SubIssues?
+  public var linkedPullRequests: [Int]
+  /// How many pull requests are linked beyond the listed ones.
+  public var moreLinkedPullRequests: Int
   public var values: [String: GitHubProjectFieldValue]
   /// ISO 8601.
   public var updatedAt: String?
@@ -246,6 +307,14 @@ public struct GitHubProjectRow: Sendable, Equatable, Identifiable {
     labels = (content?["labels"]?.arrayValue ?? []).compactMap { $0["name"]?.stringValue }
     assignees = (content?["assignees"]?.arrayValue ?? []).compactMap { $0["login"]?.stringValue }
     issueType = content?["issueType"]?["name"]?.stringValue
+    parentIssue = content?["parentIssue"]?["number"]?.intValue
+    if let progress = content?["subIssuesProgress"], let total = progress["total"]?.intValue, total != 0 {
+      subIssues = SubIssues(
+        completed: progress["completed"]?.intValue ?? 0, total: total, percent: progress["percentCompleted"]?.intValue ?? 0)
+    }
+    let linked = content?["linkedPullRequests"]
+    linkedPullRequests = (linked?["pullRequests"]?.arrayValue ?? []).compactMap { $0["number"]?.intValue }
+    moreLinkedPullRequests = max(0, (linked?["totalCount"]?.intValue ?? 0) - linkedPullRequests.count)
     var values: [String: GitHubProjectFieldValue] = [:]
     for (fieldId, value) in json["fieldValuesByFieldId"]?.objectValue ?? [:] {
       values[fieldId] = GitHubProjectFieldValue(value)
@@ -258,8 +327,8 @@ public struct GitHubProjectRow: Sendable, Equatable, Identifiable {
   public var updatedDate: Date? { TaskDates.parse(updatedAt) }
 
   /// The issue or pull request behind the row, in the project here that points at its repository; nil for a draft.
-  public func workItem(in repo: TaskRepo) -> GitHubWorkItem? {
-    guard let number, itemType == "ISSUE" || itemType == "PULL_REQUEST" else { return nil }
+  public func workItem(in repo: TaskRepo?) -> GitHubWorkItem? {
+    guard let repo = repo ?? repository.map(TaskRepo.elsewhere), let number, itemType == "ISSUE" || itemType == "PULL_REQUEST" else { return nil }
     let state = (state ?? "open").lowercased()
     return GitHubWorkItem(
       [
@@ -271,6 +340,16 @@ public struct GitHubProjectRow: Sendable, Equatable, Identifiable {
       ], repo: repo)
   }
 
+  /// What the item-backed number fields sort by.
+  fileprivate func contentRank(for field: GitHubProjectField) -> Int? {
+    switch field.dataType {
+    case "PARENT_ISSUE": parentIssue
+    case "SUB_ISSUES_PROGRESS": subIssues?.percent
+    case "LINKED_PULL_REQUESTS": linkedPullRequests.first
+    default: nil
+    }
+  }
+
   /// The row's value for a field, from the item itself for built-in fields; nil when empty.
   public func value(for field: GitHubProjectField) -> String? {
     let text: String? =
@@ -280,6 +359,9 @@ public struct GitHubProjectRow: Sendable, Equatable, Identifiable {
       case "LABELS": labels.joined(separator: ", ")
       case "ISSUE_TYPE": issueType
       case "REPOSITORY": repository
+      case "PARENT_ISSUE": parentIssue.map { "#\($0)" }
+      case "SUB_ISSUES_PROGRESS": subIssues.map { "\($0.completed)/\($0.total) (\($0.percent)%)" }
+      case "LINKED_PULL_REQUESTS": linkedPullRequests.map { "#\($0)" }.joined(separator: ", ")
       default: values[field.id]?.label
       }
     guard let text, !text.isEmpty else { return nil }
@@ -382,6 +464,7 @@ public struct GitHubProjectTable: Sendable, Equatable {
   {
     let av = a.value(for: field), bv = b.value(for: field)
     guard let av, let bv else { return av == nil && bv == nil ? 0 : (av == nil ? 1 : -1) }
+    if let pa = a.contentRank(for: field), let pb = b.contentRank(for: field) { return (pa - pb).signum() }
     switch (a.values[field.id], b.values[field.id]) {
     case (.choice(let ia, _)?, .choice(let ib, _)?):
       let ra = order[ia] ?? Int.max, rb = order[ib] ?? Int.max

@@ -12,6 +12,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     try? Tips.configure()
     // Before launch finishes: a tap that launched the app is delivered to whoever is the delegate by then.
     UNUserNotificationCenter.current().delegate = PushCenter.shared
+    CrashReports.shared.start()
+    AppStallLog.shared.start()
+    Announcer.followCopies()
     return true
   }
 
@@ -62,7 +65,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       DispatchQueue.main.async { window.rootViewController?.present(welcome, animated: false) }
     }
     AppearanceViewController.Theme.apply()
-    let urls = connectionOptions.urlContexts.map(\.url)
+    var urls = connectionOptions.urlContexts.map(\.url)
+    // A link or a tapped notification says where to go; otherwise back to where the app was left.
+    if urls.isEmpty, connectionOptions.notificationResponse == nil, WelcomeViewController.seen,
+      let tabs = window.rootViewController as? HomeTabController, let place = LaunchPlace.restore(in: tabs)
+    {
+      urls = [place]
+    }
     NotificationCenter.default.addObserver(forName: .orcaOpenURL, object: nil, queue: .main) { [weak self] note in
       guard let url = note.object as? URL else { return }
       MainActor.assumeIsolated { self?.open(url) }
@@ -80,11 +89,16 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
   /// Keeps the connections a little after leaving, so Live Activities get the agent's next steps.
   func sceneDidEnterBackground(_ scene: UIScene) {
-    AppModel.shared.setBotGroupsForeground(false)
+    if let tabs = window?.rootViewController as? HomeTabController { LaunchPlace.save(tabs) }
+    AppModel.shared.enteredBackground()
     background = UIApplication.shared.beginBackgroundTask(withName: "orca.liveActivities") { [weak self] in
-      guard let self else { return }
-      UIApplication.shared.endBackgroundTask(self.background)
-      self.background = .invalid
+      Task { @MainActor in
+        // Picture in Picture keeps the app running, and its picture needs the connections.
+        if !PiPCenter.shared.isActive, UIApplication.shared.applicationState == .background { await AppModel.shared.park() }
+        guard let self, self.background != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(self.background)
+        self.background = .invalid
+      }
     }
   }
 
@@ -106,11 +120,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
   func sceneDidBecomeActive(_ scene: UIScene) {
     PiPCenter.shared.appBecameActive()
-    AppModel.shared.setBotGroupsForeground(true)
-    AppModel.shared.nudgeAll()
+    AppModel.shared.becameActive()
+    AppUpdateChecker.shared.checkIfDue()
   }
 
-  /// orca://pair?code=… pairs straight away, as the official deep link does; orca://open?host=&worktree=
+  /// orca://pair?code=… asks before pairing; orca://open?host=&worktree=
   /// (a tapped Live Activity) opens that workspace's session.
   private func open(_ url: URL) {
     if url.host == "open" {
@@ -125,34 +139,68 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       BotLinkRouter.shared.open(link, in: tabs)
       return
     }
-    guard let offer = PairingCode.parse(url.absoluteString), let root = window?.rootViewController else { return }
-    let pairing = PairingViewController(offer: offer)
-    let presenter = root.presentedViewController ?? root
-    presenter.present(UINavigationController(rootViewController: pairing), animated: true)
+    guard url.host == "pair", let root = window?.rootViewController else { return }
+    var presenter = root
+    while let next = presenter.presentedViewController, !next.isBeingDismissed { presenter = next }
+    let confirm = PairConfirmViewController(link: url.absoluteString)
+    presenter.present(UINavigationController(rootViewController: confirm), animated: true)
   }
 
   private func openWorkspace(_ url: URL, attempt: Int = 0) {
     let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-    guard let hostText = items.first(where: { $0.name == "host" })?.value, let hostId = UUID(uuidString: hostText),
-      let worktreeId = items.first(where: { $0.name == "worktree" })?.value,
+    func item(_ name: String) -> String? { items.first { $0.name == name }?.value }
+    guard let hostId = item("host").flatMap(UUID.init(uuidString:)),
       let tabs = window?.rootViewController as? HomeTabController
     else { return }
+    func retry() {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.openWorkspace(url, attempt: attempt + 1) }
+    }
     // Opened from a notification at launch, the paired desktops are still loading: try again shortly.
-    guard let session = AppModel.shared.session(for: hostId) else {
-      if attempt < 20 {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.openWorkspace(url, attempt: attempt + 1) }
-      }
+    guard let computer = AppModel.shared.session(for: hostId) else {
+      if attempt < 20 { retry() }
       return
     }
-    // Already looking at it (the banner came while it was open, or the app was left on it): stay.
-    if PushCenter.isViewing(hostId: hostId, worktreeId: worktreeId) { return }
+    // A server behind it may only be listed once it connects; one it no longer lists leaves its own page.
+    let server = item("server")
+    let behind = server.flatMap(computer.session(forServer:))
+    if server != nil, behind == nil, attempt < 20 {
+      computer.connect()
+      retry()
+      return
+    }
+    let session = behind ?? computer
+    let reachable = server == nil || behind != nil
+    if behind != nil { session.connect() }
+    let worktreeId = reachable ? item("worktree") : nil
+    // Already looking at it (the banner came while it was open, or the app was left on it): stay, on the
+    // tab that raised it.
+    if let worktreeId, PushCenter.isViewing(hostId: (session.computer ?? session).host.id, worktreeId: worktreeId, server: session.server?.id) {
+      if let pane = item("pane") { SessionViewController.visible?.focus(sessionId: nil, paneKey: pane) }
+      return
+    }
+    // A group's room opens from the desktop's list of groups, which arrives after it connects.
+    let groupId = reachable ? item("group") : nil
+    let group = groupId.flatMap { id in session.botGroups.first { $0.id == id } }
+    if groupId != nil, group == nil, attempt < 20 {
+      retry()
+      return
+    }
     // The first-launch welcome page closes first.
     if let welcome = tabs.presentedViewController as? WelcomeViewController { WelcomeViewController.seen = true; welcome.dismiss(animated: false) }
     tabs.presentedViewController?.dismiss(animated: false)
     tabs.selectedTab = tabs.tabs.first
     guard let navigation = tabs.selectedList else { return }
     navigation.popToRootViewController(animated: false)
-    navigation.pushViewController(HostViewController(session: session), animated: false)
-    navigation.pushViewController(SessionViewController(session: session, worktreeId: worktreeId), animated: true)
+    let destination: UIViewController? =
+      if let group {
+        BotGroupViewController(session: session, group: group)
+      } else if let worktreeId {
+        SessionViewController(session: session, worktreeId: worktreeId, paneKey: item("pane"))
+      } else {
+        nil
+      }
+    if session.server != nil { navigation.pushViewController(HostViewController(session: session.computer ?? computer), animated: false) }
+    navigation.pushViewController(HostViewController(session: session), animated: destination == nil)
+    if let destination { navigation.pushViewController(destination, animated: true) }
   }
 }

@@ -265,7 +265,7 @@ public struct BotGroupTranscriptRow: Equatable, Identifiable, Sendable {
       }
       switch item.body {
       case .toolCall(let value): call(value)
-      case .diff(let path, let patch, _): call(.init(name: "diff", input: ["path": .string(path)], output: patch))
+      case .diff(let diff): call(diff.call)
       case .message(let message) where message.role == "reasoning":
         if thoughts == nil { flush() }
         thoughts = (thoughts?.id ?? id, (thoughts?.texts ?? []) + [message.text], working && isLast)

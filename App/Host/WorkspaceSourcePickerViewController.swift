@@ -3,6 +3,9 @@ import UIKit
 
 /// The sources this desktop can search, read once when the form opens (new-workspace-runtime-context.ts).
 struct WorkspaceSourceAvailability: Equatable {
+  /// The host can search work items at all; without it only branches and names are left.
+  var tasksSupported = true
+  var github = true
   var gitlab = false
   var linear = false
   var jira = false
@@ -41,15 +44,15 @@ final class WorkspaceSourcePickerViewController: UIViewController {
       }
     }
 
-    /// shared/new-workspace/smart-workspace-source-results.ts EMPTY_HINT_BY_MODE, English there too.
+    /// shared/new-workspace/smart-workspace-source-results.ts EMPTY_HINT_BY_MODE.
     var emptyHint: String {
       switch self {
-      case .smart: "Start typing to create a name or find a source."
-      case .github: "Start typing to search GitHub PRs and issues."
-      case .gitlab: "Start typing to search GitLab MRs and issues."
-      case .branches: "No matching branches."
-      case .linear: "Start typing to search Linear issues."
-      case .jira: "Start typing to search Jira issues, or paste an issue URL."
+      case .smart: String(localized: "orcaios.newWorkspace.hint.smart", defaultValue: "Start typing to create a name or find a source.")
+      case .github: String(localized: "orcaios.newWorkspace.hint.github", defaultValue: "Start typing to search GitHub PRs and issues.")
+      case .gitlab: String(localized: "orcaios.newWorkspace.hint.gitlab", defaultValue: "Start typing to search GitLab MRs and issues.")
+      case .branches: String(localized: "orcaios.newWorkspace.hint.branches", defaultValue: "No matching branches.")
+      case .linear: String(localized: "orcaios.newWorkspace.hint.linear", defaultValue: "Start typing to search Linear issues.")
+      case .jira: String(localized: "orcaios.newWorkspace.hint.jira", defaultValue: "Start typing to search Jira issues, or paste an issue URL.")
       case .text: ""
       }
     }
@@ -133,7 +136,7 @@ final class WorkspaceSourcePickerViewController: UIViewController {
     self.onPick = onPick
     self.onSwitchRepo = onSwitchRepo
     // A folder only takes a name.
-    mode = repo.isFolder ? .text : .smart
+    mode = repo.isFolder ? .text : availability.tasksSupported ? .smart : .branches
     super.init(nibName: nil, bundle: nil)
   }
 
@@ -144,10 +147,12 @@ final class WorkspaceSourcePickerViewController: UIViewController {
     if repo.isFolder { return [.text] }
     return Mode.allCases.filter { mode in
       switch mode {
-      case .gitlab: availability.gitlab
-      case .linear: availability.linear
-      case .jira: availability.jira
-      default: true
+      case .smart: availability.tasksSupported
+      case .github: availability.tasksSupported && availability.github
+      case .gitlab: availability.tasksSupported && availability.gitlab
+      case .linear: availability.tasksSupported && availability.linear
+      case .jira: availability.tasksSupported && availability.jira
+      case .branches, .text: true
       }
     }
   }
@@ -437,7 +442,7 @@ final class WorkspaceSourcePickerViewController: UIViewController {
       if !isSmart { next.error = TasksViewController.message(error) }
     }
     async let github: Result<[GitHubWorkItem], Error>? =
-      (mode == .smart || mode == .github) && canReadRepo
+      availability.github && (mode == .smart || mode == .github) && canReadRepo
       ? await Result { try await api.searchWorkItems(repoId: repo.id, repoName: repo.displayName, query: query) } : nil
     async let gitlab: Result<[GitHubWorkItem], Error>? =
       availability.gitlab && (mode == .smart || mode == .gitlab) && canReadRepo
@@ -548,7 +553,7 @@ final class WorkspaceSourcePickerViewController: UIViewController {
     } else if name.utf8.count <= WorkspaceSourceLink.maxQueryBytes {
       if !trimmed.isEmpty, mode == .smart { next.append(.useName(trimmed)) }
       if mode != .text {
-        if mode == .smart || mode == .github {
+        if availability.github, mode == .smart || mode == .github {
           next += (found.pastedGitHub.map { [$0] } ?? found.github).map(Row.github)
         }
         if availability.gitlab, mode == .smart || mode == .gitlab {

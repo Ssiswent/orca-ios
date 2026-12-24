@@ -2,7 +2,7 @@ import OrcaCore
 import UIKit
 
 /// The PR's comments (PrCommentsScreen.tsx): Unresolved or All, unresolved threads first, resolved ones folded
-/// at the end; each thread with Reply and Resolve, and a box at the foot for a new comment.
+/// at the end; each a row of its first lines that opens the whole thread, and a box at the foot for a new comment.
 final class PullRequestCommentsViewController: UIViewController {
   private enum Filter: Int { case unresolved, all }
 
@@ -15,9 +15,15 @@ final class PullRequestCommentsViewController: UIViewController {
   private var filter: Filter?
   private var hideBots = false
   private var showResolved = false
+  /// How many of each list are out; bots can leave hundreds.
+  private var openLimit = PullRequestCommentsViewController.page
+  private var resolvedLimit = PullRequestCommentsViewController.page
+  private static let page = 12
+  private let openInDiff: ((String, Int?) -> Void)?
 
-  init(controller: PullRequestController) {
+  init(controller: PullRequestController, openInDiff: ((String, Int?) -> Void)? = nil) {
     self.controller = controller
+    self.openInDiff = openInDiff
     super.init(nibName: nil, bundle: nil)
   }
 
@@ -46,6 +52,7 @@ final class PullRequestCommentsViewController: UIViewController {
       ]))
     navigationItem.rightBarButtonItem?.accessibilityLabel = String(
       localized: "pullRequest.screens.filterComments", defaultValue: "Filter comments")
+    controller.loadAgentLabel(.resolveComments)
 
     segments.addAction(
       UIAction { [weak self] _ in
@@ -86,12 +93,22 @@ final class PullRequestCommentsViewController: UIViewController {
     rebuild()
   }
 
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    controller.setLive(true, for: self)
+  }
+
+  override func viewWillDisappear(_ animated: Bool) {
+    super.viewWillDisappear(animated)
+    controller.setLive(false, for: self)
+  }
+
   private func rebuild() {
     scroll.refreshControl?.endRefreshing()
     stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
     composeBar.subviews.forEach { $0.removeFromSuperview() }
     guard let pr = controller.pr else { return }
-    navigationItem.subtitle = "#\(pr.number)"
+    navigationItem.subtitle = pr.label
     if pr.isOpen { buildComposeBar(pr) }
     guard let details = controller.details else {
       if controller.detailsFailed {
@@ -134,8 +151,15 @@ final class PullRequestCommentsViewController: UIViewController {
             ? String(localized: "pullRequest.screens.noUnresolved", defaultValue: "No unresolved threads.")
             : String(localized: "pullRequest.commentsSection.noComments", defaultValue: "No comments yet."),
           size: Typography.bodySize, color: Palette.textSecondary, lines: 0))
+      if filter == .unresolved, !groups.isEmpty {
+        stack.addArrangedSubview(
+          linkButton(String(localized: "pullRequest.screens.showAll", defaultValue: "Show all")) { [weak self] in
+            self?.filter = .all
+            self?.rebuild()
+          })
+      }
     }
-    for group in open { stack.addArrangedSubview(card(group, pr: pr)) }
+    addRows(open, limit: openLimit, pr: pr) { [weak self] in self?.openLimit += Self.page }
     if !resolved.isEmpty {
       let header = ListRowView(
         title: String.localizedStringWithFormat(
@@ -148,11 +172,145 @@ final class PullRequestCommentsViewController: UIViewController {
         rebuild()
       }
       stack.addArrangedSubview(ListGroupView(rows: [header]))
-      if showResolved { for group in resolved { stack.addArrangedSubview(card(group, pr: pr)) } }
+      if showResolved { addRows(resolved, limit: resolvedLimit, pr: pr) { [weak self] in self?.resolvedLimit += Self.page } }
+    }
+    if let notice = controller.agentNotice(.resolveComments) {
+      stack.addArrangedSubview(
+        TextLabel(notice.text, size: 13, color: notice.failed ? Palette.statusRed : Palette.textSecondary, lines: 0))
     }
     if let error = controller.error {
       stack.addArrangedSubview(TextLabel(error, size: 13, color: Palette.statusRed, lines: 0))
     }
+  }
+
+  private func addRows(_ groups: [PullRequestCommentGroup], limit: Int, pr: PullRequestInfo, more: @escaping () -> Void) {
+    guard !groups.isEmpty else { return }
+    let list = ListGroupView(
+      rows: groups.prefix(limit).map { row($0, pr: pr) },
+      separatorInset: Spacing.lg + PullRequestCommentRow.avatarSize + Spacing.md)
+    stack.addArrangedSubview(list)
+    let hidden = groups.count - limit
+    guard hidden > 0 else { return }
+    stack.addArrangedSubview(
+      linkButton(
+        String(
+          format: String(localized: "pullRequest.commentsSection.showMore", defaultValue: "Show %1$lld more"), min(hidden, Self.page))
+      ) { [weak self] in
+        more()
+        self?.rebuild()
+      })
+  }
+
+  private func linkButton(_ title: String, action: @escaping () -> Void) -> UIButton {
+    var configuration = UIButton.Configuration.plain()
+    configuration.attributedTitle = AttributedString(
+      title, attributes: AttributeContainer([.font: Typography.font(Typography.bodySize, .semibold)]))
+    configuration.baseForegroundColor = Palette.textPrimary
+    return UIButton(
+      configuration: configuration,
+      primaryAction: UIAction { _ in
+        Haptics.select()
+        action()
+      })
+  }
+
+  private func row(_ group: PullRequestCommentGroup, pr: PullRequestInfo) -> UIView {
+    let root = group.root
+    let open = { [weak self] (replying: Bool) in
+      guard let self else { return }
+      navigationController?.pushViewController(
+        PullRequestThreadViewController(controller: controller, groupId: group.id, replying: replying, openInDiff: openInDiff),
+        animated: true)
+    }
+    var links: [PullRequestCommentRow.Link] = []
+    if group.isThread, pr.isOpen, !pr.isGitLab {
+      links.append(.init(title: String(localized: "pullRequest.commentCard.reply", defaultValue: "Reply")) { open(true) })
+    }
+    if case .thread(let threadId, _, _) = group, pr.isOpen {
+      let resolved = group.isResolved
+      links.append(
+        .init(
+          title: resolved
+            ? String(localized: "pullRequest.commentCard.unresolve", defaultValue: "Unresolve")
+            : String(localized: "pullRequest.commentCard.resolve", defaultValue: "Resolve"),
+          busy: controller.isBusy(.resolve(threadId))
+        ) { [weak self] in self?.controller.resolveThread(threadId, resolve: !resolved) })
+    }
+    if group.isUnresolvedThread, root.isBotAuthored, pr.isOpen,
+      controller.session.status?.supports(HostCapability.agentLaunch) == true
+    {
+      links.append(
+        .init(
+          title: controller.agentLabel(.resolveComments).map {
+            String(format: String(localized: "pullRequest.screens.askToFix", defaultValue: "Ask %1$@ to fix"), $0)
+          } ?? String(localized: "pullRequest.screens.askAiToFix", defaultValue: "Ask AI to fix"),
+          busy: controller.isBusy(.agent)
+        ) { [weak self] in
+          guard let self else { return }
+          controller.launchAgent(.resolveComments, prompt: controller.resolveCommentsPrompt(group))
+        })
+    }
+    let row = PullRequestCommentRow(
+      group: group, links: links, menu: menu(for: root, pr: pr), openFile: fileAction(root), onPress: { open(false) })
+    return row
+  }
+
+  private func fileAction(_ comment: PullRequestComment) -> (() -> Void)? {
+    guard let openInDiff, let path = comment.path, comment.isOutdated != true else { return nil }
+    return { openInDiff(path, comment.line) }
+  }
+
+  /// The web for any comment; edit and delete for a conversation comment on GitHub, which refuses other people's.
+  private func menu(for comment: PullRequestComment, pr: PullRequestInfo) -> UIMenu? {
+    var items: [UIMenuElement] = []
+    if let url = URL(string: comment.url), !comment.url.isEmpty {
+      items.append(
+        UIAction(
+          title: pr.isGitLab
+            ? String(localized: "pullRequest.menu.openOnGitLab", defaultValue: "Open on GitLab")
+            : String(localized: "pullRequest.screens.openOnGitHub", defaultValue: "Open on GitHub"),
+          image: Lucide.externalLink.image(size: 18)
+        ) { _ in UIApplication.shared.open(url) })
+    }
+    if comment.isEditable, !pr.isGitLab, pr.prRepo != nil {
+      items.append(
+        UIAction(title: String(localized: "common.edit", defaultValue: "Edit"), image: Lucide.pencil.image(size: 18)) {
+          [weak self] _ in self?.edit(comment)
+        })
+      items.append(
+        UIAction(
+          title: String(localized: "common.delete", defaultValue: "Delete"), image: Lucide.trash2.image(size: 18),
+          attributes: .destructive
+        ) { [weak self] _ in self?.confirmDelete(comment) })
+    }
+    return items.isEmpty ? nil : UIMenu(children: items)
+  }
+
+  private func edit(_ comment: PullRequestComment) {
+    let sheet = PullRequestTextSheet(
+      title: String(localized: "pullRequest.commentsSection.comment", defaultValue: "Comment"), initial: comment.body,
+      placeholder: String(localized: "pullRequest.commentCard.editPlaceholder", defaultValue: "Edit comment…"),
+      submitTitle: String(localized: "common.save", defaultValue: "Save")
+    ) { [weak self] body in
+      guard let self else { return nil }
+      return await controller.editComment(comment.id, body: body) ? nil : controller.error
+    }
+    PullRequestDraftStore.attach(to: sheet, pr: controller.pr, field: "comment-\(comment.id)")
+    present(sheet.presented(), animated: true)
+  }
+
+  private func confirmDelete(_ comment: PullRequestComment) {
+    let alert = UIAlertController(
+      title: nil,
+      message: String(
+        localized: "pullRequest.commentCard.deleteConfirmMessage", defaultValue: "This permanently deletes the comment on GitHub."),
+      preferredStyle: .alert)
+    alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
+    alert.addAction(
+      UIAlertAction(title: String(localized: "common.delete", defaultValue: "Delete"), style: .destructive) { [weak self] _ in
+        Task { await self?.controller.deleteComment(comment.id) }
+      })
+    present(alert, animated: true)
   }
 
   /// The box at the foot; it opens the comment sheet.
@@ -163,7 +321,9 @@ final class PullRequestCommentsViewController: UIViewController {
     field.layer.borderWidth = 1
     field.layer.borderColor = Palette.composerBorder.cgColor
     let placeholder = String(
-      format: String(localized: "pullRequest.screens.commentOnPr", defaultValue: "Comment on #%1$@…"), "\(pr.number)")
+      format: pr.isGitLab
+        ? String(localized: "pullRequest.screens.commentOnMr", defaultValue: "Comment on !%1$@…")
+        : String(localized: "pullRequest.screens.commentOnPr", defaultValue: "Comment on #%1$@…"), "\(pr.number)")
     let label = TextLabel(placeholder, size: 16, color: Palette.textMuted)
     label.isUserInteractionEnabled = false
     field.addSubview(label)
@@ -180,112 +340,10 @@ final class PullRequestCommentsViewController: UIViewController {
         guard let self else { return nil }
         return await controller.addComment(body) ? nil : controller.error
       }
+      PullRequestDraftStore.attach(to: sheet, pr: controller.pr, field: "comment")
       present(sheet.presented(), animated: true)
     }
     composeBar.addSubview(field)
     field.pin(to: composeBar, insets: UIEdgeInsets(top: Spacing.sm, left: Spacing.lg, bottom: Spacing.sm, right: Spacing.lg))
-  }
-
-  /// One comment, or a thread with its replies, and the thread's Reply and Resolve.
-  private func card(_ group: PullRequestCommentGroup, pr: PullRequestInfo) -> UIView {
-    let column = UIStackView()
-    column.axis = .vertical
-    column.spacing = Spacing.md
-    column.isLayoutMarginsRelativeArrangement = true
-    column.directionalLayoutMargins = NSDirectionalEdgeInsets(top: Spacing.md, leading: Spacing.lg, bottom: Spacing.md, trailing: Spacing.lg)
-    let root = group.root
-    if let path = root.path {
-      let location = TextLabel(
-        root.line.map { "\(path):\($0)" } ?? path, size: Typography.metaSize, color: Palette.textSecondary)
-      location.font = Typography.mono(Typography.metaSize)
-      location.lineBreakMode = .byTruncatingHead
-      column.addArrangedSubview(location)
-    }
-    let comments: [PullRequestComment] =
-      switch group {
-      case .standalone(let comment): [comment]
-      case .thread(_, let root, let replies): [root] + replies
-      }
-    for comment in comments { column.addArrangedSubview(commentView(comment)) }
-    if case .thread(let threadId, let root, _) = group, pr.isOpen {
-      let reply = actionButton(
-        String(localized: "pullRequest.commentCard.reply", defaultValue: "Reply"), icon: .reply,
-        busy: controller.isBusy(.reply(threadId))
-      ) { [weak self] in
-        guard let self else { return }
-        let sheet = PullRequestTextSheet(
-          title: String(localized: "pullRequest.commentCard.replyToComment", defaultValue: "Reply to comment"),
-          placeholder: String(localized: "pullRequest.commentCard.replyPlaceholder", defaultValue: "Write a reply…"),
-          submitTitle: String(localized: "pullRequest.commentCard.reply", defaultValue: "Reply")
-        ) { [weak self] body in
-          guard let self else { return nil }
-          return await controller.reply(to: root, body: body) ? nil : controller.error
-        }
-        present(sheet.presented(), animated: true)
-      }
-      let resolved = group.isResolved
-      let resolve = actionButton(
-        resolved
-          ? String(localized: "pullRequest.commentCard.unresolve", defaultValue: "Unresolve")
-          : String(localized: "pullRequest.commentCard.resolve", defaultValue: "Resolve"),
-        icon: resolved ? .rotateCcw : .check, busy: controller.isBusy(.resolve(threadId))
-      ) { [weak self] in self?.controller.resolveThread(threadId, resolve: !resolved) }
-      let row = UIStackView(arrangedSubviews: [reply, resolve, UIView()])
-      row.spacing = Spacing.sm
-      column.addArrangedSubview(row)
-    }
-    let card = UIView()
-    card.backgroundColor = Palette.sheetGroup
-    card.layer.cornerRadius = Radius.surface
-    card.layer.cornerCurve = .continuous
-    card.addSubview(column)
-    column.translatesAutoresizingMaskIntoConstraints = false
-    column.pin(to: card)
-    return card
-  }
-
-  private func commentView(_ comment: PullRequestComment) -> UIView {
-    var runs: [(String, UIColor)] = [(comment.author, Palette.textPrimary)]
-    if comment.isBotAuthored {
-      runs.append((" · " + String(localized: "pullRequest.screens.bot", defaultValue: "bot"), Palette.textMuted))
-    }
-    if let time = PRRelativeTime.string(comment.createdAt) { runs.append((" · " + time, Palette.textSecondary)) }
-    let byline = TextLabel(size: 13, weight: .semibold)
-    byline.runs = runs
-    byline.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    var header: [UIView] = [byline, UIView()]
-    if let url = URL(string: comment.url), !comment.url.isEmpty {
-      var configuration = UIButton.Configuration.plain()
-      configuration.image = Lucide.externalLink.image(size: 15)
-      configuration.baseForegroundColor = Palette.textMuted
-      configuration.contentInsets = .zero
-      let open = UIButton(configuration: configuration, primaryAction: UIAction { _ in UIApplication.shared.open(url) })
-      open.accessibilityLabel = String(localized: "pullRequest.commentCard.openOnGitHub", defaultValue: "Open comment on GitHub")
-      header.append(open)
-    }
-    let top = UIStackView(arrangedSubviews: header)
-    top.alignment = .center
-    top.spacing = Spacing.sm
-    let body = TextLabel(size: Typography.bodySize, lines: 0)
-    body.styledText = PullRequestMarkdown.render(comment.body)
-    let column = UIStackView(arrangedSubviews: [top, body])
-    column.axis = .vertical
-    column.spacing = Spacing.xs
-    return column
-  }
-
-  private func actionButton(_ title: String, icon: Lucide, busy: Bool, action: @escaping () -> Void) -> UIButton {
-    var configuration = UIButton.Configuration.gray()
-    configuration.cornerStyle = .capsule
-    configuration.baseForegroundColor = Palette.textPrimary
-    configuration.image = icon.image(size: 14, strokeWidth: 2.2)
-    configuration.imagePadding = Spacing.xs
-    configuration.showsActivityIndicator = busy
-    configuration.attributedTitle = AttributedString(
-      title, attributes: AttributeContainer([.font: Typography.font(13, .semibold)]))
-    configuration.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: Spacing.md, bottom: 6, trailing: Spacing.md)
-    let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in action() })
-    button.isEnabled = !busy
-    return button
   }
 }

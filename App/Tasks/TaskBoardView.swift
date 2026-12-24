@@ -4,15 +4,18 @@ import UIKit
 /// Linear's Board layout (providers/linear/mobile-tasks-linear-list.tsx): one column per group, side by side and
 /// scrolling sideways, each a card list under its dot, name and count.
 final class TaskBoardView: UIView {
-  struct Column {
+  struct Column: Equatable {
     var title: String
     var color: UIColor
     var issues: [TrackerIssue]
+    /// The row text under each card's title.
+    var lines: [String]
   }
 
   var onSelect: ((TrackerIssue) -> Void)?
-  /// The row text under each card's title.
-  var subtitle: (TrackerIssue) -> String = { $0.identifier }
+  /// Moves a card to another state.
+  var onStatus: ((TrackerIssue) -> Void)?
+  private var showsStatus = false
 
   private let scroll = UIScrollView()
   private let stack = UIStackView()
@@ -45,8 +48,11 @@ final class TaskBoardView: UIView {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  func show(_ columns: [Column]) {
+  func show(_ columns: [Column], showsStatus: Bool) {
+    // Rebuilding would scroll every column back to its top.
+    guard columns != self.columns || showsStatus != self.showsStatus else { return }
     self.columns = columns
+    self.showsStatus = showsStatus
     stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
     tables = []
     for (index, column) in columns.enumerated() {
@@ -111,7 +117,7 @@ extension TaskBoardView: UITableViewDataSource, UITableViewDelegate {
     content.text = issue.title
     content.textProperties.font = .systemFont(ofSize: 15, weight: .medium)
     content.textProperties.numberOfLines = 3
-    content.secondaryText = subtitle(issue)
+    content.secondaryText = columns[tableView.tag].lines[indexPath.row]
     content.secondaryTextProperties.font = .systemFont(ofSize: 12)
     content.secondaryTextProperties.color = Palette.textSecondary
     content.secondaryTextProperties.numberOfLines = 2
@@ -123,6 +129,19 @@ extension TaskBoardView: UITableViewDataSource, UITableViewDelegate {
     background.backgroundInsets = .init(top: Spacing.xs, leading: 0, bottom: Spacing.xs, trailing: 0)
     cell.backgroundConfiguration = background
     cell.accessibilityLabel = "\(issue.identifier), \(issue.title)"
+    cell.accessoryView = nil
+    if showsStatus, let onStatus, let state = issue.state, issue.teamId != nil {
+      var pill = UIButton.Configuration.gray()
+      pill.buttonSize = .mini
+      pill.cornerStyle = .capsule
+      pill.image = Lucide.circleDot.image(size: 12)
+      pill.baseForegroundColor = issue.stateColor.flatMap { UIColor(hex: $0) } ?? Palette.textSecondary
+      let button = UIButton(configuration: pill, primaryAction: UIAction { _ in onStatus(issue) })
+      button.accessibilityLabel = String(
+        format: String(localized: "tasks.linearList.changeStatusFrom", defaultValue: "Change status from %1$@"), state)
+      button.sizeToFit()
+      cell.accessoryView = button
+    }
     return cell
   }
 

@@ -67,7 +67,7 @@ final class BotItemRowDesk {
     row.lines = 2
     if let path = item.question?.images.first?.path, !dead {
       let images = images(item)
-      row.thumbnail = images.cached(path).map { .image($0) } ?? .load { await images.image(path) }
+      row.thumbnail = images.cached(path).map { .image($0) } ?? .load { again in await images.image(path, again: again) }
     }
     if checked == nil, !dead {
       row.chips = chips(item)

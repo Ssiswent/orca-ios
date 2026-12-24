@@ -7,31 +7,36 @@ final class HostViewController: UIViewController {
   private enum Section: Hashable {
     case bots
     case project(String)
-    /// A lane that isn't a project: `pinned`, `all`, `status:<id>` or `pr:<state>`.
+    /// A lane that isn't a project: `pinned`, `all`, `status:<id>`, `pr:<state>` or `project-group:<id>`.
     case lane(String)
+    case servers
   }
 
   private enum Item: Hashable {
     case bots(BotHostRow)
     case worktree(String)
-  }
-
-  private struct WorkspacePlacement {
-    let depth: Int
-    let childCount: Int
+    /// The quiet workspaces a section folds away.
+    case more(Section)
+    case server(String)
   }
 
   private let session: HostSession
   private lazy var collection = UICollectionView(frame: .zero, collectionViewLayout: makeLayout())
   private var dataSource: UICollectionViewDiffableDataSource<Section, Item>!
-  private var collapsed: Set<String> = []
-  private var foldedWorktrees: Set<String> = []
+  /// Sections showing the quiet workspaces they fold away.
+  private var unfoldedSections: Set<Section> = []
+  private var foldedCounts: [Section: Int] = [:]
   private lazy var bots = BotHostSection(session: session, host: self) { [weak self] in self?.applySnapshot() }
-  private var placements: [String: WorkspacePlacement] = [:]
-  private var sectionCounts: [Section: Int] = [:]
+  private var revealed: String?
+  private var placements: [String: WorkspacePlan.Row] = [:]
+  private var planned: [Section: WorkspacePlan.Section] = [:]
   private var query = ""
-  private var workspaceView = WorkspaceView()
-  private var workspaceViewLoaded = false
+  private var serversFolded = false
+  private lazy var refreshLine = RefreshLine(over: view)
+  private var workspaceView: WorkspaceView { session.workspaceView }
+  private var create: UIBarButtonItem!
+  private var filter: UIBarButtonItem!
+  private var clock: Task<Void, Never>?
   private let search = UISearchController(searchResultsController: nil)
 
   init(session: HostSession) {
@@ -44,6 +49,7 @@ final class HostViewController: UIViewController {
 
   override func viewDidLoad() {
     super.viewDidLoad()
+    session.connect()
     view.backgroundColor = Palette.bgBase
     navigationItem.largeTitleDisplayMode = .always
     navigationItem.rightBarButtonItem = UIBarButtonItem(
@@ -58,11 +64,11 @@ final class HostViewController: UIViewController {
     navigationItem.searchController = search
     navigationItem.preferredSearchBarPlacement = .integrated
     navigationItem.searchBarPlacementAllowsToolbarIntegration = true
-    let filter = UIBarButtonItem(
+    filter = UIBarButtonItem(
       image: Lucide.slidersHorizontal.image(size: 20, strokeWidth: 2),
       primaryAction: UIAction { [weak self] _ in self?.showOptions() })
     filter.accessibilityLabel = String(localized: "hostScreen.hostBottomBar.workspaceOptions", defaultValue: "Workspace options")
-    let create = UIBarButtonItem(
+    create = UIBarButtonItem(
       image: Lucide.plus.image(size: 20, strokeWidth: 2.2), style: .prominent, target: nil, action: nil)
     create.primaryAction = UIAction(image: Lucide.plus.image(size: 20, strokeWidth: 2.2)) { [weak self] _ in
       self?.newWorkspace()
@@ -84,11 +90,33 @@ final class HostViewController: UIViewController {
     super.viewWillAppear(animated)
     navigationController?.setToolbarHidden(false, animated: animated)
     setNeedsUpdateProperties()
+    session.readWorkspaceView()
+    // Times move on, and a workspace folds away once it has been quiet for two days.
+    clock = Task { [weak self] in
+      while (try? await Task.sleep(for: .seconds(60))) != nil { self?.applySnapshot() }
+    }
+  }
+
+  override func viewIsAppearing(_ animated: Bool) {
+    super.viewIsAppearing(animated)
+    revealLastVisited()
+  }
+
+  /// Brings the workspace this phone last opened into view, once each time it changes.
+  private func revealLastVisited() {
+    guard let id = LastVisitedWorkspace.id(on: session), id != revealed, query.isEmpty,
+      let path = dataSource.indexPath(for: .worktree(id))
+    else { return }
+    revealed = id
+    collection.layoutIfNeeded()
+    guard !collection.indexPathsForVisibleItems.contains(path) else { return }
+    collection.scrollToItem(at: path, at: .centeredVertically, animated: false)
   }
 
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
     navigationController?.setToolbarHidden(true, animated: animated)
+    clock?.cancel()
   }
 
   override func viewDidDisappear(_ animated: Bool) {
@@ -99,17 +127,37 @@ final class HostViewController: UIViewController {
   override func updateProperties() {
     super.updateProperties()
     title = session.name
-    let status = HostConnectionPresentation(session.connectionState)
+    let status = HostConnectionPresentation(session)
+    // Rows from last time, while the desktop is being asked for its own.
+    refreshLine.set(status.connected && !session.hasLiveWorktrees && !session.worktrees.isEmpty && session.loadError == nil)
     let subtitle = NSMutableAttributedString(
       string: "● ", attributes: [.foregroundColor: status.dot, .font: UIFont.systemFont(ofSize: 11)])
-    let line = status.connected ? (session.status?.machineLine ?? status.label) : status.label
+    let line: String
+    if status.connected {
+      line = session.status?.machineLine ?? status.label
+    } else if session.connectionState == .authFailed {
+      line = String(localized: "hostScreen.hostScreenHeader.notConnected", defaultValue: "Not connected")
+    } else if let since = session.offlineSince, !session.worktrees.isEmpty, status.dot == Palette.statusRed || session.connectionState == .disconnected {
+      let sameDay = Calendar.current.isDateInToday(since)
+      line = String(
+        format: String(localized: "hostScreen.hostScreenHeader.offlineSince", defaultValue: "Offline since %1$@"),
+        since.formatted(date: sameDay ? .omitted : .abbreviated, time: .shortened))
+    } else {
+      line = status.label
+    }
     subtitle.append(
       NSAttributedString(
         string: line, attributes: [.foregroundColor: status.connected ? Palette.textSecondary : status.labelColor]))
     navigationItem.attributedSubtitle = AttributedString(subtitle)
     // The menu follows the connection, the host's bots and its Floating Workspace setting.
     navigationItem.rightBarButtonItem?.menu = hostMenu()
-    if status.connected, !workspaceViewLoaded { loadWorkspaceView() }
+    create.isHidden = !status.connected
+    let filters = workspaceView.activeFilterCount
+    filter.badge = filters > 0 ? .count(filters) : nil
+    filter.accessibilityLabel =
+      filters > 0
+      ? String.localizedStringWithFormat(String(localized: "hostScreen.hostBottomBar.activeFilters"), filters)
+      : String(localized: "hostScreen.hostBottomBar.workspaceOptions", defaultValue: "Workspace options")
     applySnapshot()
   }
 
@@ -122,18 +170,6 @@ final class HostViewController: UIViewController {
 
   // MARK: Data
 
-  private func loadWorkspaceView() {
-    workspaceViewLoaded = true
-    Task {
-      do {
-        workspaceView = try await session.api.workspaceView()
-        applySnapshot()
-      } catch {
-        workspaceViewLoaded = false
-      }
-    }
-  }
-
   private func showOptions() {
     let botHomes = bots.listedElsewhere()
     var projects: [WorkspaceOptionsViewController.Project] = []
@@ -141,23 +177,25 @@ final class HostViewController: UIViewController {
       guard !worktree.isFolderWorkspace, !projects.contains(where: { $0.id == worktree.repoId }) else { continue }
       projects.append(.init(id: worktree.repoId, name: session.repo(id: worktree.repoId)?.displayName ?? worktree.repo))
     }
-    let api = session.api
     present(
-      WorkspaceOptionsViewController.sheet(view: workspaceView, projects: projects) { [weak self] view in
-        guard let self else { return }
-        let old = self.workspaceView
-        self.workspaceView = view
-        self.applySnapshot()
-        Task {
-          do {
-            try await api.setWorkspaceView(from: old, to: view)
-          } catch {
-            // The host refused: show what it keeps.
-            self.workspaceViewLoaded = false
-            self.setNeedsUpdateProperties()
-          }
-        }
+      WorkspaceOptionsViewController.sheet(
+        view: workspaceView, projects: projects, hasOtherDevices: session.worktrees.contains(where: \.otherClient)
+      ) { [weak self] view in
+        self?.setWorkspaceView(view)
       }, animated: true)
+  }
+
+  private func setWorkspaceView(_ view: WorkspaceView) {
+    // The sheet holds the folds it opened with; the ones on screen are newer.
+    var view = view
+    view.collapsedGroups = workspaceView.collapsedGroups
+    Task { [session] in
+      do {
+        try await session.setWorkspaceView(view)
+      } catch {
+        Toast.shared.show(WorkspaceMenu.refused, kind: .error)
+      }
+    }
   }
 
   private var visibleWorktrees: [Worktree] {
@@ -167,93 +205,145 @@ final class HostViewController: UIViewController {
       !botHomes.contains($0.id) && workspaceView.keeps($0, knownRepoIds: repoIds)
     }
     guard !query.isEmpty else { return all }
-    let needle = query.lowercased()
-    return all.filter {
-      $0.displayName.lowercased().contains(needle) || $0.branch.lowercased().contains(needle)
-        || $0.repo.lowercased().contains(needle)
-    }
+    return WorkspacePlan.Source(rows: all, repos: session.repos, groups: session.projectGroups).matching(query)
   }
+
+  private static let searchOptions: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
 
   private func applySnapshot() {
     var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
     // A search narrows the bots to the ones it names, and drops the section when none match.
-    let needle = query.lowercased()
     let botRows = bots.rows(search: query)
-    let sorted = workspaceView.sorted(visibleWorktrees)
+    let plan = WorkspacePlan(
+      [.init(rows: visibleWorktrees, repos: session.repos, groups: session.projectGroups)], view: workspaceView, searching: !query.isEmpty)
     if let botRows {
       snapshot.appendSections([.bots])
       snapshot.appendItems(botRows.map(Item.bots), toSection: .bots)
     }
-    contentUnavailableConfiguration = !needle.isEmpty && botRows == nil && sorted.isEmpty ? noMatches() : nil
-    let roots = Worktree.lineage(sorted)
-    let pinned = roots.filter { $0.entry.isPinned }
-    let worktrees = roots.filter { !$0.entry.isPinned }
     placements.removeAll(keepingCapacity: true)
-    sectionCounts.removeAll(keepingCapacity: true)
-    func append(_ branches: [LineageBranch<Worktree>], to section: Section, collapsed: Bool) {
-      snapshot.appendSections([section])
-      var items: [Item] = []
-      var count = 0
-      func visit(_ branch: LineageBranch<Worktree>, depth: Int, visible: Bool) {
-        let id = branch.entry.id
-        count += 1
-        if visible {
-          items.append(.worktree(id))
-          placements[id] = WorkspacePlacement(depth: depth, childCount: branch.children.count)
-        }
-        let showChildren = visible && (!needle.isEmpty || !foldedWorktrees.contains(id))
-        for child in branch.children { visit(child, depth: depth + 1, visible: showChildren) }
+    planned = [:]
+    foldedCounts.removeAll(keepingCapacity: true)
+    for section in plan.sections {
+      let id: Section = section.id.hasPrefix("repo:") ? .project(String(section.id.dropFirst(5))) : .lane(section.id)
+      snapshot.appendSections([id])
+      planned[id] = section
+      let rows = section.rows + (unfoldedSections.contains(id) ? section.folded : [])
+      for row in rows { placements[row.id] = row }
+      snapshot.appendItems(rows.map { .worktree($0.id) }, toSection: id)
+      if section.foldedCount > 0 {
+        foldedCounts[id] = section.foldedCount
+        snapshot.appendItems([.more(id)], toSection: id)
       }
-      for root in branches { visit(root, depth: 0, visible: !collapsed) }
-      sectionCounts[section] = count
-      snapshot.appendItems(items, toSection: section)
     }
-    func lane(_ key: String, _ branches: [LineageBranch<Worktree>]) {
-      guard !branches.isEmpty else { return }
-      // Folder workspaces sit after the git ones.
-      let ordered = branches.filter { !$0.entry.isFolderWorkspace } + branches.filter { $0.entry.isFolderWorkspace }
-      append(ordered, to: .lane(key), collapsed: collapsed.contains(key))
+    let servers = HostServers.shown(session).filter { query.isEmpty || $0.label.range(of: query, options: Self.searchOptions) != nil }
+    // Until the desktop's own list is there, a page stands in for it.
+    let listsServers = !servers.isEmpty && (session.hasLiveWorktrees || !session.worktrees.isEmpty)
+    if listsServers {
+      snapshot.appendSections([.servers])
+      if !serversFolded { snapshot.appendItems(servers.map { .server($0.id) }, toSection: .servers) }
     }
-    lane("pinned", pinned)
-    switch workspaceView.groupBy {
-    case "repo":
-      for repoId in projectOrder(worktrees) {
-        var branches = worktrees.filter { $0.entry.repoId == repoId }
-        // A project's own checkout leads its group unless the order is manual (section-order.ts).
-        if workspaceView.sortBy != "manual" {
-          branches = branches.filter { $0.entry.isMainWorktree } + branches.filter { !$0.entry.isMainWorktree }
-        }
-        append(branches, to: .project(repoId), collapsed: collapsed.contains(repoId))
-      }
-    case "workspace-status":
-      for status in workspaceView.statuses {
-        lane("status:\(status.id)", worktrees.filter { workspaceView.status(of: $0.entry) == status.id })
-      }
-    case "pr-status":
-      for state in ["done", "in-review", "in-progress", "closed"] {
-        lane("pr:\(state)", worktrees.filter { WorkspaceView.prLane(of: $0.entry) == state })
-      }
-    default:
-      lane("all", worktrees)
-    }
+    let others = (botRows?.count ?? 0) + (listsServers ? servers.count : 0)
+    showState(rows: visibleWorktrees.count + others, sections: plan.sections.count + others)
     snapshot.reconfigureItems(snapshot.itemIdentifiers)
     dataSource.apply(snapshot, animatingDifferences: view.window != nil) { [weak self] in self?.refreshHeaders() }
   }
 
-  /// Nothing found; paused bots the desktop hides may still match.
-  private func noMatches() -> UIContentUnavailableConfiguration {
-    var empty = UIContentUnavailableConfiguration.search()
-    guard bots.pausedMatches > 0 else { return empty }
-    empty.secondaryText = String(localized: "bots.search.pausedMatches", defaultValue: "\(bots.pausedMatches) paused matches")
-    var button = UIButton.Configuration.glass()
-    button.title = String(localized: "bots.search.showPausedAction", defaultValue: "Show paused")
-    empty.button = button
-    empty.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.bots.showPausedMatches() }
-    return empty
+  /// What stands in for the list when there is nothing on it (host-workspace-list-states.tsx).
+  private func showState(rows: Int, sections: Int) {
+    let wall = protocolWall
+    toolbarItems?.forEach { $0.isEnabled = wall == nil }
+    if let wall {
+      collection.isHidden = true
+      contentUnavailableConfiguration = wall
+      return
+    }
+    if let notice = HostServers.notice(session) {
+      collection.isHidden = false
+      contentUnavailableConfiguration = notice
+      return
+    }
+    let state = WorkspaceListState.select(
+      connection: session.connectionState, loaded: session.hasLiveWorktrees, rows: rows, sections: sections,
+      error: session.loadError)
+    collection.isHidden = state == .authFailed
+    func page(
+      _ icon: Lucide, _ title: String, _ message: String? = nil, button: String? = nil, action: (() -> Void)? = nil
+    ) -> UIContentUnavailableConfiguration {
+      var page = UIContentUnavailableConfiguration.empty()
+      page.image = icon.image(size: 32)
+      page.imageProperties.tintColor = Palette.textMuted
+      page.text = title
+      page.secondaryText = message
+      if let button, let action {
+        page.button = .gray()
+        page.button.title = button
+        page.buttonProperties.primaryAction = UIAction { _ in action() }
+      }
+      return page
+    }
+    let reconnect = { [session] in session.nudge(retryRelay: true) }
+    switch state {
+    case .authFailed:
+      var refused = page(
+        .keyRound, String(localized: "worktree.hostWorkspaceListStates.pairingRefused", defaultValue: "Pairing was refused"),
+        String(localized: "worktree.hostWorkspaceListStates.pairAgain", defaultValue: "Pair again from Orca on your computer."),
+        button: String(localized: "components.authFailedBannerActions.repair", defaultValue: "Re-pair")
+      ) { [weak self] in
+        self?.present(UINavigationController(rootViewController: PairingViewController()), animated: true)
+      }
+      // A refusal can be a passing one, so one more try comes before pairing again.
+      refused.secondaryButton = .plain()
+      refused.secondaryButton.title = String(localized: "common.retry", defaultValue: "Retry")
+      refused.secondaryButtonProperties.primaryAction = UIAction { _ in reconnect() }
+      contentUnavailableConfiguration = refused
+    case .loading:
+      var loading = UIContentUnavailableConfiguration.loading()
+      loading.text = String(localized: "worktree.hostWorkspaceListStates.loading", defaultValue: "Loading workspaces…")
+      contentUnavailableConfiguration = loading
+    case .unreachable:
+      contentUnavailableConfiguration = page(
+        .wifiOff, HostConnectionPresentation(session).label,
+        String(
+          localized: "worktree.hostWorkspaceListStates.checkHost",
+          defaultValue: "Check that your computer is awake and Orca is running"),
+        button: String(localized: "common.offline.reconnect", defaultValue: "Reconnect"), action: reconnect)
+    case .failed(let error):
+      contentUnavailableConfiguration = page(
+        .circleAlert, String(localized: "worktree.hostWorkspaceListStates.loadFailed", defaultValue: "Couldn’t load workspaces"),
+        error, button: String(localized: "common.retry", defaultValue: "Retry")
+      ) { [session] in Task { await session.refresh() } }
+    case .empty where !query.isEmpty:
+      var search = UIContentUnavailableConfiguration.search()
+      search.button = .plain()
+      if bots.pausedMatches > 0 {
+        // Paused bots the desktop hides may still match.
+        search.secondaryText = String(localized: "bots.search.pausedMatches", defaultValue: "\(bots.pausedMatches) paused matches")
+        search.button.title = String(localized: "bots.search.showPausedAction", defaultValue: "Show paused")
+        search.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.bots.showPausedMatches() }
+      } else {
+        search.button.title = String(localized: "common.noMatch.clearSearch", defaultValue: "Clear search")
+        search.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.search.searchBar.text = "" }
+      }
+      contentUnavailableConfiguration = search
+    case .empty where workspaceView.activeFilterCount > 0:
+      contentUnavailableConfiguration = page(
+        .folderTree,
+        String(localized: "worktree.hostWorkspaceListStates.noFilterMatches", defaultValue: "No workspaces match filters"),
+        button: String(localized: "worktree.hostWorkspaceListStates.clearFilters", defaultValue: "Clear filters")
+      ) { [weak self] in
+        guard let self else { return }
+        setWorkspaceView(workspaceView.cleared)
+      }
+    case .empty:
+      contentUnavailableConfiguration = page(
+        .folderTree, String(localized: "worktree.hostWorkspaceListStates.empty", defaultValue: "No workspaces"),
+        String(localized: "worktree.hostWorkspaceListStates.tapPlusToStart", defaultValue: "Tap + to start one"))
+    case nil:
+      if contentUnavailableConfiguration != nil { contentUnavailableConfiguration = nil }
+    }
   }
 
-  /// Headers count their rows when made; a section that stays while its rows change keeps its header, so
-  /// those on screen count again after each update.
+  /// A section that stays while its rows change keeps its header, so those on screen are set again after each update.
   private var configureHeader: ((WorkspaceSectionHeader, IndexPath) -> Void)?
 
   private func refreshHeaders() {
@@ -263,21 +353,6 @@ final class HostViewController: UIViewController {
         configureHeader?(header, indexPath)
       }
     }
-  }
-
-  /// Projects in the host's order, or by their latest workspace activity.
-  private func projectOrder(_ branches: [LineageBranch<Worktree>]) -> [String] {
-    var order: [String] = []
-    for branch in branches where !order.contains(branch.entry.repoId) { order.append(branch.entry.repoId) }
-    guard workspaceView.projectOrderBy == "recent" else {
-      let hostOrder = session.worktrees.map(\.repoId)
-      return order.sorted { (hostOrder.firstIndex(of: $0) ?? 0) < (hostOrder.firstIndex(of: $1) ?? 0) }
-    }
-    func newest(_ branch: LineageBranch<Worktree>) -> Double {
-      max(branch.entry.lastActivityAt ?? 0, branch.children.map(newest).max() ?? 0)
-    }
-    let latest = Dictionary(grouping: branches, by: \.entry.repoId).mapValues { $0.map(newest).max() ?? 0 }
-    return order.sorted { (latest[$0] ?? 0) > (latest[$1] ?? 0) }
   }
 
   // MARK: Layout
@@ -291,18 +366,24 @@ final class HostViewController: UIViewController {
         var configuration = configuration
         configuration.color = Palette.borderSubtle
         // Separators start at the row's text (worktree-list-row-layout textInset).
-        configuration.bottomSeparatorInsets.leading = WorkspaceRowView.textInset
+        configuration.bottomSeparatorInsets.leading = SimpleWorkspaceRowView.textInset
         if let self, case .worktree(let id) = self.dataSource.itemIdentifier(for: indexPath) {
-          configuration.bottomSeparatorInsets.leading += WorkspaceRowView.indent(depth: self.placements[id]?.depth ?? 0)
+          configuration.bottomSeparatorInsets.leading += SimpleWorkspaceRowView.indent(depth: self.placements[id]?.depth ?? 0)
         }
         configuration.bottomSeparatorInsets.trailing = 0
         let section = self?.dataSource.sectionIdentifier(for: indexPath.section)
         let rows = self?.collection.numberOfItems(inSection: indexPath.section) ?? 0
         // No line under a section's last row, as the official list.
         let last = indexPath.item == rows - 1
-        configuration.bottomSeparatorVisibility = section == .bots || last ? .hidden : .visible
+        configuration.bottomSeparatorVisibility = section == .bots || section == .servers || last ? .hidden : .visible
         configuration.topSeparatorVisibility = .hidden
         return configuration
+      }
+      list.trailingSwipeActionsConfigurationProvider = { indexPath in
+        guard let self, case .worktree(let id) = self.dataSource.itemIdentifier(for: indexPath),
+          let worktree = self.session.worktree(id: id), !worktree.isBotHome
+        else { return nil }
+        return WorkspaceMenu(session: self.session, worktree: worktree, presenter: self).swipeActions()
       }
       return NSCollectionLayoutSection.list(using: list, layoutEnvironment: environment)
     }
@@ -315,13 +396,37 @@ final class HostViewController: UIViewController {
       let projectName =
         self.workspaceView.groupBy == "repo" ? (self.session.repo(id: worktree.repoId)?.displayName ?? worktree.repo) : nil
       let placement = self.placements[id]
-      var configuration = WorkspaceRowConfiguration(
-        worktree: worktree, projectName: projectName, depth: placement?.depth ?? 0,
-        childCount: placement?.childCount ?? 0, childrenCollapsed: self.foldedWorktrees.contains(id))
+      var configuration = SimpleWorkspaceRowConfiguration(worktree: worktree, projectName: projectName)
+      configuration.depth = placement?.depth ?? 0
+      configuration.childCount = placement?.childCount ?? 0
+      configuration.childrenNeedingYou = placement?.childrenNeedingYou ?? 0
+      configuration.childrenCollapsed = placement?.childrenCollapsed ?? false
+      configuration.dimmed = self.session.connectionState != .connected
       if configuration.childCount > 0, self.query.isEmpty {
-        configuration.onToggleChildren = { [weak self] in self?.toggleChildren(of: id) }
+        configuration.onToggleChildren = { [weak self] in self?.toggleGroup(worktree.lineageGroupKey) }
       }
       cell.contentConfiguration = configuration
+      var background = UIBackgroundConfiguration.listCell()
+      // The workspace open on the desktop.
+      background.backgroundColor = worktree.isActive ? Palette.bgPanel : Palette.bgBase
+      cell.backgroundConfiguration = background
+    }
+    let moreCell = UICollectionView.CellRegistration<UICollectionViewListCell, Section> { [weak self] cell, _, section in
+      guard let self else { return }
+      let open = self.unfoldedSections.contains(section)
+      cell.contentConfiguration = MoreRowConfiguration(
+        title: open
+          ? String(localized: "homeWorkspaces.simple.showFewer", defaultValue: "Show fewer")
+          : String.localizedStringWithFormat(
+            String(localized: "homeWorkspaces.simple.more", defaultValue: "%1$lld more"), self.foldedCounts[section] ?? 0),
+        open: open)
+      var background = UIBackgroundConfiguration.listCell()
+      background.backgroundColor = Palette.bgBase
+      cell.backgroundConfiguration = background
+    }
+    let serverCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [weak self] cell, _, id in
+      guard let self, let server = self.session.servers.first(where: { $0.id == id }) else { return }
+      cell.contentConfiguration = HostServers.row(server, on: self.session)
       var background = UIBackgroundConfiguration.listCell()
       background.backgroundColor = Palette.bgBase
       cell.backgroundConfiguration = background
@@ -331,15 +436,28 @@ final class HostViewController: UIViewController {
       switch section {
       case .bots:
         header.configureBots(self.bots.summary, add: self.bots.addMenu()) { [weak self] in self?.bots.toggleSection() }
+      case .servers:
+        header.configure(title: String(localized: "orcaios.host.servers", defaultValue: "Servers"), collapsed: self.serversFolded) {
+          [weak self] in
+          self?.serversFolded.toggle()
+          self?.applySnapshot()
+        }
       case .project(let repoId):
         let name = self.session.repo(id: repoId)?.displayName ?? self.session.worktrees.first { $0.repoId == repoId }?.repo ?? repoId
-        header.configureProject(name: name, count: self.sectionCounts[section] ?? 0, collapsed: self.collapsed.contains(repoId)) {
-          [weak self] in self?.toggle(repoId)
-        }
+        header.configure(
+          title: name, collapsed: self.workspaceView.collapsedGroups.contains(Self.foldKey(section)),
+          depth: self.planned[section]?.depth ?? 0
+        ) { [weak self] in self?.toggle(section) }
       case .lane(let key):
-        header.configureLane(title: self.laneTitle(key), count: self.sectionCounts[section] ?? 0, pinned: key == "pinned", collapsed: self.collapsed.contains(key)) {
-          [weak self] in self?.toggleLane(key)
+        if let planned = self.planned[section], let group = planned.group {
+          header.configure(title: group.name, count: group.count, collapsed: planned.collapsed, depth: planned.depth) {
+            [weak self] in self?.toggle(section)
+          }
+          return
         }
+        header.configure(
+          title: WorkspaceSectionHeader.laneTitle(key, statuses: self.workspaceView.statuses), collapsed: self.workspaceView.collapsedGroups.contains(Self.foldKey(section))
+        ) { [weak self] in self?.toggle(section) }
       }
     }
     self.configureHeader = configureHeader
@@ -356,6 +474,8 @@ final class HostViewController: UIViewController {
       switch item {
       case .bots(let row): collection.dequeueConfiguredReusableCell(using: botCell, for: indexPath, item: row)
       case .worktree(let id): collection.dequeueConfiguredReusableCell(using: worktreeCell, for: indexPath, item: id)
+      case .more(let section): collection.dequeueConfiguredReusableCell(using: moreCell, for: indexPath, item: section)
+      case .server(let id): collection.dequeueConfiguredReusableCell(using: serverCell, for: indexPath, item: id)
       }
     }
     dataSource.supplementaryViewProvider = { collection, _, indexPath in
@@ -376,43 +496,28 @@ final class HostViewController: UIViewController {
       }, animated: true)
   }
 
-  private func laneTitle(_ key: String) -> String {
-    switch key {
-    case "pinned": return String(localized: "worktree.workspaceListSections.pinned", defaultValue: "Pinned")
-    case "all": return String(localized: "worktree.workspaceListSections.all", defaultValue: "All")
-    case "pr:done": return String(localized: "worktree.workspaceListSections.done", defaultValue: "Done")
-    case "pr:in-review": return String(localized: "worktree.workspaceListSections.inReview", defaultValue: "In review")
-    case "pr:in-progress": return String(localized: "worktree.workspaceListSections.inProgress", defaultValue: "In progress")
-    case "pr:closed": return String(localized: "worktree.workspaceListSections.closed", defaultValue: "Closed")
-    default:
-      // Status names are the host's own, as on the desktop.
-      let id = String(key.dropFirst("status:".count))
-      return workspaceView.statuses.first { $0.id == id }?.label ?? id
+  private func toggle(_ section: Section) { toggleGroup(Self.foldKey(section)) }
+
+  private static func foldKey(_ section: Section) -> String {
+    switch section {
+    case .bots: "bots"
+    case .servers: "servers"
+    case .project(let id): "repo:\(id)"
+    case .lane(let key): WorkspacePlan.foldKey(key)
     }
   }
 
-  private func toggleLane(_ key: String) {
+  /// Folds are the desktop's own, so they show the same there and survive a relaunch.
+  private func toggleGroup(_ key: String) {
     UISelectionFeedbackGenerator().selectionChanged()
-    if collapsed.contains(key) { collapsed.remove(key) } else { collapsed.insert(key) }
-    applySnapshot()
-    var snapshot = dataSource.snapshot()
-    snapshot.reloadSections([.lane(key)])
-    dataSource.apply(snapshot, animatingDifferences: true)
-  }
-
-  private func toggleChildren(of id: String) {
-    UISelectionFeedbackGenerator().selectionChanged()
-    if foldedWorktrees.contains(id) { foldedWorktrees.remove(id) } else { foldedWorktrees.insert(id) }
-    applySnapshot()
-  }
-
-  private func toggle(_ repoId: String) {
-    UISelectionFeedbackGenerator().selectionChanged()
-    if collapsed.contains(repoId) { collapsed.remove(repoId) } else { collapsed.insert(repoId) }
-    applySnapshot()
-    var snapshot = dataSource.snapshot()
-    snapshot.reloadSections([.project(repoId)])
-    dataSource.apply(snapshot, animatingDifferences: true)
+    let collapsed = !workspaceView.collapsedGroups.contains(key)
+    Task { [session] in
+      do {
+        try await session.setCollapsed(collapsed, group: key)
+      } catch {
+        Toast.shared.show(WorkspaceMenu.refused, kind: .error)
+      }
+    }
   }
 
   // MARK: Menus
@@ -458,7 +563,7 @@ final class HostViewController: UIViewController {
     }
     // Unlike the pages above, these work on the saved host, so they stay offered while disconnected.
     let host = [
-      item(String(localized: "hostScreen.hostListActionSheetActions.editHost", defaultValue: "Edit host"), .edit3, needsConnection: false) {
+      item(String(localized: "hostScreen.hostListActionSheetActions.editComputer", defaultValue: "Edit computer"), .edit3, needsConnection: false) {
         $0.push(EditHostViewController(session: $0.session))
       },
       item(
@@ -466,19 +571,53 @@ final class HostViewController: UIViewController {
         needsConnection: false
       ) { $0.push(NetworkDiagnosticsViewController(session: $0.session)) },
     ]
-    var groups = [UIMenu(options: .displayInline, children: navigation), UIMenu(options: .displayInline, children: host)]
+    var groups = [UIMenu(options: .displayInline, children: navigation)]
+    // A server has no saved pairing to edit or hang up on; its desktop has.
+    guard session.server == nil else { return UIMenu(children: groups) }
+    groups.append(UIMenu(options: .displayInline, children: host))
     // The official header offers Reconnect beside the status line during an outage; the bar's subtitle can't hold a button.
+    var link: [UIMenuElement] = []
     if !connected, session.connectionState != .authFailed {
-      groups.append(
-        UIMenu(
-          options: .displayInline,
-          children: [
-            item(String(localized: "hostScreen.hostScreenHeader.reconnect", defaultValue: "Reconnect"), .refreshCw, needsConnection: false) {
-              $0.session.nudge(retryRelay: true)
-            }
-          ]))
+      link.append(item(HostActions.connectTitle(session), .refreshCw, needsConnection: false) { HostActions.connect($0.session) })
     }
+    if HostActions.isLive(session) {
+      link.append(
+        item(
+          String(localized: "hostScreen.hostListActionSheetActions.disconnect", defaultValue: "Disconnect"), .powerOff,
+          needsConnection: false
+        ) { $0.session.disconnect() })
+    }
+    if !link.isEmpty { groups.append(UIMenu(options: .displayInline, children: link)) }
     return UIMenu(children: groups)
+  }
+
+  /// This app and the desktop no longer understand each other (ProtocolBlockScreen.tsx): what to update, in place of the list.
+  private var protocolWall: UIContentUnavailableConfiguration? {
+    switch session.compatibility {
+    case .compatible:
+      return nil
+    case .desktopTooOld:
+      return HostUpdateNotice.screen(
+        session,
+        feature: String(
+          localized: "components.protocolBlockScreen.desktopUpdateFeature",
+          defaultValue: "This phone needs a newer Orca there. On the computer, open Orca and check for updates."),
+        from: self, recheck: { [session] in Task { await session.readStatus() } })
+    case .appTooOld:
+      var config = UIContentUnavailableConfiguration.empty()
+      config.image = Lucide.circleArrowUp.image(size: 34, strokeWidth: 1.6)
+      config.text = String(localized: "components.protocolBlockScreen.updateMobileTitle", defaultValue: "Update Orca Mobile")
+      config.secondaryText = String(
+        localized: "components.protocolBlockScreen.mobileTooOldGitHubReleases",
+        defaultValue: "This host needs a newer Orca Mobile app. Update Orca Mobile from GitHub Releases, then try this host again.")
+      var open = UIButton.Configuration.glass()
+      open.title = String(localized: "components.protocolBlockScreen.openGitHubReleases", defaultValue: "Open GitHub Releases")
+      config.button = open
+      config.buttonProperties.primaryAction = UIAction { _ in
+        UIApplication.shared.open(AppUpdateChecker.shared.available?.url ?? AppUpdateChecker.releasesPage)
+      }
+      return config
+    }
   }
 
   private func push(_ controller: UIViewController) {
@@ -502,6 +641,7 @@ final class HostViewController: UIViewController {
   }
 
   private func open(_ worktree: Worktree) {
+    session.markArrived(worktree)
     navigationController?.pushViewController(SessionViewController(session: session, worktreeId: worktree.id), animated: true)
   }
 }
@@ -519,6 +659,11 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
     case .worktree(let id):
       if let worktree = session.worktree(id: id) { open(worktree) }
     case .bots(let row): bots.tap(row)
+    case .more(let section):
+      if unfoldedSections.remove(section) == nil { unfoldedSections.insert(section) }
+      applySnapshot()
+    case .server(let id):
+      if let server = session.session(forServer: id) { push(HostViewController(session: server)) }
     default:
       break
     }
@@ -526,7 +671,7 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
 
   func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
     switch dataSource.itemIdentifier(for: indexPath) {
-    case .worktree: return true
+    case .worktree, .more, .server: return true
     case .bots(let row): return bots.takesTap(row)
     default: return false
     }
@@ -539,6 +684,7 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
     let id: String
     switch item {
     case .worktree(let worktree): id = worktree
+    case .more, .server: return nil
     case .bots(let row):
       if let menu = bots.menu(row) {
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in menu }
@@ -546,120 +692,14 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
       guard let worker = bots.worktreeId(row) else { return nil }
       id = worker
     }
-    guard let worktree = session.worktree(id: id) else { return nil }
-    let api = session.api
+    guard let worktree = session.worktree(id: id), !worktree.isBotHome else { return nil }
     return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-      let pin = UIAction(
-        title: worktree.isPinned
-          ? String(localized: "hostScreen.hostScreenOverlays.unpin", defaultValue: "Unpin")
-          : String(localized: "hostScreen.hostScreenOverlays.pin", defaultValue: "Pin"),
-        image: (worktree.isPinned ? Lucide.pinOff : Lucide.pin).image(size: 18)
-      ) { _ in Task { try? await api.setPinned(!worktree.isPinned, worktree: worktree.selector) } }
-      let branch = worktree.branch.replacingOccurrences(of: "refs/heads/", with: "")
-      let copyBranch = UIAction(
-        title: String(localized: "common.copy", defaultValue: "Copy"), subtitle: branch, image: Lucide.copy.image(size: 18)
-      ) { _ in UIPasteboard.general.string = branch }
-      let delete = UIAction(
-        title: String(localized: "common.delete", defaultValue: "Delete"), image: Lucide.trash2.image(size: 18),
-        attributes: .destructive
-      ) { [weak self] _ in self?.confirmDelete(worktree) }
-      return UIMenu(title: worktree.displayName, children: [
-        UIMenu(options: .displayInline, children: self?.openActions(worktree) ?? []),
-        UIMenu(options: .displayInline, children: [pin, copyBranch]), UIMenu(options: .displayInline, children: [delete]),
-      ])
+      guard let self else { return nil }
+      return WorkspaceMenu(session: session, worktree: worktree, presenter: self).menu()
     }
   }
+}
 
-  /// The pages about a workspace, and handing one of its past sessions to another agent.
-  private func openActions(_ worktree: Worktree) -> [UIMenuElement] {
-    let session = session
-    let push = { [weak self] (controller: UIViewController) -> Void in
-      self?.navigationController?.pushViewController(controller, animated: true)
-    }
-    var actions: [UIMenuElement] = [
-      UIAction(
-        title: String(localized: "agentHistory.worktreeNavigationActions.sourceControl", defaultValue: "Source control"),
-        image: Lucide.gitBranch.image(size: 18)
-      ) { _ in push(SourceControlViewController(session: session, worktreeId: worktree.id)) }
-    ]
-    if session.status?.supports(HostAPI.agentHistoryCapability) == true {
-      actions.append(
-        UIAction(
-          title: String(localized: "agentHistory.worktreeNavigationActions.agentSessionHistory", defaultValue: "Agent history"),
-          image: Lucide.history.image(size: 18)
-        ) { _ in push(AgentHistoryViewController(session: session, worktreeId: worktree.id)) })
-    }
-    // One Hand off: to an agent, picked from the history, or to a bot, which takes the whole workspace.
-    var choices: [UIAction] = []
-    if AgentHistoryActions.canHandOff(session.status) {
-      choices.append(
-        UIAction(
-          title: String(localized: "hostScreen.hostScreenOverlays.handOffToAgent", defaultValue: "To an agent"),
-          image: Lucide.squareTerminal.image(size: 18)
-        ) { _ in push(AgentHistoryViewController(session: session, worktreeId: worktree.id, mode: .pickHandoff)) })
-    }
-    if session.bots.enabled, !worktree.isFolderWorkspace, worktree.hostId?.hasPrefix("runtime:") != true {
-      choices.append(
-        UIAction(
-          title: String(localized: "hostScreen.hostScreenOverlays.handOffToBot", defaultValue: "To a bot"),
-          image: Lucide.bot.image(size: 18)
-        ) { [weak self] _ in
-          self?.present(
-            HandToBotViewController.sheet(session: session, worktree: worktree) { bot, sessionId in
-              push(SessionViewController(session: session, worktreeId: bot.homeWorktreeId, sessionId: sessionId))
-            }, animated: true)
-        })
-    }
-    let title = String(localized: "hostScreen.hostScreenOverlays.handOff", defaultValue: "Hand off")
-    if choices.count > 1 {
-      actions.append(UIMenu(title: title, image: Lucide.bot.image(size: 18), children: choices))
-    } else if let only = choices.first {
-      only.title = title
-      actions.append(only)
-    }
-    return actions
-  }
-
-  /// The official delete sheet's words: a folder leaves Orca and stays on disk; a worktree goes with its branch.
-  private func confirmDelete(_ worktree: Worktree) {
-    let name = worktree.displayName.isEmpty ? worktree.repo : worktree.displayName
-    let folder = worktree.id.hasPrefix("folder:")
-    let alert = UIAlertController(
-      title: folder ? String(localized: "hostScreen.deleteConfirm.removeTitle", defaultValue: "Remove Workspace") : nil,
-      message: folder
-        ? String(
-          format: String(
-            localized: "hostScreen.deleteConfirm.removeFolderMessage",
-            defaultValue: "Remove \"%1$@\" from Orca? The folder on disk is kept."), name)
-        : String(
-          format: String(localized: "hostScreen.hostScreenOverlays.deleteConfirmMessage", defaultValue: "Delete \"%1$@\" (%2$@)?"),
-          name, worktree.branch.replacingOccurrences(of: "refs/heads/", with: "")),
-      preferredStyle: .alert)
-    alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
-    alert.addAction(
-      UIAlertAction(title: String(localized: "common.delete", defaultValue: "Delete"), style: .destructive) { [weak self] _ in
-        self?.delete(worktree, name: name)
-      })
-    present(alert, animated: true)
-  }
-
-  private func delete(_ worktree: Worktree, name: String) {
-    let session = session
-    Task { [weak self] in
-      do {
-        try await session.api.removeWorkspace(id: worktree.id)
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-      } catch {
-        UINotificationFeedbackGenerator().notificationOccurred(.error)
-        let alert = UIAlertController(
-          title: String(
-            format: String(localized: "hostScreen.hostScreenOverlays.deleteFailed", defaultValue: "Failed to delete \"%1$@\""),
-            name),
-          message: (error as? RPCError)?.message ?? error.localizedDescription, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: String(localized: "common.ok", defaultValue: "OK"), style: .default))
-        self?.present(alert, animated: true)
-      }
-      await session.refresh()
-    }
-  }
+extension HostViewController: LaunchPlaceProviding {
+  var launchPlace: URL? { openLink(session) }
 }

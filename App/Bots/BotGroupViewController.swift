@@ -157,6 +157,8 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
     ])
     view.keyboardLayoutGuide.usesBottomSafeArea = true
     composer.onSend = { [weak self] text, attachments, _ in self?.send(text, attachments: attachments) }
+    composer.dictationPlace = { [weak self] in (self?.session, nil) }
+    composer.onDictationSetup = { [weak self] host in self?.present(VoiceSettingsViewController.sheet(for: host), animated: true) }
     composer.onStop = { [weak self] in self?.stop() }
     composer.modelChip.configuration?.image = nil
     composer.onError = { [weak self] error in
@@ -287,6 +289,7 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
 
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
+    composer.endDictation()
     readers.stop()
     for read in turnReads.values { read.cancel() }
     turnReads = [:]
@@ -327,7 +330,7 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
     if composer.isWorking != (working > 0) { composer.setWorking(working > 0) }
     prompts.show(group.members.compactMap { member in
       guard let prompt = readers.prompt(member.seat), let seat = member.seat else { return nil }
-      return .init(seat: seat, name: session.bot(id: member.botId)?.name ?? "", title: ChatViewController.promptTitle(prompt.item) ?? "")
+      return .init(seat: seat, name: session.bot(id: member.botId)?.name ?? "", title: prompt.item.receipt?.title ?? "")
     })
     updateReplies()
     updateAttachmentAvailability()
@@ -568,10 +571,11 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
 
   private func present(prompt item: TranscriptItem, in model: ChatSessionModel) {
     guard let sheet = PromptSheetController.sheet(item: item, onAnswer: { response in
-      switch response {
+      let refusal = switch response {
       case .option(let id): await model.respond(to: item, optionId: id)
       case .answers(let answers): await model.answer(item, with: answers)
       }
+      return refusal.map(ChatViewController.words)
     }) else { return }
     present(sheet, animated: true)
   }
@@ -645,8 +649,14 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
       let model = group.members.first(where: { $0.botId == id })?.seat.flatMap({ readers.models[$0] })
     else { return nil }
     // Orca's side questions fork a chat, which a room has no place for.
-    let commands = model.commands.filter {
-      !ChatCommand.sideChatCommands.contains($0.name) && ($0.name != "compact" || runsCompact)
+    var commands = model.commands.filter { !ChatCommand.sideChatCommands.contains($0.name) && $0.name != "compact" }
+    if runsCompact {
+      commands.insert(
+        ChatCommand(
+          name: "compact",
+          description: String(
+            localized: "components.native-chat.slashCommandDescriptions.compactContext", defaultValue: "Compact conversation context"),
+          argumentHint: nil), at: 0)
     }
     let rows = ChatCommand.matching(query, in: commands).prefix(30).map {
       ChatSuggestionPanel.Row(
@@ -945,7 +955,7 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
       }
     case .owner(_, let sent, _):
       pictures = measuring ? sent.map { _ in .image(UIImage()) } : sent.compactMap(\.path).map { [images] path in
-        images.cached(path).map { .image($0) } ?? .load { await images.image(path) }
+        images.cached(path).map { .image($0) } ?? .load { again in await images.image(path, again: again) }
       }
       actions.openImage = { [weak self] index in
         self?.present(ImageViewerController(sources: pictures, index: index), animated: true)
@@ -1055,7 +1065,7 @@ extension BotGroupViewController: PHPickerViewControllerDelegate, UIImagePickerC
     picker.dismiss(animated: true)
     guard !results.isEmpty else { return }
     let providers = results.map(\.itemProvider)
-    composer.adding(expectedCount: providers.count) { await AttachmentIntake.load(providers) }
+    composer.adding(expectedCount: providers.count) { await AttachmentIntake.load(providers).attachments }
   }
 
   func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
@@ -1073,7 +1083,11 @@ extension BotGroupViewController: PHPickerViewControllerDelegate, UIImagePickerC
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
     guard !urls.isEmpty else { return }
     composer.adding(expectedCount: urls.count) {
-      await Task.detached { urls.compactMap { AttachmentIntake.attachment(fromFile: $0) } }.value
+      await Task.detached { AttachmentIntake.read(files: urls).attachments }.value
     }
   }
+}
+
+extension BotGroupViewController: LaunchPlaceProviding {
+  var launchPlace: URL? { openLink(session, ["group": group.id]) }
 }

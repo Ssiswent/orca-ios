@@ -47,7 +47,7 @@ struct BotItemCommentConfiguration: UIContentConfiguration {
   func updated(for state: UIConfigurationState) -> BotItemCommentConfiguration { self }
 }
 
-private final class BotItemCommentView: UIView, UIContentView {
+private final class BotItemCommentView: RowContentView, UIContentView {
   private let card = UIView()
   private let column = UIStackView()
   private let head = UIStackView()
@@ -229,7 +229,7 @@ struct BotItemEventConfiguration: UIContentConfiguration {
   func updated(for state: UIConfigurationState) -> BotItemEventConfiguration { self }
 }
 
-private final class BotItemEventView: UIView, UIContentView {
+private final class BotItemEventView: RowContentView, UIContentView {
   private let icon = UIImageView()
   private let words = TextLabel(size: 14, lines: 0)
   private let chevron = LucideView(.chevronRight, size: 12, color: Palette.textMuted)

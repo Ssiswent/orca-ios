@@ -31,6 +31,13 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     public var outputTruncated: Bool
     public var exitCode: Int?
     public var durationMs: Double?
+    /// What the whole output weighs on the host, when only its start is here.
+    public var outputBytes: Int?
+    /// How a call that never finished ended: `interrupted` when a stop cut it short.
+    public var endedAs: String?
+    public var mcpServer: String?
+    public var mcpTool: String?
+    public var searchResults: [SearchResult] = []
     /// Images the call returned to the agent (stored on the host).
     public var outputImagePaths: [String] = []
 
@@ -53,7 +60,30 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
       outputTruncated = json["output"]?["truncated"]?.boolValue ?? false
       exitCode = json["exitCode"]?.intValue
       durationMs = json["durationMs"]?.doubleValue
+      outputBytes = json["output"]?["byteLength"]?.intValue
+      endedAs = json["endedAs"]?.stringValue
+      mcpServer = json["mcpIdentity"]?["server"]?.stringValue
+      mcpTool = json["mcpIdentity"]?["tool"]?.stringValue
+      searchResults = SearchResult.list(json["webSearchResults"])
       outputImagePaths = (json["outputImagePaths"]?.arrayValue ?? []).compactMap(\.stringValue)
+    }
+
+    /// A page a web search found.
+    public struct SearchResult: Sendable, Equatable {
+      public var title: String
+      public var url: URL
+
+      static func list(_ json: JSONValue?) -> [SearchResult] {
+        var seen = Set<URL>()
+        return Array(
+          (json?.arrayValue ?? []).prefix(100).lazy.compactMap { entry -> SearchResult? in
+            guard let text = entry["url"]?.stringValue?.trimmingCharacters(in: .whitespaces), text.count <= 2048, let url = URL(string: text),
+              ["http", "https"].contains(url.scheme?.lowercased()), url.host?.isEmpty == false, url.user == nil, seen.insert(url).inserted
+            else { return nil }
+            let title = entry["title"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return SearchResult(title: title.isEmpty ? text : String(title.prefix(200)), url: url)
+          }.prefix(5))
+      }
     }
 
     public enum ActivityKind: String, Sendable, Equatable, Hashable {
@@ -111,6 +141,7 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     case image(path: String?, url: String?)
     case subagent(ChatSubagent)
     case subagentGroup([ChatSubagent])
+    case backgroundTask(ChatBackgroundRun)
     case other(type: String)
 
     init(_ json: JSONValue) {
@@ -130,6 +161,8 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
         self = ChatSubagent(json).map(Block.subagent) ?? .other(type: type)
       case "subagent-group":
         self = .subagentGroup((json["agents"]?.arrayValue ?? []).compactMap(ChatSubagent.init))
+      case "background-task":
+        self = ChatBackgroundRun(json).map(Block.backgroundTask) ?? .other(type: type)
       default:
         self = .other(type: type)
       }
@@ -168,6 +201,65 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     /// Work the agent did with an image, not words it said: Codex viewing one, or making one
     /// (native-chat-generated-image.ts). Its image blocks are the pictures.
     public var isImageOperation = false
+    /// Someone other than the person looking, who typed it on a paired computer.
+    public var typist: Typist? = nil
+    /// Where a connector brought it from, such as a Slack channel.
+    public var asker: Asker? = nil
+    public var sentAsGoal = false
+
+    /// agent-journal-typed-by.ts
+    public struct Typist: Sendable, Equatable {
+      public var name: String
+      public var computer: String?
+      public var phone: String?
+
+      init?(_ json: JSONValue?) {
+        func text(_ key: String) -> String? {
+          json?[key]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
+        }
+        // The host compared the account with its own; what it can't tell is never someone else.
+        guard json?["by"]?.stringValue == "device", json?["own"]?.boolValue == false, text("accountId") != nil,
+          let name = text("account")
+        else { return nil }
+        self.name = name
+        computer = text("computer")
+        phone = text("phone")
+      }
+    }
+
+    /// connector-message-asker.ts
+    public struct Asker: Sendable, Equatable {
+      public var name: String
+      public var source: String
+      public var place: String
+      /// A pull request or an issue, which its source names on its own.
+      public var isItem: Bool
+      public var url: URL?
+      /// What people without access wrote in the thread before it.
+      public var earlier: [(name: String?, text: String)]
+
+      public static func == (a: Asker, b: Asker) -> Bool {
+        a.name == b.name && a.source == b.source && a.place == b.place && a.url == b.url && a.earlier.count == b.earlier.count
+      }
+
+      private static let linkHosts = ["slack": "app.slack.com", "github": "github.com", "linear": "linear.app"]
+
+      init?(_ json: JSONValue?) {
+        guard let source = json?["source"]?.stringValue, let name = json?["name"]?.stringValue else { return nil }
+        self.source = source
+        self.name = name
+        let kind = json?["place"]?["kind"]?.stringValue ?? ""
+        isItem = kind == "issue" || kind == "pull_request"
+        place = json?["place"]?["name"]?.stringValue ?? json?["place"]?["id"]?.stringValue ?? ""
+        // Only the source's own site is ever opened from it.
+        url = json?["url"]?.stringValue.flatMap(URL.init).flatMap {
+          $0.scheme == "https" && $0.user == nil && $0.port == nil && $0.host == Self.linkHosts[source] ? $0 : nil
+        }
+        earlier = (json?["noAccess"]?.arrayValue ?? []).compactMap { line in
+          line["text"]?.stringValue.map { (line["name"]?.stringValue, $0) }
+        }
+      }
+    }
 
     public var subagents: [ChatSubagent] {
       blocks.flatMap { block -> [ChatSubagent] in
@@ -177,6 +269,10 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
         default: []
         }
       }
+    }
+
+    public var backgroundRuns: [ChatBackgroundRun] {
+      blocks.compactMap { if case .backgroundTask(let run) = $0 { run } else { nil } }
     }
 
     public var isSubagentNotice: Bool {
@@ -198,10 +294,11 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
       }.joined(separator: "\n\n")
     }
 
+    /// Where its pictures are: a path on the computer, or a `data:` or https address.
     public var imagePaths: [String] {
       blocks.compactMap { block in
-        if case .image(let path, _) = block {
-          return path
+        if case .image(let path, let url) = block {
+          return path ?? url.flatMap { $0.hasPrefix("data:image/") || $0.hasPrefix("https://") ? $0 : nil }
         }
         return nil
       }
@@ -214,6 +311,17 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     public var description: String?
     /// `allow_once`, `allow_always`, `reject_once`, `reject_always`, when the host classifies the option.
     public var intent: String?
+    /// What picking it looks like, as plain text to read in a fixed-width face.
+    public var preview: String?
+    /// An `allow_always` that ends with this chat, never a standing rule.
+    public var isForSession = false
+
+    public init(id: String, label: String, description: String? = nil, intent: String? = nil) {
+      self.id = id
+      self.label = label
+      self.description = description
+      self.intent = intent
+    }
 
     init(id: String, label: String, description: String?) {
       self.id = id
@@ -226,6 +334,8 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
         return nil
       }
       self.id = id
+      preview = json["preview"]?.stringValue.flatMap(\.nonEmpty)
+      isForSession = json["sessionOnly"]?.boolValue ?? false
       label = json["label"]?.stringValue ?? id
       description = json["description"]?.stringValue
       intent = json["intent"]?.stringValue
@@ -264,6 +374,9 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
       public var placeholder: String?
       public var multiline: Bool
       public var allowEmpty: Bool
+      public var initialValue: String? = nil
+      /// The provider reads the words as a number or another type, so no file can go with them.
+      public var isTyped = false
     }
   }
 
@@ -272,8 +385,11 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     public var questionId: String
     public var optionIds: [String]
     public var other: String?
+    /// Host paths of files attached to the words.
+    public var attachments: [String] = []
 
-    public init(questionId: String, optionIds: [String], other: String? = nil) {
+    public init(questionId: String, optionIds: [String], other: String? = nil, attachments: [String] = []) {
+      self.attachments = attachments
       self.questionId = questionId
       self.optionIds = optionIds
       self.other = other
@@ -282,6 +398,7 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     var json: JSONValue {
       var object: [String: JSONValue] = ["questionId": .string(questionId), "optionIds": .array(optionIds.map { .string($0) })]
       if let other { object["other"] = .string(other) }
+      if !attachments.isEmpty { object["attachments"] = .array(attachments.map(JSONValue.string)) }
       return .object(object)
     }
   }
@@ -299,7 +416,36 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     /// What was answered, per question, once resolved.
     public var answers: [Answer] = []
 
+    // An approval's own fields (agent-session-journal-types.ts).
+    public var toolName: String?
+    public var displayName: String?
+    public var explanation: String?
+    /// Why the agent is asking.
+    public var reason: String?
+    /// The path outside its reach that it wants.
+    public var blockedPath: String?
+    public var subject: ApprovalSubject = .none
+    /// Declining can carry the person's words to the agent.
+    public var takesDeclineWords = false
+
     public var isPending: Bool { resolutionState == "pending" }
+
+    /// A request that isn't in this chat's own journal.
+    public static func asked(
+      _ title: String, detail: String? = nil, explanation: String? = nil, reason: String? = nil, options: [PromptOption]
+    ) -> Prompt {
+      Prompt(title: title, detail: detail, options: options, resolutionState: "pending", explanation: explanation, reason: reason)
+    }
+  }
+
+  /// What an approval is about, beyond a tool call (agent-session-journal-approval-subject.ts).
+  public enum ApprovalSubject: Sendable, Equatable {
+    case none
+    case plan(text: String, filePath: String?)
+    /// A page to open outside the app, such as a sign-in.
+    case url(String)
+    /// Something only a newer client can show; it can't be answered here.
+    case newer
   }
 
   public struct Turn: Sendable, Equatable {
@@ -309,9 +455,9 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     public var startedAt: Double?
     public var durationMs: Double?
     public var completedAt: Double? = nil
-    /// `success`, `failure`, `cancellation`, `interruption`, `superseded`, when the host recorded one.
+    /// The provider's own verdict: `success`, `failure`, `cancellation`, `superseded`.
     public var outcome: String? = nil
-    /// The user row that opened it.
+    /// The message that opened it.
     public var userItemId: String? = nil
     public var steered = false
 
@@ -324,6 +470,36 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
       if let startedAt, let completedAt { return (completedAt - startedAt) / 1000 }
       return 0
     }
+
+    public enum Verdict: String, Sendable {
+      case success, failure, cancellation, superseded, interruption, unconfirmed
+    }
+
+    /// How it ended, from the provider or else from the host's own record; nil while it runs, or unknown.
+    public var verdict: Verdict? {
+      if let known = outcome.flatMap(Verdict.init) { return known }
+      return switch state {
+      case "interrupted": .interruption
+      case "unverifiable": .unconfirmed
+      default: nil
+      }
+    }
+  }
+
+  /// A file change the host recorded itself. `path` is a count ("3 files") when `paths` lists them.
+  public struct Diff: Sendable, Equatable {
+    public var path: String
+    public var paths: [String]?
+    public var patch: String
+    public var truncated: Bool
+
+    /// The same change as a step of the agent's work.
+    public var call: ToolCall {
+      var call = ToolCall(name: "Diff", input: .object(["path": .string(path)]), output: patch)
+      call.outputTruncated = truncated
+      if let paths { call.input = .object(["path": .string(path), "paths": .array(paths.map(JSONValue.string))]) }
+      return call
+    }
   }
 
   /// A usage limit that stopped a turn, and when it ends if the provider said.
@@ -334,7 +510,7 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
   public enum Body: Sendable, Equatable {
     case message(Message)
     case toolCall(ToolCall)
-    case diff(path: String, patch: String, truncated: Bool)
+    case diff(Diff)
     case approval(Prompt)
     case question(Prompt)
     case status(text: String, tone: String?)
@@ -358,12 +534,29 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
   public var body: Body
   /// On a goal transition row: the goal it set, or `.cleared` (agent-session-journal-types.ts threadGoal).
   public var goalChange: GoalChange?
+  /// What a status row says beyond its text.
+  public var notice: ChatNotice?
+  /// A row or card of Orca's own about a bot, an automation or a connector.
+  public var card: ChatCard?
+  /// The orchestration messages a mail row brought.
+  public var mailIds: [String]
+  /// A message between agents, or one of them starting another.
+  public var mail: AgentMail?
+  /// An answered question or approval: who answered what.
+  public var receipt: PromptReceipt?
+  /// How a thought ended; nil when the host kept no record, or for any other row.
+  public var reasoning: Reasoning?
+  public struct Reasoning: Sendable, Equatable {
+    public var isCompleted: Bool
+    /// Epoch ms.
+    public var completedAt: Double?
+  }
+  /// The turn this row belongs to; nil on the message that opens one.
+  public var turnItemId: String?
   /// On a status row that marks a change of agent or model.
   public var harnessSwitch: HarnessSwitch?
   /// On the status row a usage limit left behind.
   public var usageLimit: UsageLimitStop?
-  /// The turn this row belongs to, by that turn row's id, when the host scopes rows.
-  public var turnItemId: String?
   /// The row starts a fresh context (a /clear): whatever goal was before it no longer holds.
   public var clearsContext: Bool
 
@@ -384,8 +577,16 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     agentId = json["agentId"]?.stringValue
     parentAgentId = json["parentAgentId"]?.stringValue
     producerKind = json["producerKind"]?.stringValue
-    if json["turnScope"]?["kind"]?.stringValue == "turn" { turnItemId = json["turnScope"]?["turnItemId"]?.stringValue }
     let rawBody = json["body"]
+    notice = ChatNotice(itemId: id, body)
+    card = ChatCard(itemId: id, body)
+    mailIds = ChatCard.mailIds(body["from"])
+    mail = AgentMail(body)
+    receipt = PromptReceipt(body)
+    if body["role"]?.stringValue == "reasoning", let state = body["state"]?.stringValue {
+      reasoning = Reasoning(isCompleted: state == "completed", completedAt: state == "completed" ? body["completedAt"]?.doubleValue : nil)
+    }
+    turnItemId = json["turnScope"]?["kind"]?.stringValue == "turn" ? json["turnScope"]?["turnItemId"]?.stringValue : nil
     if rawBody?["kind"]?.stringValue == "status", rawBody?["failure"]?["kind"]?.stringValue == "usageLimitReached" {
       usageLimit = UsageLimitStop(resetsAt: rawBody?["failure"]?["usageLimit"]?["resetsAt"]?.doubleValue)
     }
@@ -432,13 +633,14 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
         isImageOperation: (json["blocks"]?.arrayValue ?? []).contains { block in
           block["type"]?.stringValue == "text"
             && ["image-operation", "generated-image"].contains(block["presentation"]?.stringValue ?? "")
-        }))
+        }, typist: Message.Typist(json["typedBy"]), asker: Message.Asker(json["asker"]),
+        sentAsGoal: json["sentAs"]?.stringValue == "goal"))
     case "tool-call":
       return .toolCall(ToolCall(json))
     case "diff":
-      return .diff(
-        path: json["path"]?.stringValue ?? "", patch: json["patch"]?["head"]?.stringValue ?? "",
-        truncated: json["patch"]?["truncated"]?.boolValue ?? false)
+      return .diff(Diff(
+        path: json["path"]?.stringValue ?? "", paths: json["paths"]?.arrayValue?.compactMap(\.stringValue),
+        patch: json["patch"]?["head"]?.stringValue ?? "", truncated: json["patch"]?["truncated"]?.boolValue ?? false))
     case "approval":
       return .approval(prompt(json, title: json["displayName"]?.stringValue ?? json["title"]?.stringValue ?? "", detail: json["detail"]?.stringValue ?? json["description"]?.stringValue))
     case "question":
@@ -451,6 +653,10 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
         dispatchId: json["dispatchId"]?.stringValue ?? "",
         name: worker?["name"]?.stringValue ?? worker?["agent"]?.stringValue ?? json["agent"]?.stringValue ?? "",
         task: json["task"]?.stringValue ?? "")
+    case "agent-handoff":
+      let agent = json["agent"]
+      return .agentStarted(
+        dispatchId: "", name: agent?["name"]?.stringValue ?? agent?["agent"]?.stringValue ?? "", task: json["task"]?.stringValue ?? "")
     case "turn":
       return .turn(Turn(
         turnId: json["turnId"]?.stringValue ?? "", state: json["state"]?.stringValue ?? "",
@@ -494,9 +700,10 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
       let input = json["freeTextInput"]
       return .init(
         placeholder: input?["placeholder"]?.stringValue, multiline: input?["multiline"]?.boolValue ?? false,
-        allowEmpty: input?["allowEmpty"]?.boolValue ?? false)
+        allowEmpty: input?["allowEmpty"]?.boolValue ?? false, initialValue: input?["initialValue"]?.stringValue,
+        isTyped: input?["typedValue"].map { $0 != .null } ?? false)
     }
-    let questions = (json["questions"]?.arrayValue ?? []).compactMap { question -> Question? in
+    var questions = (json["questions"]?.arrayValue ?? []).compactMap { question -> Question? in
       guard let id = question["id"]?.stringValue else { return nil }
       return Question(
         id: id, text: question["question"]?.stringValue ?? "", header: question["header"]?.stringValue,
@@ -511,12 +718,35 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
         questionId: id, optionIds: (answer["optionIds"]?.arrayValue ?? []).compactMap(\.stringValue),
         other: answer["other"]?.stringValue)
     }
-    return Prompt(
+    // A lone question that takes the person's own words names where they go.
+    if questions.isEmpty, let id = json["freeTextQuestionId"]?.stringValue {
+      questions = [
+        Question(
+          id: id, text: title, header: nil, multiSelect: false,
+          options: (json["options"]?.arrayValue ?? []).compactMap(PromptOption.init), freeText: freeText(json, id: id), skippable: false)
+      ]
+    }
+    var prompt = Prompt(
       title: title, detail: detail,
       options: (json["options"]?.arrayValue ?? []).compactMap(PromptOption.init),
       resolutionState: json["resolution"]?["state"]?.stringValue ?? "pending",
       selectedOptionId: json["resolution"]?["selectedOptionId"]?.stringValue,
       questions: questions, answers: answers)
+    prompt.toolName = json["toolName"]?.stringValue
+    prompt.displayName = json["displayName"]?.stringValue
+    prompt.explanation = json["description"]?.stringValue
+    prompt.reason = json["decisionReason"]?.stringValue
+    prompt.blockedPath = json["blockedPath"]?.stringValue
+    prompt.takesDeclineWords = json["declineFeedback"]?.boolValue ?? false
+    if let subject = json["subject"], subject != .null {
+      prompt.subject =
+        switch subject["kind"]?.stringValue {
+        case "plan": .plan(text: subject["text"]?.stringValue ?? "", filePath: subject["filePath"]?.stringValue)
+        case "url": .url(subject["url"]?.stringValue ?? "")
+        default: .newer
+        }
+    }
+    return prompt
   }
 }
 
@@ -529,12 +759,21 @@ public struct TranscriptSubmission: Sendable, Equatable {
   /// The journal row the message became, once accepted.
   public var providerItemId: String?
   public var reason: String?
-  /// The queued message it hands off, whose id the sender knows it by.
+  /// `stop` or `close`: the turn ended before the agent read it.
+  public var notAnswered: String?
+  /// A Stop took it back before the agent saw it: not a failure.
+  public var isWithdrawn: Bool
+  /// The queued card this send was, before it went out.
   public var queuedMessageId: String?
   /// The turn it was answered in, by that turn row's id.
   public var answeredTurnItemId: String?
   /// It joined a turn another send had opened.
   public var isSteer = false
+  /// A rejected send the host put back as a card, so nothing is lost.
+  public var keptAsQueuedMessageId: String?
+
+  /// The journal row this phone's or another device's send became.
+  public var itemId: String { "orca:\(clientMessageId.addingPercentEncoding(withAllowedCharacters: .urlUnreserved) ?? clientMessageId)" }
 
   init?(_ json: JSONValue) {
     guard let id = json["clientMessageId"]?.stringValue else {
@@ -544,10 +783,22 @@ public struct TranscriptSubmission: Sendable, Equatable {
     dispatchState = json["dispatchState"]?.stringValue ?? "unknown"
     providerItemId = json["providerItemId"]?.stringValue
     reason = json["reason"]?.stringValue
+    notAnswered = json["notAnswered"]?.stringValue
+    isWithdrawn = json["rejection"]?["kind"]?.stringValue == "cancelled"
     queuedMessageId = json["queuedMessageId"]?.stringValue
     answeredTurnItemId = json["answeredInTurn"]?["turnItemId"]?.stringValue
     isSteer = json["answeredInTurn"]?["via"]?.stringValue == "steer"
+    keptAsQueuedMessageId = json["keptAsQueuedMessageId"]?.stringValue
   }
+}
+
+extension CharacterSet {
+  /// What encodeURIComponent leaves alone.
+  static let urlUnreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
+}
+
+extension String {
+  var nonEmpty: String? { isEmpty ? nil : self }
 }
 
 /// A chat's transcript as built from `agentSession.subscribe` frames and history pages.
@@ -566,11 +817,19 @@ public struct ChatTranscript: Sendable, Equatable {
   public private(set) var hostWorking: Bool?
   /// The ephemeral "what it is doing" line.
   public private(set) var activity: String?
+  /// The provider call the running turn is retrying.
+  public private(set) var retry: ChatRetry?
   /// Work the agent left running in the background (agents, shells, monitors), as the host last listed it.
   public private(set) var backgroundTasks: [BackgroundTask] = []
   public private(set) var subagents: [ChatSubagent] = []
   /// Messages waiting for the running turn to end (agent-session-queued-message-wire.ts), in send order.
   public private(set) var queuedMessages: [QueuedMessage] = []
+  /// Why the queue holds everything: `stopped`, `failed` or `restarted`; nil while it sends on its own.
+  public private(set) var queuePause: String?
+  /// The card the host sends next once nothing blocks it.
+  public private(set) var nextQueuedMessageId: String?
+  /// What the agent guesses the person will ask next.
+  public private(set) var promptSuggestion: String?
   public private(set) var stopsBackgroundTasks = false
 
   /// The prompts that can still be answered, when the host says; nil on hosts that do not.
@@ -594,6 +853,7 @@ public struct ChatTranscript: Sendable, Equatable {
   public mutating func apply(_ frame: JSONValue) {
     switch frame["type"]?.stringValue {
     case "snapshot", "reset":
+      let earlier = frame["type"] == "snapshot" ? pagesJoining(frame["page"]) : nil
       clearRows()
       submissions = [:]
       oldestCursor = nil
@@ -604,6 +864,12 @@ public struct ChatTranscript: Sendable, Equatable {
       ended = false
       if let page = frame["page"] {
         merge(page: page, replacingWindow: true)
+        if let earlier {
+          for item in earlier.items where byId[item.id] == nil && !removedItemIds.contains(item.id) { byId[item.id] = item }
+          oldestCursor = earlier.oldest
+          hasOlder = earlier.hasOlder
+          rebuild()
+        }
       } else {
         rebuild()
       }
@@ -635,6 +901,25 @@ public struct ChatTranscript: Sendable, Equatable {
     }
   }
 
+  public func item(_ id: String) -> TranscriptItem? { byId[id] }
+
+  /// The journal's numbering; another one makes sequences incomparable.
+  public var epoch: String? { cursor?.epoch ?? oldestCursor?.epoch }
+
+  /// Where the newest `/clear` sits; 0 without one.
+  public private(set) var clearSequence = 0
+
+  /// The older pages read before a reconnect, when its snapshot picks up where they end. A gap, another
+  /// numbering, or a turn among them that was still open means the snapshot stands alone.
+  private func pagesJoining(_ page: JSONValue?) -> (items: [TranscriptItem], oldest: TranscriptCursor?, hasOlder: Bool)? {
+    guard let cursor, let start = TranscriptCursor(page?["window"]?["oldest"]), start.epoch == cursor.epoch,
+      start.sequence <= cursor.sequence + 1
+    else { return nil }
+    let held = items.prefix { $0.sequence < start.sequence }
+    guard !held.isEmpty, !held.contains(where: { if case .turn(let turn) = $0.body { turn.state == "running" } else { false } }) else { return nil }
+    return (Array(held), oldestCursor, hasOlder)
+  }
+
   /// Merges an older page from `agentSession.history`.
   public mutating func prepend(page: JSONValue) {
     merge(page: page, replacingWindow: false)
@@ -661,9 +946,13 @@ public struct ChatTranscript: Sendable, Equatable {
   private mutating func clearExtras() {
     hostWorking = nil
     activity = nil
+    retry = nil
     backgroundTasks = []
     stopsBackgroundTasks = false
     queuedMessages = []
+    queuePause = nil
+    nextQueuedMessageId = nil
+    promptSuggestion = nil
     actionablePromptIds = nil
   }
 
@@ -772,6 +1061,7 @@ public struct ChatTranscript: Sendable, Equatable {
     // Absent means unchanged; null clears.
     if let activity = frame["activity"] {
       self.activity = activity["text"]?.stringValue
+      retry = ChatRetry(activity["retry"])
     }
     // Absent means unchanged; null clears.
     if let roster = frame["backgroundTasks"] {
@@ -783,6 +1073,9 @@ public struct ChatTranscript: Sendable, Equatable {
     if let queued = frame["queuedMessages"] {
       queuedMessages = (queued.arrayValue ?? []).compactMap(QueuedMessage.init).sorted { $0.position < $1.position }
     }
+    if let pause = frame["queuePause"] { queuePause = pause["reason"]?.stringValue }
+    if let next = frame["nextQueuedMessageId"] { nextQueuedMessageId = next.stringValue }
+    if let suggestion = frame["promptSuggestion"] { promptSuggestion = suggestion["text"]?.stringValue ?? suggestion.stringValue }
     if let ids = frame["actionablePromptIds"]?.arrayValue {
       actionablePromptIds = Set(ids.compactMap(\.stringValue))
     }
@@ -791,6 +1084,18 @@ public struct ChatTranscript: Sendable, Equatable {
   private mutating func rebuild() {
     // Journal order, never arrival or clock order.
     items = byId.values.sorted { ($0.sequence, $0.sequenceIndex, $0.id) < ($1.sequence, $1.sequenceIndex, $1.id) }
+    clearSequence = items.last { $0.agentId == nil && $0.clearsContext }?.sequence ?? 0
+    // Nothing before a clear shows, so nothing older is read.
+    if clearSequence > 0 { hasOlder = false }
+    // A turn names its opener by the provider's own id; the submission ties that to the row the chat shows.
+    let taken = Dictionary(submissions.values.compactMap { each in each.providerItemId.map { ($0, each.itemId) } }, uniquingKeysWith: { $1 })
+    for index in items.indices {
+      guard case .turn(var turn) = items[index].body, let opener = turn.userItemId, byId[opener] == nil, let row = taken[opener],
+        byId[row] != nil
+      else { continue }
+      turn.userItemId = row
+      items[index].body = .turn(turn)
+    }
     var roster = subagentRoster
     for item in items where roster[item.id] == nil {
       guard case .message(let message) = item.body else { continue }
@@ -812,31 +1117,6 @@ public struct ChatTranscript: Sendable, Equatable {
         subagents.append(agent)
       }
     }
-  }
-}
-
-/// A message the host holds until the running turn ends, then sends on its own.
-public struct QueuedMessage: Sendable, Equatable, Identifiable {
-  public var id: String
-  public var position: Int
-  public var text: String
-  /// `waiting`, or `returned` when sending it failed and it waits for the person.
-  public var state: String
-  /// Sent to steer the running turn; held only until the turn takes it in.
-  public var steers: Bool
-  /// The agent it switches the chat to when it goes out.
-  public var targetAgent: String?
-
-  init?(_ json: JSONValue) {
-    guard let id = json["messageId"]?.stringValue else { return nil }
-    self.id = id
-    position = json["position"]?.intValue ?? 0
-    let body = json["body"]
-    let blocks = (body?["blocks"]?.arrayValue ?? []).compactMap { $0["text"]?.stringValue }
-    text = blocks.isEmpty ? (body?["text"]?.stringValue ?? "") : blocks.joined(separator: "\n\n")
-    state = json["state"]?.stringValue ?? "waiting"
-    steers = json["steers"]?.boolValue ?? false
-    targetAgent = json["targetAgent"]?.stringValue
   }
 }
 

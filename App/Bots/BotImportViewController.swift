@@ -726,7 +726,7 @@ private struct StepRowConfiguration: UIContentConfiguration {
   func updated(for state: UIConfigurationState) -> StepRowConfiguration { self }
 }
 
-private final class StepRowView: UIView, UIContentView {
+private final class StepRowView: RowContentView, UIContentView {
   var configuration: UIContentConfiguration {
     didSet { apply() }
   }

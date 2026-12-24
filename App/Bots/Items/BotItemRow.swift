@@ -42,7 +42,7 @@ struct BotItemRowConfiguration: UIContentConfiguration {
   func updated(for state: UIConfigurationState) -> BotItemRowConfiguration { self }
 }
 
-private final class BotItemRowView: UIView, UIContentView {
+private final class BotItemRowView: RowContentView, UIContentView {
   private let glyph = UIImageView()
   private let spinner = UIActivityIndicatorView(style: .medium)
   private let title = TextLabel(size: 15, lines: 2)
@@ -153,7 +153,7 @@ private final class BotItemRowView: UIView, UIContentView {
     case .load(let read):
       thumb.image = nil
       load = Task { [weak self] in
-        let image = await read()
+        let image = await read(false)
         guard !Task.isCancelled else { return }
         self?.thumb.image = image
       }

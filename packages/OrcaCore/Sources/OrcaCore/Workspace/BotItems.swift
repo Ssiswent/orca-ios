@@ -108,8 +108,8 @@ public struct BotItem: Sendable, Equatable, Identifiable {
     closeNote = json["closeNote"]?.stringValue
     waitText = json["wait"]?["text"]?.stringValue
     links = (json["links"]?.arrayValue ?? []).compactMap(Link.init)
-    lastEventId = json["lastEventId"]?.stringValue ?? ""
     othersLastEventId = json["othersLastEventId"]?.stringValue ?? ""
+    lastEventId = json["lastEventId"]?.stringValue ?? othersLastEventId
     snoozedUntil = json["snoozedUntil"]?.doubleValue
     lastActivityAt = json["lastActivityAt"]?.doubleValue ?? 0
     createdAt = json["createdAt"]?.doubleValue ?? 0

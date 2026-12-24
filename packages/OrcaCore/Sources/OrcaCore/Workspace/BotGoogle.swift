@@ -130,10 +130,13 @@ public struct GoogleStatus: Sendable, Equatable {
 public struct GoogleSignInAsk: Sendable, Equatable {
   public var account: String?
   public var services: [String]?
+  /// A saved account signs in through the computer's own app too: a setup that just made it.
+  public var currentApp = false
 
-  public init(account: String? = nil, services: [String]? = nil) {
+  public init(account: String? = nil, services: [String]? = nil, currentApp: Bool = false) {
     self.account = account
     self.services = services
+    self.currentApp = currentApp
   }
 }
 
@@ -219,6 +222,7 @@ extension HostAPI {
     var params: [String: JSONValue] = [:]
     if let account = ask.account { params["account"] = .string(account) }
     if let services = ask.services { params["services"] = .array(services.map(JSONValue.string)) }
+    if ask.currentApp { params["currentApp"] = true }
     return try Self.flow(try await connection.request("google.signIn.start", .object(params), timeout: .seconds(60)))
   }
 

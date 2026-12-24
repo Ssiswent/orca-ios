@@ -40,9 +40,8 @@ final class BotGroupTranscriptCell: UITableViewCell {
 
   override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
     let kind = Kind(rawValue: reuseIdentifier ?? "") ?? .activity
-    owner = kind == .owner ? UserMessageView(allowsRewind: false) : nil
-    reply = kind == .reply ? AnswerView(
-      allowsFork: false, replyLabel: String(localized: "tasks.projectComments.reply", defaultValue: "Reply")) : nil
+    owner = kind == .owner ? UserMessageView() : nil
+    reply = kind == .reply ? AnswerView() : nil
     activity = kind == .activity ? ActivityRowView() : nil
     head = kind == .head ? BotGroupTurnHeadView() : nil
     note = kind == .note ? BotGroupNoteView() : nil
@@ -108,38 +107,43 @@ final class BotGroupTranscriptCell: UITableViewCell {
       reply?.measures = measuring
       reply?.onOpenURL = actions.openURL
       reply?.onOpenPath = actions.openPath
-      reply?.onScrollToTop = actions.scrollToTop
-      reply?.onReply = actions.reply
+      reply?.moreActions = {
+        [
+          actions.reply.map { run in
+            UIAction(title: String(localized: "tasks.projectComments.reply", defaultValue: "Reply"), image: Lucide.reply.image(size: 18)) { _ in run() }
+          },
+          actions.scrollToTop.map { run in
+            UIAction(
+              title: String(localized: "chat.message.scrollMessageToTop", defaultValue: "Scroll this message to top"),
+              image: Lucide.arrowUp.image(size: 18)
+            ) { _ in run() }
+          },
+        ].compactMap { $0 }
+      }
       reply?.show(markdown: text, id: row.id, at: time, streaming: row.isOpen, width: width, scale: scale)
     case let .activity(event):
-      activity?.wrapsText = true
-      activity?.show(icon: event.icon, text: event.label, running: false, opens: false)
+      activity?.show(ActivityLook(icon: event.icon, text: event.label, running: false, opens: false, wraps: true))
     case let .tools(calls, running, open):
-      activity?.wrapsText = false
       activity?.show(
-        icon: ToolCategory.icon(for: calls), text: ToolCategory.sentence(for: calls, live: running),
-        detail: running ? calls.last?.summary : nil, running: running, expanded: open)
+        ActivityLook(
+          icon: ToolCategory.icon(for: calls), text: ToolCategory.sentence(for: calls, live: running),
+          detail: running ? calls.last?.summary : nil, running: running, expanded: open))
     case let .call(call):
-      activity?.wrapsText = false
+      let failed = call.outcome == .failed
       activity?.show(
-        icon: ToolCategory.of(call).icon, text: call.name, detail: call.summary, running: call.state == "running",
-        attention: call.state == "failed", opens: false)
+        ActivityLook(
+          icon: failed ? .circleAlert : call.category.icon, text: ToolStepWords.sentence(call.line), running: call.outcome == .running,
+          opens: false, badge: failed ? .failed : nil))
     case let .thoughts(running, open):
-      activity?.wrapsText = false
       activity?.show(
-        icon: .brain, text: String(localized: "chat.turnStatus.thinking", defaultValue: "Thinking"), running: running, expanded: open)
+        ActivityLook(
+          icon: .brain, text: String(localized: "chat.turnStatus.thinking", defaultValue: "Thinking"), running: running, expanded: open))
     case let .thoughtText(text):
-      thought?.show(text, id: row.id, streaming: false)
+      thought?.show(text, id: row.id, streaming: false, measuring: measuring, width: width)
     case let .prompt(item):
-      let waiting = ChatProjection.isWaiting(item)
-      let approval = if case .approval = item.body { true } else { false }
-      activity?.wrapsText = false
-      activity?.show(
-        icon: waiting ? .messageSquareMore : .check,
-        text: !waiting ? ChatViewController.receipt(item) : approval
-          ? String(localized: "orcaios.chat.awaitingApproval", defaultValue: "Waiting for your approval")
-          : String(localized: "orcaios.chat.awaitingAnswer", defaultValue: "Waiting for your answer"),
-        detail: ChatViewController.promptTitle(item), running: false, attention: waiting, opens: waiting)
+      var look = ChatViewController.promptLook(item)
+      look.opens = ChatProjection.isWaiting(item)
+      activity?.show(look)
     case let .head(value):
       head?.onStop = actions.stop
       head?.onReply = actions.reply

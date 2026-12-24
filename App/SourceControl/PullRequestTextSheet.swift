@@ -4,7 +4,7 @@ import UIKit
 /// (MobilePrTabSheets.tsx edit sheet, PRCommentComposer.tsx). Submit stays off while the text is empty or
 /// unchanged; the sheet closes once the host took it, and keeps the text when it didn't.
 final class PullRequestTextSheet: UIViewController, UITextViewDelegate {
-  private let initial: String
+  let initial: String
   private let placeholderText: String
   private let singleLine: Bool
   private let allowsEmpty: Bool
@@ -14,6 +14,15 @@ final class PullRequestTextSheet: UIViewController, UITextViewDelegate {
   private let placeholder = UILabel()
   private let errorLabel = TextLabel(size: Typography.metaSize, color: Palette.statusRed, lines: 0)
   private var submitting = false
+  /// Shown above the text: what it is about.
+  var header: UIView?
+  /// Text typed earlier and not sent; `keepDraft` gets what is typed now, and nil once it is sent.
+  var draft: String?
+  var keepDraft: ((String?) -> Void)?
+  /// Runs once the sheet is gone after a submit the host took.
+  var onFinish: (() -> Void)?
+  /// Removes what is being edited.
+  var deletion: (title: String, action: () -> Void)?
 
   init(
     title: String, initial: String = "", placeholder: String = "", submitTitle: String, singleLine: Bool = false,
@@ -46,9 +55,17 @@ final class PullRequestTextSheet: UIViewController, UITextViewDelegate {
     view.backgroundColor = Palette.sheetSurface
     navigationItem.leftBarButtonItem = UIBarButtonItem(
       systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
+    if let deletion {
+      let delete = UIBarButtonItem(
+        image: Lucide.trash2.image(size: 18),
+        primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) { deletion.action() } })
+      delete.tintColor = Palette.statusRed
+      delete.accessibilityLabel = deletion.title
+      navigationItem.leftBarButtonItems?.append(delete)
+    }
     navigationItem.rightBarButtonItem = UIBarButtonItem(
       title: submitTitle, style: .prominent, target: self, action: #selector(submit))
-    textView.text = initial
+    textView.text = draft ?? initial
     textView.font = Typography.font(16)
     textView.textColor = Palette.textPrimary
     textView.backgroundColor = Palette.sheetGroup
@@ -67,8 +84,20 @@ final class PullRequestTextSheet: UIViewController, UITextViewDelegate {
       view.addSubview(part)
     }
     let guide = view.safeAreaLayoutGuide
+    var top = guide.topAnchor
+    if let header {
+      header.translatesAutoresizingMaskIntoConstraints = false
+      view.addSubview(header)
+      NSLayoutConstraint.activate([
+        header.topAnchor.constraint(equalTo: guide.topAnchor, constant: Spacing.md),
+        header.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: Spacing.lg),
+        header.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -Spacing.lg),
+      ])
+      header.setContentHuggingPriority(.required, for: .vertical)
+      top = header.bottomAnchor
+    }
     NSLayoutConstraint.activate([
-      textView.topAnchor.constraint(equalTo: guide.topAnchor, constant: Spacing.md),
+      textView.topAnchor.constraint(equalTo: top, constant: Spacing.md),
       textView.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: Spacing.lg),
       textView.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -Spacing.lg),
       errorLabel.topAnchor.constraint(equalTo: textView.bottomAnchor, constant: Spacing.sm),
@@ -95,10 +124,13 @@ final class PullRequestTextSheet: UIViewController, UITextViewDelegate {
     placeholder.isHidden = !textView.text.isEmpty
     navigationItem.rightBarButtonItem?.isEnabled =
       !submitting && (allowsEmpty || !text.isEmpty) && textView.text != initial
-    isModalInPresentation = textView.text != initial
+    isModalInPresentation = keepDraft == nil && textView.text != initial
   }
 
-  func textViewDidChange(_ textView: UITextView) { update() }
+  func textViewDidChange(_ textView: UITextView) {
+    keepDraft?(textView.text)
+    update()
+  }
 
   func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
     guard singleLine, text == "\n" else { return true }
@@ -122,7 +154,8 @@ final class PullRequestTextSheet: UIViewController, UITextViewDelegate {
       errorLabel.text = failure
       errorLabel.isHidden = failure == nil
       if failure == nil {
-        dismiss(animated: true)
+        keepDraft?(nil)
+        dismiss(animated: true, completion: onFinish)
       } else {
         textView.isEditable = true
         navigationItem.rightBarButtonItem = item

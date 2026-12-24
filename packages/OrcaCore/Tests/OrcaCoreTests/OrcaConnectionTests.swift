@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 
@@ -19,9 +20,16 @@ final class FakeHost: WebSocketDialer, @unchecked Sendable {
   var directSilent = false
   /// How the relay cell answers a credential: nil accepts it as the given kind, a code refuses it.
   var relayAnswer: @Sendable (_ credential: String) -> (kind: String?, refusal: Int?) = { _ in ("resume", nil) }
-  /// Set: only a device's signed proof signs in, as on the host of a shared agent.
-  var acceptsDevice: (@Sendable (_ auth: JSONValue, _ transcriptHash: [UInt8]) -> Bool)?
   private(set) var relayCredentials: [String] = []
+  /// Device keys this host takes, by the id it gave each.
+  var deviceKeys: [String: String] = [:]
+  /// The code a device-key sign-in is refused with, when it is.
+  var deviceKeyRefusal: String?
+  private(set) var signIns: [JSONValue] = []
+
+  func noteSignIn(_ auth: JSONValue) {
+    lock.withLock { signIns.append(auth) }
+  }
   private(set) var dialedURLs: [URL] = []
 
   init(acceptedToken: String = "token", respond: @escaping Responder) {
@@ -136,8 +144,15 @@ final class FakeHostSocket: WebSocketTransport, @unchecked Sendable {
       case .awaitingAuth:
         let auth = JSONValue.parse(desktop.openText(text) ?? "")
         let hash = Base64.encode(desktop.schedule!.transcriptHash)
-        let signedIn = host.acceptsDevice.map { $0(auth ?? .null, desktop.schedule!.transcriptHash) }
-        if signedIn ?? (auth?["deviceToken"]?.stringValue == host.acceptedToken), auth?["transcriptHashB64"]?.stringValue == hash {
+        host.noteSignIn(auth ?? .null)
+        let deviceId = auth?["deviceId"]?.stringValue
+        let signed = deviceId.map { host.deviceKeyRefusal == nil && verify(auth?["deviceProofB64"], by: host.deviceKeys[$0], purpose: .auth) }
+        if let deviceId, signed == false {
+          let error: JSONValue = ["code": .string(host.deviceKeyRefusal ?? "bad_auth"), "deviceId": .string(deviceId)]
+          outbox.yield(.text(desktop.sealText((["type": "e2ee_error", "error": error] as JSONValue).serialized())))
+          return nil
+        }
+        if signed == true || auth?["deviceToken"]?.stringValue == host.acceptedToken, auth?["transcriptHashB64"]?.stringValue == hash {
           outbox.yield(.text(desktop.sealText(#"{"type":"e2ee_authenticated","v":2,"transcriptHashB64":"\#(hash)"}"#)))
           stage = .open
         } else {
@@ -158,6 +173,15 @@ final class FakeHostSocket: WebSocketTransport, @unchecked Sendable {
       host.record(request)
       host.respond(request, self)
     }
+  }
+
+  /// Whether `proof` signs this socket's transcript with `publicKey`.
+  func verify(_ proof: JSONValue?, by publicKey: String?, purpose: DeviceKey.Purpose) -> Bool {
+    guard let publicKey = publicKey.flatMap({ Data(base64Encoded: $0) }), let hash = desktop.schedule?.transcriptHash,
+      let signature = proof?.stringValue.flatMap({ Data(base64Encoded: $0) }),
+      let key = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKey)
+    else { return false }
+    return key.isValidSignature(signature, for: DeviceKey.proofMessage(purpose, transcriptHash: hash))
   }
 
   func receive() async throws -> WebSocketMessage {
@@ -226,7 +250,7 @@ func waitFor(_ target: ConnectionState, on connection: OrcaConnection) async {
 
     let first = try #require(host.seenRequests.first)
     #expect(first["method"]?.stringValue == "runtime.clientCapabilities.update")
-    #expect(first["params"]?["clientCapabilities"] == ["test.capability", "transport.compressed-frames.v1"])
+    #expect(first["params"]?["clientCapabilities"] == ["test.capability", "transport.compressed-frames.v1", "rpc.staged-reply.v1"])
     #expect(first["deviceToken"]?.stringValue == "token")
     await connection.close()
   }

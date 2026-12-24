@@ -120,7 +120,7 @@ final class BotLinkRouter {
         bot: bot, conversation: conversation, sessionId: sessionId, capabilities: Set(session.status?.capabilities ?? []))
       switch place {
       case .chat(let worktreeId, let chat, let authority):
-        _ = try await session.api.revealChat(sessionId: chat, link: authority)
+        try await session.api.revealChat(chat, link: authority)
         return {
           if worktreeId == bot.homeWorktreeId {
             self.show(bot, on: session, paneKey: ChatPane.key(chat))
@@ -143,7 +143,7 @@ final class BotLinkRouter {
       let line = switch error {
       case _ where session.connectionState != .connected:
         String(localized: "bots.link.offline", defaultValue: "\(session.name) is offline. Open the link again when it’s back online.")
-      case ReopenChatFailure.workspaceRemoved:
+      case let failure as ChatOpenFailure where [.worktreeRemoved, .folderRemoved, .projectRemoved].contains(failure.reason):
         String(
           localized: "bots.link.workspaceUnavailable",
           defaultValue: "This chat’s workspace is no longer available on \(session.name).")

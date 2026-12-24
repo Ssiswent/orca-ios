@@ -28,8 +28,8 @@ and the bare code). `<code>` is base64url JSON, padding optional:
 ```
 
 `pairedDeviceId`, `scope` and `relay` are optional. The public key is pinned: every later
-connection must prove it. The relay route is parsed and validated but **not yet dialed** — this
-client connects to `endpoint` only, so phone and desktop must share a network (LAN, Tailscale).
+connection must prove it. The direct endpoint and the relay are both dialed;
+Automatic prefers the direct path and returns to it when it answers again.
 
 After the first connection, a host advertising `pairing.ticket-exchange.v1` accepts
 `pairing.exchangeTicket { deviceToken }` with a phone-generated token (24 random bytes, hex), which

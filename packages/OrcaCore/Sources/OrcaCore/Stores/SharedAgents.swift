@@ -32,6 +32,7 @@ public final class SharedAgents {
   @ObservationIgnored private let dialer: any WebSocketDialer
   @ObservationIgnored private let clientId: String
   @ObservationIgnored private var loaded = false
+  @ObservationIgnored private var foreground = true
   @ObservationIgnored private var watches: [String: Task<Void, Never>] = [:]
   @ObservationIgnored private var followed: [UUID: (session: HostSession, task: Task<Void, Never>)] = [:]
   @ObservationIgnored private var follows: [UUID: (again: Bool, task: Task<Void, Never>)] = [:]
@@ -99,9 +100,18 @@ public final class SharedAgents {
     drop(agents.filter { $0.pairedHostId == pairedHostId })
   }
 
-  public func nudge() {
+  public func revive(_ reason: RevivalReason) {
     load()
-    for session in sessions.values { session.nudge() }
+    for session in sessions.values { session.revive(reason) }
+  }
+
+  public func setParked(_ parked: Bool) async {
+    for session in sessions.values { await session.setParked(parked) }
+  }
+
+  public func setForeground(_ foreground: Bool) {
+    self.foreground = foreground
+    for session in sessions.values { session.setForeground(foreground) }
   }
 
   /// Accept or Decline, through the desktop. False when it didn't take it.
@@ -168,8 +178,8 @@ public final class SharedAgents {
 
   private func provision(_ share: SharedAgentListing, kept: SharedAgent?, through session: HostSession) async -> SharedAgent? {
     let ask = SharedAgentAsk(keeping: kept)
-    guard let params = try? ask.params(shareId: share.shareId),
-      let grant = try? await session.api.connection.request("sharedBots.phone.provision", params)
+    guard
+      let grant = try? await session.api.connection.request("sharedBots.phone.provision", ask.params(shareId: share.shareId))
     else { return nil }
     return ask.accept(grant, share: share, on: session.host.id, sessionId: kept?.sessionId ?? UUID())
   }
@@ -192,10 +202,11 @@ public final class SharedAgents {
       }
     }
     sessions[shareId] = session
+    session.setForeground(foreground)
     session.start()
     watches[shareId] = Task { [weak self] in
       var live = false
-      for await state in await session.api.connection.states() {
+      for await state in await session.api.connection.base.states() {
         guard let self, !Task.isCancelled else { return }
         switch state {
         case .connected:

@@ -11,7 +11,7 @@ import Testing
   }
 
   @Test func lookupReadsEveryOutcome() throws {
-    guard case .found(let found) = try PullRequestLookup(["kind": "found", "pr": ["number": 3, "state": "draft"]]) else {
+    guard case .found(let found, _) = try PullRequestLookup(["kind": "found", "pr": ["number": 3, "state": "draft"]]) else {
       Issue.record("expected found")
       return
     }
@@ -22,7 +22,7 @@ import Testing
     #expect(try PullRequestLookup(["kind": "upstream-error", "message": "rate limited"]) == .upstreamError("rate limited"))
     #expect(try PullRequestLookup(["revalidation": ["invalidated": true, "retryAfterMs": 500]]) == .revalidating(retryAfter: 0.5))
     // Older hosts answer with the bare PR.
-    guard case .found(let bare) = try PullRequestLookup(["number": 9, "state": "merged"]) else {
+    guard case .found(let bare, _) = try PullRequestLookup(["number": 9, "state": "merged"]) else {
       Issue.record("expected bare PR")
       return
     }
@@ -142,6 +142,31 @@ import Testing
         == .mergeWhenReady(mergeState: "review_required", pendingChecks: 1))
     #expect(resolve(.idle, .github(try pr(["state": "merged"]), failedChecks: 0, pendingChecks: 0)) == .merged)
     #expect(resolve(.idle, .github(try pr(["autoMergeEnabled": true]), failedChecks: 0, pendingChecks: 0)) == .autoMergeOn)
+  }
+
+  @Test func stacksMergeByTheirOwnReadiness() throws {
+    func entry(_ position: Int, _ fields: [String: JSONValue] = [:]) -> JSONValue {
+      .object(fields.merging(["position": .number(Double(position)), "number": .number(Double(position * 10))]) { $1 })
+    }
+    func step(_ entries: [JSONValue], _ fields: [String: JSONValue] = [:]) throws -> (SourceControlNextStep, PullRequestInfo) {
+      let stack: JSONValue = ["number": 1, "position": 2, "size": 3, "baseRefName": "main", "entries": .array(entries)]
+      let info = try pr(fields.merging(["stack": stack]) { $1 })
+      return (
+        SourceControlNextStep.resolve(
+          local: .idle, conflictOperation: nil, hasUnresolvedConflicts: false, hasChangesToCommit: false,
+          creation: .unavailable, review: .github(info, failedChecks: 0, pendingChecks: 0)), info
+      )
+    }
+    // Every PR up to this one is listed and clear; the draft above doesn't count.
+    #expect(try step([entry(2), entry(1), entry(3, ["state": "draft"])]).0 == .merge)
+    let (blocked, info) = try step([entry(1, ["reviewDecision": "REVIEW_REQUIRED"]), entry(2)], ["mergeable": "MERGEABLE"])
+    #expect(blocked == .mergeBlocked(mergeState: "mergeable_checks_pending"))
+    #expect(info.stack?.blocker?.number == 10)
+    #expect(info.stack?.blocker?.reason == .reviewRequired)
+    // An incomplete list falls back to this PR's own state.
+    #expect(try step([entry(2)]).0 == .mergeBlocked(mergeState: "checking"))
+    #expect(try step([entry(2)], ["mergeable": "MERGEABLE"]).0 == .merge)
+    #expect(try step([entry(1), entry(2)], ["viewerCanMerge": false]).0 == .mergeBlocked(mergeState: "checking"))
   }
 
   @Test func historyPagesAndCommitBodies() throws {

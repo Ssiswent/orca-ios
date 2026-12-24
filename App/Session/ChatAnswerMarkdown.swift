@@ -1,6 +1,7 @@
 import Litext
 import MarkdownParser
 import MarkdownView
+import OrcaCore
 import UIKit
 
 /// An answer's Markdown, drawn by MarkdownView (FlowDown's renderer): headings, lists, tables, quotes and
@@ -13,6 +14,20 @@ final class ChatAnswerMarkdownView: UIView {
   /// Selected words the reader chose to quote.
   var onQuote: ((String) -> Void)? {
     didSet { markdown.onQuote = onQuote }
+  }
+  /// Says which paths are files, and draws them as links once they are known to be.
+  var links: ChatFileLinks? {
+    didSet {
+      guard links !== oldValue else { return }
+      if let oldValue { NotificationCenter.default.removeObserver(self, name: ChatFileLinks.changed, object: oldValue) }
+      if let links {
+        NotificationCenter.default.addObserver(self, selector: #selector(relink), name: ChatFileLinks.changed, object: links)
+      }
+    }
+  }
+  /// Wraps the long lines of a code block; without it the block has no such button.
+  var onWrapCode: ((String) -> Void)? {
+    didSet { if (oldValue == nil) != (onWrapCode == nil) { markdown.codeBlockActionProvider = onWrapCode == nil ? nil : self } }
   }
   /// The content's height changed after it was laid out (a stream added a line): the row should re-measure.
   var onHeightChange: (() -> Void)?
@@ -35,8 +50,10 @@ final class ChatAnswerMarkdownView: UIView {
         case .url(let url): url.absoluteString
         case .string(let text): text
         }
-      if target.hasPrefix(Self.pathScheme) {
-        self.onOpenPath?(String(target.dropFirst(Self.pathScheme.count)).removingPercentEncoding ?? "")
+      if target.hasPrefix(ChatLinkText.pathScheme) {
+        self.onOpenPath?(String(target.dropFirst(ChatLinkText.pathScheme.count)).removingPercentEncoding ?? "")
+      } else if let file = ChatPathReference.destination(target) {
+        self.onOpenPath?(file.text)
       } else if let url = URL(string: target) {
         self.onOpenURL?(url)
       }
@@ -59,6 +76,9 @@ final class ChatAnswerMarkdownView: UIView {
   /// Words that arrive in one piece (or a big jump) type out over a moment, as ChatGPT's do, instead of
   /// landing as a block. Set by the chat for replies arriving now, not for history scrolled to.
   var reveals = false
+
+  /// Drawn as an aside, in the quiet colour; set before the first `show`.
+  var isMuted = false
 
   /// A copy that never shows, kept to measure rows before they do: its words land whole and at once, so
   /// the height read right after `show` is the final one.
@@ -120,7 +140,12 @@ final class ChatAnswerMarkdownView: UIView {
     if themeChanged {
       themeKey = settings
       appliedTypeScale = typeScale
-      markdown.theme = Self.theme(settings, scale: typeScale)
+      var theme = Self.theme(settings, scale: typeScale)
+      if isMuted {
+        theme.colors.body = Palette.textMuted
+        theme.colors.code = Palette.textSecondary
+      }
+      markdown.theme = theme
     }
     let animates = streaming && !measures
     let first = markdown.streamIdentity != AnyHashable(identity)
@@ -131,12 +156,35 @@ final class ChatAnswerMarkdownView: UIView {
     markdown.streamIdentity = identity
     markdown.isStreaming = animates
     shown = text
-    let content = MarkdownContent(markdown: Self.linkingPaths(text), theme: markdown.theme, isStreaming: streaming)
+    isShownWhole = !streaming
+    let linked = linking(text)
+    shownLinked = linked
+    let content = MarkdownContent(markdown: AnswerSegment.breakingLines(linked), theme: markdown.theme, isStreaming: streaming)
     if first || !animates {
       markdown.setContentImmediately(content)
     } else {
       markdown.setContent(content)
     }
+    invalidateIntrinsicContentSize()
+  }
+
+  private var shownLinked: String?
+  private var isShownWhole = false
+
+  private func linking(_ text: String) -> String {
+    let text = BotMention.plain(text)
+    return links?.linking(text, asks: isShownWhole && !measures) ?? ChatLinkText.linking(text) { $0.looksLikeFile }
+  }
+
+  /// What is known about the files changed: the same words, with other links.
+  @objc private func relink() {
+    guard let shown, revealLink == nil else { return }
+    let linked = linking(shown)
+    guard linked != shownLinked else { return }
+    shownLinked = linked
+    grows = true
+    markdown.setContentImmediately(
+      MarkdownContent(markdown: AnswerSegment.breakingLines(linked), theme: markdown.theme, isStreaming: !isShownWhole))
     invalidateIntrinsicContentSize()
   }
 
@@ -162,38 +210,6 @@ final class ChatAnswerMarkdownView: UIView {
     markdown.frame = bounds
   }
 
-  private static let pathScheme = "orca-path:"
-
-  /// Code that names a file reads as a link, as the official app does: `src/app.ts` becomes
-  /// [`src/app.ts`](orca-path:src/app.ts). Fenced blocks are left alone.
-  static func linkingPaths(_ text: String) -> String {
-    guard text.contains("`") else { return text }
-    var out = ""
-    var inFence = false
-    for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
-      if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") { inFence.toggle() }
-      out += inFence || line.hasPrefix("```") ? String(line) : linkCodeSpans(String(line))
-      out += "\n"
-    }
-    return String(out.dropLast())
-  }
-
-  private static let codeSpan = try! NSRegularExpression(pattern: "(?<![\\[`])`([^`\\n]+)`(?![`\\]])")
-
-  private static func linkCodeSpans(_ line: String) -> String {
-    let ns = line as NSString
-    var result = line
-    for match in codeSpan.matches(in: line, range: NSRange(location: 0, length: ns.length)).reversed() {
-      let code = ns.substring(with: match.range(at: 1))
-      guard ChatMarkdown.looksLikePath(code) || code.hasPrefix("~/"),
-        let encoded = code.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
-        let range = Range(match.range, in: result)
-      else { continue }
-      result.replaceSubrange(range, with: "[`\(code)`](\(pathScheme)\(encoded))")
-    }
-    return result
-  }
-
   /// The chat's prose on MarkdownView: the reader's font and size, the official colours.
   private static func theme(_ settings: ChatTextSettings, scale: CGFloat) -> MarkdownTheme {
     var theme = MarkdownTheme()
@@ -215,6 +231,16 @@ final class ChatAnswerMarkdownView: UIView {
     theme.spacings.general = 8 * settings.lineFactor
     theme.spacings.paragraph = 12 * settings.lineFactor
     return theme
+  }
+}
+
+extension ChatAnswerMarkdownView: CodeBlockActionProvider {
+  func codeBlockActions(forLanguage language: String?) -> [CodeBlockAction] {
+    [
+      CodeBlockAction(
+        title: String(localized: "components.markdownBlocks.wrapLines", defaultValue: "Wrap lines"), systemImage: AnswerWrappedCode.symbol
+      ) { [weak self] block in self?.onWrapCode?(block.content) }
+    ]
   }
 }
 

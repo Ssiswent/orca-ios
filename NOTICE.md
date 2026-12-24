@@ -36,5 +36,6 @@ This app follows its upstream, Orca:
 | [LRUCache](https://github.com/nicklockwood/LRUCache) | MIT | Caching (via MarkdownView) |
 | [DisplayLink](https://github.com/Lakr233/DisplayLink) | MIT | Animation timing (via MarkdownView) |
 | [swift-collections](https://github.com/apple/swift-collections) | Apache 2.0 | Data structures (via dependencies) |
+| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), [Fira Code](https://github.com/tonsky/FiraCode), [Geist Mono](https://github.com/vercel/geist-font) | OFL 1.1 | Terminal fonts |
 | [Lucide](https://github.com/lucide-icons/lucide) | ISC | Icons |
 | [tweetnacl-js](https://github.com/dchest/tweetnacl-js) | Unlicense | Push gateway signatures |

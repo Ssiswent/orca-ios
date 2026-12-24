@@ -98,7 +98,7 @@ public struct AgentHistorySession: Sendable, Equatable, Identifiable {
     "omp": "OMP", "prime-agent": "Prime Agent", "cursor": "Cursor", "gemini": "Gemini", "antigravity": "Antigravity",
     "rovo": "Rovo Dev", "copilot": "GitHub Copilot", "opencode": "OpenCode", "opencode2": "OpenCode 2",
     "zcode": "ZCode", "grok": "Grok", "openclaw": "OpenClaw", "devin": "Devin", "droid": "Droid", "cline": "Cline",
-    "kimi": "Kimi", "muse": "Muse", "jcode": "Jcode", "kiro": "Kiro",
+    "kimi": "Kimi", "muse": "Muse", "jcode": "Jcode", "kiro": "Kiro", "dsh": "DeepSeek Harness",
   ]
 
   private static func date(_ string: String?) -> Date? {
@@ -109,12 +109,6 @@ public struct AgentHistorySession: Sendable, Equatable, Identifiable {
     formatter.formatOptions = [.withInternetDateTime]
     return formatter.date(from: string)
   }
-}
-
-public struct AgentHistoryListing: Sendable, Equatable {
-  public var sessions: [AgentHistorySession]
-  /// Transcripts the scan couldn't read.
-  public var skippedCount: Int
 }
 
 extension HostAPI {
@@ -136,6 +130,6 @@ extension HostAPI {
     let reply = try await connection.request("aiVault.listSessions", .object(params), timeout: .seconds(60))
     return AgentHistoryListing(
       sessions: (reply["sessions"]?.arrayValue ?? []).compactMap(AgentHistorySession.init),
-      skippedCount: reply["issues"]?.arrayValue?.count ?? 0)
+      issues: (reply["issues"]?.arrayValue ?? []).compactMap(AgentHistoryIssue.init))
   }
 }

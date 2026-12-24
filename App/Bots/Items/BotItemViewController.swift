@@ -689,7 +689,7 @@ final class BotItemViewController: UIViewController {
       row.quote = (quote.text, known ? { [weak self] in self?.reveal(quote.eventId) } : nil)
     }
     let loader = images
-    row.images = event.images.map { image in .load { await loader?.image(image.path) } }
+    row.images = event.images.map { image in .load { again in await loader?.image(image.path, again: again) } }
     if !shape.decisions.isEmpty {
       let several = shape.decisions.count > 1
       row.lines = shape.decisions.indices.compactMap { index in
@@ -1096,7 +1096,7 @@ extension BotItemViewController: PHPickerViewControllerDelegate, UIImagePickerCo
     picker.dismiss(animated: true)
     guard !results.isEmpty else { return }
     let providers = results.map(\.itemProvider)
-    composer.adding(expectedCount: providers.count) { await AttachmentIntake.load(providers) }
+    composer.attach { await AttachmentIntake.load(providers) }
   }
 
   func imagePickerController(
@@ -1116,8 +1116,6 @@ extension BotItemViewController: PHPickerViewControllerDelegate, UIImagePickerCo
 
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
     guard !urls.isEmpty else { return }
-    composer.adding(expectedCount: urls.count) {
-      await Task.detached { urls.compactMap { AttachmentIntake.attachment(fromFile: $0) } }.value
-    }
+    composer.attach { await Task.detached { AttachmentIntake.read(files: urls) }.value }
   }
 }

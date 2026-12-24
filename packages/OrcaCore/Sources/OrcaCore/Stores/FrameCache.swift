@@ -13,9 +13,34 @@ public final class FrameCache: @unchecked Sendable {
   /// Past this, the oldest frames after the snapshot go first.
   private let maxBytes: Int
 
+  private static var folder: URL {
+    FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("orca-streams", isDirectory: true)
+  }
+
+  /// Drops every record whose name holds `text`, such as all of one host's.
+  public static func removeAll(containing text: String) {
+    let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+    for file in files where file.lastPathComponent.localizedCaseInsensitiveContains(text) {
+      try? FileManager.default.removeItem(at: file)
+    }
+  }
+
+  /// Stored answers of any younger age still paint; this bounds what a forgotten one leaves.
+  static let keptFor: TimeInterval = 14 * 24 * 60 * 60
+
+  /// Drops what hasn't been written for two weeks.
+  public static func removeStale(now: Date = Date()) {
+    let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+    for file in files {
+      guard let written = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+        now.timeIntervalSince(written) > keptFor
+      else { continue }
+      try? FileManager.default.removeItem(at: file)
+    }
+  }
+
   public init(name: String, maxBytes: Int = 3 * 1024 * 1024) {
-    let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-      .appendingPathComponent("orca-streams", isDirectory: true)
+    let folder = Self.folder
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let safe = name.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" }
     url = folder.appendingPathComponent(String(safe) + ".json")
@@ -28,6 +53,11 @@ public final class FrameCache: @unchecked Sendable {
       let frames = try? JSONDecoder().decode([JSONValue].self, from: data)
     else { return [] }
     return frames
+  }
+
+  /// When what `load` returns was written.
+  public var savedAt: Date? {
+    try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
   }
 
   /// Records a frame: a snapshot starts the record over, anything else adds to it.
@@ -54,12 +84,13 @@ public final class FrameCache: @unchecked Sendable {
     }
   }
 
-  public func discard() {
-    lock.lock()
-    frames = []
-    bytes = 0
-    dirty = false
-    lock.unlock()
+  /// Forgets what is kept, here and on disk.
+  public func remove() {
+    lock.withLock {
+      frames = []
+      bytes = 0
+      dirty = false
+    }
     try? FileManager.default.removeItem(at: url)
   }
 

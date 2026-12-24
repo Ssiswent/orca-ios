@@ -45,6 +45,35 @@ public struct ChatStatus: Sendable, Equatable {
   public var model: String?
   /// The agent its next message goes to, when another is picked.
   public var stagedTarget: ChatTargetSelection?
+  /// What the host will do by itself about a usage limit that stopped this chat.
+  public var usageLimitContinue: UsageLimitContinue?
+  /// The agent's own conversation this chat holds.
+  private var provider: String?
+
+  /// Which conversation the chat holds, and where: a new value moves rows in Agent Session History.
+  var association: String { [sessionId, agent, workspaceId, provider ?? ""].joined(separator: "\u{0}") }
+  /// Closing its tab leaves it running.
+  public var keepsRunningOnClose: Bool
+  public var conversationName: String?
+  /// `user` once somebody named it; only read when the host reports it.
+  public var conversationNameSource: String?
+  public var reportsNameSource: Bool
+  /// The newest question asked in passing that someone skipped, on any device.
+  public var questionsSkippedThrough: String?
+  /// The permission mode its next turn starts with, and the one its agent runs with now.
+  public var permissionMode: String?
+  public var runningPermissionMode: String?
+  var launchPermissionMode: String?
+  /// What the running agent says it uses, and the fence of the process that said it.
+  private var permissionReport: (fence: Int, mode: String?)? { reportFence.map { ($0, reportMode) } }
+  private var reportFence: Int?
+  private var reportMode: String?
+
+  /// Nil where there is no report from the process this chat is attached to.
+  func reportedPermission(since fence: Int?) -> String? {
+    guard let permissionReport, let fence, permissionReport.fence >= fence else { return nil }
+    return permissionReport.mode
+  }
   /// Its agent stopped on a usage limit.
   public var usageLimit: UsageLimitStop?
   /// The host runs this chat's agent, so its status is the agent's own.
@@ -64,6 +93,21 @@ public struct ChatStatus: Sendable, Equatable {
     status = json["status"]?.stringValue
     model = json["model"]?.stringValue
     stagedTarget = ChatTargetSelection(json["stagedTargetSelection"])
+    usageLimitContinue = UsageLimitContinue(json["usageLimitContinue"])
+    if let key = json["providerSession"]?["key"]?.stringValue, let id = json["providerSession"]?["id"]?.stringValue {
+      provider = key + ":" + id
+    }
+    keepsRunningOnClose = json["keepRunningOnClose"]?.boolValue == true
+    conversationName = json["conversationName"]?.stringValue
+    conversationNameSource = json["conversationNameSource"]?.stringValue
+    // The host that sends the fork field sends the source too.
+    reportsNameSource = json["forkedFrom"] != nil
+    questionsSkippedThrough = json["asyncQuestionsSkippedThrough"]?.stringValue
+    permissionMode = json["permissionMode"]?.stringValue
+    runningPermissionMode = json["runningPermissionMode"]?.stringValue
+    launchPermissionMode = json["launchPermissionMode"]?.stringValue
+    reportFence = json["runtimePermission"]?["fence"]?.intValue
+    reportMode = json["runtimePermission"]?["mode"]?.stringValue
     isOwned = json["hostExecutionOwned"]?.boolValue == true
     phase = json["hostExecutionPhase"]?.stringValue
     isCompacting = json["compacting"] != nil && json["compacting"] != .null && json["compacting"]?.boolValue != false
@@ -172,10 +216,25 @@ extension ChatOptions {
     return options
   }
 
+  /// These choices with one picked and not yet answered for.
+  public func setting(_ key: String, to value: String) -> ChatOptions {
+    if key == "model" || key == "effort" || key == "serviceTier" || key == "fastMode" {
+      return applying(ChatTargetSelection(agent: "", options: [key: value]))
+    }
+    var options = self
+    if key == "interactionMode" { options.interactionMode = value }
+    if key == "permissionMode" { options.permissionMode = value }
+    return options
+  }
+
   /// `target` with one option changed. A new model drops the picks it doesn't have.
   public func changing(_ key: String, to value: String, in target: ChatTargetSelection) -> ChatTargetSelection {
     var target = target
     target.via = nil
+    if key == "permissionMode" {
+      target.permissionMode = value
+      return target
+    }
     target.options[key] = value
     if key == "model" {
       let next = models.first { $0.id == value }

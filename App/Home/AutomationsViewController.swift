@@ -6,8 +6,8 @@ import UIKit
 final class AutomationsViewController: SettingsActionPageController {
   private static let recentRuns = 5
   private let app = AppModel.shared
-  private let hostButton = UIButton(configuration: .glass())
-  private var hostId: PairedHost.ID?
+  private let host = HomeTabHost(
+    tab: .automations, menuTitle: String(localized: "home.automationsTab.showFor", defaultValue: "Show automations for"))
   private var page: AutomationPageController?
   private var history: AutomationRunHistory?
   private var appeared = false
@@ -20,20 +20,16 @@ final class AutomationsViewController: SettingsActionPageController {
     add.primaryAction = UIAction(image: Lucide.plus.image(size: 20, strokeWidth: 2.2)) { [weak self] _ in self?.open(startsInEditor: true) }
     add.tintColor = Palette.createActionFill
     add.accessibilityLabel = String(localized: "home.automationsTab.newAutomation", defaultValue: "New automation")
-    navigationItem.rightBarButtonItem = add
 
-    hostButton.configuration?.cornerStyle = .capsule
-    // MobileHomeHostPill.tsx: 32 pt tall, 12 pt before the dot and 10 after the name.
-    hostButton.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 7, leading: Spacing.md, bottom: 7, trailing: 10)
-    hostButton.configuration?.baseForegroundColor = Palette.textPrimary
-    hostButton.showsMenuAsPrimaryAction = true
     let header = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: 56))
-    hostButton.translatesAutoresizingMaskIntoConstraints = false
-    header.addSubview(hostButton)
+    host.button.translatesAutoresizingMaskIntoConstraints = false
+    header.addSubview(host.button)
     NSLayoutConstraint.activate([
-      hostButton.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: Spacing.lg),
-      hostButton.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+      host.button.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: Spacing.lg),
+      host.button.trailingAnchor.constraint(lessThanOrEqualTo: header.trailingAnchor, constant: -Spacing.lg),
+      host.button.centerYAnchor.constraint(equalTo: header.centerYAnchor),
     ])
+    host.onPick = { [weak self] in self?.setNeedsUpdateProperties() }
     tableView.tableHeaderView = header
     refreshControl = UIRefreshControl(
       frame: .zero,
@@ -54,17 +50,15 @@ final class AutomationsViewController: SettingsActionPageController {
 
   override func updateProperties() {
     super.updateProperties()
-    let hosts = app.orderedHosts
-    if hostId == nil || !hosts.contains(where: { $0.id == hostId }) { hostId = hosts.first?.id }
-    hostButton.isHidden = hostId == nil
-    navigationItem.rightBarButtonItem?.isEnabled = hostId != nil
-    guard let hostId, let session = app.session(for: hostId) else {
+    let session = host.session()
+    host.button.isHidden = session == nil
+    navigationItem.rightBarButtonItem?.isEnabled = session != nil
+    guard let session else {
       page = nil
       return show(
         String(localized: "home.automationsTab.emptyTitle", defaultValue: "Schedule agent work"),
         String(localized: "home.automationsTab.pairComputer", defaultValue: "Pair a computer to view and run automations."))
     }
-    drawHost(session, hosts)
     if page?.model.session !== session {
       let model = AutomationsModel(session: session)
       page = AutomationPageController(model: model)
@@ -73,22 +67,6 @@ final class AutomationsViewController: SettingsActionPageController {
     page?.model.follow()
     history?.follow()
     draw(session)
-  }
-
-  private func drawHost(_ session: HostSession, _ hosts: [PairedHost]) {
-    let status = HostConnectionPresentation(session.connectionState)
-    var title = AttributedString("● ", attributes: AttributeContainer([.foregroundColor: status.dot, .font: UIFont.systemFont(ofSize: 11)]))
-    title += AttributedString(
-      session.name, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 14), .foregroundColor: Palette.textSecondary]))
-    hostButton.configuration?.attributedTitle = title
-    hostButton.menu = UIMenu(
-      title: String(localized: "home.automationsTab.showFor", defaultValue: "Show automations for"),
-      children: hosts.map { host in
-        UIAction(title: app.session(for: host.id)?.name ?? host.name, state: host.id == hostId ? .on : .off) { [weak self] _ in
-          self?.hostId = host.id
-          self?.setNeedsUpdateProperties()
-        }
-      })
   }
 
   private func show(_ title: String, _ message: String) {
@@ -103,13 +81,15 @@ final class AutomationsViewController: SettingsActionPageController {
     guard model.loaded else {
       let emptyTitle = String(localized: "home.automationsTab.emptyTitle", defaultValue: "Schedule agent work")
       if let failure = model.failure {
-        return AutomationPresentation.isOutdated(failure)
-          ? show(
-            String(localized: "host.updateNotice.title", defaultValue: "Update Orca on \(session.name)"),
-            String(localized: "home.automationsTab.needsNewerOrca", defaultValue: "Automations need a newer version."))
-          : show(emptyTitle, AutomationPresentation.failure(failure))
+        guard AutomationPresentation.isOutdated(failure) else { return show(emptyTitle, AutomationPresentation.failure(failure)) }
+        decor = [:]
+        sections = []
+        contentUnavailableConfiguration = HostUpdateNotice.screen(
+          session, feature: String(localized: "home.automationsTab.needsNewerOrca", defaultValue: "Automations need a newer version."),
+          from: self, recheck: { [weak model] in model?.load() })
+        return
       }
-      guard model.connected else {
+      guard model.connected || HomeListState.isReaching(session) else {
         return show(
           emptyTitle,
           String(localized: "home.automationsTab.connectDesktop", defaultValue: "Connect \(session.name) to view and run automations."))
@@ -164,8 +144,5 @@ final class AutomationsViewController: SettingsActionPageController {
 }
 
 extension AutomationsViewController: HostScoped {
-  func show(hostId: PairedHost.ID) {
-    self.hostId = hostId
-    setNeedsUpdateProperties()
-  }
+  func show(hostId: PairedHost.ID) { host.pick(hostId) }
 }

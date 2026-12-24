@@ -59,10 +59,9 @@ class AutomationPageController: SettingsActionPageController {
     if AutomationPresentation.isOutdated(failure) {
       sections.append(
         Section(rows: [
-          .status(
-            icon: .circleArrowUp, color: Palette.textSecondary,
-            title: String(localized: "host.updateNotice.title", defaultValue: "Update Orca on \(model.session.name)"),
-            detail: String(localized: "automations.mobile.needsNewerOrca", defaultValue: "Needed to run automations here"))
+          HostUpdateNotice.row(
+            model.session,
+            feature: String(localized: "automations.mobile.needsNewerOrca", defaultValue: "Needed to run automations here"), from: self)
         ]))
     } else {
       sections.append(

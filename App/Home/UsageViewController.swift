@@ -1,19 +1,23 @@
 import OrcaCore
 import UIKit
 
-/// The Usage tab (home/tabs/MobileHomeUsageTab.tsx): one desktop at a time, its stats, then each agent's
-/// account with its 5-hour and 7-day limits.
+/// The Usage tab (home/tabs/MobileHomeUsageTab.tsx): the stats of every computer added up, then each agent login
+/// on one computer with its limits.
 final class UsageViewController: UIViewController {
   private let model = AppModel.shared
+  private let host = HomeTabHost(tab: .usage, menuTitle: String(localized: "home.usage.showUsageFor", defaultValue: "Show usage for"))
   private let scroll = UIScrollView()
   private let stack = UIStackView()
-  private let hostButton = UIButton(configuration: .glass())
-  private var hostId: PairedHost.ID?
-  private var stats: StatsSummary?
+  /// Each computer's last stats this launch: one that fails to answer keeps what it said before.
+  private var statsByHost: [PairedHost.ID: StatsSummary] = [:]
+  /// The connection each computer's stats were last read on.
+  private var statsReadAt: [PairedHost.ID: Date] = [:]
+  private var session: HostSession?
   private var accounts: AccountsSnapshot?
-  private var loadedAt: Date?
-  private var loading = false
-  private var refresh: UIBarButtonItem!
+  private var updates: Task<Void, Never>?
+  private var refreshing: PairedHost.ID?
+  private var clock: Timer?
+  private var refreshItem: UIBarButtonItem!
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -23,13 +27,13 @@ final class UsageViewController: UIViewController {
     title = HomeTab.usage.title
     view.backgroundColor = Palette.bgBase
     navigationItem.largeTitleDisplayMode = .inline
-    refresh = UIBarButtonItem(
-      image: Lucide.refreshCw.image(size: 20, strokeWidth: 2), primaryAction: UIAction { [weak self] _ in self?.load() })
-    refresh.accessibilityLabel = String(localized: "home.usage.refresh", defaultValue: "Refresh usage")
-    navigationItem.rightBarButtonItem = refresh
+    refreshItem = UIBarButtonItem(
+      image: Lucide.refreshCw.image(size: 20, strokeWidth: 2), primaryAction: UIAction { [weak self] _ in self?.refresh() })
+    refreshItem.accessibilityLabel = String(localized: "home.usage.refresh", defaultValue: "Refresh usage")
+    navigationItem.rightBarButtonItem = refreshItem
 
     scroll.alwaysBounceVertical = true
-    scroll.refreshControl = UIRefreshControl(frame: .zero, primaryAction: UIAction { [weak self] _ in self?.load() })
+    scroll.refreshControl = UIRefreshControl(frame: .zero, primaryAction: UIAction { [weak self] _ in self?.refresh() })
     view.addSubview(scroll)
     scroll.pin(to: view)
     stack.axis = .vertical
@@ -43,107 +47,218 @@ final class UsageViewController: UIViewController {
       stack.trailingAnchor.constraint(equalTo: scroll.frameLayoutGuide.trailingAnchor, constant: -Spacing.lg),
       stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -Spacing.xl),
     ])
-    hostButton.configuration?.cornerStyle = .capsule
-    // MobileHomeHostPill.tsx: 32 pt tall, 12 pt before the dot and 10 after the name.
-    hostButton.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 7, leading: Spacing.md, bottom: 7, trailing: 10)
-    hostButton.configuration?.baseForegroundColor = Palette.textPrimary
-    hostButton.showsMenuAsPrimaryAction = true
-    hostButton.contentHorizontalAlignment = .leading
+    host.onPick = { [weak self] in self?.setNeedsUpdateProperties() }
   }
 
-  override func updateProperties() {
-    super.updateProperties()
-    let hosts = model.orderedHosts
-    if hostId == nil || !hosts.contains(where: { $0.id == hostId }) {
-      hostId = hosts.first?.id
-      stats = nil
-      accounts = nil
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    // Resets count down by the minute between the desktop's own pushes.
+    clock = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated { self?.render() }
     }
-    // Read once the chosen desktop is connected, and again whenever it reconnects.
-    let connected = session?.connectionState == .connected
-    if connected, stats == nil, accounts == nil, !loading { load() }
     render()
   }
 
-  private var session: HostSession? { hostId.flatMap(model.session(for:)) }
+  override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    clock?.invalidate()
+  }
 
-  private func load() {
-    guard let session, session.connectionState == .connected else {
+  isolated deinit { updates?.cancel() }
+
+  override func updateProperties() {
+    super.updateProperties()
+    let next = host.session()
+    if next !== session {
+      updates?.cancel()
+      updates = nil
+      accounts = nil
+      session = next
+    }
+    if connected {
+      follow()
+    } else {
+      // Every number is of the connection it came over.
+      accounts = nil
+    }
+    readStats()
+    render()
+  }
+
+  private var connected: Bool { session?.connectionState == .connected }
+
+  private func readStats() {
+    for host in model.orderedHosts {
+      guard let session = model.session(for: host.id), session.connectionState == .connected, let connectedAt = session.lastConnectedAt,
+        statsReadAt[host.id] != connectedAt
+      else { continue }
+      statsReadAt[host.id] = connectedAt
+      let api = session.api
+      Task {
+        guard let stats = try? await api.stats() else { return }
+        statsByHost[host.id] = stats
+        render()
+      }
+    }
+  }
+
+  /// Follows the computer's readings; the subscription outlives a reconnect. One without it is read once.
+  private func follow() {
+    guard updates == nil, let session else { return }
+    let api = session.api
+    updates = Task { [weak self] in
+      do {
+        for try await update in await api.accountUpdates() {
+          guard let self, self.session === session else { return }
+          switch update {
+          case .snapshot(let next): accounts = connected ? next : nil
+          case .invalid, .failed: accounts = try? await api.accounts()
+          }
+          render()
+        }
+        self?.updates = nil
+      } catch {
+        guard let self, !Task.isCancelled, self.session === session else { return }
+        accounts = try? await api.accounts()
+        updates = nil
+        render()
+      }
+    }
+  }
+
+  private func refresh() {
+    guard let session, connected, refreshing != session.host.id else {
       scroll.refreshControl?.endRefreshing()
       return
     }
+    let id = session.host.id
     let api = session.api
-    loading = true
+    let shown = accounts.map { HomeUsage($0).providers.map(\.id) } ?? []
+    refreshing = id
+    statsReadAt[id] = nil
+    readStats()
+    refreshItem.isEnabled = false
     Task {
-      async let stats = api.stats()
-      async let accounts = api.accounts()
-      do { self.stats = try await stats } catch { print("[usage] stats.summary failed:", error) }
-      do { self.accounts = try await accounts } catch { print("[usage] accounts.list failed:", error) }
-      loading = false
-      loadedAt = Date()
+      // The new numbers come over the stream; a failed refresh leaves what is on screen.
+      try? await api.refreshUsage(of: shown)
+      if refreshing == id { refreshing = nil }
       scroll.refreshControl?.endRefreshing()
       render()
     }
+    // A quick refresh shows no spinner.
+    Task {
+      try? await Task.sleep(for: .milliseconds(300))
+      showRefreshing()
+    }
+  }
+
+  private func showRefreshing() {
+    let busy = refreshing != nil && refreshing == session?.host.id
+    refreshItem.isEnabled = connected && !busy
+    guard busy, scroll.refreshControl?.isRefreshing != true else {
+      navigationItem.rightBarButtonItem = refreshItem
+      return
+    }
+    guard navigationItem.rightBarButtonItem === refreshItem else { return }
+    let spinner = UIActivityIndicatorView(style: .medium)
+    spinner.startAnimating()
+    navigationItem.rightBarButtonItem = UIBarButtonItem(customView: spinner)
   }
 
   private func render() {
+    if refreshing != session?.host.id || refreshing == nil { showRefreshing() }
     stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-    guard let session else { return }
-    addHostPicker(session)
-
-    stack.addArrangedSubview(heading(String(localized: "home.stats.heading", defaultValue: "Your stats"), aside: nil, top: 20))
-    stack.addArrangedSubview(StatsCard(stats: stats))
-
-    for (provider, label, mark) in [("claude", "Claude Code", AgentMark.claude), ("codex", "Codex", AgentMark.codex)] {
-      // A provider shows once the desktop has limits for it (home-usage-cards.ts).
-      guard let accounts, let entry = provider == "claude" ? accounts.claude : accounts.codex as ProviderAccounts?,
-        entry.usage?.session != nil || entry.usage?.weekly != nil || entry.usage?.fableWeekly != nil
-      else { continue }
-      stack.addArrangedSubview(heading(label, aside: Self.updated(entry.usage), top: 20))
-      stack.addArrangedSubview(AccountCard(provider: entry, mark: mark))
+    if session != nil { addHostPicker() }
+    let paired = Set(model.orderedHosts.map(\.id))
+    if let total = StatsSummary.total(statsByHost.filter { paired.contains($0.key) }.map(\.value)) {
+      stack.addArrangedSubview(heading(String(localized: "home.stats.heading", defaultValue: "Your stats"), aside: nil, top: 20))
+      stack.addArrangedSubview(StatsCard(stats: total))
     }
-    // Other agents the desktop reads limits for, such as Antigravity's model pools.
-    for usage in accounts?.others ?? [] {
-      stack.addArrangedSubview(
-        heading(HostAccountsViewController.providerName(usage.provider), aside: Self.updated(usage), top: 20))
-      stack.addArrangedSubview(OtherUsageCard(usage: usage))
+    guard let session else {
+      if model.loaded {
+        addEmpty(String(localized: "home.usage.pairComputer", defaultValue: "Pair a computer to see agent account usage."))
+      }
+      return
+    }
+    guard connected || HomeListState.isReaching(session) else {
+      return addEmpty(
+        String(
+          format: String(localized: "home.usage.connectDesktop", defaultValue: "Connect %1$@ to see agent account usage."), session.name))
+    }
+    guard let usage = accounts.map(HomeUsage.init) else {
+      return addState(
+        HomeListState.view(String(localized: "accounts.screen.loadingAccounts", defaultValue: "Loading accounts…"), loading: true))
+    }
+    guard !usage.isEmpty else {
+      return addEmpty(
+        String(
+          localized: "home.usage.addAccountsOnComputer",
+          defaultValue: "Add accounts in Orca on your computer, in Settings → Accounts."))
+    }
+    let now = Date().timeIntervalSince1970 * 1000
+    for provider in usage.providers {
+      stack.addArrangedSubview(heading(UsageCopy.providerName(provider.id), aside: Self.updated(provider.updatedAt), top: 20))
+      let accounts = provider.logins.compactMap(\.account)
+      addGroup(
+        provider.logins.map { login in
+          UsageCard(login: login, provider: provider.id, among: accounts, now: now)
+        })
+    }
+    if !usage.others.isEmpty {
+      let title =
+        usage.providers.isEmpty
+        ? String(localized: "home.tabs.agents", defaultValue: "Agents")
+        : String(localized: "accounts.screen.otherAgents", defaultValue: "Other agents")
+      stack.addArrangedSubview(heading(title, aside: nil, top: 20))
+      addGroup(usage.others.map { UsageCard(other: $0, updated: Self.updated($0.updatedAt), now: now) })
     }
   }
 
-  private static func updated(_ usage: ProviderUsage?) -> String? {
-    usage?.updatedAt.map { updated -> String in
-      let seconds = Date().timeIntervalSince1970 - updated / 1000
-      guard seconds >= 60 else { return String(localized: "home.usage.updatedJustNow", defaultValue: "Updated just now") }
-      return String(
-        format: String(localized: "home.usage.updatedAgo", defaultValue: "Updated %1$@ ago"), RelativeTime.short(updated) ?? "")
-    }
+  private func addState(_ state: UIView) {
+    state.heightAnchor.constraint(greaterThanOrEqualToConstant: 280).isActive = true
+    stack.addArrangedSubview(state)
   }
 
-  private func addHostPicker(_ session: HostSession) {
-    // The desktop picker: a glass pill with the connection dot, choosing between paired desktops.
-    let status = HostConnectionPresentation(session.connectionState)
-    var title = AttributedString("● ", attributes: AttributeContainer([.foregroundColor: status.dot, .font: UIFont.systemFont(ofSize: 11)]))
-    title += AttributedString(
-      session.name, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 14), .foregroundColor: Palette.textSecondary]))
-    hostButton.configuration?.attributedTitle = title
-    hostButton.menu = UIMenu(
-      children: model.orderedHosts.map { host in
-        UIAction(title: model.session(for: host.id)?.name ?? host.name, state: host.id == hostId ? .on : .off) {
-          [weak self] _ in
-          self?.hostId = host.id
-          self?.stats = nil
-          self?.accounts = nil
-          self?.load()
-          self?.render()
-        }
-      })
+  private func addEmpty(_ message: String) {
+    addState(HomeListState.view(String(localized: "home.usage.emptyTitle", defaultValue: "No usage yet"), message))
+  }
+
+  /// Cards on one panel with hairlines between; each opens the computer's accounts.
+  private func addGroup(_ cards: [UsageCard]) {
+    let group = UIStackView()
+    group.axis = .vertical
+    group.backgroundColor = Palette.bgPanel
+    group.layer.cornerRadius = Radius.surface
+    group.layer.cornerCurve = .continuous
+    group.clipsToBounds = true
+    for (index, card) in cards.enumerated() {
+      if index > 0 { group.addArrangedSubview(Hairline()) }
+      card.onPress = { [weak self] in
+        guard let self, let session else { return }
+        Haptics.select()
+        navigationController?.pushViewController(HostAccountsViewController(session: session), animated: true)
+      }
+      group.addArrangedSubview(card)
+    }
+    stack.addArrangedSubview(group)
+  }
+
+  private static func updated(_ at: Double?) -> String? {
+    guard let at, at > 0 else { return nil }
+    guard Date().timeIntervalSince1970 - at / 1000 >= 60 else {
+      return String(localized: "home.usage.updatedJustNow", defaultValue: "Updated just now")
+    }
+    return String(format: String(localized: "home.usage.updatedAgo", defaultValue: "Updated %1$@ ago"), RelativeTime.short(at) ?? "")
+  }
+
+  private func addHostPicker() {
     let hostRow = UIView()
-    hostRow.addSubview(hostButton)
-    hostButton.translatesAutoresizingMaskIntoConstraints = false
+    hostRow.addSubview(host.button)
+    host.button.translatesAutoresizingMaskIntoConstraints = false
     NSLayoutConstraint.activate([
-      hostButton.leadingAnchor.constraint(equalTo: hostRow.leadingAnchor),
-      hostButton.topAnchor.constraint(equalTo: hostRow.topAnchor),
-      hostButton.bottomAnchor.constraint(equalTo: hostRow.bottomAnchor),
+      host.button.leadingAnchor.constraint(equalTo: hostRow.leadingAnchor),
+      host.button.topAnchor.constraint(equalTo: hostRow.topAnchor),
+      host.button.bottomAnchor.constraint(equalTo: hostRow.bottomAnchor),
     ])
     stack.addArrangedSubview(hostRow)
   }
@@ -186,9 +301,9 @@ private final class StatsCard: UIView {
         ? String(format: String(localized: "home.stats.hours", defaultValue: "%1$@ h"), "\(minutes / 60)")
         : String(format: String(localized: "home.stats.minutes", defaultValue: "%1$@ min"), "\(minutes)")
     let cells: [(String, String)] = [
-      (stats.map { "\($0.agentsSpawned)" } ?? "–", String(localized: "home.stats.agentsSpawned", defaultValue: "Agents spawned")),
-      (stats == nil ? "–" : time, String(localized: "home.stats.agentTime", defaultValue: "Agent time")),
-      (stats.map { "\($0.prsCreated)" } ?? "–", String(localized: "home.stats.prsCreated", defaultValue: "PRs created")),
+      (stats?.agentsSpawned.map { $0.formatted() } ?? "–", String(localized: "home.stats.agentsSpawned", defaultValue: "Agents spawned")),
+      (stats?.agentTimeMs == nil ? "–" : time, String(localized: "home.stats.agentTime", defaultValue: "Agent time")),
+      (stats?.prsCreated.map { $0.formatted() } ?? "–", String(localized: "home.stats.prsCreated", defaultValue: "PRs created")),
     ]
     let row = UIStackView()
     row.distribution = .fillEqually
@@ -230,42 +345,65 @@ private final class StatsCard: UIView {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 }
 
-/// An agent's account card: who it signs in as, In use, and a bar per limit window.
-private final class AccountCard: UIView {
-  init(provider: ProviderAccounts, mark: FilledIcon) {
+/// One login's card (MobileHomeUsageTab.tsx UsageCard), or another agent's: whose it is, then a bar per limit window,
+/// a prepaid balance, and what the desktop said when it couldn't read them.
+private final class UsageCard: PressableControl {
+  convenience init(login: HomeUsage.Login, provider: String, among accounts: [AgentAccount], now: Double) {
+    var title = String(localized: "accounts.screen.default", defaultValue: "System default")
+    var subtitle: String? = String(localized: "accounts.screen.agentLogin", defaultValue: "Use the agent's own login")
+    if let account = login.account {
+      title = account.primaryLabel
+      let detail = provider == "codex" ? HostAccountsViewController.codexDetail(account, among: accounts) : nil
+      subtitle = [title == account.email ? nil : account.email, detail].compactMap { $0 }.joined(separator: " · ")
+    }
+    self.init(
+      agent: provider, title: title, subtitle: subtitle, active: login.active, usage: login.usage,
+      sections: login.metered ? ProviderUsage.sections(of: login.usage, showsEmpty: true) : [], fetching: login.fetching,
+      showsNote: login.metered, now: now)
+  }
+
+  convenience init(other usage: ProviderUsage, updated: String?, now: Double) {
+    self.init(
+      agent: usage.provider, title: UsageCopy.providerName(usage.provider), subtitle: usage.hasUsageData ? updated : nil, active: false,
+      usage: usage, sections: ProviderUsage.sections(of: usage, showsEmpty: false), fetching: usage.status == "fetching", showsNote: true,
+      now: now)
+  }
+
+  private init(
+    agent: String, title: String, subtitle: String?, active: Bool, usage: ProviderUsage?, sections: [UsageSection], fetching: Bool,
+    showsNote: Bool, now: Double
+  ) {
     super.init(frame: .zero)
-    backgroundColor = Palette.bgPanel
-    layer.cornerRadius = Radius.surface
     let column = UIStackView()
     column.axis = .vertical
     column.spacing = 6
+    column.isUserInteractionEnabled = false
     column.translatesAutoresizingMaskIntoConstraints = false
     addSubview(column)
     // mobile-home-usage-styles.ts: 14 pt above and below, 16 at the sides.
     column.pin(to: self, insets: UIEdgeInsets(top: 14, left: Spacing.lg, bottom: 14, right: Spacing.lg))
 
-    // The active account; none set means the agent's own login.
-    let active = provider.accounts.first { $0.id == provider.activeAccountId }
     let tile = UIView()
     tile.translatesAutoresizingMaskIntoConstraints = false
     tile.backgroundColor = Palette.bgRaised
     tile.layer.cornerRadius = Radius.tile
-    let icon = FilledIconView(size: 16)
-    icon.icon = mark
+    let icon = UIImageView(image: AgentMark.menuImage(for: agent, size: 16))
+    icon.tintColor = Palette.textSecondary
+    icon.translatesAutoresizingMaskIntoConstraints = false
     tile.addSubview(icon)
-    let name = TextLabel(
-      active?.displayName ?? active?.email ?? String(localized: "accounts.screen.default", defaultValue: "System default"),
-      size: 16, lineHeight: 22)
-    let detail = TextLabel(
-      active == nil ? String(localized: "accounts.screen.agentLogin", defaultValue: "Uses the agent's own login") : active!.email,
-      size: 13, color: Palette.textSecondary, lineHeight: 17)
-    let names = UIStackView(arrangedSubviews: [name, detail])
+    let name = TextLabel(title, size: 16, lineHeight: 22, lines: 1)
+    name.lineBreakMode = title.contains("@") ? .byTruncatingMiddle : .byTruncatingTail
+    let names = UIStackView(arrangedSubviews: [name])
     names.axis = .vertical
     names.spacing = 1
-    let pill = PaddedLabel(String(localized: "home.usage.active", defaultValue: "In use"))
-    let header = UIStackView(arrangedSubviews: [tile, names, UIView(), pill])
+    if let subtitle, !subtitle.isEmpty {
+      names.addArrangedSubview(TextLabel(subtitle, size: 13, color: Palette.textSecondary, lineHeight: 17, lines: 1))
+    }
+    let header = UIStackView(arrangedSubviews: [tile, names])
     header.alignment = .center
     header.spacing = 10
+    let activeWord = String(localized: "home.usage.active", defaultValue: "Active")
+    if active { header.addArrangedSubview(PaddedLabel(activeWord)) }
     NSLayoutConstraint.activate([
       tile.widthAnchor.constraint(equalToConstant: 28), tile.heightAnchor.constraint(equalToConstant: 28),
       icon.centerXAnchor.constraint(equalTo: tile.centerXAnchor), icon.centerYAnchor.constraint(equalTo: tile.centerYAnchor),
@@ -274,64 +412,34 @@ private final class AccountCard: UIView {
     // The head's 4 pt below it and the first meter's own 6 above.
     column.setCustomSpacing(10, after: header)
 
-    // Short names that fit the label column in every language: 5h, 7d, and Fable's own week.
-    for (window, label) in [
-      (provider.usage?.session, "5h"),
-      (provider.usage?.weekly, "7d"),
-      (provider.usage?.fableWeekly, "FB"),
-    ] {
-      guard let window else { continue }
-      column.addArrangedSubview(UsageBarRow(label: label, window: window))
+    for section in sections {
+      column.addArrangedSubview(
+        UsageBarRow(
+          label: UsageCopy.label(section.label), window: section.window, loading: fetching && section.window == nil, named: section.isPool,
+          now: now))
     }
+    if sections.isEmpty, let balance = usage?.prepaidBalance { column.addArrangedSubview(PrepaidBalanceView(balance)) }
+    if showsNote, let note = usage.flatMap({ UsageCopy.note(for: $0) }) {
+      let text = [note.label, note.message].compactMap { $0 }.joined(separator: "\n")
+      column.addArrangedSubview(TextLabel(text, size: 13, color: Palette.textSecondary, lineHeight: 18, lines: 0))
+    }
+    onPressedChange = { [weak self] pressed in self?.backgroundColor = pressed ? Palette.translucentFill : nil }
+    isAccessibilityElement = true
+    accessibilityTraits = .button
+    accessibilityLabel = [title, subtitle, active ? activeWord : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+    accessibilityValue = sections.compactMap { section in
+      section.window.map { "\(UsageCopy.label(section.label)) \(UsageBarRow.value($0))" }
+    }.joined(separator: ", ")
+    accessibilityHint = String(localized: "home.usage.openComputerAccountsHint", defaultValue: "Opens this computer’s accounts")
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-}
-
-/// Another agent's limits (usage-provider-windows.ts getUsageWindowSections): a named pool per line, as
-/// Antigravity reads one per model group, then its month and week; or its 5-hour and 7-day windows. What the
-/// desktop said when it couldn't read them, under the bars.
-private final class OtherUsageCard: UIView {
-  init(usage: ProviderUsage) {
-    super.init(frame: .zero)
-    backgroundColor = Palette.bgPanel
-    layer.cornerRadius = Radius.surface
-    let column = UIStackView()
-    column.axis = .vertical
-    column.spacing = 10
-    column.translatesAutoresizingMaskIntoConstraints = false
-    addSubview(column)
-    column.pin(to: self, insets: UIEdgeInsets(top: 14, left: Spacing.lg, bottom: 14, right: Spacing.lg))
-
-    var rows: [UsageBarRow] = usage.buckets.map { UsageBarRow(label: $0.name, window: $0.window, named: true) }
-    if let monthly = usage.monthly { rows.append(UsageBarRow(label: Self.length(monthly.windowMinutes), window: monthly)) }
-    // The rollup that repeats a weekly pool already listed is left out, as Antigravity's most-used one does.
-    let weeklyRepeats = usage.weekly.map { weekly in
-      usage.buckets.contains {
-        $0.window.windowMinutes == 10_080 && $0.window.usedPercent == weekly.usedPercent && $0.window.resetsAt == weekly.resetsAt
-      }
-    } ?? false
-    if usage.buckets.isEmpty, let session = usage.session { rows.append(UsageBarRow(label: Self.length(session.windowMinutes), window: session)) }
-    if !weeklyRepeats, let weekly = usage.weekly { rows.append(UsageBarRow(label: Self.length(weekly.windowMinutes), window: weekly)) }
-    rows.forEach(column.addArrangedSubview)
-    if let error = usage.error, !error.isEmpty {
-      column.addArrangedSubview(TextLabel(error, size: 13, color: Palette.textSecondary, lineHeight: 18, lines: 0))
-    }
-  }
-
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  /// 5h, 7d, 30d: a window's length in the meter's short form.
-  private static func length(_ minutes: Int) -> String {
-    guard minutes > 0 else { return "7d" }
-    return minutes % 1440 == 0 ? "\(minutes / 1440)d" : "\(max(1, minutes / 60))h"
-  }
 }
 
 /// A limit window (accounts/usage/UsageBar.tsx): its name, the bar coloured by how much is used, the percent,
 /// and when it resets. A pool's own name (`named`) is too long for the label column and goes on a line above.
 private final class UsageBarRow: UIView {
-  init(label: String, window: UsageWindow, named: Bool = false) {
+  init(label: String, window: UsageWindow?, loading: Bool, named: Bool, now: Double) {
     super.init(frame: .zero)
     // mobile-home-usage-styles.ts meter: a 26 pt 13 pt label, a 6 pt track 10 pt either side, a 13 pt value,
     // the reset 12 pt under the track.
@@ -349,13 +457,12 @@ private final class UsageBarRow: UIView {
     fill.translatesAutoresizingMaskIntoConstraints = false
     fill.layer.cornerRadius = 3
     // UsageBar.tsx: rounded and clamped first, then green under 60, amber under 80, red from 80.
-    let used = min(100, max(0, window.usedPercent.rounded()))
+    let used = window.map(Self.used) ?? 0
     fill.backgroundColor = used >= 80 ? Palette.statusRed : used >= 60 ? Palette.statusAmber : Palette.statusGreen
     track.addSubview(fill)
-    // Used or left, as Settings › Appearance says; the colour always follows what is used.
-    let shown = UsagePercentageDisplay.current == .used ? Int(used) : 100 - Int(used)
-    let percent = TextLabel("\(shown)%", size: 13, alignment: .right, tabular: true)
-    let reset = TextLabel(Self.resetText(window), size: 12, color: Palette.textMuted)
+    let percent = TextLabel(window.map(Self.value) ?? (loading ? " " : "—"), size: 13, alignment: .right, tabular: true)
+    if window == nil { percent.textColor = Palette.textMuted }
+    let reset = TextLabel(window.map { Self.resetText($0, now: now) }, size: 12, color: Palette.textMuted)
     for view in [title, name, track, percent, reset] as [UIView] { addSubview(view) }
     NSLayoutConstraint.activate([
       title.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -374,20 +481,42 @@ private final class UsageBarRow: UIView {
       fill.leadingAnchor.constraint(equalTo: track.leadingAnchor),
       fill.topAnchor.constraint(equalTo: track.topAnchor),
       fill.bottomAnchor.constraint(equalTo: track.bottomAnchor),
-      fill.widthAnchor.constraint(equalTo: track.widthAnchor, multiplier: max(0.001, window.usedPercent / 100)),
+      fill.widthAnchor.constraint(equalTo: track.widthAnchor, multiplier: max(0.001, Self.shown(window) / 100)),
       reset.leadingAnchor.constraint(equalTo: track.leadingAnchor),
       reset.topAnchor.constraint(equalTo: percent.bottomAnchor, constant: 2),
       reset.bottomAnchor.constraint(equalTo: bottomAnchor),
       name.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor),
     ])
+    if loading {
+      let spinner = UIActivityIndicatorView(style: .medium)
+      spinner.color = Palette.textSecondary
+      spinner.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
+      spinner.startAnimating()
+      spinner.translatesAutoresizingMaskIntoConstraints = false
+      addSubview(spinner)
+      NSLayoutConstraint.activate([
+        spinner.trailingAnchor.constraint(equalTo: percent.trailingAnchor),
+        spinner.centerYAnchor.constraint(equalTo: percent.centerYAnchor),
+      ])
+    }
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  private static func resetText(_ window: UsageWindow) -> String {
+  private static func used(_ window: UsageWindow) -> Double { min(100, max(0, window.usedPercent.rounded())) }
+
+  /// Used or left, as Settings › Appearance says; the colour always follows what is used.
+  private static func shown(_ window: UsageWindow?) -> Double {
+    guard let window else { return 0 }
+    return UsagePercentageDisplay.current == .used ? used(window) : 100 - used(window)
+  }
+
+  static func value(_ window: UsageWindow) -> String { "\(Int(shown(window)))%" }
+
+  private static func resetText(_ window: UsageWindow, now: Double) -> String {
     // The countdown from resetsAt, as the official bar reads; the host's own wording only without it.
     guard let resetsAt = window.resetsAt else { return window.resetDescription ?? "" }
-    let minutes = max(0, Int((resetsAt / 1000 - Date().timeIntervalSince1970) / 60))
+    let minutes = max(0, Int((resetsAt - now) / 60_000))
     guard minutes >= 60 else {
       return String(format: String(localized: "orcaios.usage.resetsInMinutes", defaultValue: "Resets in %1$@m"), "\(minutes)")
     }
@@ -414,19 +543,14 @@ final class PaddedLabel: UIView {
     let label = TextLabel(text, size: 12, color: color)
     addSubview(label)
     label.pin(to: self, insets: UIEdgeInsets(top: 2, left: Spacing.sm, bottom: 2, right: Spacing.sm))
-    setContentHuggingPriority(.required, for: .horizontal)
-    setContentCompressionResistancePriority(.required, for: .horizontal)
+    // The pill has no size of its own; the text's holds it.
+    label.setContentHuggingPriority(.required, for: .horizontal)
+    label.setContentCompressionResistancePriority(.required, for: .horizontal)
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 }
 
 extension UsageViewController: HostScoped {
-  func show(hostId: PairedHost.ID) {
-    guard self.hostId != hostId else { return }
-    self.hostId = hostId
-    stats = nil
-    accounts = nil
-    setNeedsUpdateProperties()
-  }
+  func show(hostId: PairedHost.ID) { host.pick(hostId) }
 }

@@ -4,44 +4,80 @@ import UIKit
 /// A workspace's session (session/MobileSessionRouteScreen.tsx): the system navigation bar with the branch
 /// as subtitle, the official tab strip, and the active tab's content (a chat for agent sessions).
 final class SessionViewController: UIViewController, DetailPage {
-  private let session: HostSession
+  let session: HostSession
   let worktreeId: String
   private let strip = SessionTabStrip()
   private let content = UIView()
   private let stripEdge = UIScrollEdgeElementContainerInteraction()
-  private var tabs = SessionTabs()
+  private(set) var tabs = SessionTabs()
   /// The desktop's own list, before the tabs being closed here are left out of it.
   private var hostTabs = SessionTabs()
   /// Tabs closed here that the desktop may still list: left out of the strip at once, whether or not the
   /// desktop can be reached. `sending` while the close is on its way; `acceptedAt` once the desktop took it.
   private var closing: [String: (sending: Bool, acceptedAt: Date?)] = [:]
+  private var sentCloses: Set<String> = []
   private var tabsTask: Task<Void, Never>?
-  private var shownTabId: String?
+  private(set) var shownTabId: String?
   private var chats: [String: ChatViewController] = [:]
-  private var current: UIViewController?
+  private(set) var current: UIViewController?
   private var resolvingPath = false
+  private var findingAccount = false
   private var shownTabKind: SessionTab.Kind?
   private var shownTerminalChat: TerminalChatSource?
-  private var terminalChatChoices: [String: Bool] = [:]
-  private var terminalChatToggle: UIBarButtonItem?
+  /// Terminal tabs switched here between their chat and the terminal, kept on this phone; the rest open as
+  /// Settings › Chat UI says.
+  var tabViews: [String: Bool] = [:] {
+    didSet { if tabViews != oldValue { UserDefaults.standard.set(tabViews.isEmpty ? nil : tabViews, forKey: tabViewsKey) } }
+  }
+  private var tabViewsKey: String { "orca.tabViews.\(session.host.id.uuidString).\(worktreeId)" }
+  /// The tab this phone is on, whatever the desktop shows; nil until the first list, which says where it was.
+  private var pickedTabId: String?
+  /// A tab asked for that the host hasn't listed yet.
+  var pending: PendingTab?
+  var pageAwaitingAddress: String?
+  var creating = false
+  var createFailure: String?
+  var newTabAgents: NewTabAgents?
+  weak var tabsSheet: SessionTabsSheet?
+  /// The pane last open in each split, where a swipe lands.
+  var lastPane: [String: String] = [:]
+  var titleSwipes: [UISwipeGestureRecognizer] = []
+  /// Turns already marked read, by pane.
+  var readTurns: [String: Double] = [:]
+  private(set) lazy var workerStrip = WorkerAutoCloseStrip(api: session.api)
+  private let tabsButton = UIBarButtonItem()
+  private let moreButton = UIBarButtonItem()
+  /// The new-tab agents are read ahead, and looked for again, once a connection.
+  var askedNewTabAgents = false
+  var rescannedNewTabAgents = false
+  private var stallTask: Task<Void, Never>?
+  private var tabsStalled = false
+  /// The tab whose terminal was last asked to start.
+  private var startedTabId: String?
+  private var startTask: Task<Void, Never>?
+  private var focusTask: Task<Void, Never>?
   private var terminalGround: UIColor?
   private var shownTerminalColors: [String: String]?
   private var originalNavigationStyle: UIUserInterfaceStyle?
-  private var workspaceVisible = false
+  private(set) var workspaceVisible = false
   /// The host has answered with its tabs, so none means none rather than not yet.
   private var tabsLoaded = false
 
   /// The chat to bring to the front once the tabs arrive, as an item or a past session asked.
   private var focusSessionId: String?
   private var focusPaneKey: String?
-  /// The profile a new browser tab opens in; nil lets the host apply desktop's rule (repo, workspace, host default).
-  private var browserProfileId: String?
+  private static let floatingWorkspaceId = "global-floating-terminal"
+  /// A chat the host says it brought back, asked for only once.
+  private var revealedSessionId: String?
+  private var openTask: Task<Void, Never>?
   /// The title for a workspace the list doesn't carry, such as the Floating Workspace.
   var fallbackTitle: String?
+  private let terminals: TerminalPanesController
 
   init(session: HostSession, worktreeId: String, sessionId: String? = nil, paneKey: String? = nil) {
     self.session = session
     self.worktreeId = worktreeId
+    terminals = TerminalPanesController(api: session.api)
     focusSessionId = sessionId
     focusPaneKey = paneKey
     super.init(nibName: nil, bundle: nil)
@@ -50,82 +86,194 @@ final class SessionViewController: UIViewController, DetailPage {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  deinit { tabsTask?.cancel() }
+  deinit {
+    tabsTask?.cancel()
+    stallTask?.cancel()
+    startTask?.cancel()
+    focusTask?.cancel()
+  }
 
-  private var selector: String { "id:\(worktreeId)" }
+  var selector: String { "id:\(worktreeId)" }
 
   /// The bot whose home this workspace is, if any.
-  private var bot: Bot? { session.bots.bots.first { $0.homeWorktreeId == worktreeId } }
+  var bot: Bot? { session.bots.bots.first { $0.homeWorktreeId == worktreeId } }
   private lazy var botTitle = BotTitleView()
 
   override func viewDidLoad() {
     super.viewDidLoad()
+    session.connect()
+    LastVisitedWorkspace.record(worktreeId, on: session)
     view.backgroundColor = Palette.bgBase
     navigationItem.largeTitleDisplayMode = .never
     // Built as it opens: its toggles read their current state.
-    let more = UIBarButtonItem(
-      image: Lucide.ellipsis.image(size: 20, strokeWidth: 2),
-      menu: UIMenu(children: [
-        UIDeferredMenuElement.uncached { [weak self] completion in completion(self?.moreMenu().children ?? []) }
-      ]))
+    moreButton.image = Lucide.ellipsis.image(size: 20, strokeWidth: 2)
+    moreButton.menu = UIMenu(children: [
+      UIDeferredMenuElement.uncached { [weak self] completion in completion(self?.moreMenu().children ?? []) }
+    ])
     if bot != nil {
       // A bot's home: its items instead of source control, and its face beside its name.
       let items = UIBarButtonItem(
         image: Lucide.listChecks.image(size: 20, strokeWidth: 2), primaryAction: UIAction { [weak self] _ in self?.openPanel() })
       items.accessibilityLabel = String(localized: "session.header.items", defaultValue: "Items")
-      navigationItem.rightBarButtonItems = [more, items]
+      navigationItem.rightBarButtonItems = [moreButton, tabsButton, items]
       navigationItem.titleView = botTitle
     } else {
       let branch = UIBarButtonItem(
         image: Lucide.gitBranch.image(size: 20, strokeWidth: 2), primaryAction: UIAction { [weak self] _ in self?.openSourceControl() })
       branch.accessibilityLabel = String(localized: "session.header.sourceControl", defaultValue: "Source control")
-      navigationItem.rightBarButtonItems = [more, branch]
+      navigationItem.rightBarButtonItems = [moreButton, tabsButton, branch]
     }
 
-    strip.onSelect = { [weak self] tab in
-      guard let self else { return }
-      self.show(tab)
-      self.updateStrip()
-      let api = self.session.api
-      let selector = self.selector
-      Task { await api.activateTab(tab.id, worktree: selector) }
-    }
-    strip.onClose = { [weak self] tab in self?.close(tab) }
-    strip.newTabMenu = { [weak self] in self?.newTabMenu() ?? UIMenu() }
+    wireTerminals()
+    tabsButton.primaryAction = UIAction { [weak self] _ in self?.openTabs() }
+    tabViews = UserDefaults.standard.dictionary(forKey: tabViewsKey) as? [String: Bool] ?? [:]
+    strip.onSelect = { [weak self] tab in self?.pick(tab) }
+    strip.onClose = { [weak self] tab, source in self?.close(tab, asking: source) }
+    strip.onNewTab = { [weak self] in self?.openNewTab() }
+    strip.menu = { [weak self] tab, source in self?.menu(for: tab, at: source) }
     stripEdge.edge = .top
     strip.addInteraction(stripEdge)
     content.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(content)
     view.addSubview(strip)
+    view.addSubview(workerStrip)
     NSLayoutConstraint.activate([
       strip.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-      strip.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      strip.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      // Within the safe area: on the outer screen of a folding phone the system keeps a column at one side.
+      strip.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+      strip.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
       // Under the bar and the strip: a chat scrolls beneath both and the soft edge fades it.
       content.topAnchor.constraint(equalTo: view.topAnchor),
       content.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       content.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       content.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      workerStrip.topAnchor.constraint(equalTo: strip.bottomAnchor, constant: Spacing.xs),
+      workerStrip.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
     ])
     let api = session.api
     let selector = selector
-    Task { await api.activate(worktree: selector) }
-    prefetchNewTabAgents()
+    if worktreeId != Worktree.floatingId {
+      Task {
+        guard await !api.activate(worktree: selector) else { return }
+        Toast.shared.show(
+          String(localized: "session.useStartup.wakeAgents", defaultValue: "Open Orca on the host to wake sleeping agents."),
+          seconds: 5)
+      }
+    }
+    NotificationCenter.default.addObserver(self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+    NotificationCenter.default.addObserver(self, selector: #selector(enteredBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
+    NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged(_:)), name: .orcaSettingsChanged, object: nil)
+    session.watchChatStatuses()
     // The tabs this workspace had last time show at once, so its chat opens without waiting for the desktop.
     let tabsCache = FrameCache(name: "tabs-" + session.host.id.uuidString + "-" + worktreeId)
     if let cached = tabsCache.load().last {
       let restored = SessionTabs(cached)
       if !restored.tabs.isEmpty, !restored.removed { apply(restored, cached: true) }
     }
+    self.tabsCache = tabsCache
+    if current == nil { show(nil) }
+    readTabs()
+  }
+
+  private var tabsCache: FrameCache?
+
+  /// Follows the workspace's tabs. Asked again by Retry, when the first list is slow to come.
+  private func readTabs() {
+    let api = session.api
+    let selector = selector
+    tabsStalled = false
+    tabsTask?.cancel()
     tabsTask = Task { [weak self] in
       let subscription = await api.tabs(worktree: selector)
       do {
         for try await frame in subscription.events {
-          tabsCache.record(frame, isSnapshot: true)
+          self?.tabsCache?.record(frame, isSnapshot: true)
           self?.apply(SessionTabs(frame))
         }
       } catch {}
     }
+    stallTask?.cancel()
+    stallTask = Task { [weak self] in
+      guard (try? await Task.sleep(for: .seconds(12))) != nil, let self, !self.tabsLoaded else { return }
+      self.tabsStalled = true
+      self.refreshBodyState()
+    }
+  }
+
+  /// The body while no tab shows, or while the tab's terminal hasn't started.
+  private var bodyState: SessionStateViewController.State {
+    if let tab = tabs.tabs.first(where: { $0.id == shownTabId }) {
+      if case .terminal(nil) = tab.kind { return startStalled ? .terminalStalled : .loadingTerminal(title: tab.plainTitle) }
+      return .unsupported
+    }
+    let host = session.name
+    switch session.connectionState {
+    case .connected: break
+    case .connecting, .handshaking: return .connecting(host: host)
+    default: return .offline(host: host)
+    }
+    guard tabsLoaded else { return tabsStalled ? .tabsStalled : .loadingTabs }
+    return creating ? .creating : .noTabs(failure: createFailure)
+  }
+
+  func refreshBodyState() {
+    (current as? SessionStateViewController)?.state = bodyState
+  }
+
+  private func bodyAction() {
+    switch bodyState {
+    case .offline: session.nudge(retryRelay: true)
+    case .tabsStalled:
+      readTabs()
+      refreshBodyState()
+    case .terminalStalled:
+      startedTabId = nil
+      startStalled = false
+      refreshBodyState()
+      if let tab = tabs.tabs.first(where: { $0.id == shownTabId }) { startTerminal(of: tab) }
+    case .noTabs: openNewTab()
+    default: break
+    }
+  }
+
+  /// A terminal the host has listed but not started starts once its tab is activated.
+  private var startStalled = false
+  private func startTerminal(of tab: SessionTab) {
+    guard tabsLoaded, session.connectionState == .connected, startedTabId != tab.id else { return }
+    startedTabId = tab.id
+    startStalled = false
+    startTask?.cancel()
+    startTask = Task { [weak self, api = session.api, selector] in
+      if let next = await api.activateTab(tab.id, leaf: tab.leafId, worktree: selector) { self?.apply(next) }
+      // The stream can miss the moment its terminal appears.
+      for wait in [300, 900, 10_800] {
+        guard (try? await Task.sleep(for: .milliseconds(wait))) != nil, let self, self.shownTabId == tab.id,
+          self.tabs.tabs.first(where: { $0.id == tab.id })?.terminalHandle == nil
+        else { return }
+        if let next = try? await api.listTabs(worktree: selector), !Task.isCancelled { self.apply(next) }
+      }
+      guard let self, self.shownTabId == tab.id else { return }
+      self.startStalled = true
+      self.refreshBodyState()
+    }
+  }
+
+  @objc private func becameActive() {
+    markShownRead()
+    noteOnScreen()
+  }
+
+  @objc private func enteredBackground() { noteOnScreen() }
+
+  @objc private func settingsChanged(_ note: Notification) {
+    guard note.object as? String == "openSessionsInChat", let tab = tabs.tabs.first(where: { $0.id == shownTabId }) else { return }
+    show(tab)
+  }
+
+  /// Only the chat on screen streams its reply word by word.
+  private func noteOnScreen() {
+    let active = workspaceVisible && UIApplication.shared.applicationState != .background
+    for chat in chats.values { chat.model.setOnScreen(active && chat === current) }
   }
 
   override func updateProperties() {
@@ -135,7 +283,7 @@ final class SessionViewController: UIViewController, DetailPage {
     }
     let worktree = session.worktree(id: worktreeId)
     title = worktree?.displayName ?? fallbackTitle
-    let status = HostConnectionPresentation(session.connectionState)
+    let status = HostConnectionPresentation(session)
     // "● 正在工作 · main": what the agent is doing in words, then the branch; offline, the connection's state.
     let state = shownState(worktree)
     let word: String =
@@ -161,6 +309,15 @@ final class SessionViewController: UIViewController, DetailPage {
       botTitle.show(bot: bot, status: BotRowText.statusWord(bot, home: worktree), dot: status.dot)
     }
     updateStrip()
+    refreshBodyState()
+    guardUnsavedNote()
+    prefetchNewTabAgents()
+    if let tab = tabs.tabs.first(where: { $0.id == shownTabId }), case .terminal(nil) = tab.kind { startTerminal(of: tab) }
+    if session.connectionState != .connected {
+      startedTabId = nil
+      askedNewTabAgents = false
+      rescannedNewTabAgents = false
+    }
   }
 
   /// `cached`: the tabs from last time, shown until the desktop's own list arrives; an empty workspace isn't
@@ -193,27 +350,91 @@ final class SessionViewController: UIViewController, DetailPage {
         if case .terminal = tab.kind { return tab.id }
         return nil
       })
-      terminalChatChoices = terminalChatChoices.filter { terminalIDs.contains($0.key) }
+      tabViews = tabViews.filter { terminalIDs.contains($0.key) }
+      stallTask?.cancel()
+      tabsStalled = false
     }
     if next.removed {
       closePage()
       return
     }
     if let tab = next.agentTab(sessionId: focusSessionId, paneKey: focusPaneKey) {
-      show(tab)
-      updateStrip()
       if !cached {
+        focusTask?.cancel()
         focusSessionId = nil
         focusPaneKey = nil
-        let api = session.api
-        let selector = selector
-        Task { await api.activateTab(tab.id, worktree: selector) }
+        revealedSessionId = nil
+        pending = nil
+        pick(tab)
+      } else {
+        show(tab)
+        updateStrip()
       }
       return
     }
-    let active = next.tabs.first { $0.id == next.activeTabId } ?? next.tabs.first
+    if !cached, focusSessionId != nil || focusPaneKey != nil { awaitFocus() }
+    if let wanted = pending, let tab = wanted.find(in: next) {
+      pending = nil
+      if case .launch(_, let terminalView) = wanted, terminalView, tab.chatSessionId == nil, PhoneSettings.openSessionsInChat {
+        tabViews[tab.id] = false
+      }
+      pick(tab)
+      return
+    }
+    if next.follow { pickedTabId = nil }
+    let picked = next.tabs.first { $0.id == pickedTabId }
+    let active = picked ?? next.tabs.first { $0.id == next.activeTabId } ?? next.tabs.first
+    if !cached, let active { pickedTabId = active.id }
     show(active)
     updateStrip()
+    markShownRead()
+  }
+
+  /// Goes to a tab, here only: the desktop and other phones stay where they are.
+  func pick(_ tab: SessionTab) {
+    pickedTabId = tab.id
+    pending = nil
+    show(tab)
+    updateStrip()
+    markShownRead()
+    // A terminal that hasn't started is activated by `startTerminal`.
+    if case .terminal(nil) = tab.kind { return }
+    Task { [api = session.api, selector] in await api.activateTab(tab.id, leaf: tab.leafId, worktree: selector) }
+  }
+
+  /// Shows a tab as soon as it is listed.
+  func expect(_ tab: PendingTab) {
+    pending = tab
+    apply(hostTabs, cached: !tabsLoaded)
+  }
+
+  /// Shows an agent's tab, brought back first when it has none.
+  func focus(sessionId: String?, paneKey: String?) {
+    focusTask?.cancel()
+    focusTask = nil
+    focusSessionId = sessionId
+    focusPaneKey = paneKey
+    apply(hostTabs, cached: !tabsLoaded)
+  }
+
+  /// The agent asked for isn't among the tabs. A tab just made may still be on its way; after that a chat is asked
+  /// back by its session, and a closed terminal is said to be gone.
+  private func awaitFocus() {
+    guard focusTask == nil || focusTask?.isCancelled == true else { return }
+    focusTask = Task { [weak self] in
+      guard (try? await Task.sleep(for: .seconds(2.5))) != nil, let self else { return }
+      let sessionId = self.focusPaneKey.flatMap(PaneKey.init)?.chatSessionId ?? self.focusSessionId
+      self.focusTask = nil
+      self.focusPaneKey = nil
+      self.focusSessionId = nil
+      if let sessionId, sessionId != self.revealedSessionId {
+        self.openChat(sessionId)
+      } else {
+        self.revealedSessionId = nil
+        self.tell(
+          String(localized: "session.structuredOpen.paneUnavailable", defaultValue: "Agent's pane is no longer available."))
+      }
+    }
   }
 
   /// The state the header and tab show. With a chat on screen, it is whether that chat's agent is running a
@@ -228,35 +449,49 @@ final class SessionViewController: UIViewController, DetailPage {
     return state == "monitoring" ? "idle" : state
   }
 
-  /// Closes a tab: it leaves the strip now, and the desktop is told as soon as it can be.
-  private func close(_ tab: SessionTab) {
+  /// Closes tabs: they leave the strip now, and the desktop is told as soon as it can be.
+  func close(_ closed: [SessionTab]) {
     // What shows next is the reader's choice, not the desktop's last word on it: the tab they are on if
     // another was closed, else the one beside the closed tab.
+    let ids = Set(closed.map(\.id))
     let open = tabs.tabs
-    if tab.id != shownTabId {
-      hostTabs.activeTabId = shownTabId
-    } else if let index = open.firstIndex(where: { $0.id == tab.id }) {
-      hostTabs.activeTabId = (index + 1 < open.count ? open[index + 1] : index > 0 ? open[index - 1] : nil)?.id
+    if let shown = shownTabId, ids.contains(shown), let index = open.firstIndex(where: { $0.id == shown }) {
+      let next = open[index...].first { !ids.contains($0.id) } ?? open[..<index].last { !ids.contains($0.id) }
+      pickedTabId = next?.id
+      hostTabs.activeTabId = next?.id
     }
-    closing[tab.id] = (false, nil)
-    sendClose(tab.id)
+    for tab in closed {
+      closing[tab.id] = (false, nil)
+      sendClose(tab.id)
+    }
     apply(hostTabs, cached: !tabsLoaded)
   }
+
+  func isSendingClose(_ id: String) -> Bool { closing[id]?.sending == true }
 
   private func sendClose(_ id: String) {
     closing[id]?.sending = true
     let api = session.api
     let selector = selector
+    // The first close may have been taken without its answer getting back.
+    let replay = !sentCloses.insert(id).inserted && session.status?.supports(HostCapability.closeReplay) == true
+    let sessionId = hostTabs.tabs.first { $0.id == id }?.chatSessionId
     Task { [weak self] in
       do {
-        let closed = try await api.closeTab(id, worktree: selector)
+        let reply = try await api.closeTab(id, worktree: selector, replay: replay)
+        if reply.retired, let sessionId { ChatDraftStore.save(sessionId, text: "", attachments: []) }
         guard let self, self.closing[id] != nil else { return }
-        if closed {
+        if reply.closed {
           self.closing[id] = (false, Date())
         } else {
           self.keepTab(id, code: nil)
         }
       } catch let error as RPCError {
+        // Somebody else closed it first.
+        if error.message.contains("tab_not_found") || error.code == "tab_not_found" {
+          if self?.closing[id] != nil { self?.closing[id] = (false, Date()) }
+          return
+        }
         self?.keepTab(id, code: error.code)
       } catch {
         // Not reached. It stays out of the strip and is sent again when the desktop's list arrives.
@@ -268,49 +503,105 @@ final class SessionViewController: UIViewController, DetailPage {
   /// The desktop answered that the tab stays: it comes back, with why.
   private func keepTab(_ id: String, code: String?) {
     guard closing.removeValue(forKey: id) != nil else { return }
+    sentCloses.remove(id)
     apply(hostTabs, cached: !tabsLoaded)
     let message = code == "runtime_unavailable"
       ? String(
         localized: "session.useCloseActions.closeFailedDesktopNotReady",
         defaultValue: "Couldn't close the tab. Orca on your computer is still loading. Try again in a moment.")
       : String(localized: "session.useCloseActions.closeFailed", defaultValue: "Couldn't close the tab. Try again.")
-    let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
-    alert.addAction(UIAlertAction(title: String(localized: "common.ok", defaultValue: "OK"), style: .default))
-    present(alert, animated: true)
+    tell(message)
   }
 
-  private func updateStrip() {
-    let active = tabs.tabs.first { $0.id == shownTabId }
-    let agentState = shownState(session.worktree(id: worktreeId))
-    // A /btw fork lives in its sheet, not the strip.
-    let listed = tabs.tabs.filter { tab in
-      if case .agentSession(let id, _) = tab.kind { return !sideSessions.contains(id) }
-      return true
+  /// The tabs the strip and the sheet show. A /btw fork lives in its sheet.
+  var listedTabs: [SessionTab] {
+    tabs.tabs.filter { tab in tab.chatSessionId.map(sideSessions.contains) != true }
+  }
+
+  /// Whether the repo's pull requests have checks to show; asked once per page, again after a lost answer.
+  private(set) var hasChecks = false
+  private var checksRead: Task<Void, Never>?
+
+  private func readHasChecks() {
+    guard checksRead == nil, session.connectionState == .connected, worktreeId != Worktree.floatingId,
+      !worktreeId.hasPrefix("folder:"), session.worktree(id: worktreeId)?.isFolderWorkspace != true
+    else { return }
+    checksRead = Task { [weak self, api = session.api, worktreeId] in
+      let has = await api.hasReviewPage(worktreeId: worktreeId)
+      self?.hasChecks = has == true
+      if has == nil, self?.session.connectionState != .connected { self?.checksRead = nil }
     }
-    strip.show(tabs: listed, shownId: active?.id, agentState: agentState, botHome: bot != nil)
+  }
+
+  private(set) lazy var marks: TabMarks = {
+    let marks = TabMarks()
+    marks.onLoad = { [weak self] in self?.updateStrip() }
+    return marks
+  }()
+
+  private func updateStrip() {
+    readHasChecks()
+    let listed = listedTabs
+    let now = Date().timeIntervalSince1970 * 1000
+    strip.show(
+      tabs: listed, shownId: shownTabId, agentState: shownState(session.worktree(id: worktreeId)),
+      states: listed.reduce(into: [:]) { $0[$1.id] = $1.state(now: now) }, homeId: homeTabId, marks: tabMarks)
+    updateTabsButton(listed, now: now)
+    tabsSheet?.reload()
+    let shown = listed.first { $0.id == shownTabId }
+    let follows = workspaceVisible && session.connectionState == .connected && session.status?.supports(HostCapability.workerKeepOpen) == true
+    workerStrip.follow(follows ? shown.flatMap(TabSubject.init) : nil)
+  }
+
+  private func updateTabsButton(_ listed: [SessionTab], now: Double) {
+    let entries = listed.entries(now: now)
+    let waiting = entries.filter { entry in
+      entry.group == .needsYou && !entry.panes.contains { $0.id == shownTabId }
+    }.count
+    let count = entries.count
+    tabsButton.isHidden = count == 0
+    tabsButton.image = UIImage(systemName: (1...50).contains(count) ? "\(count).square" : "square.on.square")
+    tabsButton.badge = waiting > 0 ? .count(waiting) : nil
+    let words =
+      count == 1
+      ? String(localized: "session.tabBar.oneTab", defaultValue: "1 tab")
+      : String(format: String(localized: "session.tabBar.tabCount", defaultValue: "%1$lld tabs"), count)
+    tabsButton.accessibilityLabel = waiting > 0 ? "\(words), \(SessionTabsSheet.needYou(waiting))" : words
+  }
+
+  func showsAsChat(_ tab: SessionTab) -> Bool { tabViews[tab.id] ?? PhoneSettings.openSessionsInChat }
+
+  /// Reads the shown document again.
+  func showAgain() {
+    guard let tab = tabs.tabs.first(where: { $0.id == shownTabId }) else { return }
+    shownTabKind = nil
+    show(tab)
   }
 
   private func show(_ tab: SessionTab?) {
     let readable = tab.flatMap(readableTerminalChat)
-    let useChat = tab.map { terminalChatChoices[$0.id] ?? $0.prefersTerminalChat } ?? false
+    let useChat = tab.map(showsAsChat) ?? false
     let terminalChat = useChat ? readable : nil
-    let matchTerminal = readable != nil || (!tabsLoaded && tab?.terminalChat != nil)
+    let matchTerminal = tab?.terminalHandle != nil || (!tabsLoaded && tab?.terminalChat != nil)
     let ground = matchTerminal ? TerminalAppearance.background(for: traitCollection, colors: tab?.terminalColors) : nil
     let terminalColors = matchTerminal ? tab?.terminalColors : nil
     let appearanceChanged = ground != terminalGround || (terminalChat == nil && terminalColors != shownTerminalColors)
     setTerminalGround(ground)
     shownTerminalColors = terminalColors
-    updateTerminalChatToggle(available: readable != nil, showingChat: terminalChat != nil)
     // A browser tab's address and back/forward change under the same page; the pane on screen takes them.
     if let tab, tab.id == shownTabId, let state = tab.browser {
-      (current as? BrowserTabViewController)?.apply(state)
+      (current as? BrowserTabViewController)?.apply(state, capabilities: session.status?.capabilities)
     }
+    if current === terminals, tab?.id == shownTabId { terminals.refresh(tabs.tabs) }
     // The same tab is shown again when what it holds changed: a new terminal tab gets its terminal a moment
     // after it appears.
     guard
       tab?.id != shownTabId || tab?.kind != shownTabKind || terminalChat != shownTerminalChat || appearanceChanged
-        || (tab == nil && tabsLoaded && !(current is NoTabsViewController))
-    else { return }
+        || current == nil
+    else {
+      refreshBodyState()
+      return
+    }
     shownTabId = tab?.id
     shownTabKind = tab?.kind
     shownTerminalChat = terminalChat
@@ -326,8 +617,20 @@ final class SessionViewController: UIViewController, DetailPage {
           connectionId: worktree.flatMap { session.repo(id: $0.repoId)?.connectionId }, host: session, agent: agentId)
         let chat = ChatViewController(model: model)
         chat.worktreeId = worktreeId
+        chat.rootPath = worktree?.path
+        chat.fileLinks = ChatFileLinks(api: session.api, worktreeId: worktreeId, root: worktree?.path, repoId: worktree?.repoId)
         chat.imageLoader = ChatImageLoader(api: session.api, worktreeId: worktreeId)
         chat.isBotChat = bot != nil
+        chat.botId = bot?.id
+        chat.onOpenAutomation = { [weak self] id in self?.openAutomation(id) }
+        chat.onOpenBotAutomations = { [weak self] in
+          guard let self else { return }
+          self.navigationController?.pushViewController(HostAutomationsViewController(session: self.session), animated: true)
+        }
+        chat.onOpenBot = { [weak self] id in
+          guard let self, let bot = self.session.bots.bots.first(where: { $0.id == id }) else { return }
+          self.navigationController?.pushViewController(SessionViewController(session: self.session, worktreeId: bot.homeWorktreeId), animated: true)
+        }
         let api = session.api
         let searchIn = worktreeId
         chat.searchFiles = { query in (try? await api.searchPaths(worktreeId: searchIn, query: query)) ?? [] }
@@ -342,6 +645,26 @@ final class SessionViewController: UIViewController, DetailPage {
             working: working, detail: detail)
         }
         chat.onOpenPath = { [weak self] path in self?.openPath(path) }
+        chat.onRunInTerminal = { [weak self] command in
+          guard let self else { return }
+          let selector = self.selector
+          let after = self.shownTabId
+          self.createTab {
+            try await api.createTerminalTab(worktree: selector, running: command, after: after).id.map(PendingTab.tab)
+          }
+        }
+        chat.onSwitchAccount = { [weak self] in
+          guard let self else { return }
+          self.navigationController?.pushViewController(HostAccountsViewController(session: self.session), animated: true)
+        }
+        if session.status?.supports(HostCapability.accountSignIn) == true, worktree.flatMap({ session.repo(id: $0.repoId)?.connectionId }) == nil {
+          chat.onSignInAccount = { [weak self] agent in self?.signInAccount(agent) }
+        }
+        chat.onOpenChat = { [weak self] sessionId in self?.openChat(sessionId) }
+        chat.onOpenSender = { [weak self] sender, messageIds in self?.openSender(sender, messageIds: messageIds) }
+        chat.links.openWeb = { [weak self] in self?.openLink($0, at: $1, $2) }
+        chat.onOpenBotPage = { [weak self] botId, page in self?.openBotPage(botId, page) }
+        chat.onGoogleSignIn = { [weak self] run in self?.signInToGoogle(run) }
         if bot != nil {
           chat.onOpenItem = { [weak self] reference in
             guard let self else { return }
@@ -352,6 +675,9 @@ final class SessionViewController: UIViewController, DetailPage {
         chat.onFork = { [weak self, weak chat] itemId in
           guard let self, let chat else { return }
           self.moves.fork(sessionId, through: itemId, agent: chat.model.agent ?? agentType ?? "claude")
+        }
+        chat.onNewChat = { [weak self, weak chat] text, images in
+          self?.moves.startChat(agent: chat?.model.agent ?? agentType ?? "claude", text: text, images: images)
         }
         chat.onSideQuestion = { [weak self, weak chat] question, itemId in
           guard let self else { return }
@@ -375,36 +701,44 @@ final class SessionViewController: UIViewController, DetailPage {
       }
     case .terminal(nil):
       // The desktop is still starting this tab's terminal; the tab shows it once it has a handle.
-      next = PendingTerminalViewController()
-    case .terminal(let handle?):
+      next = SessionStateViewController(bodyState) { [weak self] _ in self?.bodyAction() }
+      if let tab { startTerminal(of: tab) }
+    case .terminal(.some):
       if let terminalChat {
         let chat = ChatViewController(model: ChatSessionModel(api: session.api, terminal: terminalChat), terminalGround: ground)
         chat.readOnly = true
+        let worktree = session.worktree(id: worktreeId)
+        chat.rootPath = worktree?.path
+        chat.fileLinks = ChatFileLinks(api: session.api, worktreeId: worktreeId, root: worktree?.path, repoId: worktree?.repoId)
         chat.imageLoader = ChatImageLoader(api: session.api, worktreeId: worktreeId)
         chat.onOpenPath = { [weak self] in self?.openPath($0) }
+        chat.links.openWeb = { [weak self] in self?.openLink($0, at: $1, $2) }
         chat.onActivity = { [weak self] _, _ in self?.setNeedsUpdateProperties() }
         next = chat
       } else {
-        next = TerminalTabController(
-          api: session.api, handle: handle,
-          sendsQueryReplies: session.status?.supports(HostCapability.terminalQueryReply) ?? false,
-          colors: tab?.terminalColors)
+        if let tab { terminals.show(tab, among: tabs.tabs) }
+        next = terminals
       }
-    case .markdown(let path), .file(let path, _):
-      // A note or file tab reads as its preview: Markdown rendered, code highlighted.
-      next = FilePreviewViewController(session: session, worktreeId: worktreeId, path: path)
+    case .markdown(let path):
+      // The desktop editor's text, unsaved edits included.
+      next = FilePreviewViewController(session: session, worktreeId: worktreeId, path: path, tabId: tab?.id)
+    case .file(let path, _):
+      if let change = tab?.diffEntry {
+        next = GitDiffViewController(session: session, worktreeId: worktreeId, items: [.change(change)], open: .change(change))
+      } else {
+        next = FilePreviewViewController(session: session, worktreeId: worktreeId, path: path)
+      }
     case .browser:
       // The desktop's page, streamed; nil support means the host's capabilities haven't been read yet.
       next = BrowserTabViewController(
         api: session.api, worktreeId: worktreeId, tab: tab?.browser ?? BrowserTabState([:]),
-        streamingSupported: session.status?.supports(BrowserCapability.screencast),
-        certificateTrustSupported: session.status?.supports(BrowserCertificateTrustCapability.certificateTrust) == true)
-    case nil where tabsLoaded:
-      let api = session.api
-      let selector = selector
-      next = NoTabsViewController { [weak self] in self?.run { try await api.createTerminalTab(worktree: selector) } }
+        capabilities: session.status?.capabilities, hostPlatform: session.status?.hostPlatform)
     default:
-      next = UnsupportedTabViewController(tab: tab)
+      next = SessionStateViewController(bodyState) { [weak self] _ in self?.bodyAction() }
+    }
+    if next === current {
+      setNeedsUpdateProperties()
+      return
     }
     (current as? WorkspaceContent)?.close()
     if let chat = current as? ChatViewController, chat.model.isTerminalChat { chat.model.stop() }
@@ -414,6 +748,8 @@ final class SessionViewController: UIViewController, DetailPage {
       current.removeFromParent()
     }
     addChild(next)
+    // A chat has a text size of its own (Settings › Chat), and its answers are drawn in it.
+    if next is ChatViewController { next.traitOverrides.preferredContentSizeCategory = .large }
     content.addSubview(next.view)
     next.view.translatesAutoresizingMaskIntoConstraints = false
     let chat = (next as? ChatViewController)?.edgeScrollView
@@ -428,43 +764,50 @@ final class SessionViewController: UIViewController, DetailPage {
     stripEdge.scrollView = chat
     next.didMove(toParent: self)
     current = next
+    noteOnScreen()
+    if let page = tab?.browser?.pageId, page == pageAwaitingAddress {
+      pageAwaitingAddress = nil
+      (next as? BrowserTabViewController)?.editAddress()
+    }
     setNeedsUpdateProperties()
   }
 
-  private func readableTerminalChat(_ tab: SessionTab) -> TerminalChatSource? {
+  /// The terminal with the keys, when the tab on screen is one.
+  private var shownTerminal: TerminalTabController? { current === terminals ? terminals.focused : nil }
+
+  private func wireTerminals() {
+    terminals.makeTerminal = { [weak self] tab, handle in
+      guard let self else { return nil }
+      let terminal = TerminalTabController(
+        api: self.session.api, worktreeId: self.worktreeId, handle: handle, features: TerminalHostFeatures(self.session.status),
+        colors: tab.terminalColors, contrast: tab.terminalMinimumContrast)
+      terminal.onOpenFile = { [weak self] path in
+        guard let self else { return }
+        path.open(in: self.session, worktreeId: self.worktreeId, from: self)
+      }
+      terminal.onOpenLink = { [weak self] url, anchor in self?.openLink(url, at: anchor) }
+      terminal.onQuickCommands = { [weak self] in self?.openQuickCommands(runsHere: true) }
+      return terminal
+    }
+    terminals.onSelect = { [weak self] id in
+      guard let self, let tab = self.tabs.tabs.first(where: { $0.id == id }) else { return }
+      self.pick(tab)
+    }
+  }
+
+  func openQuickCommands(runsHere: Bool = false) {
+    let launcher = QuickCommandLauncher(session: session, worktreeId: worktreeId, terminal: shownTerminal) {
+      [weak self] launched in
+      guard let self else { return }
+      self.focus(sessionId: launched.sessionId, paneKey: launched.paneKey)
+    }
+    if let sheet = QuickCommands.sheet(launcher: launcher, runsHere: runsHere) { present(sheet, animated: true) }
+  }
+
+  func readableTerminalChat(_ tab: SessionTab) -> TerminalChatSource? {
     guard tabsLoaded, let source = tab.terminalChat else { return nil }
     let repo = session.worktree(id: worktreeId).flatMap { session.repo(id: $0.repoId) }
     return source.isReadable(connectionId: repo?.connectionId, locationKnown: repo != nil) ? source : nil
-  }
-
-  private func updateTerminalChatToggle(available: Bool, showingChat: Bool) {
-    if available {
-      let toggle: UIBarButtonItem
-      if let existing = terminalChatToggle {
-        toggle = existing
-      } else {
-        toggle = UIBarButtonItem(primaryAction: UIAction { [weak self] _ in
-          guard let self, let active = self.tabs.tabs.first(where: { $0.id == self.shownTabId }) else { return }
-          self.terminalChatChoices[active.id] = self.shownTerminalChat == nil
-          self.show(active)
-          self.updateStrip()
-        })
-        terminalChatToggle = toggle
-        var items = navigationItem.rightBarButtonItems ?? []
-        items.insert(toggle, at: min(1, items.count))
-        navigationItem.rightBarButtonItems = items
-      }
-      let label = showingChat
-        ? String(localized: "orcaios.session.terminalChatBack", defaultValue: "Back to Terminal")
-        : String(localized: "orcaios.session.terminalChatOpen", defaultValue: "View as Chat")
-      if toggle.accessibilityLabel != label {
-        toggle.image = (showingChat ? Lucide.squareTerminal : Lucide.messageSquareText).image(size: 20)
-        toggle.accessibilityLabel = label
-      }
-    } else if let toggle = terminalChatToggle {
-      navigationItem.rightBarButtonItems?.removeAll { $0 === toggle }
-      terminalChatToggle = nil
-    }
   }
 
   private func setTerminalGround(_ ground: UIColor?) {
@@ -542,9 +885,41 @@ final class SessionViewController: UIViewController, DetailPage {
 
   /// A path from a chat, resolved by the desktop as the official file tap does: relative, absolute or `~/…`,
   /// in this workspace, a sibling one, or anywhere the desktop grants a read.
-  private func openPath(_ path: String) {
+  /// The account new `agent` chats start on, signed in again; without one, the computer's accounts.
+  private func signInAccount(_ agent: String) {
+    guard !findingAccount else { return }
+    findingAccount = true
+    Task { [weak self] in
+      let accounts = try? await self?.session.api.accounts()
+      guard let self else { return }
+      findingAccount = false
+      guard view.window != nil, presentedViewController == nil else { return }
+      let provider = agent == "claude" ? accounts?.claude : accounts?.codex
+      guard let account = provider?.activeByRuntime?["host"]?.stringValue ?? provider?.activeAccountId else {
+        navigationController?.pushViewController(HostAccountsViewController(session: session), animated: true)
+        return
+      }
+      let sheet = AccountSignInViewController(session: session, provider: agent, accountId: account) { status in
+        guard let saved = status.accounts.first(where: { $0.id == account }) else { return }
+        Toast.shared.show(
+          String(format: String(localized: "accounts.hostSignIn.signedInAs", defaultValue: "Signed in as %1$@"), saved.primaryLabel))
+      }
+      let navigation = UINavigationController(rootViewController: sheet)
+      navigation.sheetPresentationController?.detents = [.medium(), .large()]
+      present(navigation, animated: true)
+    }
+  }
+
+  private func openPath(_ written: String) {
     // One lookup at a time: taps while it runs (or a tap reaching here twice) are dropped.
     guard !resolvingPath else { return }
+    if ChatAttachmentReferences.isStored(written) {
+      navigationController?.pushViewController(ChatAttachmentViewController(api: session.api, path: written), animated: true)
+      return
+    }
+    // The line it names stays with the file it opens.
+    let reference = ChatPathReference(written)
+    let path = reference.path
     resolvingPath = true
     UIImpactFeedbackGenerator(style: .light).impactOccurred()
     let api = session.api
@@ -597,13 +972,16 @@ final class SessionViewController: UIViewController, DetailPage {
       switch found {
       case .worktree(let id, let relative, false):
         self.navigationController?.pushViewController(
-          FilePreviewViewController(session: self.session, worktreeId: id, path: relative), animated: true)
-      case .worktree(let id, _, true):
+          FilePreviewViewController(session: self.session, worktreeId: id, path: relative, line: reference.line, column: reference.column),
+          animated: true)
+      case .worktree(let id, let relative, true):
         self.navigationController?.pushViewController(
-          FileExplorerViewController(session: self.session, worktreeId: id), animated: true)
+          FileExplorerViewController(session: self.session, worktreeId: id, path: relative), animated: true)
       case .absolute(let grant):
         self.navigationController?.pushViewController(
-          FilePreviewViewController(session: self.session, worktreeId: worktreeId, path: grant.absolutePath, artifact: grant),
+          FilePreviewViewController(
+            session: self.session, worktreeId: worktreeId, path: grant.absolutePath, artifact: grant, line: reference.line,
+            column: reference.column),
           animated: true)
       case nil:
         UINotificationFeedbackGenerator().notificationOccurred(.warning)
@@ -625,12 +1003,81 @@ final class SessionViewController: UIViewController, DetailPage {
     return String(path.dropFirst(root.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
   }
 
-  private func openSourceControl() {
-    navigationController?.pushViewController(SourceControlViewController(session: session, worktreeId: worktreeId), animated: true)
+  func openSourceControl() {
+    navigationController?.pushViewController(
+      FolderSourceControlViewController.page(session: session, worktreeId: worktreeId), animated: true)
   }
 
-  private func openFiles() {
+  func openChecks() {
+    navigationController?.pushViewController(
+      SourceControlViewController(session: session, worktreeId: worktreeId, showsPullRequest: true), animated: true)
+  }
+
+  func openFiles() {
     navigationController?.pushViewController(FileExplorerViewController(session: session, worktreeId: worktreeId), animated: true)
+  }
+
+  private func openAutomation(_ id: String) {
+    Task {
+      do {
+        guard try await session.api.automations().contains(where: { $0.id == id }) else {
+          return Toast.shared.show(String(localized: "orcaios.card.automationDeleted", defaultValue: "This automation was deleted"))
+        }
+        navigationController?.pushViewController(HostAutomationsViewController(session: session, focus: id), animated: true)
+      } catch { Toast.shared.show(ChatCardFailure.words(error, session)) }
+    }
+  }
+
+  /// Another chat, its tab brought back first when it has none; one in another workspace opens there.
+  func openChat(_ sessionId: String) {
+    if let tab = tabs.agentTab(sessionId: sessionId, paneKey: nil) {
+      pick(tab)
+      return
+    }
+    open(agent: session.worktrees.lazy.flatMap(\.agents).first { $0.orcaSessionId == sessionId }?.agentType) { api in
+      try await api.openChat(sessionId)
+    }
+  }
+
+  /// Whoever sent a message between agents: its chat, its terminal, or the group it answers in.
+  func openSender(_ sender: AgentMail.Sender, messageIds: [String]) {
+    if let tab = sender.sessionId.flatMap({ tabs.agentTab(sessionId: $0, paneKey: nil) }) {
+      pick(tab)
+      return
+    }
+    open(agent: sender.shownName) { api in try await api.openSender(sender, messageIds: messageIds) }
+  }
+
+  private func open(agent: String?, _ find: @escaping (HostAPI) async throws -> ChatPlace) {
+    guard openTask == nil else { return }
+    openTask = Task {
+      defer { openTask = nil }
+      do {
+        let place = try await find(session.api)
+        // Left while the host looked: the page the user is on now stays.
+        guard navigationController?.topViewController === self else { return }
+        switch place {
+        case .chat(let workspaceId, let sessionId) where workspaceId == worktreeId:
+          revealedSessionId = sessionId
+          focus(sessionId: sessionId, paneKey: nil)
+        case .terminal(let workspaceId, let paneKey) where workspaceId == worktreeId:
+          focus(sessionId: nil, paneKey: paneKey)
+        case .chat(let workspaceId, let sessionId):
+          navigationController?.pushViewController(
+            SessionViewController(session: session, worktreeId: workspaceId, sessionId: sessionId), animated: true)
+        case .terminal(let workspaceId, let paneKey):
+          navigationController?.pushViewController(
+            SessionViewController(session: session, worktreeId: workspaceId, paneKey: paneKey), animated: true)
+        case .room(let group, let threadId):
+          navigationController?.pushViewController(
+            BotGroupViewController(session: session, group: group, threadId: threadId), animated: true)
+        }
+      } catch let failure as ChatOpenFailure {
+        guard navigationController?.topViewController === self else { return }
+        if failure.reason == .unsupported { return HostUpdateNotice.toast(session, from: self) }
+        tell(ChatOpenWords.text(failure, agent: agent))
+      } catch {}
+    }
   }
 
   /// Past agent sessions here; what one opens in this workspace shows on this page.
@@ -639,10 +1086,8 @@ final class SessionViewController: UIViewController, DetailPage {
     history.actions.onOpen = { [weak self] place in
       guard let self else { return }
       if place.worktreeId == self.worktreeId {
-        self.focusSessionId = place.sessionId
-        self.focusPaneKey = place.paneKey
         self.navigationController?.popToViewController(self, animated: true)
-        self.apply(self.tabs)
+        self.focus(sessionId: place.sessionId, paneKey: place.paneKey)
       } else {
         self.navigationController?.pushViewController(
           SessionViewController(
@@ -654,7 +1099,7 @@ final class SessionViewController: UIViewController, DetailPage {
   }
 
   /// The bot's panel; what it opens in a chat shows here, in its home.
-  private func openPanel() {
+  func openPanel() {
     guard let bot else { return }
     navigationController?.pushViewController(BotPanelViewController(session: session, botId: bot.id, home: self), animated: true)
   }
@@ -674,7 +1119,7 @@ final class SessionViewController: UIViewController, DetailPage {
     apply(hostTabs, cached: !tabsLoaded)
     guard focusSessionId != nil, tabs.agentTab(sessionId: sessionId, paneKey: nil) == nil else { return }
     let api = session.api
-    run { _ = try await api.revealChat(sessionId: sessionId) }
+    run { try await api.revealChat(sessionId) }
   }
 
   /// Starts the bot's Home Chat if it has none, and shows it unless another tab was picked meanwhile.
@@ -703,71 +1148,7 @@ final class SessionViewController: UIViewController, DetailPage {
       sessionId, text: draft.text.isEmpty ? text : draft.text + "\n\n" + text, attachments: draft.attachments)
   }
 
-  /// A terminal, a chat with an agent, a browser or a note.
-  private func newTabMenu() -> UIMenu {
-    let api = session.api
-    let selector = selector
-    return UIMenu(
-      title: String(localized: "session.tabStrip.newTab", defaultValue: "New tab"),
-      children: [
-        UIAction(
-          title: String(localized: "session.header.terminalTitle", defaultValue: "Terminal"),
-          image: Lucide.squareTerminal.image(size: 18)
-        ) { [weak self] _ in self?.run { try await api.createTerminalTab(worktree: selector) } },
-        bot.map(botChatMenu) ?? agentMenu(),
-        UIMenu(
-          options: .displayInline,
-          children: [
-            UIAction(
-              title: String(localized: "session.sheets.browser", defaultValue: "Browser"), image: Lucide.globe.image(size: 18)
-            ) { [weak self] _ in self?.promptNewBrowser() },
-            browserProfileMenu(),
-            UIAction(
-              title: String(localized: "session.sheets.markdownNote", defaultValue: "Markdown Note"),
-              image: Lucide.fileText.image(size: 18)
-            ) { [weak self] _ in self?.run { try await api.createMarkdownNote(worktree: selector) } },
-          ]),
-      ])
-  }
-
-  /// In a bot's home: a fresh Home Chat, and side chats on each agent its desktop can start.
-  private func botChatMenu(_ bot: Bot) -> UIMenuElement {
-    let avatar = BotAvatarView(size: 18)
-    avatar.show(bot, session: session)
-    let home = UIAction(
-      title: String(localized: "bots.newHomeChat.sheetLabel", defaultValue: "Home chat"),
-      subtitle: String(localized: "bots.newHomeChat.hint", defaultValue: "starts fresh"), image: avatar.snapshotImage()
-    ) { [weak self] _ in self?.confirmNewHomeChat(bot) }
-    let api = session.api
-    let sides = UIDeferredMenuElement.uncached { [weak self] completion in
-      Task { @MainActor in
-        let choices = await api.botAgentChoices().chatAgents(own: bot.agent) ?? []
-        // The bot's own is always offered: if it can't start, the desktop's refusal says why.
-        let own = choices.contains { $0.agent == bot.agent } ? [] : [BotAgentChoices.NewChat(agent: bot.agent)]
-        completion((own + choices).filter { BotAgentChoices.known.contains($0.agent) || $0.agent == bot.agent }.map { choice in
-          let blocked = choice.unavailable != nil && choice.agent != bot.agent
-          return UIAction(
-            title: BotRowText.agentName(choice.agent),
-            subtitle: blocked ? String(localized: "bots.newAgentChatUnavailable", defaultValue: "Unavailable") : nil,
-            image: AgentMark.menuImage(for: choice.agent, size: 18), attributes: blocked ? .disabled : []
-          ) { [weak self] _ in
-            let id = UUID().uuidString.lowercased()
-            self?.openBotChat {
-              try await api.startBotChat(botId: bot.id, agent: choice.agent == bot.agent ? nil : choice.agent, newChatId: id)
-            }
-          }
-        })
-      }
-    }
-    return UIMenu(options: .displayInline, children: [
-      home,
-      UIMenu(
-        title: String(localized: "bots.sideChatsWith", defaultValue: "Side chats with \(bot.name)"), options: .displayInline,
-        children: [sides]),
-    ])
-  }
-
-  private func confirmNewHomeChat(_ bot: Bot) {
+  func confirmNewHomeChat(_ bot: Bot) {
     let alert = UIAlertController(
       title: String(localized: "bots.newHomeChat.title", defaultValue: "Start a new Home Chat?"),
       message: String(
@@ -785,7 +1166,7 @@ final class SessionViewController: UIViewController, DetailPage {
   }
 
   /// Shows the chat the desktop made, unless another tab was picked meanwhile.
-  private func openBotChat(_ ask: @escaping () async throws -> String) {
+  func openBotChat(_ ask: @escaping () async throws -> String) {
     let shown = shownTabId
     Task { [weak self, session] in
       do {
@@ -805,142 +1186,73 @@ final class SessionViewController: UIViewController, DetailPage {
     }
   }
 
-  /// The agents the desktop found installed for this workspace, as the official New tab sheet lists them:
-  /// the host's default first, the ones turned off left out, the rest in its catalog order. Read once; until
-  /// it arrives, and on a host that can't say, Claude and Codex.
-  private var newTabAgents: [String]?
-
-  private func agentMenu() -> UIMenuElement {
-    UIDeferredMenuElement.uncached { [weak self] completion in
-      guard let self else { return completion([]) }
-      let actions = { (agents: [String]) in
-        agents.map { agent in
-          UIAction(title: NewWorkspaceViewController.agentNames[agent] ?? agent, image: AgentMark.menuImage(for: agent, size: 18)) {
-            [weak self] _ in self?.startAgent(agent)
-          }
-        }
-      }
-      if let agents = self.newTabAgents { return completion(actions(agents)) }
-      self.prefetchNewTabAgents()
-      Task { @MainActor in
-        // A slow or unreachable desktop doesn't hold the menu: Claude and Codex now, the full list next time.
-        for _ in 0..<30 where self.newTabAgents == nil { try? await Task.sleep(for: .milliseconds(100)) }
-        completion(actions(self.newTabAgents ?? ["claude", "codex"]))
-      }
-    }
+  private var canOpenBrowser: Bool {
+    guard let status = session.status, status.supports(BrowserCapability.screencast) else { return false }
+    return worktreeId != Self.floatingWorkspaceId || status.supports(BrowserCapability.floatingWorkspace)
   }
 
-  private var newTabAgentsLoading = false
-
-  /// Reads the list ahead of the first tap on +, so the menu opens with it.
-  private func prefetchNewTabAgents() {
-    guard newTabAgents == nil, !newTabAgentsLoading else { return }
-    newTabAgentsLoading = true
-    Task { @MainActor [weak self] in
-      guard let self else { return }
-      let agents = await self.session.api.launchableAgents(worktreeId: self.worktreeId)
-      self.newTabAgentsLoading = false
-      if let agents { self.newTabAgents = agents.isEmpty ? ["claude", "codex"] : agents }
-    }
-  }
-
-  /// Claude and Codex open as chats here; any other agent goes through the host's launch, which opens a chat
-  /// where the host can run one and its CLI in a terminal tab where it can't.
-  private func startAgent(_ agent: String) {
-    let api = session.api
-    let selector = selector
-    if ["claude", "codex"].contains(agent) || session.status?.capabilities.contains(HostCapability.agentLaunch) != true {
-      run { _ = try await api.createChat(agent: agent, worktree: selector) }
-    } else {
-      run { _ = try await api.launchAgent(agent, worktree: selector) }
-    }
-  }
-
-  /// The new-tab sheet's Profile row (MobileBrowserProfilePicker.tsx): which of the host's browser profiles a
-  /// new browser tab opens in, read when the menu opens. Hidden with one profile, or on a host that lists none.
-  private func browserProfileMenu() -> UIMenuElement {
-    let api = session.api
-    let streams = session.status?.supports(BrowserCapability.screencast) == true
-    return UIDeferredMenuElement.uncached { [weak self] completion in
-      guard streams else { return completion([]) }
-      Task { @MainActor in
-        let profiles = await api.browserProfiles()
-        guard let self, profiles.count >= 2 else { return completion([]) }
-        let defaultLabel = String(localized: "session.browserProfile.default", defaultValue: "Default")
-        let workspaceDefault = String(localized: "session.browserProfile.workspaceDefault", defaultValue: "Workspace default")
-        // A profile deleted on the host since it was picked falls back to the workspace default.
-        if let chosen = self.browserProfileId, !profiles.contains(where: { $0.id == chosen }) { self.browserProfileId = nil }
-        let chosen = self.browserProfileId
-        let options: [(id: String?, title: String)] =
-          [(nil, workspaceDefault)] + profiles.map { ($0.id, BrowserProfile.label($0.label, id: $0.id, defaultLabel: defaultLabel)) }
-        let menu = UIMenu(
-          title: String(localized: "session.browserProfile.title", defaultValue: "Profile"),
-          subtitle: options.first { $0.id == chosen }?.title,
-          image: Lucide.userRound.image(size: 18),
-          children: options.map { option in
-            UIAction(title: option.title, state: option.id == chosen ? .on : .off) { [weak self] _ in
-              self?.browserProfileId = option.id
-            }
-          })
-        completion([menu])
-      }
-    }
-  }
-
-  /// The official New Browser prompt: a URL, or blank for a new tab. Hosts that can't stream a page to the
-  /// phone don't get one opened from it.
-  private func promptNewBrowser() {
-    guard session.status?.supports(BrowserCapability.screencast) == true else {
+  /// A new browser tab, blank with its address ready to type unless a link says where. Hosts that can't stream a
+  /// page to the phone don't get one opened from it.
+  func openBrowser(_ url: String = "about:blank", profileId: String? = nil) {
+    guard canOpenBrowser else {
       Toast.shared.show(
-        String(localized: "session.sheets.browserStreamingUnavailable", defaultValue: "This host can't stream browser tabs"),
-        kind: .error)
+        String(
+          localized: "session.useContentCreateActions.browserStreamingUnavailable",
+          defaultValue: "This host can't stream browser tabs"), kind: .error)
       return
     }
-    let alert = UIAlertController(
-      title: String(localized: "session.sheets.newBrowser", defaultValue: "New Browser"),
-      message: String(localized: "session.sheets.urlPrompt", defaultValue: "Enter a URL, or leave blank for a new tab."),
-      preferredStyle: .alert)
-    alert.addTextField { field in
-      field.placeholder = "https://example.com"
-      field.keyboardType = .URL
-      field.autocapitalizationType = .none
-      field.autocorrectionType = .no
-      field.returnKeyType = .go
-    }
-    alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
+    // Named here, so the tab is known as this phone's when it arrives before the answer.
+    let pageId = UUID().uuidString.lowercased()
+    BrowserPages.markOpenedHere(page: pageId, worktree: worktreeId)
     let api = session.api
     let selector = selector
-    let open = UIAlertAction(title: String(localized: "common.open", defaultValue: "Open"), style: .default) { [weak self, weak alert] _ in
-      guard let url = BrowserURL.normalize(alert?.textFields?.first?.text ?? "") else {
-        Toast.shared.show(
-          String(localized: "session.useContentCreateActions.invalidUrl", defaultValue: "Enter a valid URL"), kind: .error)
-        return
-      }
-      let profileId = self?.browserProfileId
-      self?.run { try await api.createBrowserTab(worktree: selector, url: url, profileId: profileId) }
+    let worktreeId = worktreeId
+    createTab { [weak self] in
+      let page = try await api.createBrowserTab(worktree: selector, url: url, pageId: pageId, profileId: profileId) ?? pageId
+      BrowserPages.markOpenedHere(page: page, worktree: worktreeId)
+      // A blank page asks for its address.
+      if BrowserURL.isBlank(url) { self?.pageAwaitingAddress = page }
+      return .page(page)
     }
-    alert.addAction(open)
-    alert.preferredAction = open
-    present(alert, animated: true)
   }
 
-  private static func icon(for tab: SessionTab) -> UIImage? {
-    switch tab.kind {
-    case .agentSession(_, let agent): return AgentMark.icon(for: agent)?.image(size: 18)
-    case .browser: return Lucide.globe.image(size: 18)
-    case .file, .markdown: return Lucide.fileText.image(size: 18)
-    default: return Lucide.squareTerminal.image(size: 18)
+  /// A web link from a terminal or a chat, by Settings › Browser. One naming the computer that printed it opens
+  /// there: on the phone it would be the phone.
+  private func openLink(_ url: URL, at anchor: UIView, _ spot: CGRect? = nil) {
+    let text = url.absoluteString
+    let inOrca = canOpenBrowser && session.connectionState == .connected
+    if inOrca, BrowserURL.isLoopback(text) { return openBrowser(text) }
+    switch PhoneSettings.linkOpenMode {
+    case .orcaBrowser where inOrca: openBrowser(text)
+    case .orcaBrowser, .phoneBrowser: UIApplication.shared.open(url)
+    case .ask:
+      let alert = UIAlertController(title: nil, message: text, preferredStyle: .actionSheet)
+      alert.popoverPresentationController?.sourceView = anchor
+      if let spot { alert.popoverPresentationController?.sourceRect = spot }
+      if inOrca {
+        alert.addAction(
+          UIAlertAction(
+            title: String(localized: "session.linkActionSheet.openInOrca", defaultValue: "Open in Orca browser"), style: .default
+          ) { [weak self] _ in self?.openBrowser(text) })
+      }
+      alert.addAction(
+        UIAlertAction(
+          title: String(localized: "session.linkActionSheet.openInBrowser", defaultValue: "Open in system browser"), style: .default
+        ) { _ in UIApplication.shared.open(url) })
+      alert.addAction(
+        UIAlertAction(title: String(localized: "session.linkActionSheet.copyLink", defaultValue: "Copy link"), style: .default) { _ in
+          UIPasteboard.general.string = text
+        })
+      alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
+      present(alert, animated: true)
     }
   }
 
   /// Forks, and conversations moving between a terminal and a chat.
-  private lazy var moves = ConversationMoves(
+  private(set) lazy var moves = ConversationMoves(
     session: session, worktreeId: worktreeId, tabs: { [weak self] in self?.tabs.tabs ?? [] }, presenter: self
   ) { [weak self] sessionId, paneKey in
-    guard let self else { return }
-    self.focusSessionId = sessionId
-    self.focusPaneKey = paneKey
-    self.apply(self.hostTabs, cached: !self.tabsLoaded)
+    self?.focus(sessionId: sessionId, paneKey: paneKey)
   }
 
   /// A tab write; the tabs subscription shows its result, and a refusal is said.
@@ -949,12 +1261,7 @@ final class SessionViewController: UIViewController, DetailPage {
       do {
         try await write()
       } catch {
-        let message =
-          (error as? RPCError)?.message ?? (error as? ChatCreateFailure).map(ConversationMoves.message)
-          ?? error.localizedDescription
-        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: String(localized: "common.ok", defaultValue: "OK"), style: .default))
-        present(alert, animated: true)
+        tell(Self.words(error))
       }
     }
   }
@@ -969,9 +1276,20 @@ final class SessionViewController: UIViewController, DetailPage {
 
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-    PushCenter.viewing = (hostKey: session.host.id.uuidString, worktreeId: worktreeId, executionHost: nil)
+    PushCenter.viewing = (
+      hostKey: (session.computer ?? session).host.id.uuidString, worktreeId: worktreeId, executionHost: session.server?.id)
+    Self.visible = self
+    setBackSwipe(navigationItem.backAction == nil)
     PiPCenter.shared.attachTranscript(to: view) { [weak self] in self?.pipFrame() }
+    watchTitleSwipes(true)
+    markShownRead()
+    noteOnScreen()
+    workerStrip.resume()
+    updateStrip()
   }
+
+  /// The session on screen, for a tapped alert about the workspace already open.
+  private(set) static weak var visible: SessionViewController?
 
   /// The tab on screen as a picture-in-picture frame.
   private func pipFrame() -> PiPFrame? {
@@ -989,7 +1307,7 @@ final class SessionViewController: UIViewController, DetailPage {
       let working = tail.working || (chat.model.isTerminalChat && workspaceWorking)
       return PiPFrame(title: name, status: word(working), working: working, lines: tail.lines, terminal: false)
     }
-    if let terminal = current as? TerminalTabController {
+    if let terminal = shownTerminal {
       return PiPFrame(
         title: name, status: word(workspaceWorking), working: workspaceWorking,
         lines: terminal.pipLines().map { ($0, .terminal) }, terminal: true)
@@ -997,21 +1315,75 @@ final class SessionViewController: UIViewController, DetailPage {
     return nil
   }
 
+  // MARK: Leaving with an unsaved note
+
+  private func guardUnsavedNote() {
+    let name = (current as? FilePreviewViewController)?.unsavedName
+    guard (name != nil) != (navigationItem.backAction != nil) else { return }
+    navigationItem.backAction = name == nil ? nil : UIAction { [weak self] _ in self?.askAboutUnsavedNote() }
+    if viewIfLoaded?.window != nil { setBackSwipe(name == nil) }
+  }
+
+  /// A swipe back would leave without asking.
+  private func setBackSwipe(_ enabled: Bool) {
+    navigationController?.interactivePopGestureRecognizer?.isEnabled = enabled
+    navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = enabled
+  }
+
+  /// MobileSessionLeaveDraftsSheet.tsx; one note, as only the tab on screen holds unsaved text here.
+  private func askAboutUnsavedNote() {
+    guard let note = current as? FilePreviewViewController, let name = note.unsavedName else {
+      navigationController?.popViewController(animated: true)
+      return
+    }
+    let alert = UIAlertController(
+      title: String(format: String(localized: "session.sheets.saveChangesTo", defaultValue: "Save changes to %1$@?"), name),
+      message: String(localized: "session.sheets.editsOnPhone", defaultValue: "Your edits are only on this phone."),
+      preferredStyle: .alert)
+    let save = UIAlertAction(title: String(localized: "common.save", defaultValue: "Save"), style: .default) { [weak self] _ in
+      Task {
+        let saved = await note.saveBeforeLeaving()
+        guard let self, self.navigationController?.topViewController === self else { return }
+        guard saved else {
+          Toast.shared.show(
+            String(format: String(localized: "session.useMarkdownActions.saveNoteFailed", defaultValue: "Couldn't save %1$@"), name),
+            kind: .error)
+          return
+        }
+        self.navigationController?.popViewController(animated: true)
+      }
+    }
+    alert.addAction(save)
+    alert.addAction(
+      UIAlertAction(title: String(localized: "session.sheets.dontSave", defaultValue: "Don’t save"), style: .destructive) {
+        [weak self] _ in
+        note.dropUnsaved()
+        self?.navigationController?.popViewController(animated: true)
+      })
+    alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
+    alert.preferredAction = save
+    present(alert, animated: true)
+  }
+
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
+    setBackSwipe(true)
     workspaceVisible = false
     updateNavigationAppearance()
     if PushCenter.viewing?.worktreeId == worktreeId { PushCenter.viewing = nil }
     PiPCenter.shared.detachTranscript(from: view)
+    watchTitleSwipes(false)
+    noteOnScreen()
+    workerStrip.pause()
   }
 
   /// Text size for what is on screen: the terminal's font in a terminal tab, the chat's text otherwise.
   private func openTextSize() {
-    guard current is TerminalTabController else {
+    guard shownTerminal != nil else {
       present(ChatTextSettingsController.sheet(), animated: true)
       return
     }
-    let navigation = UINavigationController(rootViewController: TerminalSettingsViewController())
+    let navigation = UINavigationController(rootViewController: TerminalFontSettingsViewController())
     navigation.topViewController?.title = String(localized: "session.textSizeSheet.terminalTitle", defaultValue: "Terminal text")
     navigation.topViewController?.navigationItem.rightBarButtonItem = UIBarButtonItem(
       systemItem: .done, primaryAction: UIAction { [weak navigation] _ in navigation?.dismiss(animated: true) })
@@ -1022,93 +1394,83 @@ final class SessionViewController: UIViewController, DetailPage {
     present(navigation, animated: true)
   }
 
+  private func terminalMenu() -> [UIMenuElement] {
+    var items = shownTerminal?.menuItems() ?? []
+    if shownTerminal != nil, let layout = terminals.layoutMenu() { items.append(layout) }
+    guard QuickCommands.areOffered(session: session, worktreeId: worktreeId) else { return items }
+    return [
+      UIAction(
+        title: String(localized: "session.header.quickCommands", defaultValue: "Quick commands"), image: Lucide.squareChevronRight.image(size: 18)
+      ) { [weak self] _ in self?.openQuickCommands() }
+    ] + items
+  }
+
   private func moreMenu() -> UIMenu {
-    UIMenu(children: [
-      UIMenu(options: .displayInline, children: moves.menu(for: tabs.tabs.first { $0.id == shownTabId })),
-      PiPCenter.shared.isSupported
-        ? UIMenu(
-          title: String(localized: "orcaios.pip.start", defaultValue: "Picture in Picture"),
-          image: UIImage(systemName: "pip"),
+    let shown = tabs.tabs.first { $0.id == shownTabId }
+    // The desktop keeps no history for a plain folder or the Floating Workspace.
+    let keepsHistory = worktreeId != Worktree.floatingId && !worktreeId.hasPrefix("folder:")
+    var sections: [UIMenuElement] = []
+    if session.connectionState == .connected, !creating {
+      if let shown { sections += menu(for: shown, at: moreButton).children.prefix(1) }
+      sections.append(UIMenu(options: .displayInline, children: terminalMenu()))
+      sections.append(
+        UIMenu(
+          options: .displayInline,
           children: [
             UIAction(
-              title: String(localized: "orcaios.pip.open", defaultValue: "Open now"), image: UIImage(systemName: "pip.enter")
-            ) { _ in PiPCenter.shared.start() },
-            UIAction(
-              title: String(localized: "orcaios.pip.onLeave", defaultValue: "Picture in Picture on leaving"),
-              image: UIImage(systemName: "rectangle.on.rectangle"), state: PiPCenter.startsOnLeave ? .on : .off
-            ) { _ in PiPCenter.startsOnLeave.toggle() },
-            UIAction(
-              title: String(localized: "orcaios.pip.compact", defaultValue: "Mini status bar"),
-              image: UIImage(systemName: "rectangle.compress.vertical"), state: PiPCenter.usesCompactLayout ? .on : .off
-            ) { _ in PiPCenter.usesCompactLayout.toggle() },
-            UIAction(
-              title: String(localized: "orcaios.pip.commands", defaultValue: "Show each command in Picture in Picture"),
-              image: UIImage(systemName: "list.bullet.rectangle"), attributes: PiPCenter.usesCompactLayout ? .hidden : [],
-              state: PiPCenter.showsCommands ? .on : .off
-            ) { _ in PiPCenter.showsCommands.toggle() },
-          ]) : UIMenu(options: .displayInline, children: []),
+              title: String(localized: "session.sheets.newTab", defaultValue: "New tab"), image: Lucide.plus.image(size: 18)
+            ) { [weak self] _ in self?.openNewTab() }
+          ]))
+    } else if session.connectionState != .connected {
+      sections.append(
+        UIAction(
+          title: String(localized: "session.header.reconnectToDesktop", defaultValue: "Reconnect to desktop"),
+          image: Lucide.refreshCw.image(size: 18)
+        ) { [weak self] _ in self?.session.nudge(retryRelay: true) })
+    }
+    var pages: [UIMenuElement] = [
       UIAction(
         title: String(localized: "session.header.fileExplorer", defaultValue: "File explorer"),
-        image: Lucide.folderTree.image(size: 18)) { [weak self] _ in self?.openFiles() },
-      UIAction(
-        title: String(localized: "session.headerMoreActionsSheet.agentHistory", defaultValue: "Agent History"),
-        image: Lucide.history.image(size: 18)) { [weak self] _ in self?.openHistory() },
+        image: Lucide.folderTree.image(size: 18)) { [weak self] _ in self?.openFiles() }
+    ]
+    if keepsHistory {
+      pages.append(
+        UIAction(
+          title: String(localized: "session.headerMoreActionsSheet.agentHistory", defaultValue: "Agent history"),
+          image: Lucide.history.image(size: 18)) { [weak self] _ in self?.openHistory() })
+    }
+    pages.append(
       UIAction(
         title: String(localized: "session.header.textSize", defaultValue: "Text size"),
-        image: Lucide.aLargeSmall.image(size: 18)) { [weak self] _ in self?.openTextSize() },
-    ])
-  }
-}
-
-/// A terminal tab before its terminal exists: a spinner and a word, replaced as soon as the handle arrives.
-private final class PendingTerminalViewController: UIViewController {
-  override func viewDidLoad() {
-    super.viewDidLoad()
-    view.backgroundColor = Palette.bgBase
-    let spinner = UIActivityIndicatorView(style: .medium)
-    spinner.startAnimating()
-    let label = TextLabel(
-      String(localized: "orcaios.session.terminalStarting", defaultValue: "Starting terminal…"), size: 15,
-      color: Palette.textMuted, alignment: .center, lines: 0)
-    let stack = UIStackView(arrangedSubviews: [spinner, label])
-    stack.axis = .vertical
-    stack.alignment = .center
-    stack.spacing = Spacing.sm
-    stack.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(stack)
-    NSLayoutConstraint.activate([
-      stack.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-      stack.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-      stack.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -Spacing.xl * 2),
-    ])
-  }
-}
-
-/// A tab this client cannot open yet.
-private final class UnsupportedTabViewController: UIViewController {
-  private let sessionTab: SessionTab?
-
-  init(tab: SessionTab?) {
-    sessionTab = tab
-    super.init(nibName: nil, bundle: nil)
+        image: Lucide.aLargeSmall.image(size: 18)) { [weak self] _ in self?.openTextSize() })
+    if PiPCenter.shared.isSupported { pages.append(pipMenu()) }
+    sections.append(UIMenu(options: .displayInline, children: pages))
+    if let shown { sections.append(closeMenu(shown, at: moreButton)) }
+    return UIMenu(children: sections)
   }
 
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  override func viewDidLoad() {
-    super.viewDidLoad()
-    view.backgroundColor = Palette.bgBase
-    let label = TextLabel(
-      sessionTab == nil
-        ? String(localized: "session.openingWorkspace", defaultValue: "Opening workspace")
-        : String(localized: "orcaios.session.tabUnsupported", defaultValue: "This tab can't be opened on the phone yet"),
-      size: Typography.bodySize, color: Palette.textSecondary, alignment: .center, lines: 0)
-    view.addSubview(label)
-    NSLayoutConstraint.activate([
-      label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-      label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-      label.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: Spacing.xl),
-    ])
+  private func pipMenu() -> UIMenu {
+    UIMenu(
+      title: String(localized: "orcaios.pip.start", defaultValue: "Picture in Picture"),
+      image: UIImage(systemName: "pip"),
+      children: [
+        UIAction(
+          title: String(localized: "orcaios.pip.open", defaultValue: "Open now"), image: UIImage(systemName: "pip.enter")
+        ) { _ in PiPCenter.shared.start() },
+        UIAction(
+          title: String(localized: "orcaios.pip.onLeave", defaultValue: "Picture in Picture on leaving"),
+          image: UIImage(systemName: "rectangle.on.rectangle"), state: PiPCenter.startsOnLeave ? .on : .off
+        ) { _ in PiPCenter.startsOnLeave.toggle() },
+        UIAction(
+          title: String(localized: "orcaios.pip.compact", defaultValue: "Mini status bar"),
+          image: UIImage(systemName: "rectangle.compress.vertical"), state: PiPCenter.usesCompactLayout ? .on : .off
+        ) { _ in PiPCenter.usesCompactLayout.toggle() },
+        UIAction(
+          title: String(localized: "orcaios.pip.commands", defaultValue: "Show each command in Picture in Picture"),
+          image: UIImage(systemName: "list.bullet.rectangle"), attributes: PiPCenter.usesCompactLayout ? .hidden : [],
+          state: PiPCenter.showsCommands ? .on : .off
+        ) { _ in PiPCenter.showsCommands.toggle() },
+      ])
   }
 }
 
@@ -1146,46 +1508,13 @@ private final class BotTitleView: UIView {
   }
 }
 
-/// A workspace with no tabs (MobileSessionContentState.tsx): says so, and makes one.
-private final class NoTabsViewController: UIViewController {
-  private let onCreate: () -> Void
-
-  init(onCreate: @escaping () -> Void) {
-    self.onCreate = onCreate
-    super.init(nibName: nil, bundle: nil)
-  }
-
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  override func viewDidLoad() {
-    super.viewDidLoad()
-    view.backgroundColor = Palette.bgBase
-    let icon = LucideView(.squareTerminal, size: 34, strokeWidth: 1.6, color: Palette.textMuted)
-    let title = TextLabel(
-      String(localized: "session.activeContent.noTabs", defaultValue: "No tabs in this session"), size: 17,
-      weight: .semibold, alignment: .center)
-    var configuration = UIButton.Configuration.prominentGlass()
-    configuration.title = String(localized: "session.activeContent.createTab", defaultValue: "Create Tab")
-    configuration.baseBackgroundColor = Palette.accentBlue
-    let create = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in self?.onCreate() })
-    let stack = UIStackView(arrangedSubviews: [icon, title, create])
-    stack.axis = .vertical
-    stack.alignment = .center
-    stack.spacing = Spacing.md
-    stack.setCustomSpacing(Spacing.lg, after: title)
-    stack.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(stack)
-    NSLayoutConstraint.activate([
-      stack.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-      stack.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-    ])
-  }
-}
-
-
 /// Calls back when a sheet is swiped away.
 final class SheetCloser: NSObject, UIAdaptivePresentationControllerDelegate {
   private let closed: () -> Void
   init(_ closed: @escaping () -> Void) { self.closed = closed }
   func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { closed() }
+}
+
+extension SessionViewController: LaunchPlaceProviding {
+  var launchPlace: URL? { openLink(session, ["worktree": worktreeId]) }
 }

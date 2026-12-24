@@ -204,7 +204,8 @@ extension HostAPI {
     async let policy = agentLaunchPolicy()
     let reply = try await connection.request("preflight.detectAgents", params, timeout: .seconds(30))
     let detected = (reply.arrayValue ?? reply["agents"]?.arrayValue ?? []).compactMap(\.stringValue)
-    return Self.ordered(detected, policy: await policy)
+    let launch = await policy
+    return Self.listed(detected, defaultAgent: launch?.defaultAgent, disabled: launch?.disabled ?? [])
   }
 
   /// The host's default agent and the ones turned off (`settings.getAgentLaunch`); nil from an old host.

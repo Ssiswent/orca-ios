@@ -7,6 +7,8 @@ final class TextLabel: UILabel {
   var lineHeight: CGFloat? { didSet { restyle() } }
   var letterSpacing: CGFloat = 0 { didSet { restyle() } }
   private var raw: String?
+  /// The font as the caller set it; what is drawn grows with the phone's text size.
+  private var baseFont: UIFont?
   private var configuredTextColor: UIColor = .label
   private var isApplyingAttributedText = false
   private var cached: (width: CGFloat, lines: Int, text: NSAttributedString, layout: TextLayout)?
@@ -18,6 +20,34 @@ final class TextLabel: UILabel {
     registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitActiveAppearance.self]) { (label: TextLabel, _) in
       label.restyle()
     }
+    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (label: TextLabel, _) in
+      if label.styledText != nil { label.applyAttributedText(label.styledText.map(label.scaled)) } else { label.restyle() }
+    }
+  }
+
+  /// How much bigger the phone's text size draws text, up to the largest size outside Accessibility: past it, rows laid out
+  /// for one line of text no longer hold it.
+  private var textScale: CGFloat {
+    let category = min(traitCollection.preferredContentSizeCategory, .extraExtraExtraLarge)
+    guard category != .unspecified, category != .large else { return 1 }
+    return UIFontMetrics(forTextStyle: .body).scaledValue(for: 100, compatibleWith: UITraitCollection(preferredContentSizeCategory: category)) / 100
+  }
+
+  private func scaled(_ text: NSAttributedString) -> NSAttributedString {
+    let scale = textScale
+    guard scale != 1 else { return text }
+    let copy = NSMutableAttributedString(attributedString: text)
+    let all = NSRange(location: 0, length: copy.length)
+    copy.enumerateAttributes(in: all) { attributes, range, _ in
+      if let font = attributes[.font] as? UIFont { copy.addAttribute(.font, value: font.withSize(font.pointSize * scale), range: range) }
+      if let offset = attributes[.baselineOffset] as? CGFloat { copy.addAttribute(.baselineOffset, value: offset * scale, range: range) }
+      if let style = (attributes[.paragraphStyle] as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle {
+        style.minimumLineHeight *= scale
+        style.maximumLineHeight *= scale
+        copy.addAttribute(.paragraphStyle, value: style, range: range)
+      }
+    }
+    return copy
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -61,7 +91,7 @@ final class TextLabel: UILabel {
   var styledText: NSAttributedString? {
     didSet {
       raw = styledText?.string
-      applyAttributedText(styledText)
+      applyAttributedText(styledText.map(scaled))
     }
   }
 
@@ -84,15 +114,21 @@ final class TextLabel: UILabel {
   }
 
   override var font: UIFont! {
-    didSet { if !isApplyingAttributedText, raw != nil { restyle() } }
+    didSet {
+      guard !isApplyingAttributedText else { return }
+      baseFont = font
+      if raw != nil { restyle() }
+    }
   }
 
   private func restyle() {
     if styledText != nil { return }
-    guard let raw, let font else {
+    guard let raw, let base = baseFont ?? font else {
       applyAttributedText(nil)
       return
     }
+    let scale = textScale
+    let font = scale == 1 ? base : base.withSize(base.pointSize * scale)
     // UILabel mirrors the first run into textColor. Resolve from the colour supplied by the caller.
     var attributes: [NSAttributedString.Key: Any] = [
       .font: font, .foregroundColor: configuredTextColor.resolvedColor(with: traitCollection),
@@ -100,7 +136,7 @@ final class TextLabel: UILabel {
     if letterSpacing != 0 { attributes[.kern] = letterSpacing }
     let paragraph = NSMutableParagraphStyle()
     paragraph.alignment = textAlignment
-    if let lineHeight {
+    if let lineHeight = lineHeight.map({ $0 * scale }) {
       paragraph.minimumLineHeight = lineHeight
       paragraph.maximumLineHeight = lineHeight
       if lineHeight > font.lineHeight {
@@ -134,7 +170,7 @@ final class TextLabel: UILabel {
   private func layout(width: CGFloat, lines: Int) -> TextLayout? {
     guard let text = attributedText, text.length > 0 else { return nil }
     if let cached, cached.width == width, cached.lines == lines, cached.text == text { return cached.layout }
-    let layout = TextLayout(text: text, width: width, lines: lines)
+    let layout = TextLayout(text: text, width: width, lines: lines, truncation: lineBreakMode == .byTruncatingMiddle ? .byTruncatingMiddle : .byTruncatingTail)
     cached = (width, lines, text, layout)
     return layout
   }
@@ -212,12 +248,12 @@ private final class TextLayout {
   private let manager: NSLayoutManager = ChipLayoutManager()
   private let container: NSTextContainer
 
-  init(text: NSAttributedString, width: CGFloat, lines: Int) {
+  init(text: NSAttributedString, width: CGFloat, lines: Int, truncation: NSLineBreakMode) {
     storage = NSTextStorage(attributedString: text)
     container = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
     container.lineFragmentPadding = 0
     container.maximumNumberOfLines = lines
-    container.lineBreakMode = lines > 0 ? .byTruncatingTail : .byClipping
+    container.lineBreakMode = lines > 0 ? truncation : .byClipping
     manager.usesFontLeading = false
     manager.addTextContainer(container)
     storage.addLayoutManager(manager)
@@ -352,7 +388,19 @@ struct NoteRowConfiguration: UIContentConfiguration {
   func updated(for state: UIConfigurationState) -> NoteRowConfiguration { self }
 }
 
-private final class NoteRowView: UIView, UIContentView {
+/// A drawn list row, as tall as what it holds. Lists measure rows against an unlimited height at a low priority, which
+/// a centred or baseline stack stretches to fill, and a row that tall is refused with an exception.
+class RowContentView: UIView {
+  override func systemLayoutSizeFitting(
+    _ targetSize: CGSize, withHorizontalFittingPriority horizontal: UILayoutPriority, verticalFittingPriority vertical: UILayoutPriority
+  ) -> CGSize {
+    let height = vertical < .required ? 0 : targetSize.height
+    return super.systemLayoutSizeFitting(
+      CGSize(width: targetSize.width, height: height), withHorizontalFittingPriority: horizontal, verticalFittingPriority: vertical)
+  }
+}
+
+private final class NoteRowView: RowContentView, UIContentView {
   private let label = TextLabel(size: 14, color: Palette.textSecondary, lines: 0)
   private var constraintsForInsets: [NSLayoutConstraint] = []
   var configuration: UIContentConfiguration { didSet { apply() } }

@@ -3,7 +3,7 @@
 // Usage: node scripts/generate-lucide-icons.mjs <official mobile dir> <lucide icons dir>
 // e.g.   node scripts/generate-lucide-icons.mjs ~/orca/mobile ~/orca/mobile/node_modules/lucide-react-native/dist/esm/icons
 // The icon modules are read as text and their element arrays parsed as JSON; nothing is executed.
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 const [mobileDir, iconsDir] = process.argv.slice(2)
@@ -33,6 +33,11 @@ for (const file of [...walk(path.join(mobileDir, 'src')), ...walk(path.join(mobi
       if (name && !/^Lucide/.test(name)) used.add(name)
     }
   }
+}
+
+// Icons already generated stay, even when the official app stops using them: our own screens may draw them.
+if (existsSync(outFile)) {
+  for (const match of readFileSync(outFile, 'utf8').matchAll(/Lucide\(name: "(\w+)"/g)) used.add(match[1])
 }
 
 // Display name -> element array, from each icon module's createLucideIcon("Name", [...]) call.

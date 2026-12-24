@@ -264,9 +264,8 @@ final class AutomationEditorForm {
         createdBranch: false, unattended: true)
       guard let answer = await ask(prompt) else { return nil }
       guard answer.run else { return settle("skip") }
-      var approval = versionOnly ? trust.confirming(repoId: setup.repoId, contentHash: script.contentHash) : trust
-      if answer.alwaysTrust { approval = approval.alwaysTrusting(repoId: setup.repoId) }
-      if approval != trust { try await api.saveOrcaHookTrust(approval) }
+      if versionOnly { _ = try await api.approveHook(repoId: setup.repoId, contentHash: script.contentHash) }
+      if answer.alwaysTrust { _ = try await api.approveHook(repoId: setup.repoId, contentHash: nil) }
       return settle("run", versionOnly ? script.contentHash : nil)
     }
   }
