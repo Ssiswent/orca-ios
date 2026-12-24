@@ -96,7 +96,7 @@ final class HostViewController: UIViewController {
   override func updateProperties() {
     super.updateProperties()
     title = session.name
-    let status = HostConnectionPresentation(session.connectionState)
+    let status = HostConnectionPresentation(session)
     let subtitle = NSMutableAttributedString(
       string: "● ", attributes: [.foregroundColor: status.dot, .font: UIFont.systemFont(ofSize: 11)])
     let line = status.connected ? (session.status?.machineLine ?? status.label) : status.label

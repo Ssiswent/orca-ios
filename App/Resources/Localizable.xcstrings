@@ -79572,6 +79572,52 @@
         }
       }
     },
+    "connection.connectionHealth.relayAccessRefreshDetail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect once on %1$@’s network to refresh Relay access, or re-pair"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在与 %1$@ 相同的网络上连接一次以刷新 Relay 访问权限。如果 Relay 仍然拒绝，请重新配对"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在與 %1$@ 相同的網路上連線一次以更新 Relay 存取權，或重新配對"
+          }
+        }
+      }
+    },
+    "connection.connectionHealth.relayAccessRefused": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay refused access for %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay 拒绝了对 %1$@ 的访问"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relay 拒絕了對 %1$@ 的存取"
+          }
+        }
+      }
+    },
     "connection.connectionHealth.relayConnectFailed": {
       "extractionState": "manual",
       "localizations": {
@@ -91767,6 +91813,29 @@
         }
       }
     },
+    "notifications.notificationDeliverySection.awayHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idle for 3 minutes or locked"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "闲置 3 分钟或已锁屏"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閒置 3 分鐘或已鎖定"
+          }
+        }
+      }
+    },
     "notifications.notificationDeliverySection.footer": {
       "extractionState": "manual",
       "localizations": {
@@ -91786,6 +91855,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "通知類型依各台已配對電腦的通知設定而定。若連續 7 天未使用此應用程式，通知將暫停；開啟應用程式並重新連線即可恢復。"
+          }
+        }
+      }
+    },
+    "notifications.notificationDeliverySection.needsMeHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permissions and questions only"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅限权限请求和提问"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅限權限要求和問題"
+          }
+        }
+      }
+    },
+    "notifications.notificationDeliverySection.notWhileViewing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not for the workspace I’m viewing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不提醒我正在查看的工作区"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不顯示所檢視工作區的通知"
           }
         }
       }
@@ -91847,6 +91962,29 @@
         }
       }
     },
+    "notifications.notificationDeliverySection.onlyWhenAwayFromComputer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only when I’m away"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅在我离开时"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "僅在我離開電腦時"
+          }
+        }
+      }
+    },
     "notifications.notificationDeliverySection.onlyWhenAwayHint": {
       "extractionState": "manual",
       "localizations": {
@@ -91866,6 +92004,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "鍵盤和滑鼠皆無操作達 3 分鐘後，或電腦鎖定時。"
+          }
+        }
+      }
+    },
+    "notifications.notificationDeliverySection.pauseFooter": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alerts pause after 7 days without opening this app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 天未打开此应用后会暂停提醒"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "若 7 天未開啟此 App，提醒就會暫停。"
           }
         }
       }

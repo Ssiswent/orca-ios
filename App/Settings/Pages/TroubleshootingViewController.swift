@@ -166,7 +166,7 @@ final class TroubleshootingViewController: SettingsPageViewController {
 
   /// A connected desktop must also answer `status.get`; otherwise its connection state is the finding.
   private func hostCheck(_ session: HostSession) async -> Check {
-    let presentation = HostConnectionPresentation(session.connectionState)
+    let presentation = HostConnectionPresentation(session)
     let endpoint = URL(string: session.host.endpoint).flatMap { url in url.host.map { host in url.port.map { "\(host):\($0)" } ?? host } }
       ?? session.host.endpoint
     guard session.connectionState == .connected else {
@@ -211,7 +211,7 @@ final class TroubleshootingViewController: SettingsPageViewController {
           detail: String(localized: "orcaios.troubleshoot.pushNoToken", defaultValue: "Allowed, no push token yet"))
       }
       // The token alone isn't delivery: a desktop has to take the registration too.
-      guard PushCenter.shared.registeredDesktops > 0 else {
+      guard PushCenter.shared.registeredCount > 0 else {
         return Check(
           label: label, status: .warn,
           detail: String(

@@ -314,12 +314,12 @@ struct TileRowConfiguration: UIContentConfiguration {
 
 extension TileRowConfiguration {
   @MainActor static func host(_ host: PairedHost, session: HostSession?) -> TileRowConfiguration {
-    let status = HostConnectionPresentation(session?.connectionState ?? .disconnected)
+    let status = HostConnectionPresentation(session)
     let summary = session.flatMap { status.connected ? HostWorktreeSummary.text(for: $0) : nil }
     var subtitle: [(String, UIColor)] = [(summary ?? status.label, status.connected ? Palette.textSecondary : status.labelColor)]
-    if let machine = session?.status?.machineLine { subtitle.append((" · \(machine)", Palette.textSecondary)) }
+    if let machine = session?.machineLine ?? host.knownMachine?.machineLine { subtitle.append((" · \(machine)", Palette.textSecondary)) }
     let icon: Lucide =
-      switch session?.status?.hostKind {
+      switch session?.machineKind ?? host.knownMachine?.kind {
       case "laptop": .laptop
       case "server": .server
       default: .monitor

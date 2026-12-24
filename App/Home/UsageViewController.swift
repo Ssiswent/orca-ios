@@ -121,7 +121,7 @@ final class UsageViewController: UIViewController {
 
   private func addHostPicker(_ session: HostSession) {
     // The desktop picker: a glass pill with the connection dot, choosing between paired desktops.
-    let status = HostConnectionPresentation(session.connectionState)
+    let status = HostConnectionPresentation(session)
     var title = AttributedString("● ", attributes: AttributeContainer([.foregroundColor: status.dot, .font: UIFont.systemFont(ofSize: 11)]))
     title += AttributedString(
       session.name, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 14), .foregroundColor: Palette.textSecondary]))

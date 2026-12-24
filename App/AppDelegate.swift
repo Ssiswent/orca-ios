@@ -80,11 +80,15 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
   /// Keeps the connections a little after leaving, so Live Activities get the agent's next steps.
   func sceneDidEnterBackground(_ scene: UIScene) {
-    AppModel.shared.setBotGroupsForeground(false)
+    AppModel.shared.enteredBackground()
     background = UIApplication.shared.beginBackgroundTask(withName: "orca.liveActivities") { [weak self] in
-      guard let self else { return }
-      UIApplication.shared.endBackgroundTask(self.background)
-      self.background = .invalid
+      Task { @MainActor in
+        // Picture in Picture keeps the app running, and its picture needs the connections.
+        if !PiPCenter.shared.isActive, UIApplication.shared.applicationState == .background { await AppModel.shared.park() }
+        guard let self, self.background != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(self.background)
+        self.background = .invalid
+      }
     }
   }
 
@@ -106,8 +110,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
   func sceneDidBecomeActive(_ scene: UIScene) {
     PiPCenter.shared.appBecameActive()
-    AppModel.shared.setBotGroupsForeground(true)
-    AppModel.shared.nudgeAll()
+    AppModel.shared.becameActive()
   }
 
   /// orca://pair?code=… pairs straight away, as the official deep link does; orca://open?host=&worktree=
@@ -125,26 +128,46 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
   private func openWorkspace(_ url: URL, attempt: Int = 0) {
     let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-    guard let hostText = items.first(where: { $0.name == "host" })?.value, let hostId = UUID(uuidString: hostText),
-      let worktreeId = items.first(where: { $0.name == "worktree" })?.value,
+    func item(_ name: String) -> String? { items.first { $0.name == name }?.value }
+    guard let hostId = item("host").flatMap(UUID.init(uuidString:)),
       let tabs = window?.rootViewController as? HomeTabController
     else { return }
+    func retry() {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.openWorkspace(url, attempt: attempt + 1) }
+    }
     // Opened from a notification at launch, the paired desktops are still loading: try again shortly.
     guard let session = AppModel.shared.session(for: hostId) else {
-      if attempt < 20 {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.openWorkspace(url, attempt: attempt + 1) }
-      }
+      if attempt < 20 { retry() }
       return
     }
-    // Already looking at it (the banner came while it was open, or the app was left on it): stay.
-    if PushCenter.isViewing(hostId: hostId, worktreeId: worktreeId) { return }
+    let worktreeId = item("worktree")
+    // Already looking at it (the banner came while it was open, or the app was left on it): stay, on the
+    // tab that raised it.
+    if let worktreeId, PushCenter.isViewing(hostId: hostId, worktreeId: worktreeId) {
+      if let pane = item("pane") { SessionViewController.visible?.focus(paneKey: pane) }
+      return
+    }
+    // A group's room opens from the desktop's list of groups, which arrives after it connects.
+    let group = item("group").flatMap { id in session.botGroups.first { $0.id == id } }
+    if item("group") != nil, group == nil, attempt < 20 {
+      retry()
+      return
+    }
     // The first-launch welcome page closes first.
     if let welcome = tabs.presentedViewController as? WelcomeViewController { WelcomeViewController.seen = true; welcome.dismiss(animated: false) }
     tabs.presentedViewController?.dismiss(animated: false)
     tabs.selectedTab = tabs.tabs.first
     guard let navigation = tabs.selectedList else { return }
     navigation.popToRootViewController(animated: false)
-    navigation.pushViewController(HostViewController(session: session), animated: false)
-    navigation.pushViewController(SessionViewController(session: session, worktreeId: worktreeId), animated: true)
+    let destination: UIViewController? =
+      if let group {
+        BotGroupViewController(session: session, group: group)
+      } else if let worktreeId {
+        SessionViewController(session: session, worktreeId: worktreeId, paneKey: item("pane"))
+      } else {
+        nil
+      }
+    navigation.pushViewController(HostViewController(session: session), animated: destination == nil)
+    if let destination { navigation.pushViewController(destination, animated: true) }
   }
 }

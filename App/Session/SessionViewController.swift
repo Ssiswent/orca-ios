@@ -135,7 +135,7 @@ final class SessionViewController: UIViewController, DetailPage {
     }
     let worktree = session.worktree(id: worktreeId)
     title = worktree?.displayName ?? fallbackTitle
-    let status = HostConnectionPresentation(session.connectionState)
+    let status = HostConnectionPresentation(session)
     // "● 正在工作 · main": what the agent is doing in words, then the branch; offline, the connection's state.
     let state = shownState(worktree)
     let word: String =
@@ -858,7 +858,16 @@ final class SessionViewController: UIViewController, DetailPage {
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
     PushCenter.viewing = (hostKey: session.host.id.uuidString, worktreeId: worktreeId, executionHost: nil)
+    Self.visible = self
     PiPCenter.shared.attachTranscript(to: view) { [weak self] in self?.pipFrame() }
+  }
+
+  /// The session on screen, for a tapped alert about the workspace already open.
+  private(set) static weak var visible: SessionViewController?
+
+  func focus(paneKey: String) {
+    focusPaneKey = paneKey
+    apply(hostTabs, cached: !tabsLoaded)
   }
 
   /// The tab on screen as a picture-in-picture frame.
