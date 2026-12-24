@@ -8,6 +8,7 @@ final class FeedBotStripModel {
     enum Kind {
       case bot(Bot)
       case group(BotGroup)
+      case shared(SharedAgents.Row)
     }
 
     let kind: Kind
@@ -21,7 +22,13 @@ final class FeedBotStripModel {
       switch kind {
       case .bot(let bot): "\(session.host.id)/\(bot.id)"
       case .group(let group): "\(session.host.id)/group:\(group.id)"
+      case .shared(let agent): "shared:\(agent.id)"
       }
+    }
+
+    /// The desktop it is on, or who shared it.
+    @MainActor var place: String {
+      if case .shared(let agent) = kind { agent.listing.ownerName } else { session.name }
     }
 
     @MainActor func open(from navigation: UINavigationController?) {
@@ -29,6 +36,7 @@ final class FeedBotStripModel {
       case .bot(let bot): BotDirectory.openRow(bot, in: session, from: navigation)
       case .group(let group):
         navigation?.pushViewController(BotGroupViewController(session: session, group: group), animated: true)
+      case .shared(let agent): navigation?.pushViewController(SharedAgentViewController(row: agent), animated: true)
       }
     }
   }
@@ -58,6 +66,12 @@ final class FeedBotStripModel {
             kind: .group(group), session: session, title: group.name,
             face: BotGroupRowConfiguration(group: group, session: session).face, offline: offline,
             at: group.latest?.at ?? group.createdAt))
+      }
+      for agent in AppModel.shared.sharedAgents.rows(on: host.id) {
+        rows.append(
+          Row(
+            kind: .shared(agent), session: agent.session ?? session, title: agent.name, face: agent.isLive ? .idle : .asleep,
+            offline: !agent.isLive, at: agent.bot.flatMap(SharedAgentText.activityAt) ?? 0))
       }
     }
     return rows.sorted {
@@ -98,8 +112,11 @@ final class FeedBotStripModel {
 
   /// Names more than one desktop has, which then say theirs.
   static func shared(_ rows: [Row]) -> Set<String> {
-    var places: [String: Set<UUID>] = [:]
-    for row in rows { places[name(row), default: []].insert(row.session.host.id) }
+    var places: [String: Set<String>] = [:]
+    for row in rows {
+      let place = if case .shared(let agent) = row.kind { agent.id } else { row.session.host.id.uuidString }
+      places[name(row), default: []].insert(place)
+    }
     return Set(places.filter { $0.value.count > 1 }.keys)
   }
 
@@ -150,7 +167,7 @@ final class FeedBotStripCell: UICollectionViewCell, UICollectionViewDelegate {
     height.isActive = true
     let tile = UICollectionView.CellRegistration<FeedBotTileCell, Item> { [weak self] cell, _, item in
       guard let self, case .row(let id) = item, let row = rows[id] else { return cell.showPlaceholder() }
-      cell.show(row, desktop: shared.contains(FeedBotStripModel.name(row)) ? row.session.name : nil)
+      cell.show(row, desktop: shared.contains(FeedBotStripModel.name(row)) ? row.place : nil)
     }
     dataSource = UICollectionViewDiffableDataSource(collectionView: strip) { collection, indexPath, item in
       collection.dequeueConfiguredReusableCell(using: tile, for: indexPath, item: item)
@@ -249,6 +266,7 @@ private final class FeedBotTileCell: UICollectionViewCell {
     case .bot(let bot): face.show(bot, session: row.session, face: row.face)
     case .group(let group):
       face.show(BotGroupRowConfiguration(group: group, session: row.session).members, session: row.session, face: row.face)
+    case .shared(let agent): face.show(agent.face, session: agent.session, face: row.face)
     }
     let loud = row.face == .ask || row.face == .unread
     name.font = .systemFont(ofSize: 12, weight: loud ? .semibold : .regular)

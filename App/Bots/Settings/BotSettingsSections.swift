@@ -62,7 +62,10 @@ extension BotSettingsViewController {
   func originalRows(_ bot: Bot) -> [Row] {
     guard let from = bot.sharedFrom else { return [] }
     let who = from.sharedBy ?? BotShareText.someone
-    let by = String(localized: "bots.share.original.sharedBy", defaultValue: "Shared by \(who)")
+    // Where teammates can share the bot itself, a link's is a copy.
+    let by = AppModel.shared.sharedAgents.offersSharing(route.session.host.id)
+      ? String(localized: "bots.share.original.copiedFrom", defaultValue: "Copied from \(who)")
+      : String(localized: "bots.share.original.sharedBy", defaultValue: "Shared by \(who)")
     return [
       .value(
         title: String(localized: "bots.share.original.viewOriginal", defaultValue: "View original"),

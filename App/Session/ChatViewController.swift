@@ -67,6 +67,8 @@ final class ChatViewController: UIViewController {
   private lazy var terminalStatus = TextLabel(size: 15, color: Palette.textMuted, alignment: .center, lines: 0)
   /// `/btw question`: fork through the newest finished answer and ask there, beside this chat.
   var onSideQuestion: ((_ question: String, _ throughItemId: String) -> Void)?
+  /// False while a teammate's agent can't be reached: nothing is queued for its host.
+  var canReachAgent = true { didSet { composer.setSendAvailable(canReachAgent) } }
   /// Reads the images messages point at from the workspace's host.
   /// A bot's chat: its quiet answers (NO_REPLY) don't show their marker.
   var isBotChat = false

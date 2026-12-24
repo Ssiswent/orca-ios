@@ -27,6 +27,9 @@ final class AppModel {
     return id
   }()
 
+  /// The agents teammates shared with the paired desktops' accounts.
+  @ObservationIgnored private(set) lazy var sharedAgents = SharedAgents(clientId: clientId)
+
   private init() {}
 
   func load() async {
@@ -43,6 +46,7 @@ final class AppModel {
       credentialsUnavailable = true
     }
     loaded = true
+    sharedAgents.load()
     for host in hosts { startSession(for: host) }
   }
 
@@ -60,6 +64,7 @@ final class AppModel {
     if let replaced {
       sessions[replaced.id]?.stop()
       sessions[replaced.id] = nil
+      sharedAgents.forget(pairedHostId: replaced.id)
       hosts = try await store.remove(replaced.id)
       PersistedConnectionLog.shared.discard(hostId: replaced.id.uuidString)
     }
@@ -71,6 +76,7 @@ final class AppModel {
   func remove(_ id: PairedHost.ID) async throws {
     sessions[id]?.stop()
     sessions[id] = nil
+    sharedAgents.forget(pairedHostId: id)
     hosts = try await store.remove(id)
     // A removed host's history goes with it, as the official discardConnectionLogs.
     PersistedConnectionLog.shared.discard(hostId: id.uuidString)
@@ -90,6 +96,7 @@ final class AppModel {
       Task { await load() }
     }
     for session in sessions.values { session.nudge() }
+    sharedAgents.nudge()
   }
 
   func setBotGroupsForeground(_ foreground: Bool) {
@@ -114,6 +121,7 @@ final class AppModel {
     }
     sessions[host.id] = session
     session.setBotGroupsForeground(botGroupsForeground)
+    sharedAgents.follow(session)
     session.start()
   }
 }

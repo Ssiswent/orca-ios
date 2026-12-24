@@ -70,7 +70,7 @@ final class BotSharingViewController: BotSettingsPageController {
     let ready = route.online && !loading
     let share: Styled = (
       .value(
-        icon: .share2, title: String(localized: "bots.share.shareBot", defaultValue: "Share bot…"), enabled: ready
+        icon: .share2, title: BotShareText.share(on: route.session), enabled: ready
       ) { [weak self] in self?.share() }, Decor(titleColor: Palette.accentBlue, accessory: loading && route.online ? spinner : nil)
     )
     return sharing.read == .read(nil) ? [share, manageLinks] : [share]

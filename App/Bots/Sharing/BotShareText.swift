@@ -5,6 +5,13 @@ import UIKit
 @MainActor
 enum BotShareText {
   static let sharing = String(localized: "bots.settingsView.sharing", defaultValue: "Sharing")
+  /// Where teammates can share the bot itself, a link sends a copy.
+  @MainActor static func share(on session: HostSession) -> String {
+    AppModel.shared.sharedAgents.offersSharing(session.host.id)
+      ? String(localized: "bots.share.shareCopy", defaultValue: "Send a copy…")
+      : String(localized: "bots.share.shareBot", defaultValue: "Share bot…")
+  }
+
   static let someone = String(localized: "bots.share.review.someone", defaultValue: "Someone")
   static let retry = String(localized: "settings.bots.retry", defaultValue: "Retry")
   static let none = String(localized: "bots.share.none", defaultValue: "None")
