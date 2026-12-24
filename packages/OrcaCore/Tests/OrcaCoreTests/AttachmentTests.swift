@@ -153,4 +153,37 @@ import Testing
     #expect(try Data(contentsOf: destination) == file)
     await api.connection.close()
   }
+
+  @Test func aSharedFileIsDownloadedOnceUntilItChanges() async throws {
+    let content = LockedBox((Data("one".utf8), 1.0))
+    let reads = LockedBox(0)
+    let host = FakeHost { request, socket in
+      let (data, mtime) = content.get()
+      switch request["method"] {
+      case "files.stat":
+        socket.succeed(request, ["size": .number(Double(data.count)), "isDirectory": false, "mtime": .number(mtime)])
+      case "files.readChunk":
+        reads.set(reads.get() + 1)
+        socket.succeed(request, ["contentBase64": .string(data.base64EncodedString()), "eof": true])
+      default: socket.succeed(request, .null)
+      }
+    }
+    let api = await Self.api(host)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let downloads = FileDownloads(root: root)
+    let id = UUID()
+    func get() async throws -> URL { try await downloads.file(api, host: id, worktreeId: "w", path: "out/app.ipa") }
+    let first = try await get()
+    #expect(first.lastPathComponent == "app.ipa")
+    #expect(try await get() == first && reads.get() == 1)
+    // Same length, saved again since.
+    content.set((Data("two".utf8), 2))
+    #expect(try String(contentsOf: await get(), encoding: .utf8) == "two" && reads.get() == 2)
+    var strict = downloads
+    strict.keepsFor = -1
+    strict.prune()
+    #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty)
+    await api.connection.close()
+  }
 }

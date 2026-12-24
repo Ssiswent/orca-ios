@@ -130,7 +130,6 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
 
   deinit {
     loadTask?.cancel()
-    if let mediaURL { try? FileManager.default.removeItem(at: mediaURL.deletingLastPathComponent()) }
   }
 
   override func viewDidLoad() {
@@ -649,28 +648,20 @@ final class FilePreviewViewController: UIViewController, UIScrollViewDelegate, Q
   }
 
   private func readMedia(maxBytes: Int = 256 * 1024 * 1024) async throws {
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
-      "preview-\(UUID().uuidString)", isDirectory: true)
-    let destination = folder.appendingPathComponent(FilePaths.name(path))
     let report: @MainActor @Sendable (String) -> Void = { [weak self] in
       if self?.mediaURL == nil { self?.showLoading($0) }
     }
-    do {
-      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-      try await session.api.downloadFile(
-        worktreeId: worktreeId, path: path, to: destination, maxBytes: maxBytes, artifact: artifact
-      ) { read, total in
-        let text = String(
-          format: String(localized: "files.fileMediaPreview.downloading", defaultValue: "Downloading %1$@ of %2$@"),
-          FileShare.byteText(read), FileShare.byteText(total))
-        Task { @MainActor in report(text) }
-      }
-      try Task.checkCancellation()
-    } catch {
-      try? FileManager.default.removeItem(at: folder)
-      throw error
+    // The copy Share hands on too.
+    let file = try await FileDownloads.shared.file(
+      session.api, host: session.host.id, worktreeId: worktreeId, path: path, artifact: artifact, maxBytes: maxBytes
+    ) { read, total in
+      let text = String(
+        format: String(localized: "files.fileMediaPreview.downloading", defaultValue: "Downloading %1$@ of %2$@"),
+        FileShare.byteText(read), FileShare.byteText(total))
+      Task { @MainActor in report(text) }
     }
-    mediaURL = destination
+    try Task.checkCancellation()
+    mediaURL = file
     showQuickLook()
   }
 
