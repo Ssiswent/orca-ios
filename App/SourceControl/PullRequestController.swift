@@ -59,6 +59,7 @@ final class PullRequestController {
   private var lastStatus: GitStatus?
   private var loadTask: Task<Void, Never>?
   private var retryTask: Task<Void, Never>?
+  private var eligibilityTask: Task<Void, Never>?
   private var observers: [UUID: () -> Void] = [:]
 
   init(session: HostSession, worktreeId: String) {
@@ -102,6 +103,7 @@ final class PullRequestController {
       changed()
     }
     loadTask?.cancel()
+    eligibilityTask?.cancel()
     let api = api
     let worktreeId = worktreeId
     // A reread keeps the last status the hub gave, for the Create eligibility.
@@ -164,6 +166,24 @@ final class PullRequestController {
       eligibility = try? await api.hostedReviewEligibility(
         worktreeId: worktreeId, branch: branch, hasUncommittedChanges: hasUncommitted, upstream: upstream,
         linkedPR: link?.linkedPR)
+      changed()
+    }
+  }
+
+  /// Asks again whether the branch can open a review, for a change that leaves its PR as it was.
+  func rereadEligibility(_ status: GitStatus) {
+    lastStatus = status
+    guard let branch, eligibility != nil else { return }
+    let api = api
+    let worktreeId = worktreeId
+    eligibilityTask?.cancel()
+    eligibilityTask = Task { [weak self] in
+      let link = try? await api.worktreeReviewLink(worktreeId: worktreeId)
+      let read = try? await api.hostedReviewEligibility(
+        worktreeId: worktreeId, branch: branch, hasUncommittedChanges: !status.entries.isEmpty, upstream: status.upstream,
+        linkedPR: link?.linkedPR)
+      guard !Task.isCancelled, let self, self.branch == branch, let read else { return }
+      eligibility = read
       changed()
     }
   }

@@ -309,12 +309,17 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
         guard !Task.isCancelled else { return }
         let pushed = (self.status?.upstream?.ahead ?? 0) > 0 && status.upstream?.ahead == 0
         let moved = self.status?.head != status.head || self.status?.branch != status.branch
+        // Whether the tree is clean, and how the branch stands with its upstream, decide if Create is offered.
+        let standingChanged =
+          self.status?.entries.isEmpty != status.entries.isEmpty || self.status?.upstream != status.upstream
         if self.status?.head != status.head { commitFailure = nil }
         self.status = status
         loadError = nil
         // A push moves the PR's checks to the pushed head, so the PR is read again then too.
         if refresh || moved || pushed || prController.state == .idle {
           prController.load(branch: status.branch, headSha: status.head, gitStatus: status, refresh: refresh)
+        } else if standingChanged {
+          prController.rereadEligibility(status)
         }
         readBranchCompare()
         commitsPage?.reload()
@@ -586,7 +591,10 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   private var reviewCreation: SourceControlNextStep.Creation {
     guard let eligibility = prController.eligibility, eligibility.isSupported else { return .unavailable }
     if eligibility.needsPush { return .pushAndCreate }
-    return eligibility.canCreate ? .create : .unavailable
+    if eligibility.canCreate { return .create }
+    return eligibility.canPrepare(
+      stagedCount: stagedCount, hasStageableChanges: !stageablePaths.isEmpty, hasUnresolvedConflicts: hasUnresolvedConflicts,
+      upstream: status?.upstream, commitsAhead: commitsAhead) ? .create : .unavailable
   }
 
   private var reviewInput: SourceControlNextStep.Review {
@@ -780,23 +788,17 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
 
   /// Create pull request, or Push & create when the branch needs a push first; disabled with why when it can't.
   private func showCreateReview(pushFirst: Bool, enabled: Bool) {
-    let review =
-      prController.isGitLab
-      ? String(localized: "sourceControl.hostedReview.mrCopy.reviewLabel", defaultValue: "merge request")
-      : String(localized: "sourceControl.hostedReview.prCopy.reviewLabel", defaultValue: "pull request")
+    let eligibility = prController.eligibility
+    let review = HostedReviewText.review(eligibility?.provider)
     let label =
       pushFirst
       ? String(format: String(localized: "sourceControl.nextStep.pushAndCreateReview", defaultValue: "Push & create %1$@"), review)
       : String(format: String(localized: "sourceControl.nextStep.createReview", defaultValue: "Create %1$@"), review)
-    let hint: String? =
-      enabled
-      ? nil
-      : String(
-        format: String(localized: "sourceControl.prCreate.notReady", defaultValue: "This branch is not ready for a %1$@ yet."), review)
+    let hint = enabled ? nil : HostedReviewText.block(eligibility?.block ?? .notReady, provider: eligibility?.provider)
     bar.showButton(
       label: label, icon: .gitPullRequest, enabled: enabled && !busy, loading: busyAction == "create-pr",
       reason: hint.map { (nil, $0) }
-    ) { [weak self] in self?.createPullRequest(pushFirst: pushFirst) }
+    ) { [weak self] in self?.createPullRequest() }
   }
 
   private func waitingReason(mergeState: String, pending: Int) -> String {
@@ -1419,6 +1421,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
       guard let self else { return nil }
       return await prController.updateTitle(title) ? nil : prController.error
     }
+    PullRequestDraftStore.attach(to: sheet, pr: pr, field: "title")
     present(sheet.presented(), animated: true)
   }
 
@@ -1432,6 +1435,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
       guard let self else { return nil }
       return await prController.updateBody(body) ? nil : prController.error
     }
+    PullRequestDraftStore.attach(to: sheet, pr: prController.pr, field: "body")
     present(sheet.presented(), animated: true)
   }
 
@@ -1510,18 +1514,29 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     present(navigation, animated: true)
   }
 
-  /// Opens Create PR; `pushFirst` pushes the branch (publishing it when it has no upstream) before creating.
-  private func createPullRequest(pushFirst: Bool) {
+  /// Opens Create PR, which commits, publishes or syncs the branch on the way as it needs.
+  private func createPullRequest() {
     guard let branch = status?.branch else { return }
     view.endEditing(true)
     let create = CreatePullRequestViewController(
-      session: session, worktreeId: worktreeId, branch: branch, eligibility: prController.eligibility, pushFirst: pushFirst,
-      publish: !published
-    ) { [weak self] _, _ in
+      session: session, worktreeId: worktreeId, branch: branch, baseRef: baseRef, eligibility: prController.eligibility)
+    create.commitMessage = { [weak self] in self?.commitMessage ?? "" }
+    create.didCommit = { [weak self] in self?.clearCommitMessage(committed: $0) }
+    create.onFixCommit = { [weak self] failure in
+      guard let self else { return }
+      selectTab(.changes)
+      commitFailure = failure
+      updateFeedback()
+      prController.launchAgent { SourceControlPrompts.fixCommit(failure: failure) }
+    }
+    create.onCreated = { [weak self] created in
       guard let self else { return }
       selectTab(.pr)
       reload(refresh: true)
+      if let warning = HostedReviewText.warning(created) { Toast.shared.show(warning, lines: 4) }
     }
+    // The steps it ran stay, whether or not the review was made.
+    create.onClose = { [weak self] in self?.reload() }
     let navigation = UINavigationController(rootViewController: create)
     navigation.sheetPresentationController?.detents = [.large()]
     present(navigation, animated: true)
@@ -1755,7 +1770,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
 
 /// Over the Changes list and outside its scroll (MobileSourceControlContent.tsx): Reconnecting…, then a failed commit
 /// with Fix and Details, or the last action's error, whose useful line is often its last.
-private final class SourceControlFeedbackView: UIView {
+final class SourceControlFeedbackView: UIView {
   var onFix: (() -> Void)?
   var onToggleDetails: (() -> Void)?
 

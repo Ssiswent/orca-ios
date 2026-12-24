@@ -4,7 +4,7 @@ import UIKit
 /// (MobilePrTabSheets.tsx edit sheet, PRCommentComposer.tsx). Submit stays off while the text is empty or
 /// unchanged; the sheet closes once the host took it, and keeps the text when it didn't.
 final class PullRequestTextSheet: UIViewController, UITextViewDelegate {
-  private let initial: String
+  let initial: String
   private let placeholderText: String
   private let singleLine: Bool
   private let allowsEmpty: Bool

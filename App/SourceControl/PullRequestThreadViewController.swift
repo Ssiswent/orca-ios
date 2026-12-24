@@ -397,6 +397,7 @@ final class PullRequestThreadViewController: UIViewController {
       guard let self else { return nil }
       return await controller.reply(to: root, body: body) ? nil : controller.error
     }
+    PullRequestDraftStore.attach(to: sheet, pr: controller.pr, field: "reply-\(root.id)")
     present(sheet.presented(), animated: true)
   }
 }

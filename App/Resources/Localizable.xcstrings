@@ -127835,6 +127835,52 @@
         }
       }
     },
+    "sourceControl.createReviewFailure.baseAndTitleRequired": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "base branch and title are required."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "必须填写基础分支和标题。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "必須提供基底分支和標題。"
+          }
+        }
+      }
+    },
+    "sourceControl.createReviewFailure.withDetail": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create %1$@ failed: %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创建 %1$@ 失败：%2$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建立 %1$@ 失敗：%2$@"
+          }
+        }
+      }
+    },
     "sourceControl.diff.noFinalNewline": {
       "extractionState": "manual",
       "localizations": {

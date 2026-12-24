@@ -98,6 +98,9 @@ public struct GitUpstreamStatus: Sendable, Equatable {
   /// Replacing the remote is the next step; a pull would bring the old copies back (git-upstream-status.ts).
   public var needsForcePush: Bool { hasUpstream && ahead > 0 && behind > 0 && behindIsOlderCopies }
 
+  /// Nothing of its own to push, only commits to catch up on.
+  public var isBehindOnly: Bool { hasUpstream && ahead == 0 && behind > 0 }
+
   init?(_ json: JSONValue?) {
     guard let json, let hasUpstream = json["hasUpstream"]?.boolValue else { return nil }
     self.hasUpstream = hasUpstream

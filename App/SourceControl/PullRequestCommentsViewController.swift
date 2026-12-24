@@ -285,6 +285,7 @@ final class PullRequestCommentsViewController: UIViewController {
       guard let self else { return nil }
       return await controller.editComment(comment.id, body: body) ? nil : controller.error
     }
+    PullRequestDraftStore.attach(to: sheet, pr: controller.pr, field: "comment-\(comment.id)")
     present(sheet.presented(), animated: true)
   }
 
@@ -329,6 +330,7 @@ final class PullRequestCommentsViewController: UIViewController {
         guard let self else { return nil }
         return await controller.addComment(body) ? nil : controller.error
       }
+      PullRequestDraftStore.attach(to: sheet, pr: controller.pr, field: "comment")
       present(sheet.presented(), animated: true)
     }
     composeBar.addSubview(field)

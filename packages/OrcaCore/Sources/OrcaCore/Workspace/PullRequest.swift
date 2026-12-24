@@ -646,10 +646,13 @@ public struct HostedReviewEligibility: Sendable, Equatable {
   public var defaultBaseRef: String?
   public var title: String?
   public var body: String?
+  /// `unavailable` when the host couldn't check for a review the branch already has; nil from an older host.
+  public var reviewLookupOutcome: String?
 
   init?(_ json: JSONValue) {
     guard let provider = json["provider"]?.stringValue else { return nil }
     self.provider = provider
+    reviewLookupOutcome = json["reviewLookupOutcome"]?.stringValue
     canCreate = json["canCreate"]?.boolValue ?? false
     blockedReason = json["blockedReason"]?.stringValue
     defaultBaseRef = json["defaultBaseRef"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
@@ -929,13 +932,15 @@ extension HostAPI {
   }
 
   public func hostedReviewEligibility(
-    worktreeId: String, branch: String, hasUncommittedChanges: Bool, upstream: GitUpstreamStatus?, linkedPR: Int?
+    worktreeId: String, branch: String, hasUncommittedChanges: Bool, upstream: GitUpstreamStatus?, linkedPR: Int?,
+    base: String? = nil, wake: Bool = false
   ) async throws -> HostedReviewEligibility? {
     var params: [String: JSONValue] = [
       "repo": Self.repoSelector(worktreeId: worktreeId), "worktree": .string("id:\(worktreeId)"),
-      "branch": .string(branch), "base": .null, "hasUncommittedChanges": .bool(hasUncommittedChanges),
+      "branch": .string(branch), "base": base.map(JSONValue.string) ?? .null, "hasUncommittedChanges": .bool(hasUncommittedChanges),
       "linkedGitHubPR": linkedPR.map { .number(Double($0)) } ?? .null, "linkedGitLabMR": .null,
     ]
+    if wake { params["wakeWslDistro"] = true }
     if let upstream {
       params["hasUpstream"] = .bool(upstream.hasUpstream)
       params["ahead"] = .number(Double(upstream.ahead))
@@ -945,22 +950,32 @@ extension HostAPI {
       try await connection.request("hostedReview.getCreationEligibility", .object(params)))
   }
 
-  /// `hostedReview.create`; answers the new review's number and URL, or throws the host's reason.
+  /// What `hostedReview.create` answered.
+  public enum HostedReviewCreation: Sendable, Equatable {
+    case created(number: Int, url: String)
+    /// The branch already has one open.
+    case existing(number: Int?, url: String)
+    case refused(message: String, reason: String?)
+  }
+
   public func createHostedReview(
-    worktreeId: String, provider: String, base: String, title: String, body: String, draft: Bool
-  ) async throws -> (number: Int, url: String) {
+    worktreeId: String, provider: String, base: String, head: String, title: String, body: String, draft: Bool
+  ) async throws -> HostedReviewCreation {
     var params: [String: JSONValue] = [
       "repo": Self.repoSelector(worktreeId: worktreeId), "worktree": .string("id:\(worktreeId)"),
-      "provider": .string(provider), "base": .string(base.trimmingCharacters(in: .whitespaces)),
+      "provider": .string(provider), "base": .string(base.trimmingCharacters(in: .whitespaces)), "head": .string(head),
       "title": .string(title.trimmingCharacters(in: .whitespacesAndNewlines)), "draft": .bool(draft),
     ]
     let body = body.trimmingCharacters(in: .whitespacesAndNewlines)
     if !body.isEmpty { params["body"] = .string(body) }
     let reply = try await connection.request("hostedReview.create", .object(params), timeout: .seconds(120))
     if reply["ok"]?.boolValue == true, let number = reply["number"]?.intValue {
-      return (number, reply["url"]?.stringValue ?? "")
+      return .created(number: number, url: reply["url"]?.stringValue ?? "")
     }
-    throw PullRequestReplyError.refused(reply["error"]?.stringValue ?? "Create PR failed")
+    if let existing = reply["existingReview"], let url = existing["url"]?.stringValue, !url.isEmpty {
+      return .existing(number: existing["number"]?.intValue, url: url)
+    }
+    return .refused(message: reply["error"]?.stringValue ?? "", reason: reply["reason"]?.stringValue)
   }
 
   /// `git.generatePullRequestFields`: a title and description written by the host's agent.
