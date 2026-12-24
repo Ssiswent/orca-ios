@@ -21,7 +21,8 @@ extension ChatViewController {
           return try await store.api.tellBotOfferAnswer(botId: botId, sessionId: model.sessionId, text: text ?? "Dismiss")
         }
         // An older host takes it as a message of the person's.
-        return await model.submit(text: text ?? dismissWords, attachments: [], queue: model.isWorking) == nil
+        await model.send(text: text ?? dismissWords, attachments: [], queue: model.isWorking)
+        return true
       }
       if outcome == .refused {
         throw ChatCardRefusal(words: String(localized: "chat.botCards.offer.notSent", defaultValue: "Couldn't send that to the bot. Try again."))

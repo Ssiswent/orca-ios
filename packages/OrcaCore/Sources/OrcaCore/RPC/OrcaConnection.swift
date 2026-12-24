@@ -637,14 +637,16 @@ public actor OrcaConnection {
   // MARK: Requests
 
   /// Sends one request and returns its `result`. Waits for the connection first, within the same timeout.
-  public func request(_ method: String, _ params: JSONValue? = nil, timeout: Duration? = nil) async throws -> JSONValue {
+  public func request(
+    _ method: String, _ params: JSONValue? = nil, timeout: Duration? = nil, envelope: [String: JSONValue] = [:]
+  ) async throws -> JSONValue {
     try Task.checkCancellation()
     let timeout = timeout ?? configuration.requestTimeout
     let deadline = clock.now + timeout
     try await waitUntilConnected(timeout: timeout, method: method)
     let id = nextRequestId()
     do {
-      return try await perform(method, params, id: id, timeout: max(deadline - clock.now, .seconds(1)))
+      return try await perform(method, params, id: id, timeout: max(deadline - clock.now, .seconds(1)), envelope: envelope)
     } catch let error as RPCError where error.code == StagedReply.code {
       // The reply is larger than one frame; the host keeps it to be read in parts, in the same time.
       return try await readStagedReply(error, to: id, method: method, deadline: deadline)
@@ -1688,7 +1690,9 @@ public actor OrcaConnection {
 
   // MARK: Outbound
 
-  private func perform(_ method: String, _ params: JSONValue?, id: String? = nil, timeout: Duration) async throws -> JSONValue {
+  private func perform(
+    _ method: String, _ params: JSONValue?, id: String? = nil, timeout: Duration, envelope: [String: JSONValue] = [:]
+  ) async throws -> JSONValue {
     // A task can be cancelled after its connection waiter was resumed but before it gets actor time.
     try Task.checkCancellation()
     let id = id ?? nextRequestId()
@@ -1700,7 +1704,7 @@ public actor OrcaConnection {
         await self?.settle(id, .failure(ConnectionError.timedOut(method: method)))
       }
       pending[id] = PendingRequest(continuation: continuation, timer: timer)
-      if !write(frame(id: id, method: method, params: params)) {
+      if !write(frame(id: id, method: method, params: params, envelope: envelope)) {
         settle(id, .failure(ConnectionError.notSent))
       }
     }
@@ -1769,8 +1773,11 @@ public actor OrcaConnection {
     connectWaiters.removeValue(forKey: id)?.resume(throwing: error)
   }
 
-  private func frame(id: String, method: String, params: JSONValue?) -> JSONValue {
-    var object: [String: JSONValue] = ["id": .string(id), "method": .string(method)]
+  private func frame(id: String, method: String, params: JSONValue?, envelope: [String: JSONValue] = [:]) -> JSONValue {
+    // Fields a method reads beside its params never replace the request's own.
+    var object = envelope
+    object["id"] = .string(id)
+    object["method"] = .string(method)
     if !keyAuthenticated {
       object["deviceToken"] = .string(configuration.deviceToken)
     }

@@ -16,6 +16,8 @@ public struct ChatOptions: Sendable, Equatable {
     public var efforts: [Choice]
     public var defaultEffort: String?
     public var supportsFastMode: Bool
+    /// Runs now though the agent's own list doesn't name it.
+    public var isRunningOnly = false
     /// Codex's speeds besides Standard (`default`); a model with them shows Speed in place of Fast mode.
     public var serviceTiers: [Choice] = []
 
@@ -54,6 +56,17 @@ public struct ChatOptions: Sendable, Equatable {
   public var forkSupport: String?
   /// How full the context window is, as last learned (agent-session-context-usage.ts).
   public var contextUsage: ContextUsage?
+  /// False while the host couldn't list the models; what it named before still stands.
+  public var modelsKnown = true
+  /// The chat's saved permission mode (`ask`, `accept-edits`, `auto`, `full-access`, `own`).
+  public var permissionMode: String?
+  public var reportedPermissionMode: String?
+  /// The conversation commands the host runs here; nil on a host that doesn't say.
+  public var conversationCommands: [String]?
+  /// `/compact` takes words here; elsewhere the host refuses them.
+  public var compactInstructions = false
+  /// `/usage` has something to show for this chat.
+  public var showsAccountUsage = false
 
   public struct ContextUsage: Sendable, Equatable {
     public struct Category: Sendable, Equatable {
@@ -69,6 +82,10 @@ public struct ChatOptions: Sendable, Equatable {
     public var percentage: Double
     /// From the last response's token counts rather than the provider's own report.
     public var estimated: Bool
+    /// Worth a line in the composer, and then worth worrying about.
+    public var isNearLimit: Bool { percentage >= 80 }
+    public var isCritical: Bool { percentage >= 90 }
+    public var percentLeft: Int { 100 - Int(min(max(percentage, 0), 100).rounded()) }
     /// The provider's breakdown, largest first; empty for an estimate.
     public var categories: [Category]
 
@@ -135,6 +152,7 @@ public struct ChatOptions: Sendable, Equatable {
         efforts: (model["efforts"]?.arrayValue ?? []).compactMap(choice),
         defaultEffort: model["defaultEffort"]?.stringValue,
         supportsFastMode: model["supportsFastMode"]?.boolValue ?? false,
+        isRunningOnly: model["runningOnly"]?.boolValue ?? false,
         serviceTiers: (model["serviceTiers"]?.arrayValue ?? []).compactMap(choice))
     }
     let current = json["current"]
@@ -146,6 +164,12 @@ public struct ChatOptions: Sendable, Equatable {
     acceptsImages = json["acceptsImages"]?.boolValue ?? true
     fastModeSupported = json["fastModeSupport"]?["supported"]?.boolValue ?? false
     planModeSupported = current?["interactionMode"] != nil
+    modelsKnown = json["modelsKnown"]?.boolValue ?? true
+    permissionMode = current?["permissionMode"]?.stringValue
+    reportedPermissionMode = current?["reportedPermissionMode"]?.stringValue
+    conversationCommands = json["conversationCommands"]?.arrayValue.map { $0.compactMap(\.stringValue) }
+    compactInstructions = json["compactInstructions"]?.boolValue ?? false
+    showsAccountUsage = json["accountUsage"]?.boolValue ?? false
     contextUsage = ContextUsage(json["contextUsage"]?["current"])
     let rewind = json["rewind"]
     rewindRefusal = rewind?["supported"]?.boolValue == true ? nil : rewind?["reason"]?.stringValue ?? "unsupported"
@@ -184,6 +208,11 @@ public struct ChatCommand: Sendable, Equatable, Identifiable {
   public var kind: String
   public var description: String?
   public var argumentHint: String?
+  public var displayName: String?
+  /// A skill's own file.
+  public var path: String?
+  /// Listed but not usable, and why.
+  public var unavailableReason: String?
 
   public var id: String { kind + ":" + name }
 
@@ -215,24 +244,18 @@ public struct ChatCommand: Sendable, Equatable, Identifiable {
     kind = json["kind"]?.stringValue ?? "command"
     description = json["description"]?.stringValue
     argumentHint = json["argumentHint"]?.stringValue
+    displayName = json["displayName"]?.stringValue
+    path = json["path"]?.stringValue
+    unavailableReason = json["unavailableReason"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
   }
 
   /// The two commands the host runs itself rather than sending them to the agent as text.
   public static let conversationCommands = ["clear", "compact"]
 
-  /// Matches for what follows the slash, best first.
-  public static func matching(_ query: String, in commands: [ChatCommand]) -> [ChatCommand] {
-    let needle = query.lowercased()
-    let builtIns = conversationCommands.filter { name in !commands.contains { $0.name == name } }.map {
-      ChatCommand(name: $0, kind: "command", description: nil, argumentHint: nil)
-    }
-    let all = builtIns + commands
-    if needle.isEmpty {
-      return all
-    }
-    return all.filter { $0.name.lowercased().hasPrefix(needle) } + all.filter {
-      !$0.name.lowercased().hasPrefix(needle) && $0.name.lowercased().contains(needle)
-    }
+  /// Whether a message is a slash command this chat knows, rather than words that start with a slash.
+  public static func isCommand(_ text: String, in commands: [ChatCommand]) -> Bool {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard trimmed.hasPrefix("/"), let name = trimmed.dropFirst().split(whereSeparator: \.isWhitespace).first else { return false }
+    return conversationCommands.contains(String(name)) || commands.contains { $0.kind == "command" && $0.name == name }
   }
-
 }

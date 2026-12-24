@@ -43,6 +43,29 @@ public enum HostCapability {
   public static let updaterFromPhone = "updater.mobile.v1"
   public static let updaterRemoteControl = "updater.remote-control.v1"
   public static let agentCLIUpdates = "agent-cli-update.mobile.v1"
+  public static let queuedCommands = "agent-session.queued-commands.v1"
+  public static let queueBatch = "agent-session.queue-batch.v1"
+  public static let queueBatchLive = "agent-session.queue-batch-live.v1"
+  public static let queuedMessageEdit = "agent-session.queued-message-edit.v1"
+  public static let queuedMessageImageEdit = "agent-session.queued-message-image-edit.v1"
+  public static let queuedMessageReorder = "agent-session.queued-message-reorder.v1"
+  public static let sendRecorded = "agent-session.send-recorded.v1"
+  public static let sendSkills = "agent-session.send-skills.v1"
+  public static let promptSuggestions = "agent-session.prompt-suggestions.v1"
+  public static let repeatedStop = "agent-session.repeated-stop.v1"
+  public static let promptCancel = "agent-session.prompt-cancel.v1"
+  public static let questionAnswers = "agent-session.question-answers.v1"
+  public static let questionAnswerAttachments = "agent-session.question-answer-attachments.v1"
+  public static let skipAsyncQuestions = "agent-session.skip-async-questions.v1"
+  public static let permissionModes = "agent-session.permission-modes.v1"
+  public static let permissionOwn = "agent-session.permission-own.v1"
+  public static let phoneThreadGoal = "agent-session.thread-goal.phone.v1"
+  public static let chatMCP = "agent-session.mcp.v1"
+  public static let accountUsage = "agent-session.account-usage.phone.v1"
+  public static let workerApprovals = "orchestration.paired-worker-approvals.v1"
+  public static let agentAsks = "orchestration.client-agent-asks.v1"
+  public static let compactSkills = "skills.discover-compact.v1"
+  public static let discoverWorkspaceSkills = "skills.discover-workspace.v1"
 }
 
 /// What this client tells the host it can read. Each string is a promise to understand a newer wire
@@ -54,6 +77,7 @@ public enum ClientCapability {
     "agent-session.structured.registered-agents.v1",
     "agent-session.turn-item.v1",
     "agent-session.pending-send-result.v1",
+    "agent-session.queued-image-cards.v1",
     "agent.launch.v2",
     "agent.launch.unstarted-tab.v1",
     "terminal.host-pane-respawn.v1",
@@ -354,8 +378,8 @@ public struct HostAPI: Sendable {
 
   /// Sends one chat write. A thrown error means the outcome is unknown, not that it failed:
   /// replay the identical mutation or reconcile from the stream, never retry under a new id.
-  public func perform(_ mutation: AgentSessionMutation) async throws -> AgentSessionMutationResult {
-    AgentSessionMutationResult(result: try await connection.request(mutation.method, mutation.params, timeout: .seconds(15)))
+  public func perform(_ mutation: AgentSessionMutation, timeout: Duration = .seconds(15)) async throws -> AgentSessionMutationResult {
+    AgentSessionMutationResult(result: try await connection.request(mutation.method, mutation.params, timeout: timeout))
   }
 
   public func chatOptions(sessionId: String) async throws -> JSONValue {

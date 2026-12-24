@@ -447,16 +447,18 @@ extension TerminalTabController: PHPickerViewControllerDelegate, UIDocumentPicke
   }
 
   private func attach(_ provider: NSItemProvider) async throws(AttachFailure) {
-    guard let picture = await AttachmentIntake.load([provider]).first, picture.kind == .image else { throw .failed }
-    let path: String
+    let pictures = await AttachmentIntake.load([provider]).attachments
+    guard !pictures.isEmpty, pictures.allSatisfy({ $0.kind == .image }) else { throw .failed }
+    // A tall screenshot comes in pieces, pasted in order.
+    var paths: [String] = []
     do {
-      path = try await api.uploadImage(picture.data, fileName: picture.name, connectionId: nil)
+      for picture in pictures { paths.append(try await api.uploadImage(picture.data, fileName: picture.name, connectionId: nil)) }
     } catch AttachmentError.tooLarge {
       throw .tooLarge
     } catch {
       throw await api.connection.state == .connected ? .failed : .disconnected
     }
-    for paste in TerminalAgent.imagePastes([path], agent: input.agent?.id) {
+    for paste in TerminalAgent.imagePastes(paths, agent: input.agent?.id) {
       switch await model?.pasteFramed(paste) {
       case .sent: break
       case .disconnected, nil: throw .disconnected
@@ -502,29 +504,54 @@ extension TerminalTabController: PHPickerViewControllerDelegate, UIDocumentPicke
     toolbar.setMicrophone(listening: true)
     toolbar.show(status: TerminalToolbarStatus(
       text: String(localized: "session.terminalLiveInputStatus.startingMic", defaultValue: "Starting mic"), busy: true, cancels: true))
+    let connection = api.connection
+    let model = AppModel.shared
+    let host = model.orderedHosts.lazy.compactMap { model.session(for: $0.id) }.first { $0.api.connection === connection }
     Dictation.shared.start(
-      api: api, worktreeId: worktreeId,
-      onListening: { [weak self] in self?.showInputStatus() },
-      onText: { [weak self] words in
-        guard self?.input.dictation != nil else { return }
-        self?.input.dictation = words
-        self?.showInputStatus()
-      },
-      onEnd: { [weak self] failure in
-        guard let self else { return }
-        self.dictationEnded()
-        guard let failure else { return }
-        if failure.needsSetup {
-          self.view.offerDictationSetup(failure.message, on: self.api)
-        } else {
-          Toast.shared.show(failure.message, kind: .error)
-        }
-      })
+      .init(
+        onChange: { [weak self] in self?.dictationChanged() }, onLevel: { _ in },
+        onText: { [weak self] words in
+          guard self?.input.dictation != nil else { return }
+          self?.input.dictation = words
+          self?.dictationEnded()
+        },
+        onProblem: { [weak self] message in
+          self?.dropDictation()
+          Toast.shared.show(message, kind: .error)
+        },
+        onNotice: { Toast.shared.show($0) },
+        onSetup: { [weak self] host in
+          self?.dropDictation()
+          self?.view.presentingController?.present(VoiceSettingsViewController.sheet(for: host), animated: true)
+        }),
+      host: host, worktreeId: worktreeId, held: false)
+  }
+
+  private func dictationChanged() {
+    guard input.dictation != nil else { return }
+    switch Dictation.shared.phase {
+    case .recording, .finishing:
+      input.dictation = Dictation.shared.words
+      showInputStatus()
+    case .kept(let reason):
+      // The toolbar has no room to offer another try: what was heard goes in.
+      input.dictation = Dictation.shared.words
+      Dictation.shared.cancel()
+      dictationEnded()
+      Toast.shared.show(reason, kind: .error)
+    case .idle, .starting: break
+    }
+  }
+
+  private func dropDictation() {
+    guard input.dictation != nil else { return }
+    input.dictation = nil
+    dictationEnded()
   }
 
   func finishDictation() {
     guard input.dictation != nil else { return }
-    if Dictation.shared.isListening { Dictation.shared.stop() } else { cancelDictation() }
+    if [.starting, .recording].contains(Dictation.shared.phase) { Dictation.shared.finish() } else { cancelDictation() }
   }
 
   private func cancelDictation() {
@@ -568,5 +595,12 @@ extension TerminalTabController: PHPickerViewControllerDelegate, UIDocumentPicke
         self.paste(text)
       })
     present(sheet, animated: true)
+  }
+}
+
+extension UIView {
+  /// The screen this view is on, for a sheet to come from.
+  var presentingController: UIViewController? {
+    sequence(first: self as UIResponder, next: \.next).lazy.compactMap { $0 as? UIViewController }.first
   }
 }

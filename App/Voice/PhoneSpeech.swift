@@ -82,7 +82,7 @@ protocol PhoneRecognizer: AnyObject {
 struct PhoneSpeechFailed: Error {}
 
 private let pcmFormat = AVAudioFormat(
-  commonFormat: .pcmFormatInt16, sampleRate: Double(DictationAudio.sampleRate), channels: 1, interleaved: true)!
+  commonFormat: .pcmFormatInt16, sampleRate: Double(HostDictation.sampleRate), channels: 1, interleaved: true)!
 
 private func buffer(_ pcm: Data) -> AVAudioPCMBuffer? {
   let frames = AVAudioFrameCount(pcm.count / 2)

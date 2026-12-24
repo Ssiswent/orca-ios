@@ -25,6 +25,18 @@ final class VoiceSettingsViewController: SettingsPageViewController {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+  /// Over a chat whose computer refused dictation until it is turned on or has a model.
+  static func sheet(for host: HostSession) -> UIViewController {
+    let page = VoiceSettingsViewController()
+    page.hostId = host.host.id
+    page.navigationItem.rightBarButtonItem = UIBarButtonItem(
+      systemItem: .done, primaryAction: UIAction { [weak page] _ in page?.dismiss(animated: true) })
+    let navigation = UINavigationController(rootViewController: page)
+    navigation.sheetPresentationController?.detents = [.medium(), .large()]
+    navigation.sheetPresentationController?.prefersGrabberVisible = true
+    return navigation
+  }
+
   private var session: HostSession? { hostId.flatMap(model.session(for:)) }
 
   override func viewDidLoad() {

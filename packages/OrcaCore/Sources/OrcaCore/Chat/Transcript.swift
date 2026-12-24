@@ -311,12 +311,25 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     public var description: String?
     /// `allow_once`, `allow_always`, `reject_once`, `reject_always`, when the host classifies the option.
     public var intent: String?
+    /// What picking it looks like, as plain text to read in a fixed-width face.
+    public var preview: String?
+    /// An `allow_always` that ends with this chat, never a standing rule.
+    public var isForSession = false
+
+    public init(id: String, label: String, description: String? = nil, intent: String? = nil) {
+      self.id = id
+      self.label = label
+      self.description = description
+      self.intent = intent
+    }
 
     init?(_ json: JSONValue) {
       guard let id = json["id"]?.stringValue else {
         return nil
       }
       self.id = id
+      preview = json["preview"]?.stringValue.flatMap(\.nonEmpty)
+      isForSession = json["sessionOnly"]?.boolValue ?? false
       label = json["label"]?.stringValue ?? id
       description = json["description"]?.stringValue
       intent = json["intent"]?.stringValue
@@ -355,6 +368,9 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
       public var placeholder: String?
       public var multiline: Bool
       public var allowEmpty: Bool
+      public var initialValue: String? = nil
+      /// The provider reads the words as a number or another type, so no file can go with them.
+      public var isTyped = false
     }
   }
 
@@ -363,8 +379,11 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     public var questionId: String
     public var optionIds: [String]
     public var other: String?
+    /// Host paths of files attached to the words.
+    public var attachments: [String] = []
 
-    public init(questionId: String, optionIds: [String], other: String? = nil) {
+    public init(questionId: String, optionIds: [String], other: String? = nil, attachments: [String] = []) {
+      self.attachments = attachments
       self.questionId = questionId
       self.optionIds = optionIds
       self.other = other
@@ -373,6 +392,7 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     var json: JSONValue {
       var object: [String: JSONValue] = ["questionId": .string(questionId), "optionIds": .array(optionIds.map { .string($0) })]
       if let other { object["other"] = .string(other) }
+      if !attachments.isEmpty { object["attachments"] = .array(attachments.map(JSONValue.string)) }
       return .object(object)
     }
   }
@@ -390,7 +410,36 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     /// What was answered, per question, once resolved.
     public var answers: [Answer] = []
 
+    // An approval's own fields (agent-session-journal-types.ts).
+    public var toolName: String?
+    public var displayName: String?
+    public var explanation: String?
+    /// Why the agent is asking.
+    public var reason: String?
+    /// The path outside its reach that it wants.
+    public var blockedPath: String?
+    public var subject: ApprovalSubject = .none
+    /// Declining can carry the person's words to the agent.
+    public var takesDeclineWords = false
+
     public var isPending: Bool { resolutionState == "pending" }
+
+    /// A request that isn't in this chat's own journal.
+    public static func asked(
+      _ title: String, detail: String? = nil, explanation: String? = nil, reason: String? = nil, options: [PromptOption]
+    ) -> Prompt {
+      Prompt(title: title, detail: detail, options: options, resolutionState: "pending", explanation: explanation, reason: reason)
+    }
+  }
+
+  /// What an approval is about, beyond a tool call (agent-session-journal-approval-subject.ts).
+  public enum ApprovalSubject: Sendable, Equatable {
+    case none
+    case plan(text: String, filePath: String?)
+    /// A page to open outside the app, such as a sign-in.
+    case url(String)
+    /// Something only a newer client can show; it can't be answered here.
+    case newer
   }
 
   public struct Turn: Sendable, Equatable {
@@ -622,9 +671,10 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
       let input = json["freeTextInput"]
       return .init(
         placeholder: input?["placeholder"]?.stringValue, multiline: input?["multiline"]?.boolValue ?? false,
-        allowEmpty: input?["allowEmpty"]?.boolValue ?? false)
+        allowEmpty: input?["allowEmpty"]?.boolValue ?? false, initialValue: input?["initialValue"]?.stringValue,
+        isTyped: input?["typedValue"].map { $0 != .null } ?? false)
     }
-    let questions = (json["questions"]?.arrayValue ?? []).compactMap { question -> Question? in
+    var questions = (json["questions"]?.arrayValue ?? []).compactMap { question -> Question? in
       guard let id = question["id"]?.stringValue else { return nil }
       return Question(
         id: id, text: question["question"]?.stringValue ?? "", header: question["header"]?.stringValue,
@@ -639,12 +689,35 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
         questionId: id, optionIds: (answer["optionIds"]?.arrayValue ?? []).compactMap(\.stringValue),
         other: answer["other"]?.stringValue)
     }
-    return Prompt(
+    // A lone question that takes the person's own words names where they go.
+    if questions.isEmpty, let id = json["freeTextQuestionId"]?.stringValue {
+      questions = [
+        Question(
+          id: id, text: title, header: nil, multiSelect: false,
+          options: (json["options"]?.arrayValue ?? []).compactMap(PromptOption.init), freeText: freeText(json, id: id), skippable: false)
+      ]
+    }
+    var prompt = Prompt(
       title: title, detail: detail,
       options: (json["options"]?.arrayValue ?? []).compactMap(PromptOption.init),
       resolutionState: json["resolution"]?["state"]?.stringValue ?? "pending",
       selectedOptionId: json["resolution"]?["selectedOptionId"]?.stringValue,
       questions: questions, answers: answers)
+    prompt.toolName = json["toolName"]?.stringValue
+    prompt.displayName = json["displayName"]?.stringValue
+    prompt.explanation = json["description"]?.stringValue
+    prompt.reason = json["decisionReason"]?.stringValue
+    prompt.blockedPath = json["blockedPath"]?.stringValue
+    prompt.takesDeclineWords = json["declineFeedback"]?.boolValue ?? false
+    if let subject = json["subject"], subject != .null {
+      prompt.subject =
+        switch subject["kind"]?.stringValue {
+        case "plan": .plan(text: subject["text"]?.stringValue ?? "", filePath: subject["filePath"]?.stringValue)
+        case "url": .url(subject["url"]?.stringValue ?? "")
+        default: .newer
+        }
+    }
+    return prompt
   }
 }
 
@@ -661,6 +734,10 @@ public struct TranscriptSubmission: Sendable, Equatable {
   public var notAnswered: String?
   /// A Stop took it back before the agent saw it: not a failure.
   public var isWithdrawn: Bool
+  /// The queued card this send was, before it went out.
+  public var queuedMessageId: String?
+  /// A rejected send the host put back as a card, so nothing is lost.
+  public var keptAsQueuedMessageId: String?
 
   /// The journal row this phone's or another device's send became.
   public var itemId: String { "orca:\(clientMessageId.addingPercentEncoding(withAllowedCharacters: .urlUnreserved) ?? clientMessageId)" }
@@ -675,6 +752,8 @@ public struct TranscriptSubmission: Sendable, Equatable {
     reason = json["reason"]?.stringValue
     notAnswered = json["notAnswered"]?.stringValue
     isWithdrawn = json["rejection"]?["kind"]?.stringValue == "cancelled"
+    queuedMessageId = json["queuedMessageId"]?.stringValue
+    keptAsQueuedMessageId = json["keptAsQueuedMessageId"]?.stringValue
   }
 }
 
@@ -710,6 +789,12 @@ public struct ChatTranscript: Sendable, Equatable {
   public private(set) var subagents: [ChatSubagent] = []
   /// Messages waiting for the running turn to end (agent-session-queued-message-wire.ts), in send order.
   public private(set) var queuedMessages: [QueuedMessage] = []
+  /// Why the queue holds everything: `stopped`, `failed` or `restarted`; nil while it sends on its own.
+  public private(set) var queuePause: String?
+  /// The card the host sends next once nothing blocks it.
+  public private(set) var nextQueuedMessageId: String?
+  /// What the agent guesses the person will ask next.
+  public private(set) var promptSuggestion: String?
   public private(set) var stopsBackgroundTasks = false
 
   /// The prompts that can still be answered, when the host says; nil on hosts that do not.
@@ -830,6 +915,9 @@ public struct ChatTranscript: Sendable, Equatable {
     backgroundTasks = []
     stopsBackgroundTasks = false
     queuedMessages = []
+    queuePause = nil
+    nextQueuedMessageId = nil
+    promptSuggestion = nil
     actionablePromptIds = nil
   }
 
@@ -950,6 +1038,9 @@ public struct ChatTranscript: Sendable, Equatable {
     if let queued = frame["queuedMessages"] {
       queuedMessages = (queued.arrayValue ?? []).compactMap(QueuedMessage.init).sorted { $0.position < $1.position }
     }
+    if let pause = frame["queuePause"] { queuePause = pause["reason"]?.stringValue }
+    if let next = frame["nextQueuedMessageId"] { nextQueuedMessageId = next.stringValue }
+    if let suggestion = frame["promptSuggestion"] { promptSuggestion = suggestion["text"]?.stringValue ?? suggestion.stringValue }
     if let ids = frame["actionablePromptIds"]?.arrayValue {
       actionablePromptIds = Set(ids.compactMap(\.stringValue))
     }
@@ -991,31 +1082,6 @@ public struct ChatTranscript: Sendable, Equatable {
         subagents.append(agent)
       }
     }
-  }
-}
-
-/// A message the host holds until the running turn ends, then sends on its own.
-public struct QueuedMessage: Sendable, Equatable, Identifiable {
-  public var id: String
-  public var position: Int
-  public var text: String
-  /// `waiting`, or `returned` when sending it failed and it waits for the person.
-  public var state: String
-  /// Sent to steer the running turn; held only until the turn takes it in.
-  public var steers: Bool
-  /// The agent it switches the chat to when it goes out.
-  public var targetAgent: String?
-
-  init?(_ json: JSONValue) {
-    guard let id = json["messageId"]?.stringValue else { return nil }
-    self.id = id
-    position = json["position"]?.intValue ?? 0
-    let body = json["body"]
-    let blocks = (body?["blocks"]?.arrayValue ?? []).compactMap { $0["text"]?.stringValue }
-    text = blocks.isEmpty ? (body?["text"]?.stringValue ?? "") : blocks.joined(separator: "\n\n")
-    state = json["state"]?.stringValue ?? "waiting"
-    steers = json["steers"]?.boolValue ?? false
-    targetAgent = json["targetAgent"]?.stringValue
   }
 }
 

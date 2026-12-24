@@ -141,6 +141,7 @@ final class ChatStreamReader {
         if toolOutput { fields["toolOutputAppend"] = 1 }
         appends = TextAppendReader(toolOutput: toolOutput)
       }
+      if capabilities.contains(HostCapability.promptSuggestions) { fields["promptSuggestions"] = 1 }
       reportsShown = capabilities.contains(HostCapability.liveTextViewer)
     }
     let subscription = await api.chat(sessionId: sessionId, resumingFrom: nil, capabilities: requested)

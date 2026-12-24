@@ -893,7 +893,7 @@ final class PrepaidBalanceView: UIStackView {
 }
 
 /// A provider's usage windows (ProviderUsageWindows.tsx): two to a line, a named pool on its own.
-private final class UsageWindowsView: UIStackView {
+final class UsageWindowsView: UIStackView {
   /// The bars, a prepaid provider's balance, or nil when there is nothing to draw: an empty stack breaks its row.
   static func make(usage: ProviderUsage?, fetching: Bool?, showsEmpty: Bool, now: Double) -> UIView? {
     let sections = ProviderUsage.sections(of: usage, showsEmpty: showsEmpty)

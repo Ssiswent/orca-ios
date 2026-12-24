@@ -133,11 +133,12 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
     ])
     view.keyboardLayoutGuide.usesBottomSafeArea = true
     composer.onSend = { [weak self] text, attachments, _ in self?.send(text, attachments: attachments) }
+    composer.dictationPlace = { [weak self] in (self?.session, nil) }
+    composer.onDictationSetup = { [weak self] host in self?.present(VoiceSettingsViewController.sheet(for: host), animated: true) }
     composer.onError = { [weak self] error in
       self?.attachmentError = error
       self?.updateControls()
     }
-    composer.dictationHost = { [session] in (session.api, nil) }
     composer.onAttachmentEdit = { [weak self] in
       self?.attachmentError = nil
       self?.updateControls()
@@ -243,6 +244,7 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
 
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
+    composer.endDictation()
     updates?.cancel()
     updates = nil
     cancelRead()
@@ -674,7 +676,7 @@ extension BotGroupViewController: PHPickerViewControllerDelegate, UIImagePickerC
     picker.dismiss(animated: true)
     guard !results.isEmpty else { return }
     let providers = results.map(\.itemProvider)
-    composer.adding(expectedCount: providers.count) { await AttachmentIntake.load(providers) }
+    composer.adding(expectedCount: providers.count) { await AttachmentIntake.load(providers).attachments }
   }
 
   func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
@@ -692,7 +694,7 @@ extension BotGroupViewController: PHPickerViewControllerDelegate, UIImagePickerC
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
     guard !urls.isEmpty else { return }
     composer.adding(expectedCount: urls.count) {
-      await Task.detached { urls.compactMap { AttachmentIntake.attachment(fromFile: $0) } }.value
+      await Task.detached { AttachmentIntake.read(files: urls).attachments }.value
     }
   }
 }

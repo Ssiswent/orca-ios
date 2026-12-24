@@ -33,7 +33,7 @@ final class ContextRingButton: UIControl {
     isHidden = usage == nil
     guard let usage else { return }
     fill.strokeEnd = min(max(usage.percentage, 0), 100) / 100
-    fill.strokeColor = (usage.percentage >= 90 ? Palette.statusRed : Palette.textSecondary).resolvedColor(with: traitCollection).cgColor
+    fill.strokeColor = (usage.isCritical ? Palette.statusRed : usage.isNearLimit ? Palette.statusAmber : Palette.textSecondary).resolvedColor(with: traitCollection).cgColor
     accessibilityLabel = String(
       format: String(localized: "chat.contextUsage.label", defaultValue: "Context %1$@/%2$@ tokens, %3$@% used"),
       ContextUsageFormat.tokens(usage.usedTokens), ContextUsageFormat.tokens(usage.windowTokens),
@@ -124,18 +124,21 @@ enum ContextUsageFormat {
 /// and share. The buffer and free space follow the used kinds; deferred tools come last, outside the total.
 final class ContextUsageViewController: UIViewController {
   private let usage: ChatOptions.ContextUsage
+  private let onCompact: (() -> Void)?
 
-  init(usage: ChatOptions.ContextUsage) {
+  init(usage: ChatOptions.ContextUsage, onCompact: (() -> Void)?) {
     self.usage = usage
+    self.onCompact = onCompact
     super.init(nibName: nil, bundle: nil)
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  static func sheet(_ usage: ChatOptions.ContextUsage) -> UIViewController {
-    let controller = ContextUsageViewController(usage: usage)
+  /// `onCompact`: sends the chat's `/compact`; nil where it has none.
+  static func sheet(_ usage: ChatOptions.ContextUsage, onCompact: (() -> Void)? = nil) -> UIViewController {
+    let controller = ContextUsageViewController(usage: usage, onCompact: onCompact)
     if let sheet = controller.sheetPresentationController {
-      sheet.detents = [.custom { _ in CGFloat(220 + 34 * max(usage.categories.count, 1)) }, .large()]
+      sheet.detents = [.custom { _ in CGFloat((onCompact == nil ? 220 : 280) + 34 * max(usage.categories.count, 1)) }, .large()]
       sheet.prefersGrabberVisible = true
     }
     return controller
@@ -183,6 +186,18 @@ final class ContextUsageViewController: UIViewController {
       let note = TextLabel(notes.joined(separator: " "), size: 12, color: Palette.textMuted, lines: 0)
       column.setCustomSpacing(Spacing.lg, after: column.arrangedSubviews.last!)
       column.addArrangedSubview(note)
+    }
+
+    if let onCompact {
+      var configuration = UIButton.Configuration.glass()
+      configuration.title = String(localized: "chat.contextUsage.compact", defaultValue: "Compact")
+      let button = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in
+        self?.dismiss(animated: true)
+        onCompact()
+      })
+      button.heightAnchor.constraint(equalToConstant: 44).isActive = true
+      column.setCustomSpacing(Spacing.xl, after: column.arrangedSubviews.last!)
+      column.addArrangedSubview(button)
     }
 
     let scroll = UIScrollView()

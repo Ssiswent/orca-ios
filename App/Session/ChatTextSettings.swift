@@ -166,29 +166,40 @@ final class ChatTextSettingsController: UITableViewController {
   }
 }
 
-/// What tapping send does while the agent is working: steer into the running turn (the default) or queue
-/// the message for after it. Holding send always offers the other.
+/// What tapping send does while the agent works: what the desktop is set to (queue, unless changed there), or this
+/// phone's own choice. Holding send always offers the other.
 enum SendWhileWorking: String, CaseIterable {
-  case steer, queue
+  case desktop, queue, steer
 
   private static let key = "orca.chat.sendWhileWorking"
 
   static var current: SendWhileWorking {
-    get { UserDefaults.standard.string(forKey: key).flatMap(SendWhileWorking.init) ?? .steer }
+    get { UserDefaults.standard.string(forKey: key).flatMap(SendWhileWorking.init) ?? .desktop }
     set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
+  }
+
+  /// Whether messages queue here whatever the desktop says; nil follows it.
+  var queues: Bool? {
+    switch self {
+    case .desktop: nil
+    case .queue: true
+    case .steer: false
+    }
   }
 
   var title: String {
     switch self {
-    case .steer: String(localized: "chat.composer.sendSteer", defaultValue: "Steer")
+    case .desktop: String(localized: "orcaios.chat.followDesktop", defaultValue: "Same as desktop")
     case .queue: String(localized: "chat.composer.sendQueue", defaultValue: "Queue")
+    case .steer: String(localized: "chat.composer.sendSteer", defaultValue: "Steer")
     }
   }
 
   var subtitle: String {
     switch self {
-    case .steer: String(localized: "chat.composer.sendSteerHint", defaultValue: "Goes into what the agent is doing now")
+    case .desktop: String(localized: "orcaios.chat.followDesktopHint", defaultValue: "Uses the chat setting on the computer")
     case .queue: String(localized: "chat.composer.sendQueueHint", defaultValue: "Runs after the current turn")
+    case .steer: String(localized: "chat.composer.sendSteerHint", defaultValue: "Goes into what the agent is doing now")
     }
   }
 }
