@@ -146,7 +146,18 @@ extension UIView {
   var isTightForTyping: Bool {
     guard let window, traitCollection.crease == nil else { return false }
     let keys = keyboardLayoutGuide.layoutFrame
-    return bounds.maxY - keys.minY > 180 && convert(keys, to: window).minY < 420 && focused != nil
+    return bounds.maxY - keys.minY > 180 && convert(keys, to: window).minY < 420 && typingRoot.focused != nil
+  }
+
+  /// Two panes side by side are one page to the keyboard, whichever is typed into.
+  private var typingRoot: UIView {
+    var root = self
+    var view = self
+    while let next = view.superview {
+      if next.next is SessionViewController { root = next }
+      view = next
+    }
+    return root
   }
 }
 

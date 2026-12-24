@@ -28,6 +28,12 @@ final class SessionViewController: UIViewController, DetailPage {
   let immersion = CreaseImmersion()
   private(set) var stripTop: NSLayoutConstraint?
   var pageBottom: NSLayoutConstraint?
+  /// The page this is the second pane of (App/Duo/SessionSplit.swift).
+  private(set) weak var main: SessionViewController?
+  private(set) lazy var split = SessionSplit(page: self)
+  /// The page the bars above belong to.
+  var page: SessionViewController { main ?? self }
+  private(set) var contentSides: (leading: NSLayoutConstraint, trailing: NSLayoutConstraint)?
   private var resolvingPath = false
   private var findingAccount = false
   private var shownTabKind: SessionTab.Kind?
@@ -65,6 +71,9 @@ final class SessionViewController: UIViewController, DetailPage {
   private var startTask: Task<Void, Never>?
   private var focusTask: Task<Void, Never>?
   private var terminalGround: UIColor?
+  private var groundIsPane = false
+  /// One of two on the page.
+  private var isPane: Bool { main != nil || split.second != nil }
   private var shownTerminalColors: [String: String]?
   /// The bars wearing the terminal's light or dark, with what each had before.
   private var groundedBars: [(controller: UIViewController, style: UIUserInterfaceStyle)] = []
@@ -85,9 +94,10 @@ final class SessionViewController: UIViewController, DetailPage {
   var fallbackTitle: String?
   let terminals: TerminalPanesController
 
-  init(session: HostSession, worktreeId: String, sessionId: String? = nil, paneKey: String? = nil) {
+  init(session: HostSession, worktreeId: String, sessionId: String? = nil, paneKey: String? = nil, beside main: SessionViewController? = nil) {
     self.session = session
     self.worktreeId = worktreeId
+    self.main = main
     terminals = TerminalPanesController(api: session.api)
     focusSessionId = sessionId
     focusPaneKey = paneKey
@@ -112,14 +122,17 @@ final class SessionViewController: UIViewController, DetailPage {
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
+    if main == nil { split.arrange() }
     followCrease()
   }
 
   override func viewDidLoad() {
     super.viewDidLoad()
     registerForTraitChanges([CreaseTrait.self]) { (self: Self, _) in self.view.setNeedsLayout() }
-    session.connect()
-    LastVisitedWorkspace.record(worktreeId, on: session)
+    if main == nil {
+      session.connect()
+      LastVisitedWorkspace.record(worktreeId, on: session)
+    }
     view.backgroundColor = Palette.bgBase
     backdrop.backgroundColor = Palette.bgBase
     backdrop.frame = view.bounds
@@ -129,7 +142,7 @@ final class SessionViewController: UIViewController, DetailPage {
     // Built as it opens: its toggles read their current state.
     moreButton.image = Lucide.ellipsis.image(size: 20, strokeWidth: 2)
     moreButton.menu = UIMenu(children: [
-      UIDeferredMenuElement.uncached { [weak self] completion in completion(self?.moreMenu().children ?? []) }
+      UIDeferredMenuElement.uncached { [weak self] completion in completion(self?.split.front.moreMenu().children ?? []) }
     ])
     if bot != nil {
       // A bot's home: its items instead of source control, and its face beside its name.
@@ -151,9 +164,10 @@ final class SessionViewController: UIViewController, DetailPage {
     strip.onSelect = { [weak self] tab in self?.pick(tab) }
     strip.onClose = { [weak self] tab, source in self?.close(tab, asking: source) }
     strip.onNewTab = { [weak self] in self?.openNewTab() }
-    strip.menu = { [weak self] tab, source in self?.menu(for: tab, at: source) }
+    strip.menu = { [weak self] tab, source in (self?.split.shows(tab) ?? self)?.menu(for: tab, at: source) }
+    strip.canDrag = { [weak self] in self?.split.canOpen($0) ?? false }
     stripEdge.edge = .top
-    strip.addInteraction(stripEdge)
+    if main == nil { strip.addInteraction(stripEdge) }
     content.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(content)
     view.addSubview(strip)
@@ -161,6 +175,12 @@ final class SessionViewController: UIViewController, DetailPage {
     let stripTop = strip.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor)
     self.stripTop = stripTop
     immersion.onChange = { [weak self] on in self?.showStrip(!on) }
+    let sides = (
+      // Beside a list the page still spans the screen, under it and under the bar at the side.
+      leading: content.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+      trailing: content.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor)
+    )
+    contentSides = sides
     NSLayoutConstraint.activate([
       stripTop,
       // Within the safe area: on the outer screen of a folding phone the system keeps a column at one side.
@@ -168,13 +188,21 @@ final class SessionViewController: UIViewController, DetailPage {
       strip.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
       // Under the bar and the strip: a chat scrolls beneath both and the soft edge fades it.
       content.topAnchor.constraint(equalTo: view.topAnchor),
-      // Beside a list the page still spans the screen, under it and under the bar at the side.
-      content.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
-      content.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+      sides.leading, sides.trailing,
       content.bottomAnchor.constraint(equalTo: view.bottomAnchor),
       workerStrip.topAnchor.constraint(equalTo: strip.bottomAnchor, constant: Spacing.xs),
       workerStrip.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
     ])
+    NotificationCenter.default.addObserver(self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+    NotificationCenter.default.addObserver(self, selector: #selector(enteredBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
+    NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged(_:)), name: .orcaSettingsChanged, object: nil)
+    if main != nil {
+      // The bars are the first pane's, and so is the reading of tabs.
+      showStrip(false)
+      workerStrip.isHidden = true
+      return
+    }
+    split.install()
     let api = session.api
     let selector = selector
     if worktreeId != Worktree.floatingId {
@@ -185,9 +213,6 @@ final class SessionViewController: UIViewController, DetailPage {
           seconds: 5)
       }
     }
-    NotificationCenter.default.addObserver(self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
-    NotificationCenter.default.addObserver(self, selector: #selector(enteredBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
-    NotificationCenter.default.addObserver(self, selector: #selector(settingsChanged(_:)), name: .orcaSettingsChanged, object: nil)
     session.watchChatStatuses()
     // The tabs this workspace had last time show at once, so its chat opens without waiting for the desktop.
     let tabsCache = FrameCache(name: "tabs-" + session.host.id.uuidString + "-" + worktreeId)
@@ -381,8 +406,17 @@ final class SessionViewController: UIViewController, DetailPage {
       tabsStalled = false
     }
     if next.removed {
-      closePage()
+      if main == nil { closePage() }
       return
+    }
+    if main == nil, !cached {
+      // What this pane shows is gone: the other pane's tab takes the page.
+      if let second = split.second, let shown = shownTabId, !next.tabs.contains(where: { $0.id == shown }),
+        next.tabs.contains(where: { $0.id == second.shownTabId })
+      {
+        split.close(self)
+      }
+      split.follow(next)
     }
     if let tab = next.agentTab(sessionId: focusSessionId, paneKey: focusPaneKey) {
       if !cached {
@@ -407,7 +441,7 @@ final class SessionViewController: UIViewController, DetailPage {
       pick(tab)
       return
     }
-    if next.follow { pickedTabId = nil }
+    if next.follow, main == nil, split.second.map({ $0.shownTabId != next.activeTabId }) ?? true { pickedTabId = nil }
     let picked = next.tabs.first { $0.id == pickedTabId }
     let active = picked ?? next.tabs.first { $0.id == next.activeTabId } ?? next.tabs.first
     if !cached, let active { pickedTabId = active.id }
@@ -417,7 +451,12 @@ final class SessionViewController: UIViewController, DetailPage {
   }
 
   /// Goes to a tab, here only: the desktop and other phones stay where they are.
-  func pick(_ tab: SessionTab) {
+  /// `routed`: the pane it goes to is settled; else it is the one last touched, or the one showing it already.
+  func pick(_ tab: SessionTab, routed: Bool = false) {
+    if !routed {
+      if let main { return main.pick(tab) }
+      if split.takes(tab) { return }
+    }
     pickedTabId = tab.id
     pending = nil
     show(tab)
@@ -437,7 +476,8 @@ final class SessionViewController: UIViewController, DetailPage {
   /// Shows an agent's tab, brought back first when it has none.
   /// Whether the tab on screen is this agent's.
   func shows(sessionId: String?, paneKey: String?) -> Bool {
-    shownTabId != nil && tabs.agentTab(sessionId: sessionId, paneKey: paneKey)?.id == shownTabId
+    let id = tabs.agentTab(sessionId: sessionId, paneKey: paneKey)?.id
+    return id != nil && (id == shownTabId || id == split.second?.shownTabId)
   }
 
   /// The list beside marks what is on screen here.
@@ -477,7 +517,7 @@ final class SessionViewController: UIViewController, DetailPage {
   /// turn: the desktop's workspace state also counts background tasks and an active goal as working, which
   /// leaves "Working" up while nothing runs. Otherwise the workspace's own state.
   private func shownState(_ worktree: Worktree?) -> String {
-    if let chat = current as? ChatViewController {
+    if let chat = split.front.current as? ChatViewController {
       let waiting = worktree?.displayStatus == "permission"
       return waiting ? "permission" : chat.model.isWorking ? "working" : "idle"
     }
@@ -487,6 +527,7 @@ final class SessionViewController: UIViewController, DetailPage {
 
   /// Closes tabs: they leave the strip now, and the desktop is told as soon as it can be.
   func close(_ closed: [SessionTab]) {
+    if let main { return main.close(closed) }
     // What shows next is the reader's choice, not the desktop's last word on it: the tab they are on if
     // another was closed, else the one beside the closed tab.
     let ids = Set(closed.map(\.id))
@@ -551,7 +592,8 @@ final class SessionViewController: UIViewController, DetailPage {
 
   /// The tabs the strip and the sheet show. A /btw fork lives in its sheet.
   var listedTabs: [SessionTab] {
-    tabs.tabs.filter { tab in tab.chatSessionId.map(sideSessions.contains) != true }
+    let aside = split.second.map { sideSessions.union($0.sideSessions) } ?? sideSessions
+    return tabs.tabs.filter { tab in tab.chatSessionId.map(aside.contains) != true }
   }
 
   /// Whether the repo's pull requests have checks to show; asked once per page, again after a lost answer.
@@ -576,15 +618,20 @@ final class SessionViewController: UIViewController, DetailPage {
   }()
 
   private func updateStrip() {
+    if let main {
+      main.updateStrip()
+      main.setNeedsUpdateProperties()
+      return
+    }
     readHasChecks()
     let listed = listedTabs
     let now = Date().timeIntervalSince1970 * 1000
     strip.show(
-      tabs: listed, shownId: shownTabId, agentState: shownState(session.worktree(id: worktreeId)),
+      tabs: listed, shownId: split.front.shownTabId, otherId: split.otherTabId, agentState: shownState(session.worktree(id: worktreeId)),
       states: listed.reduce(into: [:]) { $0[$1.id] = $1.state(now: now) }, homeId: homeTabId, marks: tabMarks)
     updateTabsButton(listed, now: now)
     tabsSheet?.reload()
-    let shown = listed.first { $0.id == shownTabId }
+    let shown = listed.first { $0.id == split.front.shownTabId }
     let follows = workspaceVisible && session.connectionState == .connected && session.status?.supports(HostCapability.workerKeepOpen) == true
     workerStrip.follow(follows ? shown.flatMap(TabSubject.init) : nil)
   }
@@ -592,7 +639,7 @@ final class SessionViewController: UIViewController, DetailPage {
   private func updateTabsButton(_ listed: [SessionTab], now: Double) {
     let entries = listed.entries(now: now)
     let waiting = entries.filter { entry in
-      entry.group == .needsYou && !entry.panes.contains { $0.id == shownTabId }
+      entry.group == .needsYou && !entry.panes.contains { $0.id == shownTabId || $0.id == split.otherTabId }
     }.count
     let count = entries.count
     tabsButton.isHidden = count == 0
@@ -619,12 +666,61 @@ final class SessionViewController: UIViewController, DetailPage {
     show(tab)
   }
 
+  var shownTab: SessionTab? { tabs.tabs.first { $0.id == shownTabId } }
+
+  // MARK: Beside another pane
+
+  /// The first pane's tabs, for the second; `picking` is the one it opens on.
+  func take(_ next: SessionTabs, picking tab: SessionTab? = nil) {
+    if let tab { pickedTabId = tab.id }
+    apply(next)
+  }
+
+  /// A note with unsaved text goes along with its tab.
+  func handNote(of tab: SessionTab, to pane: SessionViewController) {
+    if tab.id == shownTabId, let note = current as? FilePreviewViewController, note.unsavedName != nil {
+      leaveCurrent()
+      pane.unsavedNotes[tab.id] = note
+    } else if let note = unsavedNotes.removeValue(forKey: tab.id) {
+      pane.unsavedNotes[tab.id] = note
+    }
+  }
+
+  func handLanding(to pane: SessionViewController) {
+    if let landing { pane.landing = landing }
+    landing = nil
+  }
+
+  /// The second pane goes: what it streams stops.
+  func endPane() {
+    (current as? WorkspaceContent)?.close()
+    if let chat = current as? ChatViewController, chat.model.isTerminalChat { chat.model.stop() }
+  }
+
+  /// Another pane is the one the bars speak for.
+  func frontChanged() {
+    updateStrip()
+    show(shownTab)
+    setNeedsUpdateProperties()
+    pageShownChanged()
+    view.setNeedsLayout()
+  }
+
+  private func leaveCurrent() {
+    guard let current else { return }
+    current.willMove(toParent: nil)
+    current.view.removeFromSuperview()
+    current.removeFromParent()
+    self.current = nil
+  }
+
   private func show(_ tab: SessionTab?) {
     let readable = tab.flatMap(readableTerminalChat)
     let useChat = tab.map(showsAsChat) ?? false
     let terminalChat = useChat ? readable : nil
     let matchTerminal = tab?.terminalHandle != nil || (!tabsLoaded && tab?.terminalChat != nil)
-    let ground = matchTerminal ? TerminalAppearance.background(for: traitCollection, colors: tab?.terminalColors) : nil
+    // A terminal's conversation shares its bars with the pane beside, so it looks like any chat there.
+    let ground = matchTerminal && !(isPane && terminalChat != nil) ? TerminalAppearance.background(for: traitCollection, colors: tab?.terminalColors) : nil
     let terminalColors = matchTerminal ? tab?.terminalColors : nil
     let appearanceChanged = ground != terminalGround || (terminalChat == nil && terminalColors != shownTerminalColors)
     setTerminalGround(ground)
@@ -815,11 +911,7 @@ final class SessionViewController: UIViewController, DetailPage {
     }
     (current as? WorkspaceContent)?.close()
     if let chat = current as? ChatViewController, chat.model.isTerminalChat { chat.model.stop() }
-    if let current {
-      current.willMove(toParent: nil)
-      current.view.removeFromSuperview()
-      current.removeFromParent()
-    }
+    leaveCurrent()
     addChild(next)
     // A chat has a text size of its own (Settings › Chat), and its answers are drawn in it.
     if next is ChatViewController { next.traitOverrides.preferredContentSizeCategory = .large }
@@ -834,10 +926,11 @@ final class SessionViewController: UIViewController, DetailPage {
     pageBottom = next.view.bottomAnchor.constraint(equalTo: content.bottomAnchor)
     pageBottom?.isActive = true
     // A chat starts below the strip and scrolls under it; the strip joins the bar's soft edge.
-    next.additionalSafeAreaInsets.top = chat != nil && !immersion.isOn ? SessionTabStrip.height : 0
+    next.additionalSafeAreaInsets.top = chat != nil && main == nil && !immersion.isOn ? SessionTabStrip.height : 0
     stripEdge.scrollView = chat
     next.didMove(toParent: self)
     current = next
+    if main != nil { page.view.setNeedsLayout() }
     followCrease()
     noteOnScreen()
     if let page = tab?.browser?.pageId, page == pageAwaitingAddress {
@@ -892,18 +985,24 @@ final class SessionViewController: UIViewController, DetailPage {
   }
 
   private func setTerminalGround(_ ground: UIColor?) {
-    guard ground != terminalGround else { return }
+    guard ground != terminalGround || isPane != groundIsPane else { return }
     terminalGround = ground
-    view.backgroundColor = ground ?? Palette.bgBase
+    groundIsPane = isPane
+    let pageGround = isPane ? nil : ground
+    // One bar over a light pane and a dark one can suit neither: only the terminal itself takes its colours.
+    terminals.loadViewIfNeeded()
+    terminals.view.backgroundColor = isPane ? ground : .clear
+    terminals.overrideUserInterfaceStyle = isPane ? ground.map(TerminalAppearance.interfaceStyle(for:)) ?? .unspecified : .unspecified
+    view.backgroundColor = pageGround ?? Palette.bgBase
     backdrop.backgroundColor = view.backgroundColor
-    let style = ground.map(TerminalAppearance.interfaceStyle(for:)) ?? .unspecified
+    let style = pageGround.map(TerminalAppearance.interfaceStyle(for:)) ?? .unspecified
     overrideUserInterfaceStyle = style
     strip.useTerminalAppearance(style)
     updateNavigationAppearance()
   }
 
   private func updateNavigationAppearance() {
-    guard let navigation = navigationController else { return }
+    guard main == nil, let navigation = navigationController else { return }
     for (controller, style) in groundedBars { controller.overrideUserInterfaceStyle = style }
     groundedBars = []
     if workspaceVisible, overrideUserInterfaceStyle != .unspecified {
@@ -947,7 +1046,7 @@ final class SessionViewController: UIViewController, DetailPage {
 
   private var sideCloser: SheetCloser?
   /// /btw forks, kept out of the strip until their tab is closed.
-  private var sideSessions: Set<String> = []
+  fileprivate var sideSessions: Set<String> = []
 
   /// The side chat's tab goes once its answer has been read.
   private func closeSideChat(_ sessionId: String) {
@@ -1152,7 +1251,7 @@ final class SessionViewController: UIViewController, DetailPage {
       do {
         let place = try await find(session.api)
         // Left while the host looked: the page the user is on now stays.
-        guard navigationController?.topViewController === self else { return }
+        guard navigationController?.topViewController === page else { return }
         switch place {
         case .chat(let workspaceId, let sessionId) where workspaceId == worktreeId:
           revealedSessionId = sessionId
@@ -1170,7 +1269,7 @@ final class SessionViewController: UIViewController, DetailPage {
             BotGroupViewController(session: session, group: group, threadId: threadId), animated: true)
         }
       } catch let failure as ChatOpenFailure {
-        guard navigationController?.topViewController === self else { return }
+        guard navigationController?.topViewController === page else { return }
         if failure.reason == .unsupported { return HostUpdateNotice.toast(session, from: self) }
         tell(ChatOpenWords.text(failure, agent: agent))
       } catch {}
@@ -1183,7 +1282,7 @@ final class SessionViewController: UIViewController, DetailPage {
     history.actions.onOpen = { [weak self] place in
       guard let self else { return }
       if place.worktreeId == self.worktreeId {
-        self.navigationController?.popToViewController(self, animated: true)
+        self.navigationController?.popToViewController(self.page, animated: true)
         self.focus(sessionId: place.sessionId, paneKey: place.paneKey)
       } else {
         self.navigationController?.pushViewController(
@@ -1207,8 +1306,8 @@ final class SessionViewController: UIViewController, DetailPage {
   /// already typed there, unsent.
   func showChat(_ sessionId: String, draft: String? = nil) {
     if let draft { addDraft(draft, to: sessionId) }
-    if navigationController?.topViewController !== self, navigationController?.viewControllers.contains(self) == true {
-      navigationController?.popToViewController(self, animated: true)
+    if navigationController?.topViewController !== page, navigationController?.viewControllers.contains(page) == true {
+      navigationController?.popToViewController(page, animated: true)
     }
     focusSessionId = sessionId
     focusPaneKey = nil
@@ -1221,6 +1320,7 @@ final class SessionViewController: UIViewController, DetailPage {
 
   /// Shows one row of a chat this page opens, or has open.
   func land(on itemId: String, in sessionId: String) {
+    if let second = split.second, second.shownTab?.chatSessionId == sessionId { return second.land(on: itemId, in: sessionId) }
     if let chat = current as? ChatViewController, chat.model.sessionId == sessionId, !chat.model.isTerminalChat {
       chat.land(on: itemId)
     } else {
@@ -1245,6 +1345,7 @@ final class SessionViewController: UIViewController, DetailPage {
   }
 
   private func addDraft(_ text: String, to sessionId: String) {
+    if let second = split.second, second.shownTab?.chatSessionId == sessionId { return second.addDraft(text, to: sessionId) }
     if let chat = current as? ChatViewController, chat.model.sessionId == sessionId, !chat.model.isTerminalChat {
       chat.appendDraft(text)
       return
@@ -1381,6 +1482,11 @@ final class SessionViewController: UIViewController, DetailPage {
 
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
+    if main != nil {
+      markShownRead()
+      noteOnScreen()
+      return
+    }
     PushCenter.viewing = (
       hostKey: (session.computer ?? session).host.id.uuidString, worktreeId: worktreeId, executionHost: session.server?.id)
     Self.visible = self
@@ -1406,13 +1512,13 @@ final class SessionViewController: UIViewController, DetailPage {
         ? String(localized: "sidebar.cardSlot.working", defaultValue: "Working")
         : String(localized: "bots.row.idle", defaultValue: "Idle")
     }
-    if let chat = current as? ChatViewController {
+    if let chat = split.front.current as? ChatViewController {
       let tail = chat.pipLines()
       // A terminal's transcript can lag behind the workspace's live agent status.
       let working = tail.working || (chat.model.isTerminalChat && workspaceWorking)
       return PiPFrame(title: name, status: word(working), working: working, lines: tail.lines, terminal: false)
     }
-    if let terminal = shownTerminal {
+    if let terminal = split.front.shownTerminal {
       return PiPFrame(
         title: name, status: word(workspaceWorking), working: workspaceWorking,
         lines: terminal.pipLines().map { ($0, .terminal) }, terminal: true)
@@ -1424,7 +1530,7 @@ final class SessionViewController: UIViewController, DetailPage {
 
   /// The open notes holding unsaved text, in the strip's order; one whose tab closed is dropped.
   private func openNotes() -> [(name: String, page: FilePreviewViewController)] {
-    tabs.tabs.compactMap { tab in
+    (split.second?.openNotes() ?? []) + tabs.tabs.compactMap { tab in
       let page = tab.id == shownTabId ? current as? FilePreviewViewController : unsavedNotes[tab.id]
       return page.flatMap { page in page.unsavedName.map { ($0, page) } }
     }
@@ -1435,6 +1541,7 @@ final class SessionViewController: UIViewController, DetailPage {
       let open = Set(hostTabs.tabs.map(\.id))
       unsavedNotes = unsavedNotes.filter { open.contains($0.key) }
     }
+    if let main { return main.guardUnsavedNote() }
     let clean = openNotes().isEmpty
     guard clean == (navigationItem.backAction != nil) else { return }
     navigationItem.backAction = clean ? nil : UIAction { [weak self] _ in self?.askAboutUnsavedNotes() }
@@ -1469,7 +1576,7 @@ final class SessionViewController: UIViewController, DetailPage {
         let saves = notes.map { note in Task { await note.page.saveBeforeLeaving() } }
         var failed: [String] = []
         for (note, save) in zip(notes, saves) where await !save.value { failed.append(note.name) }
-        guard let self, self.navigationController?.topViewController === self else { return }
+        guard let self, self.navigationController?.topViewController === self.page else { return }
         guard failed.isEmpty else {
           Toast.shared.show(
             failed.count == 1
@@ -1495,8 +1602,9 @@ final class SessionViewController: UIViewController, DetailPage {
 
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
-    setBackSwipe(true)
     workspaceVisible = false
+    if main != nil { return noteOnScreen() }
+    setBackSwipe(true)
     immersion.end()
     updateNavigationAppearance()
     if PushCenter.viewing?.worktreeId == worktreeId { PushCenter.viewing = nil }

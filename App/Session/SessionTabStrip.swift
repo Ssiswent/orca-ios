@@ -10,6 +10,8 @@ final class SessionTabStrip: UIView {
   var onSelect: ((SessionTab) -> Void)?
   /// The view is what was tapped, for a confirm to point at.
   var onClose: ((SessionTab, UIView) -> Void)?
+  /// Whether a chip can be dragged out to stand beside another.
+  var canDrag: ((SessionTab) -> Bool)?
   /// A chip's long press.
   var menu: ((SessionTab, UIView) -> UIMenu?)?
 
@@ -39,6 +41,8 @@ final class SessionTabStrip: UIView {
   }
   private var tabs: [SessionTab] = []
   private var shownId: String?
+  /// The tab in the pane beside.
+  private var otherId: String?
   private var agentState: String?
   private var states: [String: AgentListState] = [:]
   /// A bot's Home chat, which has no ×.
@@ -109,10 +113,10 @@ final class SessionTabStrip: UIView {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   /// `agentState`: the shown tab's, which the page knows better than the list; `states`: every tab's.
-  func show(tabs: [SessionTab], shownId: String?, agentState: String?, states: [String: AgentListState], homeId: String?, marks: [String: UIImage]) {
+  func show(tabs: [SessionTab], shownId: String?, otherId: String? = nil, agentState: String?, states: [String: AgentListState], homeId: String?, marks: [String: UIImage]) {
     guard
       tabs != self.tabs || shownId != self.shownId || agentState != self.agentState || states != self.states
-        || homeId != self.homeId || marks != self.marks
+        || homeId != self.homeId || otherId != self.otherId || marks != self.marks
     else { return }
     let moved = shownId != self.shownId || tabs.map(\.id) != self.tabs.map(\.id)
     let same = tabs.map(\.id) == self.tabs.map(\.id)
@@ -120,6 +124,7 @@ final class SessionTabStrip: UIView {
     // With nothing open, + stands alone.
     capsule.isHidden = tabs.isEmpty
     self.shownId = shownId
+    self.otherId = otherId
     self.agentState = agentState
     self.states = states
     self.homeId = homeId
@@ -136,6 +141,10 @@ final class SessionTabStrip: UIView {
           self.onSelect?(tab)
         }, for: .touchUpInside)
         chip.addInteraction(UIContextMenuInteraction(delegate: self))
+        let drag = UIDragInteraction(delegate: self)
+        // Off by default on a phone.
+        drag.isEnabled = true
+        chip.addInteraction(drag)
         chip.onClose = { [weak self, weak chip] in
           guard let self, let chip, let tab = self.tabs.first(where: { $0.id == chip.tabId }) else { return }
           UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -164,7 +173,7 @@ final class SessionTabStrip: UIView {
     chip.show(
       id: tab.id, title: title, mark: marks[tab.id] == nil ? AgentMark.icon(for: agent) : nil,
       logo: marks[tab.id] ?? AgentMark.logo(for: agent, size: 14), icon: tab.icon,
-      shown: shown, filled: shown && tabs.count > 1, state: state, unread: tab.unread && !shown, isPath: tab.titleIsPath,
+      shown: shown, fill: shown && tabs.count > 1 ? 0.12 : tab.id == otherId ? 0.05 : 0, state: state, unread: tab.unread && !shown, isPath: tab.titleIsPath,
       closable: tab.id != homeId, terminalAppearance: terminalAppearance)
   }
 
@@ -203,6 +212,40 @@ extension SessionTabStrip: UIContextMenuInteractionDelegate {
   {
     guard let chip = interaction.view as? TabChip, let tab = tabs.first(where: { $0.id == chip.tabId }) else { return nil }
     return UIContextMenuConfiguration(actionProvider: { [weak self] _ in self?.menu?(tab, chip) })
+  }
+}
+
+extension SessionTabStrip: UIDragInteractionDelegate {
+  func dragInteraction(_ interaction: UIDragInteraction, itemsForBeginning session: any UIDragSession) -> [UIDragItem] {
+    guard let chip = interaction.view as? TabChip, let tab = tabs.first(where: { $0.id == chip.tabId }), canDrag?(tab) == true
+    else { return [] }
+    // Nothing in it for other apps.
+    let item = UIDragItem(itemProvider: NSItemProvider())
+    item.localObject = SessionTabDrag(strip: self, id: tab.id)
+    return [item]
+  }
+
+  func dragInteraction(_ interaction: UIDragInteraction, sessionIsRestrictedToDraggingApplication session: any UIDragSession) -> Bool { true }
+
+  func dragInteraction(_ interaction: UIDragInteraction, previewForLifting item: UIDragItem, session: any UIDragSession)
+    -> UITargetedDragPreview?
+  {
+    guard let chip = interaction.view as? TabChip else { return nil }
+    return UITargetedDragPreview(view: chip, parameters: chip.dragShape)
+  }
+
+  func dragInteraction(_ interaction: UIDragInteraction, willAnimateLiftWith animator: any UIDragAnimating, session: any UIDragSession) {
+    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+  }
+
+  // The chip stays in the strip, faded, while its copy is out.
+  func dragInteraction(_ interaction: UIDragInteraction, sessionWillBegin session: any UIDragSession) {
+    UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+    UIView.animate(withDuration: 0.2) { interaction.view?.alpha = 0.35 }
+  }
+
+  func dragInteraction(_ interaction: UIDragInteraction, session: any UIDragSession, didEndWith operation: UIDropOperation) {
+    UIView.animate(withDuration: 0.2) { interaction.view?.alpha = 1 }
   }
 }
 
@@ -280,7 +323,7 @@ private final class TabChip: UIControl {
 
   func show(
     id: String, title text: String, mark agentMark: FilledIcon?, logo agentLogo: UIImage? = nil, icon kind: Lucide, shown: Bool,
-    filled: Bool, state: String?, unread: Bool, isPath: Bool, closable: Bool,
+    fill amount: CGFloat, state: String?, unread: Bool, isPath: Bool, closable: Bool,
     terminalAppearance: UIUserInterfaceStyle
   ) {
     tabId = id
@@ -291,7 +334,7 @@ private final class TabChip: UIControl {
     // The tab can be created before the new workspace traits propagate through the glass.
     title.textColor = terminalAppearance == .unspecified
       ? titleColor : titleColor.resolvedColor(with: UITraitCollection(userInterfaceStyle: terminalAppearance))
-    fill.backgroundColor = filled ? Palette.textPrimary.withAlphaComponent(0.12) : .clear
+    fill.backgroundColor = amount > 0 ? Palette.textPrimary.withAlphaComponent(amount) : .clear
     let working = state == "working" || state == "monitoring"
     if working { spinner.startAnimating() } else { spinner.stopAnimating() }
     mark.icon = agentMark
@@ -310,6 +353,13 @@ private final class TabChip: UIControl {
     close.isHidden = !closable
     accessibilityTraits = shown ? [.button, .selected] : .button
     close.configuration?.baseForegroundColor = shown ? Palette.textSecondary : Palette.textMuted
+  }
+
+  var dragShape: UIDragPreviewParameters {
+    let shape = UIDragPreviewParameters()
+    shape.backgroundColor = Palette.bgRaised
+    shape.visiblePath = UIBezierPath(roundedRect: bounds, cornerRadius: bounds.height / 2)
+    return shape
   }
 
   override var isHighlighted: Bool {

@@ -408,7 +408,8 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
 
   /// Resting means not being written in: a draft rests too, as one line of its words.
   private var fittingShape: Shape {
-    if shouldCollapse { return .rest }
+    // Beside a pane being typed into it is the same one line.
+    if shouldCollapse, !isSlim { return .rest }
     return isSlim && !isDictating && fullScreenProgress == 0 && attachments.isEmpty && reading == 0 ? .slim : .card
   }
 

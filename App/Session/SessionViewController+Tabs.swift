@@ -346,7 +346,7 @@ extension SessionViewController {
 extension SessionViewController {
   func openTabs() {
     let sheet = SessionTabsSheet(workspaceName: title, places: places()) { [weak self] in
-      SessionTabsSheet.Content(tabs: self?.listedTabs ?? [], shownId: self?.shownTabId, homeId: self?.homeTabId, marks: self?.tabMarks ?? [:])
+      SessionTabsSheet.Content(tabs: self?.listedTabs ?? [], shownId: self?.split.front.shownTabId, homeId: self?.homeTabId, marks: self?.tabMarks ?? [:])
     } workspaces: { [weak self] in
       guard let self else { return [] }
       return OtherWorkspace.rows(self.session.worktrees, current: self.worktreeId, now: self.now)
@@ -446,6 +446,7 @@ extension SessionViewController {
         })
     }
     actions += pageActions(tab)
+    if presenter == nil { actions += splitActions(tab) }
     if shown, let worker = workerStrip.state { actions.append(workerAction(worker)) }
     return UIMenu(children: [
       UIMenu(options: .displayInline, children: actions), closeMenu(tab, at: source, from: presenter),
@@ -521,6 +522,29 @@ extension SessionViewController {
     }
   }
 
+  /// The same as dragging the tab to a side.
+  private func splitActions(_ tab: SessionTab) -> [UIMenuElement] {
+    let split = page.split
+    var actions: [UIMenuElement] = []
+    if split.canOpen(tab) {
+      actions += [true, false].map { leading in
+        UIAction(
+          title: leading
+            ? String(localized: "orcaios.split.dropLeft", defaultValue: "Open on the left")
+            : String(localized: "orcaios.split.dropRight", defaultValue: "Open on the right"),
+          image: UIImage(systemName: leading ? "rectangle.lefthalf.filled" : "rectangle.righthalf.filled")
+        ) { _ in split.open(tab, leading: leading) }
+      }
+    }
+    if let pane = split.second.flatMap({ _ in split.shows(tab) }) {
+      actions.append(
+        UIAction(
+          title: String(localized: "orcaios.split.close", defaultValue: "Close split"), image: UIImage(systemName: "rectangle")
+        ) { [weak pane] _ in split.close([split.page, split.second].compactMap { $0 }.first { $0 !== pane }) })
+    }
+    return actions
+  }
+
   private func workerAction(_ worker: WorkerAutoClose) -> UIMenuElement {
     UIAction(
       title: worker.kept
@@ -559,7 +583,7 @@ extension SessionViewController: UIGestureRecognizerDelegate {
 
   @objc private func swiped(_ swipe: UISwipeGestureRecognizer) {
     let forward = (swipe.direction == .left) != (view.effectiveUserInterfaceLayoutDirection == .rightToLeft)
-    guard let next = listedTabs.neighbor(of: shownTabId, step: forward ? 1 : -1, lastPane: &lastPane) else { return }
+    guard let next = listedTabs.neighbor(of: split.front.shownTabId, step: forward ? 1 : -1, lastPane: &lastPane) else { return }
     Haptics.select()
     pick(next)
   }

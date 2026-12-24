@@ -9,6 +9,16 @@
         "nestedFooter": "Child workspaces sit under their parent. Sorted by time, a parent moves with the latest of them."
       },
       "rotationLock": "Lock screen orientation",
+      "translate": {
+        "original": "Show original",
+        "failed": "Couldn’t translate this. Download the language in Settings › Apps › Translate, then try again."
+      },
+      "split": {
+        "divider": "Split divider",
+        "dropLeft": "Open on the left",
+        "dropRight": "Open on the right",
+        "close": "Close split"
+      },
       "crease": {
         "showBars": "Show Toolbars"
       },
@@ -465,6 +475,16 @@
         "nestedFooter": "子工作区收在各自的主工作区下面。\n按时间排序时，子工作区有动静，主工作区会一起往前排。"
       },
       "rotationLock": "锁定屏幕方向",
+      "translate": {
+        "original": "显示原文",
+        "failed": "没翻译成。请到 设置 › App › 翻译 里下载对应语言，再试一次。"
+      },
+      "split": {
+        "divider": "分屏分隔线",
+        "dropLeft": "放到左边",
+        "dropRight": "放到右边",
+        "close": "关闭分屏"
+      },
       "crease": {
         "showBars": "显示工具栏"
       },
@@ -1130,6 +1150,16 @@
         "nestedFooter": "子工作區收在各自的主工作區下面。\n按時間排序時，子工作區有動靜，主工作區會一起往前排。"
       },
       "rotationLock": "鎖定螢幕方向",
+      "translate": {
+        "original": "顯示原文",
+        "failed": "沒有翻譯成功。請到 設定 › App › 翻譯 裡下載對應語言，再試一次。"
+      },
+      "split": {
+        "divider": "分割畫面分隔線",
+        "dropLeft": "放到左邊",
+        "dropRight": "放到右邊",
+        "close": "關閉分割畫面"
+      },
       "crease": {
         "showBars": "顯示工具列"
       },

@@ -4,11 +4,14 @@ import UIKit
 extension SessionViewController {
   func followCrease() {
     guard isViewLoaded, let current, current.view.superview === content else { return }
-    creaseTyping.follow(current === terminals ? terminals.focused : current as? CreaseTyper, in: view)
+    if main == nil {
+      let front = split.front
+      creaseTyping.follow(front.current === front.terminals ? front.terminals.focused : front.current as? CreaseTyper, in: view)
+    }
     // Several terminals share the upper half; one alone, like a chat, puts its own keys below the crease.
     let bottom = current === terminals && terminals.isSplit ? view.typingCrease.map { $0.minY - view.bounds.maxY } ?? 0 : 0
     if let pageBottom, pageBottom.constant != bottom { pageBottom.constant = bottom }
-    if workspaceVisible { immersion.update(self) }
+    if workspaceVisible, main == nil { immersion.update(self) }
   }
 
   /// The tabs go with the bar above them.
@@ -17,6 +20,11 @@ extension SessionViewController {
     strip.isUserInteractionEnabled = shown
     strip.accessibilityElementsHidden = !shown
     stripTop?.constant = shown ? 0 : -SessionTabStrip.height
-    if current is ChatViewController { current?.additionalSafeAreaInsets.top = shown ? SessionTabStrip.height : 0 }
+    split.second?.additionalSafeAreaInsets.top = shown ? SessionTabStrip.height : 0
+    if let second = split.second {
+      // Only the one typed into hears of the keyboard by itself.
+      for pane in [self, second] { pane.current?.viewIfLoaded?.setNeedsLayout() }
+    }
+    if main == nil, current is ChatViewController { current?.additionalSafeAreaInsets.top = shown ? SessionTabStrip.height : 0 }
   }
 }
