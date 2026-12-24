@@ -55,7 +55,16 @@ final class BotItemsModel {
     prompts = BotAskPrompts(session: route.session)
     listing = Self.lastRead[key]
     closedCursor = listing?.nextClosedCursor
+    guard listing == nil, let kept = session.api.kept(page) else { return }
+    Task {
+      let chats = try? await kept.botChatTree(botId: route.botId)
+      if listing == nil, let saved = try? await kept.botItems(botId: route.botId, chatIds: chatIds) { listing = saved }
+      if tree == nil { tree = chats }
+    }
   }
+
+  /// The name its answers are kept under on the phone.
+  private var page: String { (["bot-items", route.botId] + (chatIds ?? [])).joined(separator: "-") }
 
   private var session: HostSession { route.session }
   private var key: String { ([session.host.id.uuidString, route.botId] + (chatIds ?? [])).joined(separator: "|") }
@@ -80,7 +89,7 @@ final class BotItemsModel {
     queued = true
     guard !reading else { return }
     reading = true
-    let api = session.api
+    let api = session.api.keeping(page)
     let botId = route.botId
     Task {
       while queued {

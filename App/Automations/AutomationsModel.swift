@@ -8,6 +8,8 @@ final class AutomationsModel {
   let session: HostSession
   private(set) var rows: [Automation] = []
   private(set) var loaded = false
+  /// The rows are the ones a read before this launch left.
+  private(set) var isSaved = false
   /// Bumps on every list read, so run history reads again beside it.
   private(set) var revision = 0
   private(set) var busy = false
@@ -21,7 +23,19 @@ final class AutomationsModel {
   @ObservationIgnored private var changes: Task<Void, Never>?
   @ObservationIgnored private var wasConnected = false
 
-  init(session: HostSession) { self.session = session }
+  private static let page = "automations"
+
+  init(session: HostSession) {
+    self.session = session
+    guard let kept = session.api.kept(Self.page) else { return }
+    Task {
+      let saved = try? await kept.automations()
+      let places = try? await kept.automationTargets()
+      guard !loaded, let saved else { return }
+      (rows, loaded, isSaved) = (saved, true, true)
+      if targets == nil { targets = places }
+    }
+  }
 
   isolated deinit { changes?.cancel() }
 
@@ -63,8 +77,9 @@ final class AutomationsModel {
 
   private func fetch(explicit: Bool) async {
     do {
-      rows = try await session.api.automations()
+      rows = try await session.api.keeping(Self.page).automations()
       loaded = true
+      isSaved = false
       revision += 1
       if explicit || readFailed { failure = nil }
       readFailed = false
@@ -74,7 +89,7 @@ final class AutomationsModel {
         readFailed = true
       }
     }
-    if targets == nil { targets = try? await session.api.automationTargets() }
+    if targets == nil { targets = try? await session.api.keeping(Self.page).automationTargets() }
   }
 
   /// One host action at a time; its failure shows on the page, or goes to `onFailure`.

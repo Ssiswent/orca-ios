@@ -242,6 +242,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
       MainActor.assumeIsolated { self?.reload() }
     }
     rebuild()
+    restore()
   }
 
   override func viewDidAppear(_ animated: Bool) {
@@ -259,7 +260,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     super.updateProperties()
     // Reading it here follows it: rows kept through a drop would otherwise look like they can be acted on.
     let connected = session.connectionState == .connected
-    if connected, status == nil, loadError != nil { reload() }
+    if connected, status == nil || showsKept, loadError != nil { reload() }
     updateFeedback()
   }
 
@@ -334,13 +335,28 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
 
   // MARK: Loading
 
+  /// The changes on screen are not this launch's own read.
+  private var showsKept = false
+  private var keptPage: String { "git-" + worktreeId }
+
+  /// The changes as they were last read, until the computer answers or while it is away.
+  private func restore() {
+    guard status == nil, let kept = api.kept(keptPage) else { return }
+    Task { [weak self, worktreeId] in
+      guard let saved = try? await kept.gitStatus(worktreeId: worktreeId), let self, status == nil else { return }
+      status = saved
+      showsKept = true
+      rebuild()
+    }
+  }
+
   /// Reads status, then the branch's PR and how far it is past its base. `refresh` asks the host past its caches.
   private func reload(refresh: Bool = false, background: Bool = false) {
     loadTask?.cancel()
     loadTask = Task { [weak self] in
       guard let self else { return }
       do {
-        let status = try await api.gitStatus(worktreeId: worktreeId, background: background)
+        let status = try await api.keeping(keptPage).gitStatus(worktreeId: worktreeId, background: background)
         guard !Task.isCancelled else { return }
         let pushed = (self.status?.upstream?.ahead ?? 0) > 0 && status.upstream?.ahead == 0
         let moved = self.status?.head != status.head || self.status?.branch != status.branch
@@ -349,6 +365,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
           self.status?.entries.isEmpty != status.entries.isEmpty || self.status?.upstream != status.upstream
         if self.status?.head != status.head { commitFailure = nil }
         self.status = status
+        showsKept = false
         loadError = nil
         // A push moves the PR's checks to the pushed head, so the PR is read again then too.
         if refresh || moved || pushed || prController.state == .idle {

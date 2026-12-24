@@ -94,7 +94,7 @@ final class HostAutomationsViewController: AutomationPageController, UISearchRes
 
   /// A link lands on the automation itself; one the list no longer has stays here.
   private func land() {
-    guard model.loaded, appeared, view.window != nil, focus != nil || startsInEditor else { return }
+    guard model.loaded, !model.isSaved, appeared, view.window != nil, focus != nil || startsInEditor else { return }
     if let id = focus {
       focus = nil
       if model.row(id) != nil { return open(id, animated: false) }

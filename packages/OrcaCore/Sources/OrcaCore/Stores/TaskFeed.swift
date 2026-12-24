@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 
@@ -23,6 +24,16 @@ public struct TaskQuery: Hashable, Sendable {
   }
 
   public var pullRequests: Bool { tab == .pullRequests }
+
+  /// Its answers' name on the phone; a typed search isn't kept.
+  var page: String? {
+    guard text.isEmpty else { return nil }
+    let parts = [
+      tab.rawValue, state.rawValue, sources.map(\.rawValue).sorted().joined(separator: "+"), repoIds.sorted().joined(separator: "+"),
+      linearWorkspaceId ?? "", jiraSite ?? "", inboxRepoId ?? "",
+    ]
+    return "tasks-" + SHA256.hash(data: Data(parts.joined(separator: "|").utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+  }
 
   /// The sources this list asks: only code hosts have pull requests, and only GitHub knows `label:bug`.
   public var reads: Set<TaskProvider> {
@@ -126,6 +137,9 @@ public struct TaskSnapshot: Sendable {
   private static let slowSource = Duration.seconds(4)
   private static let keptLists = 12
 
+  /// The page that keeps what the lists hang on: the projects, the accounts and how they were last filtered.
+  public static let view = "tasks-view"
+
   public private(set) var query: TaskQuery?
   /// Nil until there is something to show for `query`.
   public private(set) var snapshot: TaskSnapshot?
@@ -153,6 +167,27 @@ public struct TaskSnapshot: Sendable {
     self.query = query
     snapshot = kept[query]
     (isReading, isReadingMore, moreFailure, failure) = (false, false, nil, nil)
+    if snapshot == nil { restore(query) }
+  }
+
+  /// The list as it was when the app last read it.
+  private func restore(_ query: TaskQuery) {
+    guard let page = query.page, let kept = api.kept(page) else { return }
+    let savedAt = api.keptAt(page)
+    Task {
+      let repos = query.reads.isDisjoint(with: [.github, .gitlab]) ? [] : (try? await api.kept(Self.view)?.taskRepos()) ?? []
+      let asked = query.repoIds.isEmpty ? repos : repos.filter { query.repoIds.contains($0.id) }
+      var saved = TaskSnapshot()
+      for provider in query.reads {
+        let part = await part(provider, query: query, repos: asked, refresh: false, api: kept)
+        if part.failure == nil { part.apply(to: &saved) }
+      }
+      guard self.query == query, snapshot == nil, !saved.isEmpty else { return }
+      // What a read left out was about that read.
+      saved.notesBySource = [:]
+      saved.readAt = savedAt
+      snapshot = saved
+    }
   }
 
   /// Reads `query` from the top. `repos` are the projects it covers; `refresh` passes the host's caches and may start
@@ -164,20 +199,20 @@ public struct TaskSnapshot: Sendable {
     reading?.cancel()
     self.repos = repos
     (isReading, isReadingMore, moreFailure) = (true, false, nil)
-    let base = snapshot
     let reads = query.reads
+    let api = query.page.map(self.api.keeping) ?? self.api
     guard !reads.isEmpty else {
       (snapshot, isReading) = (TaskSnapshot(), false)
       return
     }
     reading = Task {
-      var draft = base ?? TaskSnapshot()
-      var revealed = base != nil
+      var draft = snapshot ?? TaskSnapshot()
+      var revealed = snapshot != nil
       var failures: [String] = []
       var answered = 0
       let started = ContinuousClock.now
       await withTaskGroup(of: Part?.self) { group in
-        for provider in reads { group.addTask { await self.part(provider, query: query, repos: repos, refresh: refresh) } }
+        for provider in reads { group.addTask { await self.part(provider, query: query, repos: repos, refresh: refresh, api: api) } }
         group.addTask {
           try? await Task.sleep(for: Self.slowSource)
           return nil
@@ -303,29 +338,31 @@ public struct TaskSnapshot: Sendable {
     }
   }
 
-  private nonisolated func part(_ provider: TaskProvider, query: TaskQuery, repos: [TaskRepo], refresh: Bool) async -> Part {
+  private nonisolated func part(
+    _ provider: TaskProvider, query: TaskQuery, repos: [TaskRepo], refresh: Bool, api: HostAPI
+  ) async -> Part {
     switch provider {
-    case .github: return await github(query, repos: repos, refresh: refresh)
-    case .gitlab: return await gitlab(query, repos: repos, refresh: refresh)
+    case .github: return await github(query, repos: repos, refresh: refresh, api: api)
+    case .gitlab: return await gitlab(query, repos: repos, refresh: refresh, api: api)
     case .linear:
       return await tracker(.linear) {
         let filter = query.tab == .forYou ? "assigned" : query.state == .open ? "all" : "completed"
-        return (try await self.api.linearIssues(filter: filter, query: query.text, workspaceId: query.linearWorkspaceId).map(TaskItem.linear), nil)
+        return (try await api.linearIssues(filter: filter, query: query.text, workspaceId: query.linearWorkspaceId).map(TaskItem.linear), nil)
       }
     case .jira:
       return await tracker(.jira) {
         let issues: [TrackerIssue]
         var rejection: String?
         if query.tab == .forYou {
-          issues = try await self.api.jiraIssues(filter: "assigned", siteId: query.jiraSite)
+          issues = try await api.jiraIssues(filter: "assigned", siteId: query.jiraSite)
         } else if !query.text.isEmpty {
-          (issues, rejection) = try await self.api.searchJira(query.text, siteId: query.jiraSite)
+          (issues, rejection) = try await api.searchJira(query.text, siteId: query.jiraSite)
           // Nothing matched as text either, so Jira's own reason is the answer.
           if let rejection, issues.isEmpty { throw RPCError(code: "jira_search", message: rejection, data: nil) }
         } else if query.state == .open {
-          issues = try await self.api.jiraIssues(filter: "all", siteId: query.jiraSite)
+          issues = try await api.jiraIssues(filter: "all", siteId: query.jiraSite)
         } else {
-          issues = try await self.api.finishedJiraIssues(siteId: query.jiraSite)
+          issues = try await api.finishedJiraIssues(siteId: query.jiraSite)
         }
         return (issues.map(TaskItem.jira), rejection.map(TaskNote.jiraText))
       }
@@ -344,7 +381,7 @@ public struct TaskSnapshot: Sendable {
     }
   }
 
-  private nonisolated func gitlab(_ query: TaskQuery, repos: [TaskRepo], refresh: Bool) async -> Part {
+  private nonisolated func gitlab(_ query: TaskQuery, repos: [TaskRepo], refresh: Bool, api: HostAPI) async -> Part {
     if query.tab == .forYou {
       guard let repo = query.inboxRepoId.flatMap({ id in repos.first { $0.id == id } }) ?? repos.first else {
         return Part(provider: .gitlab, other: .init(items: []))
@@ -357,7 +394,6 @@ public struct TaskSnapshot: Sendable {
         return Part(provider: .gitlab, notes: [.source(.gitlab, message: message)], failure: message)
       }
     }
-    let api = api
     let state = query.state == .open ? "opened" : query.state.rawValue
     let replies = await Self.limited(repos) { repo in
       await Result { try await api.gitlabWorkItems(in: repo, state: state, query: query.text, wake: refresh) }
@@ -379,7 +415,7 @@ public struct TaskSnapshot: Sendable {
       notes: failures.isEmpty ? [] : [.repositories(failed: failures.count, of: repos.count)])
   }
 
-  private nonisolated func github(_ query: TaskQuery, repos: [TaskRepo], refresh: Bool) async -> Part {
+  private nonisolated func github(_ query: TaskQuery, repos: [TaskRepo], refresh: Bool, api: HostAPI) async -> Part {
     let wanted: [(TaskSection?, String)] =
       query.tab == .forYou
       ? [
@@ -389,7 +425,7 @@ public struct TaskSnapshot: Sendable {
       : [(nil, TaskSearch.githubQuery(query.text, pullRequests: query.pullRequests, state: query.state))]
     let limit = GitHubTaskPaging.perRepoLimit(repoCount: repos.count)
     let queries = wanted.map(\.1)
-    let replies = await Self.limited(repos) { repo in await self.githubPages(repo, queries: queries, limit: limit, refresh: refresh) }
+    let replies = await Self.limited(repos) { repo in await self.githubPages(repo, queries: queries, limit: limit, refresh: refresh, api: api) }
     var part = Part(provider: .github)
     var streams = wanted.map { TaskSnapshot.Stream(section: $0.0, query: $0.1, limit: limit) }
     var failed: [String] = []
@@ -425,15 +461,16 @@ public struct TaskSnapshot: Sendable {
   }
 
   /// For you asks its queries in one call per project; a host without that call gets one each.
-  private nonisolated func githubPages(_ repo: TaskRepo, queries: [String], limit: Int, refresh: Bool) async -> [Result<
-    GitHubTaskPage, any Error
-  >] {
+  private nonisolated func githubPages(
+    _ repo: TaskRepo, queries: [String], limit: Int, refresh: Bool, api: HostAPI
+  ) async -> [Result<GitHubTaskPage, any Error>] {
     if queries.count > 1, await !batchUnsupported {
       do {
         if let pages = try await api.githubWorkItemPages(in: repo, queries: queries, limit: limit, refresh: refresh) { return pages }
         await MainActor.run { self.batchUnsupported = true }
       } catch {
-        return queries.map { _ in .failure(error) }
+        // Off the phone it only says that these were kept one by one.
+        if !api.connection.replays { return queries.map { _ in .failure(error) } }
       }
     }
     var pages: [Result<GitHubTaskPage, any Error>] = []

@@ -264,6 +264,7 @@ final class TasksViewController: UIViewController {
       divider.topAnchor.constraint(equalTo: table.topAnchor),
     ])
     updateChrome()
+    restore()
   }
 
   override func viewWillAppear(_ animated: Bool) {
@@ -309,7 +310,7 @@ final class TasksViewController: UIViewController {
   private func hydrate() {
     hydrationTried = true
     hydrating = true
-    let api = session.api
+    let api = session.api.keeping(TaskFeed.view)
     Task {
       async let settings = try? api.taskHydration()
       async let linear = try? api.linearAccount()
@@ -322,6 +323,21 @@ final class TasksViewController: UIViewController {
       updateChrome()
       reload()
       await loadLinearTeams()
+    }
+  }
+
+  /// Shows the lists as they were last read, until the computer answers or while it is away.
+  private func restore() {
+    guard hydration == nil, let kept = session.api.kept(TaskFeed.view) else { return }
+    Task {
+      guard let saved = try? await kept.taskHydration(), hydration == nil else { return }
+      apply(saved)
+      linearAccount = try? await kept.linearAccount()
+      setJira(try? await kept.jiraAccount())
+      if repos.isEmpty { repos = (try? await kept.taskRepos()) ?? [] }
+      if feed.query != taskQuery { feed.show(taskQuery) }
+      updateChrome()
+      rebuildSections()
     }
   }
 
@@ -1636,6 +1652,7 @@ final class TasksViewController: UIViewController {
 
   private func reload(force: Bool = false) {
     guard isConnected, isSupported, !hydrating else {
+      if openBoard == nil { feed.show(taskQuery) }
       rebuildSections()
       return
     }
@@ -1692,7 +1709,7 @@ final class TasksViewController: UIViewController {
   }
 
   private func loadRepos(force: Bool) async throws -> [TaskRepo] {
-    let loaded = force || repos.isEmpty ? try await session.api.taskRepos() : repos
+    let loaded = force || repos.isEmpty ? try await session.api.keeping(TaskFeed.view).taskRepos() : repos
     if repos != loaded {
       repos = loaded
       // Picked repositories that are gone widen the filter rather than hide every row.

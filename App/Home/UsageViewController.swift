@@ -89,13 +89,21 @@ final class UsageViewController: UIViewController {
 
   private func readStats() {
     for host in model.orderedHosts {
+      // As it last said, until it is reached.
+      if statsReadAt[host.id] == nil, statsByHost[host.id] == nil, let kept = model.session(for: host.id)?.api.kept("stats") {
+        Task {
+          guard let stats = try? await kept.stats(), statsByHost[host.id] == nil else { return }
+          statsByHost[host.id] = stats
+          render()
+        }
+      }
       guard let session = model.session(for: host.id), session.connectionState == .connected, let connectedAt = session.lastConnectedAt,
         statsReadAt[host.id] != connectedAt
       else { continue }
       statsReadAt[host.id] = connectedAt
       let api = session.api
       Task {
-        guard let stats = try? await api.stats() else { return }
+        guard let stats = try? await api.keeping("stats").stats() else { return }
         statsByHost[host.id] = stats
         render()
       }

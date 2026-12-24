@@ -108,6 +108,9 @@ final class AutomationsViewController: SettingsActionPageController {
     contentUnavailableConfiguration = nil
     decor = [:]
     var next: [Section] = []
+    if !model.connected {
+      next.append(page.note(String(localized: "automations.mobile.offlineSaved", defaultValue: "Offline. Showing saved automations.")))
+    }
     add(
       model.rows.map { automation in
         page.automationRow(automation, enabled: model.connected) { [weak self] on in

@@ -27,7 +27,15 @@ final class BotRoute {
   init(session: HostSession, botId: String) {
     self.session = session
     self.botId = botId
+    guard let kept = session.api.kept(page) else { return }
+    Task {
+      guard let saved = try? await kept.botActivity(botId: botId), activity == nil, reads == 0 else { return }
+      activity = saved
+    }
   }
+
+  /// The name its activity is kept under on the phone.
+  private var page: String { "bot-activity-" + botId }
 
   var bot: Bot? { session.bot(id: botId) }
   var online: Bool { session.connectionState == .connected }
@@ -65,7 +73,7 @@ final class BotRoute {
       while queued {
         queued = false
         do {
-          activity = try await session.api.botActivity(botId: botId)
+          activity = try await session.api.keeping(page).botActivity(botId: botId)
           error = nil
         } catch let refusal as RPCError where ["method_not_found", "forbidden"].contains(refusal.code) {
           // An older desktop: no activity.
