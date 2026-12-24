@@ -23,6 +23,7 @@ public struct Worktree: Sendable, Equatable, Identifiable {
     public var identifier: String?
     public var title: String?
     public var url: String?
+    public var linearWorkspaceId: String?
 
     /// `PR #12`, `MR !3`, `Issue #4`, or the tracker's key.
     public var label: String {
@@ -48,6 +49,7 @@ public struct Worktree: Sendable, Equatable, Identifiable {
         identifier: provider == "linear" || provider == "jira"
           ? (json["identifier"] ?? json["linearIdentifier"] ?? json["jiraIdentifier"])?.stringValue : nil)
       title = json["title"]?.stringValue
+      linearWorkspaceId = json["linearWorkspaceId"]?.stringValue
       if let url = json["url"]?.stringValue, url.hasPrefix("http://") || url.hasPrefix("https://") { self.url = url }
     }
 

@@ -23,6 +23,7 @@ public struct TrackerIssue: Sendable, Equatable, Identifiable {
   public var teamName: String?
   /// ISO 8601.
   public var updatedAt: String?
+  public var createdAt: String?
   /// Linear's 0 (none) to 4 (low).
   public var priority: Int
   /// Jira's priority name.
@@ -40,7 +41,7 @@ public struct TrackerIssue: Sendable, Equatable, Identifiable {
   public var projectName: String?
   public var typeName: String?
   /// Linear's sub-issues, as `identifier title` pairs with links.
-  public var children: [(identifier: String, title: String, url: String)]
+  public var children: [TrackerIssue]
 
   public static func == (lhs: TrackerIssue, rhs: TrackerIssue) -> Bool {
     lhs.provider == rhs.provider && lhs.id == rhs.id && lhs.title == rhs.title && lhs.state == rhs.state
@@ -65,6 +66,7 @@ public struct TrackerIssue: Sendable, Equatable, Identifiable {
     teamId = json["team"]?["id"]?.stringValue
     teamName = json["team"]?["name"]?.stringValue
     updatedAt = json["updatedAt"]?.stringValue
+    createdAt = json["createdAt"]?.stringValue
     branchName = json["branchName"]?.stringValue
     priority = json["priority"]?.intValue ?? 0
     priorityName = nil
@@ -77,10 +79,9 @@ public struct TrackerIssue: Sendable, Equatable, Identifiable {
     projectName = json["project"]?["name"]?.stringValue
     typeName = nil
     children = (json["subIssues"]?.arrayValue ?? []).compactMap { child in
-      guard let identifier = child["identifier"]?.stringValue, let title = child["title"]?.stringValue else {
-        return nil
-      }
-      return (identifier, title, child["url"]?.stringValue ?? "")
+      guard var issue = TrackerIssue(linear: child) else { return nil }
+      issue.workspaceId = issue.workspaceId ?? json["workspaceId"]?.stringValue
+      return issue
     }
   }
 
@@ -98,6 +99,7 @@ public struct TrackerIssue: Sendable, Equatable, Identifiable {
     teamId = json["project"]?["id"]?.stringValue
     teamName = json["project"]?["name"]?.stringValue
     updatedAt = json["updatedAt"]?.stringValue
+    createdAt = json["createdAt"]?.stringValue
     priority = 0
     priorityName = json["priority"]?["name"]?.stringValue
     assignee = json["assignee"]?["displayName"]?.stringValue

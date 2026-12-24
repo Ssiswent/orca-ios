@@ -46,6 +46,23 @@ public struct GitHubWorkItem: Sendable, Equatable, Identifiable {
   public var headBranch: String?
   public var baseBranch: String?
   public var isCrossRepository: Bool?
+  /// ISO 8601; nil from a host that doesn't send it.
+  public var createdAt: String?
+  /// A pull or merge request's review, checks and merge state, as far as the list says; nil for an issue.
+  public var review: PullRequestInfo?
+  /// The list read said whether it can be merged; without it `review`'s merge state is a guess.
+  public var hasMergeStatus = false
+  /// The GitLab project it lives in, sent back as the host gave it.
+  var gitLabProject: JSONValue?
+
+  /// The repository it lives in, which for a fork's upstream issue is not the project's own.
+  public var repositorySlug: GitHubRepoSlug? {
+    if let repo = review?.prRepo { return repo }
+    guard let components = URLComponents(string: url), let host = components.host else { return nil }
+    let parts = components.path.split(separator: "/").map(String.init)
+    guard parts.count >= 4, parts[2] == "issues" || parts[2] == "pull" else { return nil }
+    return GitHubRepoSlug(["owner": .string(parts[0]), "repo": .string(parts[1]), "host": .string(host)])
+  }
 
   init?(_ json: JSONValue, repo: TaskRepo) {
     guard let number = json["number"]?.intValue, let title = json["title"]?.stringValue else { return nil }
@@ -63,6 +80,13 @@ public struct GitHubWorkItem: Sendable, Equatable, Identifiable {
     headBranch = json["branchName"]?.stringValue
     baseBranch = json["baseRefName"]?.stringValue
     isCrossRepository = json["isCrossRepository"]?.boolValue
+    createdAt = json["createdAt"]?.stringValue
+    gitLabProject = json["projectRef"].flatMap { $0.isNull ? nil : $0 }
+    if kind == .pr {
+      review = PullRequestInfo(json)
+      if gitLabProject != nil { review?.provider = "gitlab" }
+      hasMergeStatus = json["mergeable"]?.stringValue != nil || json["mergeStateStatus"]?.stringValue != nil
+    }
   }
 
   public var updatedDate: Date? {
@@ -73,24 +97,6 @@ public struct GitHubWorkItem: Sendable, Equatable, Identifiable {
     formatter.formatOptions = [.withInternetDateTime]
     return formatter.date(from: updatedAt)
   }
-}
-
-/// One work item's page, from `github.workItemDetails`.
-public struct GitHubWorkItemDetails: Sendable, Equatable {
-  public struct Comment: Sendable, Equatable, Identifiable {
-    public var id: String
-    public var author: String
-    public var body: String
-    /// ISO 8601.
-    public var createdAt: String?
-    public var isBot: Bool
-  }
-
-  public var body: String
-  public var labels: [String]
-  public var assignees: [String]
-  public var comments: [Comment]
-  public var reviewDecision: String?
 }
 
 /// The work-item lists the official Tasks screen offers for GitHub, with the search each sends.
@@ -158,29 +164,5 @@ extension HostAPI {
         "page": .number(Double(page)),
       ])
     return (reply["items"]?.arrayValue ?? []).compactMap { GitHubWorkItem($0, repo: repo) }
-  }
-
-  /// The body, labels, assignees and discussion of one issue or pull request (`github.workItemDetails`).
-  public func githubWorkItemDetails(_ item: GitHubWorkItem) async throws -> GitHubWorkItemDetails? {
-    let reply = try await connection.request(
-      "github.workItemDetails",
-      [
-        "repo": .string("id:\(item.repoId)"), "number": .number(Double(item.number)),
-        "type": .string(item.kind.rawValue),
-      ])
-    guard case .object = reply else { return nil }
-    let comments = (reply["comments"]?.arrayValue ?? []).compactMap { json -> GitHubWorkItemDetails.Comment? in
-      guard let body = json["body"]?.stringValue else { return nil }
-      let id = json["id"]?.stringValue ?? json["id"]?.doubleValue.map { String(Int($0)) } ?? UUID().uuidString
-      return GitHubWorkItemDetails.Comment(
-        id: id, author: json["author"]?.stringValue ?? "", body: body, createdAt: json["createdAt"]?.stringValue,
-        isBot: json["isBot"]?.boolValue ?? false)
-    }
-    return GitHubWorkItemDetails(
-      body: reply["body"]?.stringValue ?? "",
-      labels: (reply["item"]?["labels"]?.arrayValue ?? []).compactMap(\.stringValue),
-      assignees: (reply["assignees"]?.arrayValue ?? []).compactMap(\.stringValue),
-      comments: comments,
-      reviewDecision: reply["item"]?["reviewDecision"]?.stringValue)
   }
 }

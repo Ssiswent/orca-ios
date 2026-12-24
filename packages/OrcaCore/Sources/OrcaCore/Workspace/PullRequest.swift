@@ -269,7 +269,7 @@ public struct PullRequestCheck: Sendable, Equatable {
 
   public var outcome: Outcome {
     let conclusion = (conclusion ?? "").lowercased()
-    if ["failure", "error", "startup_failure", "timed_out", "cancelled"].contains(conclusion) { return .failed }
+    if ["failure", "error", "startup_failure", "timed_out", "cancelled", "stale"].contains(conclusion) { return .failed }
     if conclusion == "action_required" { return .pending }
     if conclusion == "success" || conclusion == "skipped" { return .passed }
     if conclusion == "pending" || status.lowercased() != "completed" { return .pending }

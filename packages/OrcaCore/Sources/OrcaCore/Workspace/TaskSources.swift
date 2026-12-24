@@ -393,6 +393,7 @@ extension HostAPI {
     let items = (reply["items"]?.arrayValue ?? []).compactMap { row -> GitHubWorkItem? in
       guard case .object(var fields) = row else { return nil }
       if fields["type"]?.stringValue == "mr" { fields["type"] = "pr" }
+      if fields["state"]?.stringValue == "opened" { fields["state"] = "open" }
       return GitHubWorkItem(.object(fields), repo: repo)
     }
     return (items, nil)

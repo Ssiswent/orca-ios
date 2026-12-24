@@ -2209,7 +2209,7 @@ final class TasksViewController: UIViewController {
     case .none: String(localized: "tasks.reviewerLinear.issues", defaultValue: "Issues")
     case .status: issue.state ?? ""
     case .assignee: issue.assignee ?? String(localized: "tasks.reviewerLinear.unassigned", defaultValue: "Unassigned")
-    case .priority: TrackerIssueDetailViewController.priorityLabel(issue.priority)
+    case .priority: TrackerIssueGlyph.priorityLabel(issue.priority)
     case .team: issue.teamName ?? issue.group ?? ""
     }
   }
@@ -2227,7 +2227,7 @@ final class TasksViewController: UIViewController {
     let shown = Set(linearDisplay)
     var parts = [issue.identifier]
     if shown.contains("state"), let state = issue.state { parts.append(state) }
-    if shown.contains("priority") { parts.append(TrackerIssueDetailViewController.priorityLabel(issue.priority)) }
+    if shown.contains("priority") { parts.append(TrackerIssueGlyph.priorityLabel(issue.priority)) }
     if shown.contains("assignee"), let assignee = issue.assignee { parts.append(assignee) }
     if shown.contains("team"), let team = issue.teamName { parts.append(team) }
     if shown.contains("labels"), !issue.labels.isEmpty { parts.append(issue.labels.prefix(2).joined(separator: ", ")) }
@@ -2446,12 +2446,13 @@ final class TasksViewController: UIViewController {
   // MARK: Opening rows
 
   private func open(_ issue: TrackerIssue) {
-    navigationController?.pushViewController(TrackerIssueDetailViewController(session: session, issue: issue), animated: true)
+    openDetail(issue.provider == .linear ? .linear(issue) : .jira(issue))
   }
 
-  private func openDetail(_ item: GitHubWorkItem) {
+  private func openDetail(_ item: TaskItem) {
     let detail = TaskDetailViewController(session: session, item: item)
     detail.onOpenWorkspace = onOpenWorkspace
+    detail.onChanged = { [weak self] item, left in self?.taskChanged(item, left: left) }
     navigationController?.pushViewController(detail, animated: true)
   }
 
@@ -2480,8 +2481,13 @@ final class TasksViewController: UIViewController {
         fallback()
         return
       }
-      openDetail(item)
+      openDetail(.github(item))
     }
+  }
+
+  /// A closed or merged task leaves the list; its page has already gone.
+  private func taskChanged(_ item: TaskItem, left: Bool) {
+    if left { reload(force: true) }
   }
 
   // MARK: Rows
@@ -2698,12 +2704,7 @@ extension TasksViewController: UITableViewDataSource, UITableViewDelegate {
     tableView.deselectRow(at: indexPath, animated: true)
     switch sections[indexPath.section].rows[indexPath.row] {
     case .item(let item):
-      // GitLab items have no page here yet; they open on GitLab.
-      if provider == .gitlab {
-        if let url = URL(string: item.url) { UIApplication.shared.open(url) }
-      } else {
-        openDetail(item)
-      }
+      openDetail(provider == .gitlab ? .gitlab(item) : .github(item))
     case .tracker(let issue): open(issue)
     case .todo(let todo): if let url = URL(string: todo.targetUrl) { UIApplication.shared.open(url) }
     case .project(let row): open(row)
