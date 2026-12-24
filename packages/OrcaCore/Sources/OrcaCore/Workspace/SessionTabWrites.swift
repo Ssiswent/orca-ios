@@ -11,6 +11,7 @@ extension HostCapability {
   public static let renameChat = "agent-session.rename.phone.v1"
   public static let renameExpectedName = "agent-session.rename.expected-name.v1"
   public static let hardReload = "browser.stop-hard-reload.v1"
+  public static let floatingBrowser = "browser.floating-workspace.v1"
 }
 
 /// What an existing tab is renamed, and closed as a worker, by.
@@ -155,9 +156,9 @@ extension HostAPI {
 
   /// A plain terminal beside the shown tab; `running` is typed once its shell is ready. Answers with the new tab.
   @discardableResult
-  public func createTerminalTab(worktree selector: String, running command: String? = nil, shell: String? = nil, after tabId: String? = nil)
-    async throws -> String?
-  {
+  public func createTerminalTab(
+    worktree selector: String, running command: String? = nil, agent: String? = nil, shell: String? = nil, after tabId: String? = nil
+  ) async throws -> String? {
     var params: [String: JSONValue] = [
       "worktree": .string(selector), "clientMutationId": .string("mobile-create:\(UUID().uuidString.lowercased())"),
       "activate": false, "select": true, "navigation": "caller",
@@ -166,6 +167,8 @@ extension HostAPI {
       params["command"] = .string(command)
       params["startupCommandDelivery"] = "shell-ready"
     }
+    // Only for a host too old to launch an agent any other way.
+    if let agent { params["agent"] = .string(agent) }
     if let shell { params["shell"] = .string(shell) }
     if let tabId { params["afterTabId"] = .string(tabId) }
     let reply = try await connection.request("session.tabs.createTerminal", .object(params))

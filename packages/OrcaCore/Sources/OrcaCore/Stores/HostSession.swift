@@ -432,7 +432,7 @@ public final class HostSession {
     }
   }
 
-  nonisolated static func describe(_ error: Error) -> String {
+  public nonisolated static func describe(_ error: Error) -> String {
     switch error {
     case let error as RPCError:
       return error.message.isEmpty ? error.code : error.message

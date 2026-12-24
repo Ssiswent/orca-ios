@@ -6,10 +6,12 @@ import UIKit
 /// a glass + beside it for a new tab. A working agent's chip spins; one waiting on you carries the
 /// attention dot. Each chip closes with its ×, or from its long-press menu.
 final class SessionTabStrip: UIView {
-  /// What a new tab can be; built when + is tapped.
-  var newTabMenu: (() -> UIMenu)?
+  var onNewTab: (() -> Void)?
   var onSelect: ((SessionTab) -> Void)?
-  var onClose: ((SessionTab) -> Void)?
+  /// The view is what was tapped, for a confirm to point at.
+  var onClose: ((SessionTab, UIView) -> Void)?
+  /// A chip's long press.
+  var menu: ((SessionTab, UIView) -> UIMenu?)?
 
   private let capsule = UIVisualEffectView(effect: SessionTabStrip.tabGlass())
   private let addGlass = UIVisualEffectView(effect: SessionTabStrip.tabGlass())
@@ -38,7 +40,9 @@ final class SessionTabStrip: UIView {
   private var tabs: [SessionTab] = []
   private var shownId: String?
   private var agentState: String?
-  private var botHome = false
+  private var states: [String: AgentListState] = [:]
+  /// A bot's Home chat, which has no ×.
+  private var homeId: String?
   private var widths: [NSLayoutConstraint] = []
 
   /// The narrowest a chip gets before the strip scrolls instead.
@@ -63,11 +67,8 @@ final class SessionTabStrip: UIView {
     addButton.configuration?.image = Lucide.plus.image(size: 18, strokeWidth: 2.2)
     addButton.configuration?.baseForegroundColor = Palette.textPrimary
     addButton.configuration?.cornerStyle = .capsule
-    addButton.showsMenuAsPrimaryAction = true
-    addButton.menu = UIMenu(children: [
-      UIDeferredMenuElement.uncached { [weak self] completion in completion(self?.newTabMenu?().children ?? []) }
-    ])
-    addButton.accessibilityLabel = String(localized: "session.tabStrip.newTab", defaultValue: "New tab")
+    addButton.addAction(UIAction { [weak self] _ in self?.onNewTab?() }, for: .primaryActionTriggered)
+    addButton.accessibilityLabel = String(localized: "session.sheets.newTab", defaultValue: "New tab")
     addButton.translatesAutoresizingMaskIntoConstraints = false
 
     addGlass.cornerConfiguration = .capsule()
@@ -103,14 +104,19 @@ final class SessionTabStrip: UIView {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  func show(tabs: [SessionTab], shownId: String?, agentState: String?, botHome: Bool = false) {
-    guard tabs != self.tabs || shownId != self.shownId || agentState != self.agentState || botHome != self.botHome
+  /// `agentState`: the shown tab's, which the page knows better than the list; `states`: every tab's.
+  func show(tabs: [SessionTab], shownId: String?, agentState: String?, states: [String: AgentListState], homeId: String?) {
+    guard
+      tabs != self.tabs || shownId != self.shownId || agentState != self.agentState || states != self.states
+        || homeId != self.homeId
     else { return }
+    let moved = shownId != self.shownId || tabs.map(\.id) != self.tabs.map(\.id)
     let same = tabs.map(\.id) == self.tabs.map(\.id)
     self.tabs = tabs
     self.shownId = shownId
     self.agentState = agentState
-    self.botHome = botHome
+    self.states = states
+    self.homeId = homeId
     if same, chips.arrangedSubviews.count == tabs.count {
       for (chip, tab) in zip(chips.arrangedSubviews.compactMap { $0 as? TabChip }, tabs) { configure(chip, tab) }
     } else {
@@ -127,7 +133,7 @@ final class SessionTabStrip: UIView {
         chip.onClose = { [weak self, weak chip] in
           guard let self, let chip, let tab = self.tabs.first(where: { $0.id == chip.tabId }) else { return }
           UIImpactFeedbackGenerator(style: .light).impactOccurred()
-          self.onClose?(tab)
+          self.onClose?(tab, chip)
         }
         chips.addArrangedSubview(chip)
         let width = chip.widthAnchor.constraint(equalToConstant: Self.minimumChip)
@@ -137,36 +143,19 @@ final class SessionTabStrip: UIView {
       }
       setNeedsLayout()
     }
-    revealShown()
+    if moved { revealShown() }
   }
 
   private func configure(_ chip: TabChip, _ tab: SessionTab) {
     let shown = tab.id == shownId
-    var agent: String?
-    switch tab.kind {
-    case .agentSession(_, let id): agent = id
-    case .terminal: agent = tab.launchAgent
-    default: agent = nil
-    }
-    let icon: Lucide =
-      switch tab.kind {
-      case .browser: .globe
-      case .file, .markdown: .fileText
-      default: .squareTerminal
-      }
-    var title =
-      botHome && tab.title == "Home"
-      ? String(localized: "bots.tabs.homeTitle", defaultValue: "Home")
-      : tab.title.isEmpty ? String(localized: "session.header.terminalTitle", defaultValue: "Terminal") : tab.title
-    if tab.isFork {
-      title = String(
-        format: String(localized: "chat.fork.markedName", defaultValue: "%1$@ %2$@"),
-        String(localized: "chat.fork.mark", defaultValue: "Fork ·"), title)
-    }
-    // The workspace's agent state belongs to the tab on screen; the others stay quiet.
+    let agent = tab.agentId
+    let title = tab.id == homeId ? String(localized: "bots.tabs.homeTitle", defaultValue: "Home") : tab.label
+    // The workspace's state stands in for the shown tab's on a host that doesn't say it tab by tab.
+    let state = shown && (states[tab.id] == nil || tab.chatSessionId != nil) ? agentState : states[tab.id]?.rawValue
     chip.show(
-      id: tab.id, title: title, mark: AgentMark.icon(for: agent), logo: AgentMark.logo(for: agent, size: 14), icon: icon, shown: shown,
-      filled: shown && tabs.count > 1, state: shown ? agentState : nil, terminalAppearance: terminalAppearance)
+      id: tab.id, title: title, mark: AgentMark.icon(for: agent), logo: AgentMark.logo(for: agent, size: 14), icon: tab.icon,
+      shown: shown, filled: shown && tabs.count > 1, state: state, unread: tab.unread && !shown, isPath: tab.titleIsPath,
+      closable: tab.id != homeId, terminalAppearance: terminalAppearance)
   }
 
   override func layoutSubviews() {
@@ -190,14 +179,7 @@ extension SessionTabStrip: UIContextMenuInteractionDelegate {
     -> UIContextMenuConfiguration?
   {
     guard let chip = interaction.view as? TabChip, let tab = tabs.first(where: { $0.id == chip.tabId }) else { return nil }
-    return UIContextMenuConfiguration(actionProvider: { [weak self] _ in
-      UIMenu(children: [
-        UIAction(
-          title: String(localized: "session.bulkTabClose.confirm", defaultValue: "Close tab"),
-          image: Lucide.x.image(size: 18), attributes: .destructive
-        ) { _ in self?.onClose?(tab) }
-      ])
-    })
+    return UIContextMenuConfiguration(actionProvider: { [weak self] _ in self?.menu?(tab, chip) })
   }
 }
 
@@ -275,13 +257,14 @@ private final class TabChip: UIControl {
 
   func show(
     id: String, title text: String, mark agentMark: FilledIcon?, logo agentLogo: UIImage? = nil, icon kind: Lucide, shown: Bool,
-    filled: Bool, state: String?,
+    filled: Bool, state: String?, unread: Bool, isPath: Bool, closable: Bool,
     terminalAppearance: UIUserInterfaceStyle
   ) {
     tabId = id
     title.text = text
-    title.font = .systemFont(ofSize: 14, weight: shown ? .semibold : .regular)
-    let titleColor = shown ? Palette.textPrimary : Palette.textSecondary
+    title.font = .systemFont(ofSize: 14, weight: shown || unread ? .semibold : .regular)
+    title.lineBreakMode = isPath ? .byTruncatingHead : .byTruncatingTail
+    let titleColor = shown || unread ? Palette.textPrimary : Palette.textSecondary
     // The tab can be created before the new workspace traits propagate through the glass.
     title.textColor = terminalAppearance == .unspecified
       ? titleColor : titleColor.resolvedColor(with: UITraitCollection(userInterfaceStyle: terminalAppearance))
@@ -295,9 +278,13 @@ private final class TabChip: UIControl {
     icon.icon = kind
     icon.isHidden = agentMark != nil || agentLogo != nil || working
     let attention = ["permission", "waiting", "blocked", "failed"].contains(state ?? "")
-    dot.isHidden = !attention
-    dot.backgroundColor = AgentStatusDot.color(for: state ?? "idle")
-    accessibilityLabel = text
+    dot.isHidden = working || !(attention || unread)
+    dot.backgroundColor = AgentStatusDot.color(for: attention ? state ?? "idle" : "done")
+    let word =
+      working || attention
+      ? state.flatMap(AgentListState.init)?.word : unread ? String(localized: "agents.list.unread", defaultValue: "Unread") : nil
+    accessibilityLabel = [text, word].compactMap { $0 }.joined(separator: ", ")
+    close.isHidden = !closable
     accessibilityTraits = shown ? [.button, .selected] : .button
     close.configuration?.baseForegroundColor = shown ? Palette.textSecondary : Palette.textMuted
   }

@@ -120,6 +120,8 @@ public struct SessionTab: Sendable, Equatable, Identifiable {
 public struct SessionTabs: Sendable, Equatable {
   public var tabs: [SessionTab] = []
   public var activeTabId: String?
+  /// Somebody asked this device by name to go to the active tab.
+  public private(set) var follow = false
   /// The workspace itself is gone.
   public var removed = false
 
@@ -145,6 +147,7 @@ public struct SessionTabs: Sendable, Equatable {
     }
     tabs = sorted
     activeTabId = json["activeTabId"]?.stringValue
+    follow = json["navigationIntent"]?.stringValue == "follow"
     removed = json["removed"]?.boolValue ?? false
   }
 
