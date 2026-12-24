@@ -34,7 +34,10 @@
         "sendWhileWorking": "Send while working",
         "quote": "Quote",
         "quoting": "Quoting",
-        "thoughtFor": "Thought for {{duration}}"
+        "thoughtFor": "Thought for {{duration}}",
+        "details": "Details",
+        "expanded": "Expanded",
+        "collapsed": "Collapsed"
       },
       "dictation": {
         "denied": "Allow Microphone and Speech Recognition for Orca in Settings.",
@@ -80,7 +83,9 @@
       "home": {
         "worktreeCount_one": "{{count}} worktree",
         "worktreeCount_other": "{{count}} worktrees",
-        "activeCount": "{{count}} active"
+        "activeCount": "{{count}} active",
+        "activitySubtitle": "What needs you and what finished",
+        "artifactsSubtitle": "HTML and Markdown files you published"
       },
       "usage": {
         "resetsInHours": "Resets in {{hours}}h {{minutes}}m",
@@ -270,7 +275,10 @@
         "sendWhileWorking": "工作中点发送",
         "quote": "引用",
         "quoting": "引用",
-        "thoughtFor": "思考了 {{duration}}"
+        "thoughtFor": "思考了 {{duration}}",
+        "details": "详情",
+        "expanded": "已展开",
+        "collapsed": "已收起"
       },
       "dictation": {
         "denied": "请在“设置”中允许 Orca 使用麦克风和语音识别。",
@@ -316,7 +324,9 @@
       "home": {
         "worktreeCount_one": "{{count}} 个工作树",
         "worktreeCount_other": "{{count}} 个工作树",
-        "activeCount": "{{count}} 个活跃"
+        "activeCount": "{{count}} 个活跃",
+        "activitySubtitle": "需要你处理的和刚完成的",
+        "artifactsSubtitle": "你发布的 HTML 和 Markdown 文件"
       },
       "usage": {
         "resetsInHours": "{{hours}} 小时 {{minutes}} 分钟后重置",
@@ -527,7 +537,10 @@
         "sendWhileWorking": "工作中點傳送",
         "quote": "引用",
         "quoting": "引用",
-        "thoughtFor": "思考了 {{duration}}"
+        "thoughtFor": "思考了 {{duration}}",
+        "details": "詳情",
+        "expanded": "已展開",
+        "collapsed": "已收合"
       },
       "dictation": {
         "denied": "請在「設定」中允許 Orca 使用麥克風和語音辨識。",
@@ -573,7 +586,9 @@
       "home": {
         "worktreeCount_one": "{{count}} 個工作樹",
         "worktreeCount_other": "{{count}} 個工作樹",
-        "activeCount": "{{count}} 個活躍"
+        "activeCount": "{{count}} 個活躍",
+        "activitySubtitle": "需要你處理的和剛完成的",
+        "artifactsSubtitle": "你發布的 HTML 和 Markdown 檔案"
       },
       "usage": {
         "resetsInHours": "{{hours}} 小時 {{minutes}} 分鐘後重置",

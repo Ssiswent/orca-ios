@@ -278,6 +278,9 @@ public final class HostSession {
     }
   }
 
+  /// Which conversation each chat holds. A member not seen before means history rows read earlier are out of date.
+  public var chatAssociations: Set<String> { Set(chatStatuses.values.map(\.association)) }
+
   /// The desktop's events (`runtime.clientEvents`) as they arrive, for a screen that keeps itself current while open.
   public func hostEvents() -> AsyncStream<JSONValue> {
     let id = UUID()

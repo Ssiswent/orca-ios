@@ -44,6 +44,15 @@ final class AgentHistoryActions {
   /// The session's chat comes back as a tab; one that isn't a chat continues in a new terminal.
   func resume(_ item: AgentHistorySession, from presenter: UIViewController) {
     run(item, from: presenter) { [self] in
+      if item.isGroupMember, let sessionId = item.structuredSessionId {
+        guard let room = try await session.api.groupRoom(ofSession: sessionId) else {
+          throw Refusal(Self.message(.gone, agent: item.agentLabel))
+        }
+        guard presenter.viewIfLoaded?.window != nil else { return }
+        presenter.navigationController?.pushViewController(
+          BotGroupViewController(session: session, group: room.group, threadId: room.threadId), animated: true)
+        return
+      }
       if let sessionId = item.structuredSessionId {
         do {
           let chat = try await session.api.revealChat(sessionId: sessionId)
@@ -257,7 +266,11 @@ final class AgentHistoryActions {
         String(
           localized: "session.structuredOpen.gone",
           defaultValue: "%1$@'s chat is no longer on this host, so it cannot be reopened here.")
-      case .workspaceRemoved: String(localized: "session.structuredOpen.worktreeDeleted", defaultValue: "The worktree was deleted.")
+      case .worktreeRemoved: String(localized: "session.structuredOpen.worktreeDeleted", defaultValue: "The worktree was deleted.")
+      case .folderRemoved:
+        String(localized: "session.structuredOpen.folderWorkspaceRemoved", defaultValue: "The folder workspace was removed.")
+      case .projectRemoved:
+        String(localized: "session.structuredOpen.projectRemoved", defaultValue: "The project was removed from Orca.")
       case .unsupported:
         String(
           localized: "session.structuredOpen.unsupported", defaultValue: "%1$@'s chat can't be reopened until Orca is updated.")
