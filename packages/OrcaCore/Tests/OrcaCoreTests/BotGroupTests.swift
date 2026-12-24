@@ -541,6 +541,17 @@ import Testing
     #expect(words("mail a@Kai.com `@Kai`") == .one("Sage"))
     let (all, _) = try room(["kind": "all"])
     #expect(BotGroupAudience.words("", group: all, bots: bots) == .all)
+    // Past /compact is what steers the summary.
+    func compact(_ draft: String) -> BotGroupAudience.Words {
+      BotGroupAudience.words(draft, group: all, bots: bots, runsCompact: true)
+    }
+    #expect(compact("@Kai /compact keep what @Sage said") == .one("Kai"))
+    #expect(compact("/compact keep what @Sage said") == .all)
+    #expect(compact("@Kai compact what @Sage said") == .mentioned(2))
+    #expect(BotGroupAudience.words("@Kai /compact keep what @Sage said", group: all, bots: bots) == .mentioned(2))
+    #expect(BotGroupAudience.recipient("/model", group: all, bots: bots) == nil)
+    #expect(BotGroupAudience.recipient("@Sage /model", group: all, bots: bots) == "sage")
+    #expect(BotGroupAudience.recipient("/model", group: group, bots: bots) == "sage")
   }
 
   @Test func aReplyEndsANameThatALongerOneContinues() throws {

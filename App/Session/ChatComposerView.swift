@@ -463,7 +463,8 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
 
   private func reportToken() {
     let token = ComposerToken.at(textView.text ?? "", cursor: textView.selectedRange.location)
-    guard token != lastToken else { return }
+    // A room also reads commands after the names a draft opens with, which no token tells of.
+    guard token != lastToken || groupPlaceholder != nil else { return }
     lastToken = token
     onToken?(token)
   }

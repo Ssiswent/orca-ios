@@ -28,6 +28,8 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
   private var attachmentSessionId: String?
   private var attachmentError: String?
   private var mentionToken: ComposerToken?
+  /// The rooms are under the name (bots/MobileBotGroupRoomBar.tsx).
+  private lazy var titleView = BotGroupTitleView { [weak self] in self?.roomMenu() ?? [] }
   private let links = ChatLinkHandler()
   private var resolvingPath = false
   private let readers: BotGroupReaders
@@ -340,9 +342,11 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
 
     title = roomTitle(room.threadId)
     let total = group.members.count + (group.remoteMembers?.count ?? 0)
-    navigationItem.subtitle = working > 0
+    let present = working > 0
       ? String(localized: "bots.groups.workingCount", defaultValue: "\(working) working")
       : total > 0 ? String(localized: "bots.groups.memberCount", defaultValue: "\(total) bots") : nil
+    if navigationItem.titleView !== titleView { navigationItem.titleView = titleView }
+    titleView.show(title: title ?? "", line: present, faces: faces, session: session)
     let bots = session.bots.bots
     if bots != renderedBots {
       renderedBots = bots
@@ -355,9 +359,7 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
       }
     }))
     updateMentionSuggestions(mentionToken)
-    if navigationItem.titleMenuProvider == nil {
-      // The rooms, under the name (bots/MobileBotGroupRoomBar.tsx).
-      navigationItem.titleMenuProvider = { [weak self] _ in self.map { UIMenu(children: $0.roomMenu()) } }
+    if navigationItem.rightBarButtonItem == nil {
       let actions = UIBarButtonItem(image: Lucide.ellipsis.image(size: 20), style: .plain, target: nil, action: nil)
       actions.accessibilityLabel = String(localized: "bots.groups.groupActions", defaultValue: "Group actions")
       actions.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.groupMenu() ?? []) }])
@@ -469,7 +471,7 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
     }
     let bots = session.bots.bots
     let audience =
-      switch BotGroupAudience.words(composer.draftText, group: group, bots: bots) {
+      switch BotGroupAudience.words(composer.draftText, group: group, bots: bots, runsCompact: runsCompact) {
       case .correctMention: String(localized: "bots.groups.correctMention", defaultValue: "Correct mention")
       case .all: String(localized: "bots.groups.allBots", defaultValue: "All bots")
       case .allCount(let count): String(localized: "bots.groups.allBotsCount", defaultValue: "All bots · \(count)")
@@ -600,7 +602,40 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
     } + [ChatSuggestionPanel.Row(icon: .users, title: "@everyone", detail: nil, insert: "@everyone")]
   }
 
+  private var runsCompact: Bool {
+    composer.attachments.isEmpty && session.status?.supports(HostCapability.botGroupCompact) == true
+  }
+
+  /// `/word` at the start or right after the names that address it, with the commands of the one bot that would answer.
+  private func commandSuggestions() -> (token: ComposerToken, rows: [ChatSuggestionPanel.Row])? {
+    let text = composer.draftText as NSString
+    let cursor = composer.textView.selectedRange.location
+    guard cursor <= text.length, composer.textView.isFirstResponder else { return nil }
+    let slash = text.range(of: "/", options: .backwards, range: NSRange(location: 0, length: cursor)).location
+    guard slash != NSNotFound else { return nil }
+    let before = text.substring(to: slash)
+    let query = text.substring(with: NSRange(location: slash + 1, length: cursor - slash - 1))
+    guard !query.contains(where: \.isWhitespace), before.isEmpty || before.hasPrefix("@") && before.last?.isWhitespace == true,
+      let id = BotGroupAudience.recipient(before, group: group, bots: session.bots.bots),
+      let model = group.members.first(where: { $0.botId == id })?.seat.flatMap({ readers.models[$0] })
+    else { return nil }
+    // Orca's side questions fork a chat, which a room has no place for.
+    let commands = model.commands.filter {
+      !ChatCommand.sideChatCommands.contains($0.name) && ($0.name != "compact" || runsCompact)
+    }
+    let rows = ChatCommand.matching(query, in: commands).prefix(30).map {
+      ChatSuggestionPanel.Row(
+        icon: $0.kind == "skill" ? .sparkles : .squareChevronRight,
+        title: "/" + $0.name + ($0.argumentHint.map { " " + $0 } ?? ""), detail: $0.description, insert: "/" + $0.name)
+    }
+    return (.command(query: query, range: NSRange(location: slash, length: cursor - slash)), Array(rows))
+  }
+
   private func updateMentionSuggestions(_ token: ComposerToken?) {
+    if !outgoing.isSending, let commands = commandSuggestions() {
+      mentionToken = commands.token
+      return suggestions.show(commands.rows)
+    }
     mentionToken = token
     guard !outgoing.isSending, session.botGroupListingState != .unavailable, composer.textView.isFirstResponder,
       case let .file(query, _)? = token

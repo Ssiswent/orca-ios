@@ -26,7 +26,7 @@ public struct BotGroupAudience: Sendable, Equatable {
   }
 
   private enum Match: Equatable { case members([String]), everyone, none }
-  private struct Mention { var match: Match; var leading: Bool; var end: String.Index }
+  private struct Mention { var match: Match; var leading: Bool; var start: String.Index; var end: String.Index }
 
   private static func mentions(_ draft: String, _ members: [Member]) -> [Mention] {
     // Code, quotes and file paths address no one; blanked in place so words keep their positions.
@@ -63,14 +63,14 @@ public struct BotGroupAudience: Sendable, Equatable {
       }
       var mention: Mention
       if longest > 0 {
-        mention = Mention(match: .members(ids), leading: leading, end: text.index(after, offsetBy: longest))
+        mention = Mention(match: .members(ids), leading: leading, start: start, end: text.index(after, offsetBy: longest))
       } else if let everyone = text.range(of: "everyone", options: [.anchored, .caseInsensitive], range: after..<text.endIndex),
         ends(everyone.upperBound, glued: true)
       {
-        mention = Mention(match: .everyone, leading: leading, end: everyone.upperBound)
+        mention = Mention(match: .everyone, leading: leading, start: start, end: everyone.upperBound)
       } else {
         mention = Mention(
-          match: .none, leading: leading, end: text[after...].firstIndex { $0.isWhitespace || $0 == "@" } ?? text.endIndex)
+          match: .none, leading: leading, start: start, end: text[after...].firstIndex { $0.isWhitespace || $0 == "@" } ?? text.endIndex)
       }
       found.append(mention)
       leadingEnd = leading ? mention.end : nil
@@ -81,18 +81,55 @@ public struct BotGroupAudience: Sendable, Equatable {
     return found
   }
 
-  public static func words(_ draft: String, group: BotGroup, bots: [Bot]) -> Words {
-    let members = members(of: group, bots: bots)
+  /// Where a `/compact` past the names the draft opens with starts; what follows it steers the summary and
+  /// addresses no one (bot-group-compact-command.ts).
+  private static func compactStart(_ text: String, _ mentions: [Mention]) -> String.Index? {
+    func skip(_ from: String.Index) -> String.Index {
+      text[from...].firstIndex { !$0.isWhitespace && !",:!?，、：！？".contains($0) } ?? text.endIndex
+    }
+    var at = skip(text.startIndex)
+    var addressed = false
+    for mention in mentions where mention.start == at && mention.match != .none {
+      at = skip(mention.end)
+      addressed = true
+    }
+    if !addressed, !text[..<at].allSatisfy(\.isWhitespace) { return nil }
+    return text[at...].wholeMatch(of: /\/compact(?:\s[\s\S]*)?/.ignoresCase()) == nil ? nil : at
+  }
+
+  /// Everyone the draft names, nil when a name fits nobody or two members.
+  private static func named(_ draft: String, _ members: [Member], runsCompact: Bool) -> [String]? {
     var ids: [String] = []
-    for mention in mentions(draft, members) {
+    let all = mentions(draft, members)
+    let compact = runsCompact ? compactStart(draft, all) : nil
+    for mention in all where compact.map({ mention.start < $0 }) ?? true {
       switch mention.match {
       case .members(let named) where named.count == 1: ids += named
-      case .members: return .correctMention
+      case .members: return nil
       case .everyone: ids += members.map(\.id)
-      case .none: if mention.leading { return .correctMention }
+      case .none: if mention.leading { return nil }
       }
     }
-    ids = ids.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    return ids.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+  }
+
+  /// The one member that would answer, whose agent the commands follow.
+  public static func recipient(_ draft: String, group: BotGroup, bots: [Bot], runsCompact: Bool = false) -> String? {
+    let members = members(of: group, bots: bots)
+    guard let ids = named(draft, members, runsCompact: runsCompact) else { return nil }
+    if ids.count == 1 { return ids[0] }
+    guard ids.isEmpty else { return nil }
+    switch group.replyMode {
+    case .all: return members.count == 1 ? members[0].id : nil
+    case .bot(let id): return members.contains { $0.id == id } ? id : nil
+    case .mentions, nil: return nil
+    }
+  }
+
+  /// `runsCompact`: the desktop takes `/compact` in a room, and the draft has no attachments.
+  public static func words(_ draft: String, group: BotGroup, bots: [Bot], runsCompact: Bool = false) -> Words {
+    let members = members(of: group, bots: bots)
+    guard let ids = named(draft, members, runsCompact: runsCompact) else { return .correctMention }
     let total = group.members.count + (group.remoteMembers?.count ?? 0)
     if ids.isEmpty {
       switch group.replyMode {
