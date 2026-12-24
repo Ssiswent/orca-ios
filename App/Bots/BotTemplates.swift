@@ -10,6 +10,19 @@ struct BotTemplate: Decodable, Hashable {
     let what: String
   }
 
+  /// "When a pull request opens: review it", an automation its first chat sets up.
+  struct Event: Decodable, Hashable {
+    let id: String
+    let name: String
+
+    /// The trigger, then what it does.
+    var parts: (trigger: String, action: String?) {
+      guard let at = name.range(of: ": ") else { return (name, nil) }
+      let action = name[at.upperBound...]
+      return (String(name[..<at.lowerBound]), action.prefix(1).uppercased() + action.dropFirst())
+    }
+  }
+
   let id: String
   let category: String
   let name: String
@@ -22,7 +35,10 @@ struct BotTemplate: Decodable, Hashable {
   let skills: [String]
   let connectors: [String]
   let schedules: [Schedule]
+  let events: [Event]
   let needsSetup: String?
+  /// Two paragraphs of a reply it would write.
+  let example: [String]
 
   /// One of its words in the UI language.
   func word(_ field: String, english: String) -> String {
@@ -31,6 +47,23 @@ struct BotTemplate: Decodable, Hashable {
 
   var shownName: String { word("name", english: name) }
   var shownLine: String { word("line", english: line) }
+
+  /// Whether every word is in its names, category, apps, skills or one schedule, shown or English
+  /// (bot-template-view.ts botTemplateMatch).
+  func matches(_ query: String) -> Bool {
+    let words = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+    let text = ([name, line, shownName, shownLine, Self.categoryName(category)] + connectors.map { Self.connectorNames[$0] ?? $0 } + skills)
+      .joined(separator: " ").lowercased()
+    let left = words.filter { !text.contains($0) }
+    return left.isEmpty
+      || schedules.contains { schedule in
+        let timing = [
+          schedule.when, schedule.what, word("schedules.\(schedule.id).when", english: schedule.when),
+          word("schedules.\(schedule.id).what", english: schedule.what),
+        ].joined(separator: " ").lowercased()
+        return left.allSatisfy(timing.contains)
+      }
+  }
 
   /// The ids an older host knows; it takes only their seed, without packages.
   var isLegacy: Bool { ["support", "release", "followup", "feedback", "briefing"].contains(id) }

@@ -23,7 +23,8 @@ try {
   execFileSync(esbuild, [
     path.join(orcaDir, 'src/shared/bots/bot-templates.ts'),
     '--bundle', '--format=esm', '--platform=node', `--outfile=${bundle}`, '--log-level=warning'
-  ])
+    // The templates pull in zod, which the official repo only has once installed.
+  ], { env: { ...process.env, NODE_PATH: process.env.NODE_PATH ?? path.join(root, 'gateway/node_modules') } })
   const { BOT_TEMPLATES, BOT_TEMPLATE_CATEGORIES } = await import(pathToFileURL(bundle).href)
   const templates = BOT_TEMPLATES.map((t) => ({
     id: t.id,
@@ -38,6 +39,7 @@ try {
     skills: [...t.skills],
     connectors: [...t.connectors],
     schedules: t.schedules.map((s) => ({ id: s.id, when: s.when, what: s.what })),
+    events: t.events.map((e) => ({ id: e.id, name: e.name })),
     ...(t.needsSetup ? { needsSetup: t.needsSetup } : {}),
     example: [...t.example]
   }))

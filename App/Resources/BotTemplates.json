@@ -25,6 +25,12 @@
         "github"
       ],
       "schedules": [],
+      "events": [
+        {
+          "id": "review-requested",
+          "name": "When you’re asked to review a pull request: review it and post here"
+        }
+      ],
       "example": [
         "#4121: the retry counter is never reset, so a second outage stops retries.",
         "No test covers the new timeout path."
@@ -48,6 +54,12 @@
         "linear"
       ],
       "schedules": [],
+      "events": [
+        {
+          "id": "linear-assigned",
+          "name": "When a Linear issue is assigned to you: investigate it"
+        }
+      ],
       "example": [
         "Reproduced ORC-640 on Windows: paste drops the last line when it has no newline.",
         "Cause: the paste end marker goes out before the final chunk. Start a fix?"
@@ -76,6 +88,7 @@
           "what": "New advisories and major versions"
         }
       ],
+      "events": [],
       "example": [
         "1 advisory: http-client 6.19 has a high-severity fix in 6.21.",
         "4 minor upgrades can go in one pull request."
@@ -100,6 +113,7 @@
           "what": "Finished work waiting for review"
         }
       ],
+      "events": [],
       "example": [
         "mobile-pairing finished yesterday with a 340-line diff, no pull request.",
         "2 more finished this week."
@@ -128,6 +142,7 @@
           "what": "Workspaces ready to remove"
         }
       ],
+      "events": [],
       "example": [
         "6 workspaces are done: their pull requests merged this week.",
         "2 folders haven’t changed since Oct 20."
@@ -154,6 +169,12 @@
           "id": "weekly-review",
           "when": "Mondays at 9 AM",
           "what": "The week’s merged changes"
+        }
+      ],
+      "events": [
+        {
+          "id": "pr-merged",
+          "name": "When a pull request merges: check it"
         }
       ],
       "example": [
@@ -184,6 +205,7 @@
           "what": "Readiness list"
         }
       ],
+      "events": [],
       "example": [
         "1.5 is blocked by one failing check: typecheck on #4121.",
         "Two pull requests still need a review: #4108, #4130."
@@ -206,6 +228,7 @@
         "github"
       ],
       "schedules": [],
+      "events": [],
       "example": [
         "Draft for 1.5: 4 new, 9 fixed, 2 changed.",
         "Biggest change: bots can share skills."
@@ -234,6 +257,12 @@
           "what": "Flaky checks"
         }
       ],
+      "events": [
+        {
+          "id": "check-failed",
+          "name": "When a check fails: say whether it’s flaky or real"
+        }
+      ],
       "needsSetup": "GitHub can’t filter failures by branch yet, so the bot looks at every failure in the repo and skips the ones that don’t matter. Each one costs a turn.",
       "example": [
         "#4130 typecheck: a renamed export, two call sites missed. Fix is one commit.",
@@ -255,6 +284,12 @@
         "github"
       ],
       "schedules": [],
+      "events": [
+        {
+          "id": "deploy-called",
+          "name": "When your deploy tool calls: summarize the deploy"
+        }
+      ],
       "needsSetup": "No deploy-tool connector: you add the automation’s address to your deploy tool by hand.",
       "example": [
         "Production deploy 14:02: 5 pull requests, including the relay retry fix.",
@@ -285,6 +320,7 @@
           "what": "Unanswered questions"
         }
       ],
+      "events": [],
       "example": [
         "3 new questions in #help since 11 AM. Oldest: SSH remote keeps disconnecting, 2 hours.",
         "“Can I export a bot?” already has SUP-212."
@@ -314,6 +350,7 @@
           "what": "Themes of the week"
         }
       ],
+      "events": [],
       "example": [
         "Top theme: pasting in the Windows terminal, 7 people, linked ORC-640.",
         "New this week: 3 people asked to export a bot."
@@ -337,6 +374,12 @@
         "linear"
       ],
       "schedules": [],
+      "events": [
+        {
+          "id": "bug-posted",
+          "name": "When someone posts in your bugs channel: draft an issue"
+        }
+      ],
       "example": [
         "Drafted: “Terminal freezes after sleep on macOS 27”, steps from the thread.",
         "Possible duplicate of ORC-702."
@@ -359,6 +402,12 @@
         "github"
       ],
       "schedules": [],
+      "events": [
+        {
+          "id": "issue-opened",
+          "name": "When an issue is opened: propose labels and duplicates"
+        }
+      ],
       "example": [
         "#2210: bug, windows, duplicate of #2188.",
         "#2214 has no version or steps. Ask for them?"
@@ -388,6 +437,7 @@
           "what": "The brief"
         }
       ],
+      "events": [],
       "example": [
         "Mobile v2: 6 issues closed, 2 waiting on design.",
         "Needs a decision: ORC-902, push permission copy."
@@ -414,6 +464,7 @@
           "what": "Docs to update"
         }
       ],
+      "events": [],
       "example": [
         "docs/remote.md still says SSH needs a restart; #4108 removed that.",
         "1 more page mentions the old setting name."
@@ -437,6 +488,7 @@
         "google"
       ],
       "schedules": [],
+      "events": [],
       "example": [
         "Draft: “Bot sharing v2”. 3 decisions, 2 open questions.",
         "Saved to your Drive as a doc."
@@ -465,6 +517,7 @@
           "what": "Cleanup list"
         }
       ],
+      "events": [],
       "example": [
         "14 issues untouched since August.",
         "ORC-511 and ORC-688 look like the same bug."
@@ -487,6 +540,12 @@
         "slack"
       ],
       "schedules": [],
+      "events": [
+        {
+          "id": "incident-posted",
+          "name": "When someone posts in an incident channel: add it to the timeline"
+        }
+      ],
       "example": [
         "14:02 alert fired; 14:09 rollback started; 14:21 errors back to normal.",
         "Write-up draft ready."
@@ -516,6 +575,7 @@
           "what": "Handoff"
         }
       ],
+      "events": [],
       "needsSetup": "No paging-tool connector: it reads alerts only where they’re posted in Slack.",
       "example": [
         "12 alerts, 2 incidents. Disk alert on cell-3 fired 5 times.",
@@ -544,6 +604,7 @@
           "what": "What you still owe"
         }
       ],
+      "events": [],
       "example": [
         "You told a teammate “I’ll check tomorrow” in #design, 2 days ago.",
         "ORC-881 has a question for you from yesterday."
@@ -573,6 +634,7 @@
           "what": "Standup notes"
         }
       ],
+      "events": [],
       "example": [
         "Yesterday: merged #4121, relay retry. Agents finished 2 workspaces.",
         "Today: ORC-702, review #4130."
@@ -604,6 +666,7 @@
           "what": "Emails that need you"
         }
       ],
+      "events": [],
       "example": [
         "2 need a reply: the security review date, and an invoice question.",
         "14 newsletters skipped."
@@ -626,6 +689,12 @@
         "linear"
       ],
       "schedules": [],
+      "events": [
+        {
+          "id": "meeting-soon",
+          "name": "15 minutes before a meeting: prep note"
+        }
+      ],
       "example": [
         "Mobile sync at 11: ORC-902 needs a decision; #4130 is waiting on you.",
         "Doc: “Push permission copy”."
