@@ -42,6 +42,8 @@ final class ChatViewController: UIViewController {
   /// Workspace files matching a query, for @ mentions.
   var searchFiles: ((String) async -> [String])?
   private let toBottom = UIButton(configuration: .glass())
+  /// The composer is on its way over the bars, 1 once it has the whole screen; the page that has them fades them.
+  var onWriting: ((CGFloat) -> Void)?
   /// Half open like a laptop: the conversation above the crease, everything typed or answered below it.
   private let creaseLayout = CreaseLayout()
   /// Where what floats over the transcript ends: the composer's top, or the crease above it.
@@ -201,6 +203,9 @@ final class ChatViewController: UIViewController {
     view.addSubview(toBottom)
     view.addLayoutGuide(deck)
 
+    // With the keyboard up on a wide screen there is little room: the queue scrolls in what is left.
+    let trayRoom = dock.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor)
+    trayRoom.priority = .init(710)
     NSLayoutConstraint.activate([
       collection.topAnchor.constraint(equalTo: view.topAnchor),
       collection.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -210,7 +215,9 @@ final class ChatViewController: UIViewController {
       deck.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       deck.widthAnchor.constraint(equalTo: view.widthAnchor),
       deck.heightAnchor.constraint(equalToConstant: 0),
-      toBottom.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Spacing.lg),
+      toBottom.centerXAnchor.constraint(equalTo: composer.centerXAnchor),
+      toBottom.widthAnchor.constraint(equalToConstant: 44),
+      toBottom.heightAnchor.constraint(equalToConstant: 44),
       toBottom.bottomAnchor.constraint(equalTo: dock.topAnchor, constant: -Spacing.sm),
       suggestions.bottomAnchor.constraint(equalTo: deck.bottomAnchor),
       dock.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -219,12 +226,7 @@ final class ChatViewController: UIViewController {
       quoteBar.bottomAnchor.constraint(equalTo: deck.bottomAnchor, constant: -Spacing.xs),
       trays.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       trays.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      {
-        // With the keyboard up on a wide screen there is little room: the queue scrolls in what is left.
-        let room = dock.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor)
-        room.priority = .init(710)
-        return room
-      }(),
+      trayRoom,
 
       suggestions.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       suggestions.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -252,16 +254,23 @@ final class ChatViewController: UIViewController {
     composer.keepsMentionOpen = { [weak self] query, start in self?.mentions.keepsOpen(query, start) ?? false }
     let uploader = model
     composer.upload = { attachment, progress in try await uploader.upload(attachment, progress: progress) }
-    // Full screen: the field grows to just under the top bar, the chat dims behind it.
+    // Full screen: the field grows over the bars to the top of the screen, the chat dims behind it.
     composer.fullTextHeight = { [weak self] in
       guard let self else { return 0 }
-      let room = self.composer.frame.maxY - self.view.safeAreaInsets.top - Spacing.md
+      var top = self.view.safeAreaInsets.top + Spacing.md
+      if self.onWriting != nil, let window = self.view.window {
+        top = max(0, self.view.convert(CGPoint(x: 0, y: window.safeAreaInsets.top), from: window).y) + Spacing.sm
+      }
+      let room = self.composer.frame.maxY - top
       return room - (self.composer.frame.height - self.composer.textView.frame.height)
     }
     composer.onFullScreen = { [weak self] progress in
+      // Faded and out of the way; holding them under the bar would push the composer below the keys.
+      trayRoom.isActive = progress == 0
       self?.dim.alpha = 0.22 * progress
       self?.dock.alpha = 1 - progress
       self?.trays.alpha = 1 - progress
+      self?.onWriting?(progress)
     }
     composer.contextRing.addAction(
       UIAction { [weak self] _ in
@@ -317,6 +326,8 @@ final class ChatViewController: UIViewController {
       emptyState.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
     ])
     let emptyBottom = emptyState.bottomAnchor.constraint(equalTo: readOnly ? view.safeAreaLayoutGuide.bottomAnchor : deck.bottomAnchor)
+    // A composer over the whole screen ends it above its own start.
+    emptyBottom.priority = .init(740)
     emptyBottom.isActive = true
     let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
     pinch.delaysTouchesBegan = false
@@ -426,12 +437,31 @@ final class ChatViewController: UIViewController {
       }
     }
     if tailInset != bottom {
-      tailInset = bottom
+      keepTailInSight(over: bottom)
       collection.verticalScrollIndicatorInsets.bottom = bottom
       fitPinRoom()
       if followsBottom, !isPinning {
         if .now < tailGlidesUntil { glideToBottom() } else { scrollToBottom(animated: false) }
       }
+    }
+  }
+
+  /// The composer rose, with the keyboard or by a line: what stood over it stands over it still. Seeing the end is
+  /// following it, also after a scroll by hand and with a sent message held at the top.
+  private func keepTailInSight(over bottom: CGFloat) {
+    let offset = collection.contentOffset.y
+    let sawEnd = offset >= plainEnd - 8
+    let rise = bottom - tailInset
+    tailInset = bottom
+    guard rise > 0, view.window != nil, !collection.isTracking, !isPinning else { return }
+    if sawEnd {
+      guard plainEnd > offset + 1 else { return }
+      isPinned = false
+      followsBottom = true
+    } else if !followsBottom, rise > 100 {
+      fitPinRoom()
+      stopFollowing()
+      collection.contentOffset.y = min(offset + rise, max(offset, plainEnd))
     }
   }
 
@@ -567,19 +597,19 @@ final class ChatViewController: UIViewController {
     updateTrays()
     updateModelChip()
     composer.contextRing.show(model.contextUsage)
-    // The newest words of the current turn: its latest answer, else what was asked, never the last turn's reply.
-    let latest = projection.lines.reversed().lazy.compactMap { line -> String? in
+    // The newest words of the agent in this turn; before its first there are none, never the last turn's reply.
+    var latest: String?
+    search: for line in projection.lines.reversed() {
       switch line {
-      case .answer(let id), .user(let id):
-        if let item = self.projection.items[id], case .message(let message) = item.body, !message.text.isEmpty {
-          return BotMention.plain(message.text)
-        }
-        return nil
-      case .pending(let id): return self.projection.pending[id]?.text
-      default: return nil
+      case .answer(let id):
+        guard case .message(let message)? = projection.items[id]?.body, !message.text.isEmpty else { continue }
+        latest = BotMention.plain(message.text)
+        break search
+      case .user: break search
+      default: continue
       }
-    }.first
-    let report = (model.isWorking, latest.map { String($0.prefix(160)) })
+    }
+    let report = (model.isWorking, latest.map { String($0.suffix(2000)) })
     if lastReported.map({ $0.0 != report.0 || $0.1 != report.1 }) ?? true {
       lastReported = report
       onActivity?(report.0, report.1)
@@ -1167,7 +1197,8 @@ final class ChatViewController: UIViewController {
       let frame = collection.layoutAttributesForItem(at: indexPath)?.frame
     {
       let target = frame.minY - anchor.y
-      if abs(target - collection.contentOffset.y) > 0.5 { collection.contentOffset.y = target }
+      // Springing back from past the end, an offset set by hand would stop it half way.
+      if abs(target - collection.contentOffset.y) > 0.5, !isPastEnd { collection.contentOffset.y = target }
     }
     // Only what grew at the end is glided to; rows that came in above are already made up for.
     if followsBottom { followBottom() } else { clampOffset() }
@@ -2083,6 +2114,9 @@ final class ChatViewController: UIViewController {
 
   /// Room below the last row, so the pinned message can reach the top before its reply fills the view.
   private func fitPinRoom() {
+    // While the person writes, the newest words stay right over the composer: a reply that outgrew the view is
+    // followed to its end instead of being held by its top.
+    if isPinned, followsBottom, !isPinning, composer.isTyping, let top = pinOffset, plainEnd > top + 1 { isPinned = false }
     let end = collection.contentSize.height + tailInset + collection.safeAreaInsets.bottom - collection.bounds.height
     let room = max(0, (pinOffset ?? -.greatestFiniteMagnitude) - end)
     let inset = tailInset + room
@@ -2223,6 +2257,7 @@ final class ChatViewController: UIViewController {
     followLink = nil
   }
 
+  private var springBack: DispatchWorkItem?
   private var followLink: CADisplayLink?
   private var followTime: CFTimeInterval = 0
 
@@ -2403,8 +2438,16 @@ final class ChatViewController: UIViewController {
   }
 
   private var distanceFromBottom: CGFloat { plainEnd - collection.contentOffset.y }
-  /// Reaching the end by hand follows it again, except while a sent message holds the view.
-  private var resumesFollowing: Bool { distanceFromBottom <= 1 && !(isPinned && model.isWorking) }
+  /// Reaching the end by hand follows it again; the end is where a sent message holds the view, as long as its reply
+  /// fits under it.
+  private func resumeFollowing() {
+    guard collection.contentOffset.y >= lastOffset - 1 else { return }
+    followsBottom = true
+    if isPinned, plainEnd > (pinOffset ?? plainEnd) + 1 {
+      isPinned = false
+      fitPinRoom()
+    }
+  }
 
   private func updateToBottomButton() {
     let show = (!followsBottom || isPinned) && distanceFromBottom > 80
@@ -2437,6 +2480,7 @@ extension ChatViewController: UICollectionViewDelegateFlowLayout {
     {
       collection.contentOffset.y = bottomOffset
     }
+    if !collection.isTracking { springBackLater() }
     updateToBottomButton()
     loadOlderNearTop()
   }
@@ -2470,21 +2514,39 @@ extension ChatViewController: UICollectionViewDelegateFlowLayout {
   /// back to the end, rather than a screen of nothing.
   private func clampOffset() {
     // Pulled past the end by hand, it springs back by itself.
-    guard !collection.isTracking, !collection.isDragging, !collection.isDecelerating else { return }
-    let end = max(plainEnd, pinOffset ?? -.greatestFiniteMagnitude)
-    if collection.contentOffset.y > end + 1 { collection.contentOffset.y = end }
+    guard !collection.isTracking, !collection.isDragging, !collection.isDecelerating else { return springBackLater() }
+    if isPastEnd { collection.contentOffset.y = lastOffset }
+  }
+
+  /// The furthest the view goes: the chat's end, or the message held at the top.
+  private var lastOffset: CGFloat { max(plainEnd, pinOffset ?? -.greatestFiniteMagnitude) }
+  private var isPastEnd: Bool { collection.contentOffset.y > lastOffset + 1 }
+
+  /// Rows that change under a list springing back can stop it where it is: once it stands still past the end, it is
+  /// brought back.
+  private func springBackLater() {
+    springBack?.cancel()
+    guard isPastEnd else { return springBack = nil }
+    let check = DispatchWorkItem { [weak self] in
+      guard let self else { return }
+      springBack = nil
+      guard !collection.isTracking, isPastEnd else { return }
+      UIView.animate(springDuration: 0.3, bounce: 0, options: .allowUserInteraction) { self.collection.contentOffset.y = self.lastOffset }
+    }
+    springBack = check
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: check)
   }
 
   func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
     clampOffset()
-    if resumesFollowing { followsBottom = true }
+    resumeFollowing()
     updateToBottomButton()
   }
 
   func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
-    guard !decelerate else { return }
+    guard !decelerate else { return springBackLater() }
     clampOffset()
-    if resumesFollowing { followsBottom = true }
+    resumeFollowing()
   }
 
   func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {

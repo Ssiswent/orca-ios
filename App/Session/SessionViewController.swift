@@ -26,6 +26,8 @@ final class SessionViewController: UIViewController, DetailPage {
   /// What fills the lower half while the device stands half open like a laptop (App/Duo/SessionShelf.swift).
   let creaseTyping = CreaseTyping()
   let immersion = CreaseImmersion()
+  /// The bar made to fade for the composer; the page may have moved to another stack since.
+  weak var fadedBar: UINavigationBar?
   private(set) var stripTop: NSLayoutConstraint?
   var pageBottom: NSLayoutConstraint?
   /// The page this is the second pane of (App/Duo/SessionSplit.swift).
@@ -459,7 +461,18 @@ final class SessionViewController: UIViewController, DetailPage {
     }
     pickedTabId = tab.id
     pending = nil
-    show(tab)
+    let listed = listedTabs
+    let from = listed.firstIndex { $0.id == shownTabId }
+    let to = listed.firstIndex { $0.id == tab.id }
+    if let from, let to, from != to {
+      // From the side its tab is on.
+      PageTurn.run(in: content, over: content.bounds, from: CGVector(dx: to > from ? 36 : -36, dy: 0)) {
+        show(tab)
+        return current?.view
+      }
+    } else {
+      show(tab)
+    }
     updateStrip()
     markShownRead()
     // A terminal that hasn't started is activated by `startTerminal`.
@@ -712,6 +725,7 @@ final class SessionViewController: UIViewController, DetailPage {
     current.view.removeFromSuperview()
     current.removeFromParent()
     self.current = nil
+    fadeBars()
   }
 
   private func show(_ tab: SessionTab?) {
@@ -789,6 +803,7 @@ final class SessionViewController: UIViewController, DetailPage {
             hostId: self.session.host.id, hostName: self.session.name, worktree: worktree, agentType: agentType,
             working: working, detail: detail)
         }
+        chat.onWriting = { [weak self] _ in self?.fadeBars() }
         chat.onOpenPath = { [weak self] path in self?.openPath(path) }
         chat.onRunInTerminal = { [weak self] command in
           guard let self else { return }
@@ -1477,6 +1492,7 @@ final class SessionViewController: UIViewController, DetailPage {
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
     workspaceVisible = true
+    fadeBars()
     updateNavigationAppearance()
   }
 
@@ -1606,6 +1622,7 @@ final class SessionViewController: UIViewController, DetailPage {
     if main != nil { return noteOnScreen() }
     setBackSwipe(true)
     immersion.end()
+    fadeBars(restoring: true)
     updateNavigationAppearance()
     if PushCenter.viewing?.worktreeId == worktreeId { PushCenter.viewing = nil }
     PiPCenter.shared.detachTranscript(from: view)

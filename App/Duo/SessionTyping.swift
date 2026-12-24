@@ -14,6 +14,23 @@ extension SessionViewController {
     if workspaceVisible, main == nil { immersion.update(self) }
   }
 
+  /// The bars make way for a composer pulled up over them.
+  func fadeBars(restoring: Bool = false) {
+    if let main { return main.fadeBars(restoring: restoring) }
+    let written = [self, split.second].compactMap { ($0?.current as? ChatViewController)?.composer.fullScreenProgress }.max() ?? 0
+    let shown = restoring ? 1 : 1 - written
+    if let bar = fadedBar, bar !== navigationController?.navigationBar {
+      bar.alpha = 1
+      fadedBar = nil
+    }
+    if shown < 1 { fadedBar = navigationController?.navigationBar }
+    fadedBar?.alpha = shown
+    if shown == 1 { fadedBar = nil }
+    immersion.fade(shown)
+    strip.alpha = immersion.isOn ? 0 : shown
+    workerStrip.alpha = shown
+  }
+
   /// The tabs go with the bar above them.
   func showStrip(_ shown: Bool) {
     strip.alpha = shown ? 1 : 0

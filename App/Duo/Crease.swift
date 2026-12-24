@@ -144,9 +144,13 @@ final class CreaseLayout {
 extension UIView {
   /// The keyboard leaves little to read over it, as on a folded iPhone Duo.
   var isTightForTyping: Bool {
-    guard let window, traitCollection.crease == nil else { return false }
+    guard let window, traitCollection.crease == nil, let field = typingRoot.focused else { return false }
     let keys = keyboardLayoutGuide.layoutFrame
-    return bounds.maxY - keys.minY > 180 && convert(keys, to: window).minY < 420 && typingRoot.focused != nil
+    if bounds.maxY - keys.minY > 180, convert(keys, to: window).minY < 420 {
+      TightTyping.shared.hold(field, window.bounds.size)
+      return true
+    }
+    return TightTyping.shared.holds(field, window.bounds.size)
   }
 
   /// Two panes side by side are one page to the keyboard, whichever is typed into.
@@ -159,6 +163,28 @@ extension UIView {
     }
     return root
   }
+}
+
+/// A keyboard that changes height as it is used, as one listening to a voice does, leaves the page as it was until
+/// it is put away.
+@MainActor
+private final class TightTyping {
+  static let shared = TightTyping()
+  private weak var field: UIView?
+  private var screen = CGSize.zero
+
+  private init() {
+    NotificationCenter.default.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { _ in
+      MainActor.assumeIsolated { TightTyping.shared.field = nil }
+    }
+  }
+
+  func hold(_ field: UIView, _ screen: CGSize) {
+    self.field = field
+    self.screen = screen
+  }
+
+  func holds(_ field: UIView, _ screen: CGSize) -> Bool { self.field === field && self.screen == screen }
 }
 
 /// Typing while the phone stands like a laptop, or on a screen too short for both, the page has what is left to itself: its bars go, and a small button in
@@ -232,11 +258,19 @@ final class CreaseImmersion {
     set(typing && !keepsBars && Self.holds == 0 && page.navigationController?.topViewController === page)
   }
 
+  /// The way back to the bars goes too while the composer covers everything.
+  func fade(_ shown: CGFloat) { restore.alpha = shown }
+
   /// The page is leaving; the next one has its bar.
-  func end() { set(false) }
+  func end() {
+    guard isOn else { return }
+    isOn = false
+    apply(false, animated: false)
+  }
 
   private func set(_ on: Bool) {
-    guard on != isOn, page != nil else { return }
+    // The bar comes back also for a page already gone: the next one stands under it.
+    guard on != isOn, page != nil || !on else { return }
     isOn = on
     // Not from inside the layout pass that asked.
     DispatchQueue.main.async { [self] in if isOn == on { apply(on, animated: true) } }
@@ -246,8 +280,8 @@ final class CreaseImmersion {
   private weak var stack: UINavigationController?
 
   private func apply(_ on: Bool, animated: Bool) {
-    guard let page else { return }
     if on {
+      guard let page else { return }
       page.view.addSubview(restore)
       NSLayoutConstraint.activate([
         restore.leadingAnchor.constraint(equalTo: page.view.safeAreaLayoutGuide.leadingAnchor, constant: Spacing.md),
