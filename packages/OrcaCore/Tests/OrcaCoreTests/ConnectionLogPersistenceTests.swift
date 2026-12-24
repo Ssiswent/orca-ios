@@ -76,30 +76,10 @@ import Testing
     #expect(store.load(hostId: "h").isEmpty)
   }
 
-  @Test func offersSendDiagnosticsOnlyForRelayFailures() {
-    let relay = ConnectionDiagnosis.diagnose(
-      endpoint: "ws://192.168.1.10:6768", state: .reconnecting(attempt: 1), path: nil, entries: [Self.entry(7, at: 1)])
-    #expect(relay.reportableIncidentId == "e7")
+  @Test func namesAHostThatStoppedAnswering() {
     let direct = ConnectionDiagnosis.diagnose(
       endpoint: "ws://192.168.1.10:6768", state: .reconnecting(attempt: 1), path: nil,
       entries: [ConnectionLogEntry(id: "d", level: .warn, message: "m", code: .livenessTimeout, path: .lan)])
-    #expect(direct.reportableIncidentId == nil)
     #expect(direct.likelyCause.english == "The connected host stopped answering authenticated health checks.")
-  }
-
-  @Test func boundsTheSubmittedReportByDroppingOldestEvents() {
-    let header = "Orca Mobile connection diagnostics\nHost: mac\n"
-    let events = (0..<40).map { "event \($0) " + String(repeating: "x", count: 30) }
-    let report = header + "Recent connection history (40 events, oldest first):\n" + events.joined(separator: "\n")
-    #expect(ConnectionDiagnosticsSubmission.bound(report) == report)
-    let bounded = ConnectionDiagnosticsSubmission.bound(report, maxBytes: 400)
-    #expect(bounded.utf8.count <= 400)
-    #expect(bounded.contains("newest events;"))
-    #expect(bounded.hasSuffix(events.last!))
-    #expect(!bounded.contains("event 0 "))
-    // Not even one event fits: its start, marked.
-    let tiny = ConnectionDiagnosticsSubmission.bound(header + "Recent connection history (1 events, oldest first):\n" + String(repeating: "é", count: 200), maxBytes: 160)
-    #expect(tiny.utf8.count <= 160)
-    #expect(tiny.hasSuffix(" … [truncated]"))
   }
 }

@@ -1,8 +1,8 @@
 import OrcaCore
 import UIKit
 
-/// Asks once about each saved crash (diagnostics/crash/MobileCrashReportPrompt.tsx): Send or not, with the text that
-/// would go under Details. Closing it is a no; one that couldn't be sent is asked about again at the next launch.
+/// Shows each saved crash once (diagnostics/crash/MobileCrashReportPrompt.tsx), to copy or share with the person's own
+/// words in it. The official one posts to Orca's makers, who don't make this app, so nothing here is sent.
 final class CrashReportPrompt: SettingsPageViewController, UIAdaptivePresentationControllerDelegate {
   private static var asked: Set<String> = []
   private static var offering: Task<Void, Never>?
@@ -32,8 +32,6 @@ final class CrashReportPrompt: SettingsPageViewController, UIAdaptivePresentatio
   private let report: CrashReports.Report
   private weak var window: UIWindow?
   private var showsDetails = false
-  private var sending = false
-  private var failed = false
   private let notes = GrowingTextCell(
     placeholder: String(localized: "crashReport.closedNotesQuestion", defaultValue: "What were you doing? (optional)"),
     label: String(localized: "crashReport.closedNotesQuestion", defaultValue: "What were you doing? (optional)"), code: false, lines: 2)
@@ -68,7 +66,7 @@ final class CrashReportPrompt: SettingsPageViewController, UIAdaptivePresentatio
     rebuild()
   }
 
-  private var text: String { CrashSubmission.text(report.text, notes: notes.text) }
+  private var text: String { CrashReportText.text(report.text, notes: notes.text) }
 
   private func writeDetails() {
     details.text = text
@@ -76,9 +74,6 @@ final class CrashReportPrompt: SettingsPageViewController, UIAdaptivePresentatio
   }
 
   private func rebuild() {
-    navigationController?.isModalInPresentation = sending
-    navigationItem.leftBarButtonItem?.isEnabled = !sending
-    notes.field.isEditable = !sending
     var lines: [Row] = [
       .value(
         title: String(localized: "crashReport.details", defaultValue: "Details")
@@ -89,51 +84,35 @@ final class CrashReportPrompt: SettingsPageViewController, UIAdaptivePresentatio
     ]
     if showsDetails { lines.append(.custom(detailsCell)) }
     sections = [
-      Section(
-        header: String(localized: "crashReport.closedSummary", defaultValue: "Send a privacy-safe report so we can fix it."),
-        footer: failed
-          ? String(
-            localized: "crashReport.notSent", defaultValue: "Crash report wasn’t sent. Check your connection and try again.")
-          : nil,
-        rows: [.custom(notes)]),
+      Section(rows: [.custom(notes)]),
       Section(rows: lines),
-      Section(footer: String(localized: "orcaios.crash.goesTo", defaultValue: "Sent to the makers of Orca at orca.dev."), rows: [
-        sending
-          ? .spinner(String(localized: "diagnostics.connectionDiagnosticsView.sending", defaultValue: "Sending…"))
-          : .button(title: String(localized: "crashReport.sendReport", defaultValue: "Send report")) { [weak self] in self?.send() },
-        .button(title: String(localized: "crashReport.dontSend", defaultValue: "Don’t send"), enabled: !sending) { [weak self] in
-          self?.failed = false
-          self?.finish()
-        },
-      ]),
+      Section(
+        footer: String(localized: "orcaios.crash.footer", defaultValue: "A report leaves this phone only when you copy or share it."),
+        rows: [
+          .button(title: String(localized: "orcaios.crash.share", defaultValue: "Share report")) { [weak self] in self?.share() },
+          .button(title: String(localized: "diagnostics.connectionDiagnosticsView.copyReport", defaultValue: "Copy report")) {
+            [weak self] in
+            UIPasteboard.general.string = self?.text
+            Haptics.select()
+            Toast.shared.show(String(localized: "common.copied", defaultValue: "Copied"))
+          },
+        ]),
     ]
   }
 
-  private func send() {
-    guard !sending else { return }
+  private func share() {
     view.endEditing(true)
-    sending = true
-    failed = false
-    rebuild()
-    Task {
-      let error = await CrashSubmission.submit(
-        text, appVersion: report.appVersion ?? "unknown", osRelease: report.osRelease ?? "unknown", device: report.device ?? "unknown")
-      sending = false
-      failed = error != nil
-      guard !failed else { return rebuild() }
-      CrashReports.shared.mark(report.id, .sent)
-      finish()
-      Toast.shared.show(String(localized: "crashReport.sent", defaultValue: "Crash report sent."))
-    }
+    let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+    sheet.popoverPresentationController?.sourceView = tableView.cellForRow(at: IndexPath(row: 0, section: 2)) ?? view
+    present(sheet, animated: true)
   }
 
   private func finish() {
     dismiss(animated: true) { [self] in settle() }
   }
 
-  /// A report that couldn't be sent waits for the next launch, when the phone may be back online.
   private func settle() {
-    if !failed { CrashReports.shared.mark(report.id, .answered) }
+    CrashReports.shared.mark(report.id, .answered)
     Self.offerNext(in: window)
   }
 

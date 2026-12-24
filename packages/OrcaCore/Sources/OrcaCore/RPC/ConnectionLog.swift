@@ -191,8 +191,6 @@ public indirect enum DiagnosisText: Sendable, Equatable {
 public struct ConnectionDiagnosis: Sendable, Equatable {
   public var likelyCause: DiagnosisText
   public var nextStep: DiagnosisText
-  /// The failure's event id when it is current and Orca Relay's to look into; nil otherwise.
-  public var reportableIncidentId: String? = nil
 
   /// `pending` is the path being tried while nothing is connected.
   public static func diagnose(
@@ -211,9 +209,8 @@ public struct ConnectionDiagnosis: Sendable, Equatable {
     switch selected?.staleSince {
     case .networkChanged?: diagnosis.likelyCause = .beforeNetworkChange(diagnosis.likelyCause)
     case .appResumed?: diagnosis.likelyCause = .beforeResume(diagnosis.likelyCause)
-    default: return diagnosis
+    default: break
     }
-    diagnosis.reportableIncidentId = nil
     return diagnosis
   }
 
@@ -249,12 +246,9 @@ public struct ConnectionDiagnosis: Sendable, Equatable {
     case .suspendedDial: return .init(likelyCause: .suspendedDial, nextStep: .suspendedDialNextStep)
     case .livenessTimeout:
       return .init(
-        likelyCause: .livenessTimeout(relay: (failure.path ?? path) == .relay), nextStep: .livenessTimeoutNextStep,
-        reportableIncidentId: failure.path == .relay ? failure.id : nil)
+        likelyCause: .livenessTimeout(relay: (failure.path ?? path) == .relay), nextStep: .livenessTimeoutNextStep)
     case .relaySessionFailed:
-      return .init(
-        likelyCause: .relaySessionFailed, nextStep: .relaySessionFailedNextStep,
-        reportableIncidentId: failure.path == .relay ? failure.id : nil)
+      return .init(likelyCause: .relaySessionFailed, nextStep: .relaySessionFailedNextStep)
     case .authenticationRejected: return .init(likelyCause: .authRejected, nextStep: .authRejectedNextStep)
     case .connectTimeout:
       return .init(

@@ -5,13 +5,9 @@ import UIKit
 /// the recorded events suggest, and every step of dialing a desktop, copyable as a report. With more than one desktop
 /// paired, the title switches between them. With none, the app's own log can still be copied.
 final class NetworkDiagnosticsViewController: UIViewController {
-  private enum Submission { case sending, sent, failed }
-
   private var session: HostSession?
   private let scroll = UIScrollView()
   private let stack = UIStackView()
-  /// Each reported incident's sending, by host and the failure's event id, so a new incident starts fresh.
-  private var submissions: [String: Submission] = [:]
   private let nameLabel = TextLabel(size: 17, weight: .medium, lineHeight: 22, lines: 0)
   private let stateLabel = TextLabel(size: 15, color: Palette.textSecondary, lineHeight: 20, lines: 0)
   private let causeLabel = TextLabel(size: 15, lineHeight: 20, lines: 0)
@@ -192,45 +188,16 @@ final class NetworkDiagnosticsViewController: UIViewController {
       Haptics.select()
       Toast.shared.show(String(localized: "common.copied", defaultValue: "Copied"))
     }
-    guard let session, let key = submissionKey(session) else { return [copy] }
-    let sent = submissions[key]
-    // Offered only while the failure is Orca Relay's to look into.
-    let send = UIAction(
-      title: sent == .sending
-        ? String(localized: "diagnostics.connectionDiagnosticsView.sending", defaultValue: "Sending…")
-        : sent == .sent
-          ? String(localized: "diagnostics.connectionDiagnosticsView.sent", defaultValue: "Diagnostics sent")
-          : sent == .failed
-            ? String(localized: "diagnostics.connectionDiagnosticsView.retrySending", defaultValue: "Retry sending")
-            : String(localized: "diagnostics.connectionDiagnosticsView.sendReport", defaultValue: "Send report to Orca"),
-      subtitle: String(
-        localized: "diagnostics.connectionDiagnosticsView.sendHint",
-        defaultValue: "Redacted: never terminal contents or credentials."),
-      image: (sent == .sent ? Lucide.check : Lucide.send).image(size: 18, strokeWidth: 2),
-      attributes: sent == .sending || sent == .sent ? .disabled : []
-    ) { [weak self] _ in self?.sendDiagnostics() }
-    return [copy, send]
-  }
-
-  private func submissionKey(_ session: HostSession) -> String? {
-    Self.diagnose(session).reportableIncidentId.map { "\(session.host.id.uuidString):\($0)" }
-  }
-
-  /// Sends the redacted report for this incident after the tap; a report whose incident changed meanwhile isn't sent.
-  private func sendDiagnostics() {
-    guard let session, let key = submissionKey(session), submissions[key] != .sending else { return }
-    submissions[key] = .sending
-    let report = report()
-    let version = appVersion
-    Task { [weak self] in
-      let error = await ConnectionDiagnosticsSubmission.submit(report: report, appVersion: version, platform: "ios")
-      self?.submissions[key] = error == nil ? .sent : .failed
-      Toast.shared.show(
-        error == nil
-          ? String(localized: "diagnostics.connectionDiagnosticsView.sent", defaultValue: "Diagnostics sent")
-          : String(localized: "common.loadError.generic", defaultValue: "Something went wrong. Try again."),
-        kind: error == nil ? .info : .error)
+    let share = UIAction(
+      title: String(localized: "files.fileExplorerRowActions.share", defaultValue: "Share"),
+      image: Lucide.share.image(size: 18, strokeWidth: 2)
+    ) { [weak self] _ in
+      guard let self else { return }
+      let sheet = UIActivityViewController(activityItems: [report()], applicationActivities: nil)
+      sheet.popoverPresentationController?.sourceItem = navigationItem.rightBarButtonItem
+      present(sheet, animated: true)
     }
+    return [copy, share]
   }
 
   /// A panel card: the panel fill, a hairline border, the surface radius.

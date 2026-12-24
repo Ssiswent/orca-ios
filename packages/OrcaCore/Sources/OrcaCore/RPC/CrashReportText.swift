@@ -1,11 +1,11 @@
 import Foundation
 
-/// A crash report as the person reads it under Details, and as it is sent after their tap
+/// A crash report as the person reads it under Details, and as they copy or share it
 /// (diagnostics/crash/mobile-crash-report.ts).
-public enum CrashSubmission {
+public enum CrashReportText {
   static let maxNotes = 8000
   static let maxText = 64_000
-  private static let cut = "\n\n[Crash report truncated to fit feedback endpoint limits.]"
+  private static let cut = "\n\n[Crash report truncated.]"
 
   /// The person's words go under the report's opening lines, ahead of the stack that a limit would cut first.
   public static func text(_ report: String, notes: String = "") -> String {
@@ -22,7 +22,7 @@ public enum CrashSubmission {
     if parts.count > 1, !parts[1].isEmpty { blocks.append(parts[1]) }
     let text = blocks.joined(separator: "\n\n")
     guard text.utf8.count > maxText else { return text }
-    return ConnectionDiagnosticsSubmission.clamp(text, maxText - cut.utf8.count) + cut
+    return clamp(text, maxText - cut.utf8.count) + cut
   }
 
   /// Tells one crash from another of its kind; nil when there is no stack to tell by.
@@ -34,11 +34,12 @@ public enum CrashSubmission {
     return String(hash, radix: 16)
   }
 
-  /// Nil once it was sent; otherwise what went wrong.
-  public static func submit(
-    _ text: String, appVersion: String, osRelease: String, device: String, session: URLSession = .shared
-  ) async -> String? {
-    await OrcaFeedback.post(
-      text, type: "crash", appVersion: appVersion, platform: "ios", osRelease: osRelease, device: device, session: session)
+  /// The longest prefix within `maxBytes` of UTF-8 that doesn't split a character.
+  private static func clamp(_ text: String, _ maxBytes: Int) -> String {
+    var bytes = 0
+    return String(text.prefix { character in
+      bytes += character.utf8.count
+      return bytes <= maxBytes
+    })
   }
 }

@@ -23,10 +23,9 @@ import Testing
 
   @Test func evidenceFromBeforeANetworkChangeIsNotACurrentIncident() {
     let failure = Self.entry(1, .livenessTimeout, path: .relay)
-    #expect(Self.diagnose([failure]).reportableIncidentId == "e1")
+    #expect(Self.diagnose([failure]).likelyCause == .livenessTimeout(relay: true))
     let stale = Self.diagnose([failure, Self.entry(2, .networkChanged)])
     #expect(stale.likelyCause == .beforeNetworkChange(.livenessTimeout(relay: true)))
-    #expect(stale.reportableIncidentId == nil)
     // A failure after the change is the one to read.
     let current = Self.diagnose([failure, Self.entry(2, .appResumed), Self.entry(3, .connectTimeout, path: .lan)])
     #expect(current.likelyCause == .directTimeout)

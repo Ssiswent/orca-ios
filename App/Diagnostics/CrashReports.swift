@@ -3,7 +3,7 @@ import OrcaCore
 import UIKit
 
 /// Why Orca last closed or hung, as the system reports it at a later launch. The newest few stay on this phone; each
-/// is asked about once (CrashReportPrompt), and nothing leaves without that tap.
+/// is shown once (CrashReportPrompt), and nothing leaves unless the person copies or shares it.
 @MainActor
 final class CrashReports: NSObject {
   static let shared = CrashReports()
@@ -15,14 +15,14 @@ final class CrashReports: NSObject {
     let date: Date
     let reason: Reason
     let text: String
-    // Reports kept before they could be sent lack these, and aren't asked about.
+    // Reports kept before the prompt lack these, and aren't shown by it.
     var state: State?
     var signature: String?
     var appVersion: String?
     var osRelease: String?
     var device: String?
 
-    enum State: String, Codable { case waiting, answered, sent }
+    enum State: String, Codable { case waiting, answered }
   }
 
   private static let limit = 5
@@ -41,7 +41,7 @@ final class CrashReports: NSObject {
   func next(without asked: Set<String>) -> Report? { reports.first { $0.state == .waiting && !asked.contains($0.id) } }
 
   func mark(_ id: String, _ state: Report.State) {
-    guard let index = reports.firstIndex(where: { $0.id == id }), reports[index].state != .sent else { return }
+    guard let index = reports.firstIndex(where: { $0.id == id }) else { return }
     var next = reports
     next[index].state = state
     save(next)
@@ -106,7 +106,7 @@ final class CrashReports: NSObject {
       id: "\(reason.rawValue)-\(Int(date.timeIntervalSince1970))-\(index)", date: date, reason: reason, text: lines.joined(separator: "\n"),
       state: .waiting,
       // How long a hang lasted differs every time.
-      signature: CrashSubmission.signature(reason: reason.rawValue, facts: reason == .hang ? [] : known, stack: stackText)
+      signature: CrashReportText.signature(reason: reason.rawValue, facts: reason == .hang ? [] : known, stack: stackText)
         .map { "\(version) \($0)" },
       appVersion: diagnostic.applicationVersion, osRelease: meta.osVersion, device: meta.deviceType)
   }
@@ -146,11 +146,10 @@ final class CrashReportsViewController: SettingsPageViewController {
     sections = [
       Section(
         footer: String(
-          localized: "orcaios.crash.footer", defaultValue: "A report leaves this phone only when you send or share it."),
+          localized: "orcaios.crash.footer", defaultValue: "A report leaves this phone only when you copy or share it."),
         rows: reports.map { report in
           .value(
             title: report.title,
-            value: report.state == .sent ? String(localized: "orcaios.crash.sent", defaultValue: "Sent") : nil,
             subtitle: report.date.formatted(date: .abbreviated, time: .shortened), navigates: true
           ) { [weak self] in
             self?.navigationController?.pushViewController(CrashReportViewController(report), animated: true)
