@@ -6,7 +6,7 @@ protocol DetailPage: UIViewController {}
 
 /// One home tab on any screen: its list, and on a wide screen the page opened from it alongside.
 ///
-/// Folded, or on a narrow phone, this is the list's navigation stack and nothing else. Unfolded, a `DetailPage`
+/// Folded, held upright, or on a narrow phone, this is the list's navigation stack and nothing else. Unfolded, a `DetailPage`
 /// pushed from the list lands in the second column; folding again puts it back on top of the list, so the page
 /// someone was reading stays in front through either move.
 final class ColumnsController: UISplitViewController, UISplitViewControllerDelegate {
@@ -77,6 +77,26 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     list.updateTabBar(animated: false)
   }
 
+  /// An unfolded iPhone Duo held upright: tall, and too narrow for a list with a page beside it. An iPad upright is wider.
+  private static func isUpright(_ size: CGSize) -> Bool { size.height > size.width && size.width < 740 }
+
+  /// One page on the whole screen, as on a phone, in place of the columns.
+  private func showOnePage(_ single: Bool) {
+    guard single != traitOverrides.contains(UITraitHorizontalSizeClass.self) else { return }
+    if single { traitOverrides.horizontalSizeClass = .compact } else { traitOverrides.remove(UITraitHorizontalSizeClass.self) }
+  }
+
+  override func viewIsAppearing(_ animated: Bool) {
+    super.viewIsAppearing(animated)
+    if Self.isUpright(view.bounds.size) { showOnePage(true) }
+  }
+
+  override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
+    // Ahead of the turn, so the page arrives at its new width once. Turning back waits for the crease to be known.
+    if Self.isUpright(size) { showOnePage(true) }
+    super.viewWillTransition(to: size, with: coordinator)
+  }
+
   private func followCrease() {
     var found: CGFloat?
     var book: CGRect?
@@ -90,10 +110,8 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
         across = view.convert(region, to: nil)
       }
     }
-    if traitCollection.crease != across {
-      traitOverrides.crease = across
-      if across != nil { traitOverrides.horizontalSizeClass = .compact } else { traitOverrides.remove(UITraitHorizontalSizeClass.self) }
-    }
+    if traitCollection.crease != across { traitOverrides.crease = across }
+    showOnePage(across != nil || Self.isUpright(view.bounds.size))
     bookCrease = book
     guard found != crease else { return }
     crease = found
