@@ -283,24 +283,34 @@ final class TerminalTabController: UIViewController, WorkspaceContent, TerminalS
     NSLayoutConstraint.deactivate(creaseLayout.rest.filter { old in !rest.contains { $0 === old } })
     creaseLayout.rest = rest
     if creaseLayout.band == nil { NSLayoutConstraint.activate(rest) }
-    creaseKeys?.isActive = false
+    NSLayoutConstraint.deactivate(creaseKeys)
     creaseKeys = creaseLayout.band.map { band in
       let first: UIView = below ? toolbar : findHost.view
-      return first.topAnchor.constraint(equalTo: view.topAnchor, constant: band.maxY + Spacing.sm)
-    }
-    creaseKeys?.isActive = true
+      let below = first.topAnchor.constraint(equalTo: view.topAnchor, constant: band.maxY + Spacing.sm)
+      below.priority = .defaultHigh
+      // The keyboard has the lower half to itself: the keys go over it, and the output ends above them.
+      return [
+        below, findHost.view.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor),
+        container.bottomAnchor.constraint(lessThanOrEqualTo: first.topAnchor, constant: -Spacing.xs),
+      ]
+    } ?? []
+    NSLayoutConstraint.activate(creaseKeys)
     creaseFind?.isActive = false
-    creaseFind = creaseLayout.band == nil || !below ? nil : findHost.view.topAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: Spacing.xs)
+    creaseFind = creaseLayout.band == nil || !below ? nil : findHost.view.topAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: Spacing.sm)
     creaseFind?.isActive = true
     if hides { closePanels() }
   }
 
-  private var creaseKeys: NSLayoutConstraint?
+  private var creaseKeys: [NSLayoutConstraint] = []
   private var creaseFind: NSLayoutConstraint?
 
   override func viewWillLayoutSubviews() {
     super.viewWillLayoutSubviews()
-    let moved = creaseLayout.update(view) { [container.bottomAnchor.constraint(equalTo: view.topAnchor, constant: $0.minY)] }
+    let moved = creaseLayout.update(view) { band in
+      let above = container.bottomAnchor.constraint(equalTo: view.topAnchor, constant: band.minY)
+      above.priority = .defaultHigh
+      return [above]
+    }
     if moved { layoutToolbar() }
   }
 
