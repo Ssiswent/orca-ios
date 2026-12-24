@@ -930,10 +930,10 @@ final class NewWorkspaceViewController: UITableViewController {
   private func runTargetLabel(_ repo: Repo?) -> String {
     if let connectionId = repo?.connectionId { return sshLabels[connectionId] ?? connectionId }
     switch session.status?.hostPlatform {
-    case "darwin": return "Local Mac"
-    case "win32": return "Local Windows"
-    case "linux": return "Local Linux"
-    default: return "This computer"
+    case "darwin": return String(localized: "hostScreen.workspaceOptionsSheet.localMac", defaultValue: "Local Mac")
+    case "win32": return String(localized: "hostScreen.workspaceOptionsSheet.localWindows", defaultValue: "Local Windows")
+    case "linux": return String(localized: "hostScreen.workspaceOptionsSheet.localLinux", defaultValue: "Local Linux")
+    default: return String(localized: "hostScreen.workspaceOptionsSheet.thisComputer", defaultValue: "This computer")
     }
   }
 

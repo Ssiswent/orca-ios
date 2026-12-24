@@ -79,6 +79,10 @@ final class ChatSuggestionPanel: UIView, UITableViewDataSource, UITableViewDeleg
     /// What picking a bot's row does.
     var mention: BotMentionPick?
     var trailing: Trailing?
+    /// The other computer a bot runs on, beside its name, and the session its picture is read through.
+    var place: String?
+    var home: UUID?
+    var isDimmed = false
     var isEnabled = true
   }
 
@@ -173,7 +177,7 @@ final class ChatSuggestionPanel: UIView, UITableViewDataSource, UITableViewDeleg
   func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
     let row = groups[indexPath.section].rows[indexPath.row]
     let cell = tableView.dequeueReusableCell(withIdentifier: "row", for: indexPath) as! SuggestionCell
-    cell.show(row, host: host)
+    cell.show(row, host: row.home.flatMap { AppModel.shared.session(for: $0) } ?? host)
     cell.onButton = { [weak self] in
       Haptics.select()
       self?.onButton?(row)
@@ -196,13 +200,24 @@ private final class SuggestionCell: UITableViewCell {
   private let picture = BotAvatarView(size: 20, circular: true)
   private let title = TextLabel(size: 15, weight: .medium)
   private let detail = TextLabel(size: 12, color: Palette.textMuted)
+  private let place = UIStackView()
+  private let placeName = TextLabel(size: 12, color: Palette.textMuted)
   private let time = TextLabel(size: 12, color: Palette.textMuted)
   private let button = UIButton(configuration: .plain())
 
   override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
     super.init(style: style, reuseIdentifier: reuseIdentifier)
     backgroundColor = .clear
-    let words = UIStackView(arrangedSubviews: [title, detail])
+    place.spacing = 4
+    let server = LucideView(.server, size: 12, strokeWidth: 2, color: Palette.textMuted)
+    place.addArrangedSubview(server)
+    place.addArrangedSubview(placeName)
+    place.alignment = .center
+    title.setContentHuggingPriority(.required, for: .horizontal)
+    let name = UIStackView(arrangedSubviews: [title, place])
+    name.spacing = 6
+    let words = UIStackView(arrangedSubviews: [name, detail])
+    words.alignment = .leading
     words.axis = .vertical
     words.spacing = 2
     let leading = UIView()
@@ -213,7 +228,7 @@ private final class SuggestionCell: UITableViewCell {
       view.centerYAnchor.constraint(equalTo: leading.centerYAnchor).isActive = true
     }
     leading.widthAnchor.constraint(equalToConstant: 20).isActive = true
-    for label in [title, detail] {
+    for label in [title, detail, placeName] {
       label.numberOfLines = 1
       label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     }
@@ -259,12 +274,16 @@ private final class SuggestionCell: UITableViewCell {
     picture.isHidden = row.bot == nil
     if let bot = row.bot { picture.show(bot, session: host) }
     title.text = row.title
-    title.textColor = row.isEnabled ? Palette.textPrimary : Palette.textMuted
-    picture.alpha = row.isEnabled ? 1 : 0.5
+    let isBright = row.isEnabled && !row.isDimmed
+    title.textColor = isBright ? Palette.textPrimary : Palette.textMuted
+    picture.alpha = isBright ? 1 : 0.5
+    place.isHidden = row.place == nil
+    place.alpha = isBright ? 1 : 0.5
+    placeName.text = row.place
     detail.text = row.detail
     detail.isHidden = row.detail?.isEmpty ?? true
     selectionStyle = row.isEnabled ? .default : .none
-    var spoken = [row.title, row.detail].compactMap(\.self)
+    var spoken = [row.title, row.place, row.detail].compactMap(\.self)
     time.isHidden = true
     button.isHidden = true
     trailing.constant = -14

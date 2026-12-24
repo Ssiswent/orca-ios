@@ -28,6 +28,10 @@ final class ChatMentionMenu {
   /// Files already found, kept while the next search runs.
   var files: [ChatSuggestionPanel.Row] = []
 
+  /// The bots of other computers and servers, by the key their rows carry.
+  private var remote: [String: (bot: Bot, place: MentionHosts.Place)] = [:]
+  private var remoteOrder: [String] = []
+
   init(_ chat: ChatViewController) { self.chat = chat }
 
   private var host: HostSession? { chat.model.host }
@@ -42,7 +46,24 @@ final class ChatMentionMenu {
   }
 
   private var ranking: MentionRanking {
-    MentionRanking(bots.map { .init(key: $0.id, name: $0.name, detail: $0.id == chat.botId ? nil : purposes[$0.id], isAvailable: !$0.paused) })
+    MentionRanking(
+      bots.map { .init(key: $0.id, name: $0.name, detail: $0.id == chat.botId ? nil : purposes[$0.id], isAvailable: !$0.paused) }
+        + remoteOrder.compactMap { key in
+          remote[key].map { .init(key: key, name: $0.bot.name, detail: $0.place.purposes[$0.bot.id], isAvailable: !$0.bot.paused) }
+        })
+  }
+
+  private func readRemote(_ changed: @escaping () -> Void) {
+    remote = [:]
+    remoteOrder = []
+    guard lists, !picksFile, let host else { return }
+    for place in MentionHosts.shared.places(for: host, changed: changed) {
+      for bot in place.bots {
+        let key = "\(place.session.host.id)|\(bot.id)"
+        remote[key] = (bot, place)
+        remoteOrder.append(key)
+      }
+    }
   }
 
   func keepsOpen(_ query: String, _ start: Int) -> Bool {
@@ -69,13 +90,14 @@ final class ChatMentionMenu {
   /// `changed` draws the list again once something it waits on is read.
   func groups(_ query: String, start: Int, changed: @escaping () -> Void) -> [ChatSuggestionPanel.Group] {
     readPurposesOnce(changed)
+    readRemote(changed)
     if let bot = openBot(query, start) {
       return [.init(rows: [back(bot)] + chatRows(bot, String(query.dropFirst(open?.query.count ?? 0))))]
     }
     open = nil
     let bots = bots
     let found = ranking.matches(query, recent: RecentMentions.keys(host: host.map { "\($0.host.id)" }))
-    let rows = found.keys.compactMap { key in bots.first { $0.id == key } }.map(row)
+    let rows = found.keys.compactMap { key in bots.first { $0.id == key }.map(row) ?? remote[key].map { row($0.bot, key: key, on: $0.place) } }
     let shownFiles = fileQuery(query, start: start) == nil ? [] : files
     return [
       .init(title: String(localized: "components.native-chat.composer.recent", defaultValue: "Recent"), rows: Array(rows.prefix(found.recentCount))),
@@ -87,6 +109,13 @@ final class ChatMentionMenu {
   /// What a row writes; nil when it only changes the list.
   func pick(_ pick: BotMentionPick, query: String, start: Int, changed: @escaping () -> Void) -> BotMention? {
     switch pick {
+    case .bot(let key) where remote[key] != nil:
+      guard let (bot, place) = remote[key], !bot.paused else { return nil }
+      RecentMentions.add(key, host: host.map { "\($0.host.id)" })
+      switch place.scope {
+      case .server(let id): return BotMention(name: bot.name, id: bot.id, server: id)
+      case .client(let id): return BotMention(name: bot.name, id: bot.id, client: id)
+      }
     case .bot(let id):
       guard let bot = bots.first(where: { $0.id == id }), !bot.paused else { return nil }
       // The chat's own bot alone is this chat.
@@ -148,6 +177,17 @@ final class ChatMentionMenu {
       trailing: picksChats && !bot.paused
         ? .button(String(localized: "components.native-chat.composer.botChats", defaultValue: "Chats"), .chevronRight) : nil,
       isEnabled: !bot.paused)
+  }
+
+  /// One away can still be named: the message reaches it when it is back.
+  private func row(_ bot: Bot, key: String, on place: MentionHosts.Place) -> ChatSuggestionPanel.Row {
+    let note =
+      if bot.paused { String(localized: "bots.chat.mentionPaused", defaultValue: "Paused") } else if place.isAway {
+        String(localized: "bots.list.offline", defaultValue: "Offline")
+      } else { nil as String? }
+    return .init(
+      icon: .bot, bot: bot, title: bot.name, detail: note, insert: "", mention: .bot(key), place: place.name, home: place.session.host.id,
+      isDimmed: place.isAway, isEnabled: !bot.paused)
   }
 
   private func back(_ bot: Bot) -> ChatSuggestionPanel.Row {
