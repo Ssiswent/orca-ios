@@ -124,4 +124,18 @@ private final class Script: @unchecked Sendable {
     updates.take(["updates": [], "current": ["codex"]])
     #expect(updates.rows.isEmpty)
   }
+
+  @Test func offersOnlyALaterRelease() {
+    #expect(AppVersion.isNewer("0.1.11", than: "0.1.10"))
+    #expect(AppVersion.isNewer("v0.2.0", than: "0.1.10"))
+    #expect(!AppVersion.isNewer("0.1.10", than: "0.1.10"))
+    #expect(!AppVersion.isNewer("0.1.9", than: "0.1.10"))
+    #expect(!AppVersion.isNewer("nightly", than: "0.1.10") && !AppVersion.isNewer("0.2.0", than: "?"))
+  }
+
+  @Test func missingStatsAreNotZeros() {
+    #expect(StatsSummary([:]) == nil)
+    let partial = StatsSummary(["totalAgentsSpawned": 0, "totalPRsCreated": "many"])
+    #expect(partial?.agentsSpawned == 0 && partial?.prsCreated == nil && partial?.agentTimeMs == nil)
+  }
 }

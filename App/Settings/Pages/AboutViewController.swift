@@ -6,6 +6,8 @@ final class AboutViewController: SettingsPageViewController {
   private let versionLabel = UILabel()
   private let errorLabel = UILabel()
   private lazy var footer = makeFooter()
+  /// What the last tapped check found, shown for a moment.
+  private var checkResult: AppUpdateChecker.Outcome?
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -16,8 +18,76 @@ final class AboutViewController: SettingsPageViewController {
     let build = info?["CFBundleVersion"] as? String
     // app/about.tsx: `v1.2.3 (45)`, or `v1.2.3` without a build number.
     versionLabel.text = build.map { "v\(version) (\($0))" } ?? "v\(version)"
+    rebuild()
+  }
+
+  override func updateProperties() {
+    super.updateProperties()
+    _ = (AppUpdateChecker.shared.available, AppUpdateChecker.shared.checking, AppUpdateChecker.shared.lastCheckedAt)
+    rebuild()
+  }
+
+  private func updateSection() -> Section {
+    let updates = AppUpdateChecker.shared
+    var rows: [Row] = []
+    if let release = updates.available {
+      rows.append(
+        .detail(
+          Detail(
+            title: String(
+              format: String(localized: "settings.appUpdateSettingsRows.updateToVersion", defaultValue: "Update to Orca %1$@"),
+              release.version),
+            accessory: .icon(.arrowUpRight, Palette.textMuted), action: { UIApplication.shared.open(release.url) })))
+    }
+    rows.append(
+      .value(
+        title: String(localized: "settings.appUpdateSettingsRows.checkUpdates", defaultValue: "Check for updates"),
+        value: checkStatus, enabled: !updates.checking
+      ) { [weak self] in self?.checkForUpdate() })
+    return Section(rows: rows)
+  }
+
+  private var checkStatus: String {
+    if AppUpdateChecker.shared.checking {
+      return String(localized: "settings.appUpdateSettingsRows.checking", defaultValue: "Checking…")
+    }
+    switch checkResult {
+    case .upToDate: return String(localized: "settings.appUpdateSettingsRows.upToDate", defaultValue: "Up to date")
+    case .failed: return String(localized: "settings.appUpdateSettingsRows.checkFailed", defaultValue: "Couldn't check")
+    default: break
+    }
+    guard let last = AppUpdateChecker.shared.lastCheckedAt else {
+      return String(localized: "settings.appUpdateSettingsRows.neverChecked", defaultValue: "Never")
+    }
+    let minutes = Int(Date().timeIntervalSince(last) / 60)
+    if minutes < 1 { return String(localized: "settings.appUpdateSettingsRows.lastCheckedJustNow", defaultValue: "Last checked just now") }
+    if minutes < 60 {
+      return String.localizedStringWithFormat(
+        String(localized: "settings.appUpdateSettingsRows.lastCheckedMinutes", defaultValue: "Last checked %1$lldm ago"), minutes)
+    }
+    if minutes < 24 * 60 {
+      return String.localizedStringWithFormat(
+        String(localized: "settings.appUpdateSettingsRows.lastCheckedHours", defaultValue: "Last checked %1$lldh ago"), minutes / 60)
+    }
+    return String.localizedStringWithFormat(
+      String(localized: "settings.appUpdateSettingsRows.lastCheckedDays", defaultValue: "Last checked %1$lldd ago"), minutes / (24 * 60))
+  }
+
+  private func checkForUpdate() {
+    checkResult = nil
+    Task {
+      checkResult = await AppUpdateChecker.shared.check()
+      rebuild()
+      try? await Task.sleep(for: .seconds(3))
+      checkResult = nil
+      rebuild()
+    }
+  }
+
+  private func rebuild() {
     let globe = Lucide.globe.image(size: 18).withRenderingMode(.alwaysTemplate)
     sections = [
+      updateSection(),
       // This app first: a community project and who keeps it, ahead of the upstream's links.
       Section(
         header: String(localized: "orcaios.about.communityHeading", defaultValue: "COMMUNITY PROJECT"),

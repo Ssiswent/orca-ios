@@ -528,7 +528,7 @@ final class HostViewController: UIViewController {
       open.title = String(localized: "components.protocolBlockScreen.openGitHubReleases", defaultValue: "Open GitHub Releases")
       config.button = open
       config.buttonProperties.primaryAction = UIAction { _ in
-        UIApplication.shared.open(URL(string: "https://github.com/huami1314/orca-ios/releases")!)
+        UIApplication.shared.open(AppUpdateChecker.shared.available?.url ?? AppUpdateChecker.releasesPage)
       }
       return config
     }
@@ -708,4 +708,8 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
       await session.refresh()
     }
   }
+}
+
+extension HostViewController: LaunchPlaceProviding {
+  var launchPlace: URL? { openLink(session) }
 }

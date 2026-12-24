@@ -700,3 +700,7 @@ extension BotGroupViewController: PHPickerViewControllerDelegate, UIImagePickerC
     }
   }
 }
+
+extension BotGroupViewController: LaunchPlaceProviding {
+  var launchPlace: URL? { openLink(session, ["group": group.id]) }
+}

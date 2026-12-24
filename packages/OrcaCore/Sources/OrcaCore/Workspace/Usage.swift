@@ -593,14 +593,17 @@ public struct AccountsStream: Sendable {
 
 /// `stats.summary`: the desktop's running totals.
 public struct StatsSummary: Sendable, Equatable {
-  public var agentsSpawned: Int
-  public var prsCreated: Int
-  public var agentTimeMs: Double
+  /// Each nil when the desktop did not say, which is not zero.
+  public var agentsSpawned: Int?
+  public var prsCreated: Int?
+  public var agentTimeMs: Double?
 
-  init(_ json: JSONValue) {
-    agentsSpawned = json["totalAgentsSpawned"]?.intValue ?? 0
-    prsCreated = json["totalPRsCreated"]?.intValue ?? 0
-    agentTimeMs = json["totalAgentTimeMs"]?.doubleValue ?? 0
+  /// Nil when the reply has none of them: a desktop without stats.
+  init?(_ json: JSONValue) {
+    agentsSpawned = json["totalAgentsSpawned"]?.intValue
+    prsCreated = json["totalPRsCreated"]?.intValue
+    agentTimeMs = json["totalAgentTimeMs"]?.doubleValue
+    if agentsSpawned == nil, prsCreated == nil, agentTimeMs == nil { return nil }
   }
 }
 
@@ -653,7 +656,7 @@ extension HostAPI {
     }
   }
 
-  public func stats() async throws -> StatsSummary {
+  public func stats() async throws -> StatsSummary? {
     StatsSummary(try await connection.request("stats.summary", [:]))
   }
 }

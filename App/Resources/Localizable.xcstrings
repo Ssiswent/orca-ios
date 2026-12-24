@@ -6306,6 +6306,29 @@
         }
       }
     },
+    "app.terminalSettings.fontAndSize": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Font and size"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字体和字号"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字型與大小"
+          }
+        }
+      }
+    },
     "app.terminalSettings.fontDescription": {
       "extractionState": "manual",
       "localizations": {
@@ -6414,6 +6437,29 @@
         }
       }
     },
+    "app.terminalSettings.keyRow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key row"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按键行"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按鍵列"
+          }
+        }
+      }
+    },
     "app.terminalSettings.larger": {
       "extractionState": "manual",
       "localizations": {
@@ -6450,6 +6496,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "在手機上使用終端機時，Orca 會將終端機縮小以符合螢幕大小。關閉 App 或切換到其他 App 時，此設定決定終端機要保持手機尺寸（避免互動式 CLI 工具重新排版），還是還原為電腦上的尺寸。您隨時都能使用桌面版橫幅上的「還原」手動調整尺寸。"
+          }
+        }
+      }
+    },
+    "app.terminalSettings.leaveAppFooter": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timers restore desktop size."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "计时结束后恢复桌面尺寸。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "計時結束後恢復桌面尺寸。"
           }
         }
       }
@@ -6587,6 +6656,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "尚未配對任何電腦。配對一台電腦後，即可設定終端機行為。"
+          }
+        }
+      }
+    },
+    "app.terminalSettings.offline": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离线"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "離線"
+          }
+        }
+      }
+    },
+    "app.terminalSettings.phoneSize": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phone size"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手机尺寸"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保持手機尺寸"
+          }
+        }
+      }
+    },
+    "app.terminalSettings.pinchFooter": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinch in a terminal to change the size."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在终端中双指缩放即可调整大小"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在終端機中用雙指縮放即可變更大小。"
           }
         }
       }
@@ -126396,6 +126534,29 @@
         }
       }
     },
+    "settings.browserSettingsScreen.askHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick a browser or copy the link"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择浏览器或复制链接"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選擇瀏覽器或複製連結"
+          }
+        }
+      }
+    },
     "settings.browserSettingsScreen.desktopBrowser": {
       "extractionState": "manual",
       "localizations": {
@@ -126438,6 +126599,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "在已配對電腦的瀏覽器中開啟，並串流至手機。"
+          }
+        }
+      }
+    },
+    "settings.browserSettingsScreen.desktopHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streamed from your computer"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从你的电脑串流"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從你的電腦串流"
           }
         }
       }
@@ -126557,6 +126741,29 @@
         }
       }
     },
+    "settings.browserSettingsScreen.phoneHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safari, Chrome or another app"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safari、Chrome 或其他应用"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safari、Chrome 或其他應用程式"
+          }
+        }
+      }
+    },
     "settings.browserSettingsScreen.saveFailed": {
       "extractionState": "manual",
       "localizations": {
@@ -126626,6 +126833,121 @@
         }
       }
     },
+    "settings.defaultAgentView.chat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat UI"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聊天界面"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聊天介面"
+          }
+        }
+      }
+    },
+    "settings.defaultAgentView.chatDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read formatted messages and code."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阅读排版清晰的消息和代码。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閱讀排版清晰的訊息和程式碼。"
+          }
+        }
+      }
+    },
+    "settings.defaultAgentView.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default agent view"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体默认视图"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代理程式預設檢視"
+          }
+        }
+      }
+    },
+    "settings.defaultAgentView.tui": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TUI"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TUI"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TUI"
+          }
+        }
+      }
+    },
+    "settings.defaultAgentView.tuiDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Control the agent in the terminal."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在终端中操控智能体。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在終端機中操控代理程式。"
+          }
+        }
+      }
+    },
     "settings.menuItems.about": {
       "extractionState": "manual",
       "localizations": {
@@ -126691,6 +127013,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "瀏覽器"
+          }
+        }
+      }
+    },
+    "settings.menuItems.chat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chat"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聊天"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聊天"
           }
         }
       }
@@ -126783,6 +127128,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "疑難排解"
+          }
+        }
+      }
+    },
+    "settings.menuItems.updateAvailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update available"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有可用更新"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有可用更新"
           }
         }
       }

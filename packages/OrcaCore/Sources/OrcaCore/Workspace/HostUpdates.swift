@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// Orca's own version numbers, compared as semantic versions (app-lifecycle/identity/app-version.ts).
-struct AppVersion {
+public struct AppVersion {
   let core: [Int]
   let prerelease: [String]
 
@@ -15,6 +15,11 @@ struct AppVersion {
     guard core.count == 3, !core.contains(nil) else { return nil }
     self.core = core.compactMap { $0 }
     prerelease = parts.count > 1 ? parts[1].split(separator: ".").map(String.init) : []
+  }
+
+  /// Whether `version` is a release past `installed`; unreadable versions never are.
+  public static func isNewer(_ version: String, than installed: String) -> Bool {
+    AppVersion(version) != nil && AppVersion(installed) != nil && !reached(installed, version)
   }
 
   /// Whether `current` is at or past `target`; unreadable versions never are.

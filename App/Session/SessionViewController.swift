@@ -1086,3 +1086,7 @@ final class SheetCloser: NSObject, UIAdaptivePresentationControllerDelegate {
   init(_ closed: @escaping () -> Void) { self.closed = closed }
   func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { closed() }
 }
+
+extension SessionViewController: LaunchPlaceProviding {
+  var launchPlace: URL? { openLink(session, ["worktree": worktreeId]) }
+}

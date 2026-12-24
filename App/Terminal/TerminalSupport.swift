@@ -71,8 +71,8 @@ final class Toast {
         })
       button.setContentCompressionResistancePriority(.required, for: .horizontal)
       row.addArrangedSubview(button)
-      UIAccessibility.post(notification: .announcement, argument: text)
     }
+    UIAccessibility.post(notification: .announcement, argument: text)
     window.addSubview(pill)
     NSLayoutConstraint.activate([
       pill.centerXAnchor.constraint(equalTo: window.centerXAnchor),

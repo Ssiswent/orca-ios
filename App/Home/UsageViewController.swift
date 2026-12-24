@@ -9,7 +9,8 @@ final class UsageViewController: UIViewController {
   private let stack = UIStackView()
   private let hostButton = UIButton(configuration: .glass())
   private var hostId: PairedHost.ID?
-  private var stats: StatsSummary?
+  /// Each desktop's last stats this launch: one that fails to answer keeps what it said before.
+  private var statsByHost: [PairedHost.ID: StatsSummary] = [:]
   private var accounts: AccountsSnapshot?
   private var loadedAt: Date?
   private var loading = false
@@ -56,12 +57,11 @@ final class UsageViewController: UIViewController {
     let hosts = model.orderedHosts
     if hostId == nil || !hosts.contains(where: { $0.id == hostId }) {
       hostId = hosts.first?.id
-      stats = nil
       accounts = nil
     }
     // Read once the chosen desktop is connected, and again whenever it reconnects.
     let connected = session?.connectionState == .connected
-    if connected, stats == nil, accounts == nil, !loading { load() }
+    if connected, accounts == nil, !loading { load() }
     render()
   }
 
@@ -73,11 +73,12 @@ final class UsageViewController: UIViewController {
       return
     }
     let api = session.api
+    let hostId = session.host.id
     loading = true
     Task {
       async let stats = api.stats()
       async let accounts = api.accounts()
-      do { self.stats = try await stats } catch { print("[usage] stats.summary failed:", error) }
+      do { if let stats = try await stats { statsByHost[hostId] = stats } } catch { print("[usage] stats.summary failed:", error) }
       do { self.accounts = try await accounts } catch { print("[usage] accounts.list failed:", error) }
       loading = false
       loadedAt = Date()
@@ -92,7 +93,7 @@ final class UsageViewController: UIViewController {
     addHostPicker(session)
 
     stack.addArrangedSubview(heading(String(localized: "home.stats.heading", defaultValue: "Your stats"), aside: nil, top: 20))
-    stack.addArrangedSubview(StatsCard(stats: stats))
+    stack.addArrangedSubview(StatsCard(stats: statsByHost[session.host.id]))
 
     for (provider, label, mark) in [("claude", "Claude Code", AgentMark.claude), ("codex", "Codex", AgentMark.codex)] {
       // A provider shows once the desktop has limits for it (home-usage-cards.ts).
@@ -131,7 +132,6 @@ final class UsageViewController: UIViewController {
         UIAction(title: model.session(for: host.id)?.name ?? host.name, state: host.id == hostId ? .on : .off) {
           [weak self] _ in
           self?.hostId = host.id
-          self?.stats = nil
           self?.accounts = nil
           self?.load()
           self?.render()
@@ -186,9 +186,9 @@ private final class StatsCard: UIView {
         ? String(format: String(localized: "home.stats.hours", defaultValue: "%1$@ h"), "\(minutes / 60)")
         : String(format: String(localized: "home.stats.minutes", defaultValue: "%1$@ min"), "\(minutes)")
     let cells: [(String, String)] = [
-      (stats.map { "\($0.agentsSpawned)" } ?? "–", String(localized: "home.stats.agentsSpawned", defaultValue: "Agents spawned")),
-      (stats == nil ? "–" : time, String(localized: "home.stats.agentTime", defaultValue: "Agent time")),
-      (stats.map { "\($0.prsCreated)" } ?? "–", String(localized: "home.stats.prsCreated", defaultValue: "PRs created")),
+      (stats?.agentsSpawned.map(String.init) ?? "–", String(localized: "home.stats.agentsSpawned", defaultValue: "Agents spawned")),
+      (stats?.agentTimeMs == nil ? "–" : time, String(localized: "home.stats.agentTime", defaultValue: "Agent time")),
+      (stats?.prsCreated.map(String.init) ?? "–", String(localized: "home.stats.prsCreated", defaultValue: "PRs created")),
     ]
     let row = UIStackView()
     row.distribution = .fillEqually
@@ -415,7 +415,6 @@ extension UsageViewController: HostScoped {
   func show(hostId: PairedHost.ID) {
     guard self.hostId != hostId else { return }
     self.hostId = hostId
-    stats = nil
     accounts = nil
     setNeedsUpdateProperties()
   }

@@ -4,8 +4,10 @@ import UIKit
 /// Feed (home/tabs/MobileHomeFeedTab.tsx): the Desktops group with Pair desktop, and Tasks.
 /// The pairing guide replaces the list until a desktop is paired.
 final class FeedViewController: UIViewController {
-  private enum Section: Hashable { case working, bots, desktops, tasks }
+  private enum Section: Hashable { case update, working, bots, desktops, tasks }
   private enum Item: Hashable {
+    /// A newer build of this app, until it is dismissed.
+    case appUpdate(version: String)
     /// A workspace whose agent is working or waiting on you, on any desktop: one tap back into it.
     case working(hostId: PairedHost.ID, worktreeId: String)
     case bot(BotKey)
@@ -70,6 +72,10 @@ final class FeedViewController: UIViewController {
       contentUnavailableConfiguration = nil
     }
     var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
+    if let release = AppUpdateChecker.shared.undismissed {
+      snapshot.appendSections([.update])
+      snapshot.appendItems([.appUpdate(version: release.version)], toSection: .update)
+    }
     // Work in progress leads, newest first; a bot's home is in its own row below.
     var working: [(Item, Double)] = []
     for host in hosts {
@@ -145,6 +151,32 @@ final class FeedViewController: UIViewController {
       cell.contentConfiguration = content
       cell.backgroundConfiguration = Self.rowBackground()
     }
+    let updateCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { cell, _, version in
+      var content = UIListContentConfiguration.cell()
+      content.text = String(
+        format: String(localized: "home.appUpdateCard.title", defaultValue: "Orca %1$@ is available"), version)
+      content.textProperties.color = Palette.textPrimary
+      content.textProperties.font = .systemFont(ofSize: 16)
+      content.image = Lucide.circleArrowUp.image(size: 20, strokeWidth: 2)
+      content.imageProperties.tintColor = Palette.accentBlue
+      content.imageToTextPadding = 10
+      cell.contentConfiguration = content
+      let dismiss = UIButton(
+        primaryAction: UIAction(image: Lucide.x.image(size: 16, strokeWidth: 2)) { _ in
+          if let release = AppUpdateChecker.shared.available { AppUpdateChecker.shared.dismiss(release) }
+        })
+      dismiss.tintColor = Palette.textMuted
+      dismiss.frame = CGRect(x: 0, y: 0, width: 44, height: 44)
+      dismiss.accessibilityLabel = String(
+        format: String(localized: "home.appUpdateCard.dismissAccessibilityLabel", defaultValue: "Dismiss Orca %1$@ update"), version)
+      cell.accessories = [
+        .customView(configuration: .init(customView: dismiss, placement: .trailing(), reservedLayoutWidth: .custom(28)))
+      ]
+      cell.accessibilityHint = String(
+        format: String(localized: "home.appUpdateCard.updateAccessibilityLabel", defaultValue: "Orca %1$@ is available, tap to update"),
+        version)
+      cell.backgroundConfiguration = Self.rowBackground()
+    }
     let tasksCell = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { [weak self] cell, _, _ in
       let connected = self?.model.sessions.values.contains { $0.connectionState == .connected } ?? false
       cell.contentConfiguration = TileRowConfiguration(
@@ -192,6 +224,7 @@ final class FeedViewController: UIViewController {
     }
     dataSource = UICollectionViewDiffableDataSource(collectionView: collection) { collection, indexPath, item in
       switch item {
+      case .appUpdate(let version): collection.dequeueConfiguredReusableCell(using: updateCell, for: indexPath, item: version)
       case .working: collection.dequeueConfiguredReusableCell(using: workingCell, for: indexPath, item: item)
       case .bot(let key): collection.dequeueConfiguredReusableCell(using: botCell, for: indexPath, item: key)
       case .host(let id): collection.dequeueConfiguredReusableCell(using: hostCell, for: indexPath, item: id)
@@ -236,6 +269,8 @@ extension FeedViewController: UICollectionViewDelegate {
     Haptics.select()
     collectionView.deselectItem(at: indexPath, animated: true)
     switch dataSource.itemIdentifier(for: indexPath) {
+    case .appUpdate:
+      if let release = AppUpdateChecker.shared.available { UIApplication.shared.open(release.url) }
     case .working(let hostId, let worktreeId):
       guard let session = model.session(for: hostId) else { return }
       navigationController?.pushViewController(SessionViewController(session: session, worktreeId: worktreeId), animated: true)
@@ -253,8 +288,11 @@ extension FeedViewController: UICollectionViewDelegate {
         let picker = UIAlertController(
           title: String(localized: "home.listFooter.hostPickerTitle", defaultValue: "Open Tasks On"), message: nil,
           preferredStyle: .actionSheet)
+        let names = connected.map(\.name)
         for session in connected {
-          picker.addAction(UIAlertAction(title: session.name, style: .default) { [weak self] _ in self?.openTasks(session) })
+          // Two desktops with one name are told apart by their address.
+          let title = names.count { $0 == session.name } > 1 ? "\(session.name) · \(HostEndpoint.display(session.host.endpoint))" : session.name
+          picker.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in self?.openTasks(session) })
         }
         picker.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
         picker.popoverPresentationController?.sourceView = cell

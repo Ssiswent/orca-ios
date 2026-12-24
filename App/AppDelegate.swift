@@ -64,7 +64,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       DispatchQueue.main.async { window.rootViewController?.present(welcome, animated: false) }
     }
     AppearanceViewController.Theme.apply()
-    let urls = connectionOptions.urlContexts.map(\.url)
+    var urls = connectionOptions.urlContexts.map(\.url)
+    // A link or a tapped notification says where to go; otherwise back to where the app was left.
+    if urls.isEmpty, connectionOptions.notificationResponse == nil, WelcomeViewController.seen,
+      let tabs = window.rootViewController as? HomeTabController, let place = LaunchPlace.restore(in: tabs)
+    {
+      urls = [place]
+    }
     NotificationCenter.default.addObserver(forName: .orcaOpenURL, object: nil, queue: .main) { [weak self] note in
       guard let url = note.object as? URL else { return }
       MainActor.assumeIsolated { self?.open(url) }
@@ -82,6 +88,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
   /// Keeps the connections a little after leaving, so Live Activities get the agent's next steps.
   func sceneDidEnterBackground(_ scene: UIScene) {
+    if let tabs = window?.rootViewController as? HomeTabController { LaunchPlace.save(tabs) }
     AppModel.shared.enteredBackground()
     background = UIApplication.shared.beginBackgroundTask(withName: "orca.liveActivities") { [weak self] in
       Task { @MainActor in
@@ -113,6 +120,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   func sceneDidBecomeActive(_ scene: UIScene) {
     PiPCenter.shared.appBecameActive()
     AppModel.shared.becameActive()
+    AppUpdateChecker.shared.checkIfDue()
   }
 
   /// orca://pair?code=… asks before pairing; orca://open?host=&worktree=
