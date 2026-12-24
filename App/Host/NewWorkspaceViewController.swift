@@ -1376,10 +1376,13 @@ final class NewWorkspaceViewController: UITableViewController {
       enabled = repo != nil && group == nil
     case .repos:
       content.text = String(localized: "workspaceRepos.title", defaultValue: "Repos")
-      content.secondaryText = repo.flatMap { memberChoices[$0.id] }.map { choices in
-        choices.members.isEmpty
-          ? String(localized: "workspaceRepos.defaults", defaultValue: "Project defaults")
-          : choices.count == choices.members.count ? "\(choices.count)" : "\(choices.count)/\(choices.members.count)"
+      content.secondaryText = repo.map { repo in
+        let choices = memberChoices[repo.id]
+        // Untouched, creating uses the project's own choice.
+        guard let choices, !choices.members.isEmpty else {
+          return String(localized: "workspaceRepos.defaults", defaultValue: "Project defaults")
+        }
+        return choices.count == choices.members.count ? "\(choices.count)" : "\(choices.count)/\(choices.members.count)"
       }
       content.image = Lucide.gitFork.image(size: 18)
     case .ssh:

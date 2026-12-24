@@ -55,6 +55,12 @@ final class ChatAttachmentViewController: UIViewController, QLPreviewControllerD
       } catch let error as RPCError where ["method_not_found", "forbidden"].contains(error.code) {
         self?.say(
           String(localized: "chat.textAttachmentPreview.hostUpdateFeature", defaultValue: "Text attachments need a newer version."))
+      } catch is ConnectionError {
+        guard !Task.isCancelled else { return }
+        self?.say(
+          String(
+            localized: "chat.textAttachmentPreview.connectionChanged", defaultValue: "Connection changed. Retry to reopen the attachment."),
+          retries: true)
       } catch {
         guard !Task.isCancelled else { return }
         self?.say(
