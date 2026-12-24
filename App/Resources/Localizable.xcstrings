@@ -140763,6 +140763,144 @@
         }
       }
     },
+    "orcaios.newWorkspace.hint.branches": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching branches."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有匹配的分支。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有相符的分支。"
+          }
+        }
+      }
+    },
+    "orcaios.newWorkspace.hint.github": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start typing to search GitHub PRs and issues."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入内容以搜索 GitHub PR 和 issue。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸入內容以搜尋 GitHub PR 和 issue。"
+          }
+        }
+      }
+    },
+    "orcaios.newWorkspace.hint.gitlab": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start typing to search GitLab MRs and issues."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入内容以搜索 GitLab MR 和 issue。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸入內容以搜尋 GitLab MR 和 issue。"
+          }
+        }
+      }
+    },
+    "orcaios.newWorkspace.hint.jira": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start typing to search Jira issues, or paste an issue URL."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入内容以搜索 Jira issue，或粘贴 issue 链接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸入內容以搜尋 Jira issue，或貼上 issue 連結。"
+          }
+        }
+      }
+    },
+    "orcaios.newWorkspace.hint.linear": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start typing to search Linear issues."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入内容以搜索 Linear issue。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸入內容以搜尋 Linear issue。"
+          }
+        }
+      }
+    },
+    "orcaios.newWorkspace.hint.smart": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start typing to create a name or find a source."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入内容以命名或查找来源。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "輸入內容以命名或尋找來源。"
+          }
+        }
+      }
+    },
     "orcaios.photos.addItems": {
       "extractionState": "manual",
       "localizations": {

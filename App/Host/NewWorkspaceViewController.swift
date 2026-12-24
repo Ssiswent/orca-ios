@@ -193,8 +193,11 @@ final class NewWorkspaceViewController: UITableViewController {
     let footer = creationFooter
     if let host = navigationController?.view {
       footer.translatesAutoresizingMaskIntoConstraints = false
-      footer.backgroundColor = tableView.backgroundColor
       host.addSubview(footer)
+      let edge = UIScrollEdgeElementContainerInteraction()
+      edge.scrollView = tableView
+      edge.edge = .bottom
+      footer.addInteraction(edge)
       NSLayoutConstraint.activate([
         footer.leadingAnchor.constraint(equalTo: host.leadingAnchor),
         footer.trailingAnchor.constraint(equalTo: host.trailingAnchor),

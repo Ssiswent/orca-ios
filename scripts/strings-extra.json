@@ -322,6 +322,16 @@
           "failed": "Couldn’t open this request. Check your connection, then try again.",
           "unsupported": "Review this request in Orca on your computer."
         }
+      },
+      "newWorkspace": {
+        "hint": {
+          "smart": "Start typing to create a name or find a source.",
+          "github": "Start typing to search GitHub PRs and issues.",
+          "gitlab": "Start typing to search GitLab MRs and issues.",
+          "branches": "No matching branches.",
+          "linear": "Start typing to search Linear issues.",
+          "jira": "Start typing to search Jira issues, or paste an issue URL."
+        }
       }
     },
     "chat": {
@@ -345,6 +355,12 @@
       },
       "automation": {
         "ran": "Ran"
+      },
+      "botCards": {
+        "webhookSetup": {
+          "copiedReceipt": "✓ URL copied",
+          "on": "On"
+        }
       }
     },
     "home": {
@@ -374,6 +390,26 @@
         "turnOn": {
           "warning": "{{who}} will be able to have {{name}} read and send your email, calendar and files."
         }
+      },
+      "items": {
+        "activity": {
+          "waitingOn": "Waiting on"
+        },
+        "link": {
+          "automationEnded": "Ended"
+        },
+        "wait": {
+          "confirm": "Set Waiting",
+          "keep": "Cancel",
+          "offline": "{{host}} is offline. What you typed is kept; Set Waiting works again when it’s back.",
+          "titleMany": "What are {{count}} items waiting on?",
+          "titleOne": "What is {{title}} waiting on?"
+        }
+      }
+    },
+    "tasks": {
+      "filterSheet": {
+        "reset": "Reset"
       }
     }
   },
@@ -699,6 +735,16 @@
           "failed": "无法打开这个申请。请检查网络连接后重试。",
           "unsupported": "请在电脑上的 Orca 里处理这个申请。"
         }
+      },
+      "newWorkspace": {
+        "hint": {
+          "smart": "输入内容以命名或查找来源。",
+          "github": "输入内容以搜索 GitHub PR 和 issue。",
+          "gitlab": "输入内容以搜索 GitLab MR 和 issue。",
+          "branches": "没有匹配的分支。",
+          "linear": "输入内容以搜索 Linear issue。",
+          "jira": "输入内容以搜索 Jira issue，或粘贴 issue 链接。"
+        }
       }
     },
     "overrides": {
@@ -849,6 +895,10 @@
           "signInAgain": "请重新登录 {{tool}}",
           "unsupported": "暂不支持 {{tool}}",
           "updateNeeded": "{{tool}} 需要更新版本的 Orca"
+        },
+        "webhookSetup": {
+          "copiedReceipt": "✓ 已拷贝 URL",
+          "on": "已开启"
         }
       },
       "botNotice": {
@@ -906,6 +956,26 @@
         "turnOn": {
           "warning": "{{who}} 将可以让 {{name}} 读取和发送你的邮件、日历与文件。"
         }
+      },
+      "items": {
+        "activity": {
+          "waitingOn": "等待"
+        },
+        "link": {
+          "automationEnded": "已结束"
+        },
+        "wait": {
+          "confirm": "设为等待中",
+          "keep": "取消",
+          "offline": "{{host}} 已离线。你输入的内容会保留，等它恢复连接后就能设为等待中。",
+          "titleMany": "这 {{count}} 个事项在等什么？",
+          "titleOne": "{{title}} 在等什么？"
+        }
+      }
+    },
+    "tasks": {
+      "filterSheet": {
+        "reset": "重置"
       }
     }
   },
@@ -1231,6 +1301,16 @@
           "failed": "無法開啟這個申請。請檢查網路連線後重試。",
           "unsupported": "請在電腦上的 Orca 裡處理這個申請。"
         }
+      },
+      "newWorkspace": {
+        "hint": {
+          "smart": "輸入內容以命名或尋找來源。",
+          "github": "輸入內容以搜尋 GitHub PR 和 issue。",
+          "gitlab": "輸入內容以搜尋 GitLab MR 和 issue。",
+          "branches": "沒有相符的分支。",
+          "linear": "輸入內容以搜尋 Linear issue。",
+          "jira": "輸入內容以搜尋 Jira issue，或貼上 issue 連結。"
+        }
       }
     },
     "chat": {
@@ -1335,6 +1415,10 @@
             "changesToo": "它可以讀取和更改你選擇的內容。"
           },
           "stopSetup": "停止設定"
+        },
+        "webhookSetup": {
+          "copiedReceipt": "✓ 已拷貝 URL",
+          "on": "已開啟"
         }
       },
       "card": {
@@ -1384,6 +1468,26 @@
         "turnOn": {
           "warning": "{{who}} 將可以讓 {{name}} 讀取和傳送你的郵件、行事曆與檔案。"
         }
+      },
+      "items": {
+        "activity": {
+          "waitingOn": "等待"
+        },
+        "link": {
+          "automationEnded": "已結束"
+        },
+        "wait": {
+          "confirm": "設為等待中",
+          "keep": "取消",
+          "offline": "{{host}} 已離線。你輸入的內容會保留，等它恢復連線後就能設為等待中。",
+          "titleMany": "這 {{count}} 個事項在等什麼？",
+          "titleOne": "{{title}} 在等什麼？"
+        }
+      }
+    },
+    "tasks": {
+      "filterSheet": {
+        "reset": "重設"
       }
     }
   }
