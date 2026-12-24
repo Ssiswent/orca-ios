@@ -319,7 +319,7 @@ extension ChatViewController {
       guard !objective.isEmpty else { return true }
       Task {
         if let refusal = await model.changeGoal(.set(ChatQuote.wrap(quoteBar.quoted, around: objective))) {
-          giveBack(refusal)
+          giveBack(words(for: refusal))
         } else {
           setQuote(nil)
           setGoalMode(false)
@@ -363,12 +363,12 @@ extension ChatViewController {
         giveBack(String(localized: "components.native-chat.fork.commandNothing", defaultValue: "There’s no response to fork yet."))
       }
     case .clear, .compact, .goal, .option, .plan:
-      Task { if let refusal = await run(command) { giveBack(refusal) } }
+      Task { if let refusal = await run(command) { giveBack(words(for: refusal)) } }
     }
     return true
   }
 
-  private func run(_ command: ChatHostCommand) async -> String? {
+  private func run(_ command: ChatHostCommand) async -> ChatWriteRefusal? {
     switch command {
     case .clear: await model.runConversationCommand("clear", instructions: nil)
     case .compact(let instructions):

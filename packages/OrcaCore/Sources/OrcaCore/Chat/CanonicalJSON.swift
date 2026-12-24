@@ -160,7 +160,7 @@ public struct AgentSessionMutation: Sendable, Equatable {
 /// What a chat write answered. A refusal arrives inside a successful reply.
 public enum AgentSessionMutationResult: Sendable, Equatable {
   case accepted(value: JSONValue, fence: Int?, replayed: Bool)
-  case refused(code: String, message: String)
+  case refused(code: String, message: String, details: JSONValue? = nil)
 
   public init(result: JSONValue) {
     if result["ok"]?.boolValue == true {
@@ -168,7 +168,7 @@ public enum AgentSessionMutationResult: Sendable, Equatable {
     } else {
       self = .refused(
         code: result["refusal"]?["code"]?.stringValue ?? "unknown",
-        message: result["refusal"]?["message"]?.stringValue ?? "")
+        message: result["refusal"]?["message"]?.stringValue ?? "", details: result["refusal"]?["details"])
     }
   }
 }

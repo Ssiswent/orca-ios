@@ -135,8 +135,6 @@ extension ChatViewController {
   /// Why something didn't happen: beside the composer while it shows, else over the screen.
   func say(_ message: String) {
     guard !message.isEmpty else { return }
-    let message = message == ChatWriteRefusal.unknownOutcome
-      ? String(localized: "session.writeNotice.outcomeUnknown", defaultValue: "Orca couldn't confirm what happened. Check the chat.") : message
     if !readOnly, view.window != nil, presentedViewController == nil, !composer.isHidden {
       composerParts.error.show(message)
     } else {
@@ -144,14 +142,40 @@ extension ChatViewController {
     }
   }
 
-  func say(_ refusal: ChatWriteRefusal) { say(Self.words(for: refusal)) }
+  func say(_ refusal: ChatWriteRefusal) { say(words(for: refusal)) }
 
-  static func words(for refusal: ChatWriteRefusal) -> String {
-    if refusal.code == ChatWriteRefusal.unknownOutcome {
-      return String(localized: "session.writeNotice.outcomeUnknown", defaultValue: "Orca couldn't confirm what happened. Check the chat.")
+  func words(for refusal: ChatWriteRefusal, hasRetry: Bool = false) -> String {
+    Self.words(for: refusal, agent: model.agent, hasRetry: hasRetry)
+  }
+
+  /// The host's `message` is for logs; its code and details say what a person reads.
+  static func words(for refusal: ChatWriteRefusal, agent: String?, hasRetry: Bool = false) -> String {
+    if refusal.code == ChatWriteRefusal.unknownOutcome, refusal.write == .stop {
+      return String(localized: "session.useNativeChatStop.stopUnconfirmed", defaultValue: "Stop unconfirmed — check chat before retrying")
     }
     if let block = QueueBatchBlock(rawValue: refusal.message) { return words(for: block) }
-    return refusal.message.isEmpty ? refusal.code : refusal.message
+    if refusal.code == ChatWriteRefusal.said { return HostText.localized(refusal.message) }
+    return HostText.words(refusal.sentences(agent: agent, hasRetry: hasRetry, name: agentName))
+  }
+
+  static func uploadWords(_ error: any Error, name: String = "") -> String { words(for: ChatSessionModel.problem(error, name: name)) }
+
+  static func words(for problem: PendingSend.UploadProblem) -> String {
+    switch problem {
+    case .tooMany:
+      String(
+        format: String(
+          localized: "chat.useImageUpload.imageCountLimit",
+          defaultValue: "Up to %1$@ images per message. Remove other images or split the screenshot."),
+        AttachmentLimits.maxImagesPerMessage.formatted())
+    case .failed(name: ""): String(localized: "chat.useImageUpload.attachFailed", defaultValue: "Attach failed")
+    case .tooLarge: String(localized: "orcaios.chat.attachmentTooLarge", defaultValue: "An attachment is too large to send.")
+    case .unsupported:
+      String(localized: "orcaios.chat.attachmentsNeedUpdate", defaultValue: "Update Orca on the computer to attach files from a phone.")
+    case .disconnected: String(localized: "chat.useImageUpload.disconnected", defaultValue: "Attach failed (disconnected)")
+    case .failed(let name):
+      String(format: String(localized: "chat.fileAttachment.uploadFailed", defaultValue: "Couldn't upload %1$@"), name)
+    }
   }
 
   static func words(for block: QueueBatchBlock) -> String {
@@ -394,7 +418,7 @@ extension ChatViewController {
     case .refused(let refusal):
       say(
         refusal.code == "changed"
-          ? String(localized: "chat.queuedMessages.cannotEdit", defaultValue: "This message can't be edited.") : Self.words(for: refusal))
+          ? String(localized: "chat.queuedMessages.cannotEdit", defaultValue: "This message can't be edited.") : words(for: refusal))
     }
   }
 

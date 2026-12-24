@@ -242,7 +242,7 @@ final class ChatViewController: UIViewController {
       Task { if let refusal = await self.model.stopBackgroundTask(taskId) { self.say(refusal) } }
     }
     composer.onStop = { [weak self] in
-      Task { await self?.model.stopTurn() }
+      Task { if let refusal = await self?.model.stopTurn() { self?.say(refusal) } }
     }
     composer.onHeightChange = { [weak self] in self?.view.setNeedsLayout() }
     configureDataSource()
@@ -1224,7 +1224,7 @@ final class ChatViewController: UIViewController {
   /// A send that neither went nor is on its way: the host refused it, or its reply never came.
   private static func isStuck(_ send: PendingSend) -> Bool {
     switch send.state {
-    case .failed, .unconfirmed: true
+    case .failed, .notUploaded, .refused, .unconfirmed: true
     default: false
     }
   }
@@ -1232,8 +1232,11 @@ final class ChatViewController: UIViewController {
   /// A message that didn't go: send it again, or take it out of the chat.
   private func offerRetry(_ send: PendingSend) {
     let reason: String? =
-      if case .failed(let reason) = send.state { reason.isEmpty ? nil : reason } else {
-        String(localized: "session.failure.unconfirmed", defaultValue: "Couldn't confirm whether this was sent. It hasn't been resent.")
+      switch send.state {
+      case .failed(let reason): reason.isEmpty ? nil : HostText.localized(reason)
+      case .notUploaded(let problem): Self.words(for: problem)
+      case .refused(let refusal): words(for: refusal, hasRetry: true)
+      default: String(localized: "session.failure.unconfirmed", defaultValue: "Couldn't confirm whether this was sent. It hasn't been resent.")
       }
     let sheet = UIAlertController(
       title: String(localized: "session.structuredSendDelivery.messageNotSent", defaultValue: "Message not sent"), message: reason,

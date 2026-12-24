@@ -1,18 +1,6 @@
 import Foundation
 
 /// Why a chat write didn't happen.
-public struct ChatWriteRefusal: Error, Sendable, Equatable {
-  /// The answer was lost: it may have happened.
-  public static let unknownOutcome = "outcome_unknown"
-  public var code: String
-  public var message: String
-
-  public init(code: String, message: String) {
-    self.code = code
-    self.message = message
-  }
-}
-
 /// A queued message open in the composer. The host holds it back while it is.
 public struct QueueEdit: Sendable, Equatable {
   public var messageId: String
@@ -167,7 +155,7 @@ extension ChatSessionModel {
       default: return .refused(.init(code: "changed", message: ""))
       }
     } catch {
-      return .refused(.init(code: ChatWriteRefusal.unknownOutcome, message: HostSession.describe(error)))
+      return .refused(.init(error, write: .queuedEdit))
     }
   }
 
@@ -264,7 +252,10 @@ extension ChatSessionModel {
         await send(
           text: next.text, attachments: next.attachments, skills: next.skills, queue: queues(alternate: next.alternate), id: next.id)
         let failed = pending.first { $0.id == next.id }.map { send in
-          if case .failed = send.state { true } else { false }
+          switch send.state {
+          case .failed, .notUploaded, .refused: true
+          default: false
+          }
         } ?? false
         guard let index = offline.firstIndex(where: { $0.id == next.id }) else { continue }
         if failed {

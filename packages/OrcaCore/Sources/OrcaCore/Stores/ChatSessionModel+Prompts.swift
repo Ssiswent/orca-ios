@@ -56,7 +56,7 @@ extension ChatSessionModel {
         })
     } else {
       guard let id = LegacyAnswer.optionId(answers, grouped: (item.prompt?.questions.count ?? 0) > 1) else {
-        return .init(code: "answer_too_large", message: "")
+        return .init(code: "answer_too_large", message: "", write: .answer)
       }
       fields["optionId"] = .string(id)
     }

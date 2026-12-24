@@ -1,4 +1,5 @@
 import Foundation
+import OrcaCore
 
 /// The host writes its sentences into the journal in English. One made only of sentences the official app has
 /// translated reads in the phone's language; anything else shows as it was written.
@@ -29,6 +30,19 @@ enum HostText {
     }.sorted { $0.length > $1.length }
   }()
 
+  static func words(_ sentences: [HostSentence]) -> String {
+    let said = sentences.map { sentence in
+      let format = Bundle.main.localizedString(forKey: sentence.key, value: nil, table: nil)
+      return String(format: format, arguments: sentence.values.map { $0 as NSString })
+    }
+    return said.joined(separator: joiner)
+  }
+
+  private static var joiner: String {
+    let language = Bundle.main.preferredLocalizations.first ?? "en"
+    return language.hasPrefix("zh") || language.hasPrefix("ja") ? "" : " "
+  }
+
   static func localized(_ text: String) -> String {
     let language = Bundle.main.preferredLocalizations.first ?? "en"
     guard language != "en", !text.isEmpty else { return text }
@@ -54,6 +68,6 @@ enum HostText {
       said.append(translation == template.key ? String(string[..<end]) : String(format: translation, arguments: values))
       rest = string[end...].drop(while: \.isWhitespace)
     }
-    return said.joined(separator: language.hasPrefix("zh") || language.hasPrefix("ja") ? "" : " ")
+    return said.joined(separator: joiner)
   }
 }

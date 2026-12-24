@@ -875,7 +875,7 @@ final class BotItemViewController: UIViewController {
     do {
       written = try BotGroupPost(text: text.trimmingCharacters(in: .whitespacesAndNewlines), attachments: attachments)
     } catch {
-      attachmentError = ChatSessionModel.uploadFailure(error)
+      attachmentError = ChatViewController.uploadWords(error)
       return setNeedsUpdateProperties()
     }
     guard written.text.utf16.count <= BotItemComment.textLimit else {

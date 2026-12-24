@@ -128,7 +128,7 @@ import Testing
 
     await model.send(text: "this draft must stay on the phone", attachments: [])
     #expect(model.pending.isEmpty)
-    #expect(await model.setOption("model", "other") == "Read-only chat")
+    #expect(await model.setOption("model", "other")?.code == "read_only")
     model.stop()
     await eventually("the exact native chat subscription is released") {
       host.seenRequests.contains { $0["method"] == "nativeChat.unsubscribe" && $0["params"]?["subscriptionId"] == subscription }

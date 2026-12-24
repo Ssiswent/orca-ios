@@ -229,7 +229,7 @@ final class ChatRunningSheet: UITableViewController {
       guard let refusal = await model.stopBackgroundTask(task?.id) else { return }
       if let task { stopping.remove(task.id) } else { isStoppingAll = false }
       tableView.reloadData()
-      Toast.shared.show(refusal, kind: .error)
+      Toast.shared.show(ChatViewController.words(for: refusal, agent: model.agent), kind: .error)
     }
   }
 

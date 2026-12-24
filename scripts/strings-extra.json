@@ -44,7 +44,9 @@
         "thought": "Thought",
         "followDesktop": "Same as desktop",
         "followDesktopHint": "Uses the chat setting on the computer",
-        "commandTakesNoText": "/%1$@ takes no text after it."
+        "commandTakesNoText": "/%1$@ takes no text after it.",
+        "attachmentTooLarge": "An attachment is too large to send.",
+        "attachmentsNeedUpdate": "Update Orca on the computer to attach files from a phone."
       },
       "dictation": {
         "denied": "Allow Microphone and Speech Recognition for Orca in Settings.",
@@ -451,7 +453,9 @@
         "thought": "已思考",
         "followDesktop": "跟随电脑",
         "followDesktopHint": "使用电脑上的聊天设置",
-        "commandTakesNoText": "/%1$@ 后面不能带文字"
+        "commandTakesNoText": "/%1$@ 后面不能带文字",
+        "attachmentTooLarge": "有附件太大，发不出去。",
+        "attachmentsNeedUpdate": "要从手机发文件，请先更新电脑上的 Orca。"
       },
       "dictation": {
         "denied": "请在“设置”中允许 Orca 使用麦克风和语音识别。",
@@ -1010,7 +1014,9 @@
         "thought": "已思考",
         "followDesktop": "跟隨電腦",
         "followDesktopHint": "使用電腦上的聊天設定",
-        "commandTakesNoText": "/%1$@ 後面不能帶文字"
+        "commandTakesNoText": "/%1$@ 後面不能帶文字",
+        "attachmentTooLarge": "有附件太大，無法傳送。",
+        "attachmentsNeedUpdate": "要從手機傳送檔案，請先更新電腦上的 Orca。"
       },
       "dictation": {
         "denied": "請在「設定」中允許 Orca 使用麥克風和語音辨識。",

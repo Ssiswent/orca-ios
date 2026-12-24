@@ -556,13 +556,17 @@ extension HostAPI {
     return (try group(reply), threadId)
   }
 
-  /// Stops the room, or one bot in it; the first refusal's words, nil when everything stopped.
-  public func stopBotGroup(_ room: BotGroupRoom, botId: String? = nil) async throws -> String? {
+  /// Stops the room, or one bot in it; the first refusal, nil when everything stopped.
+  public func stopBotGroup(_ room: BotGroupRoom, botId: String? = nil) async throws -> ChatWriteRefusal? {
     var params = room.params
     if let botId { params["botId"] = .string(botId) }
     let reply = try await connection.request("bots.groups.stop", .object(params))
     let refused = (reply["results"]?.arrayValue ?? []).first { $0["ok"]?.boolValue == false }
-    return refused.map { $0["refusal"]?["message"]?.stringValue ?? "" }
+    return refused.map {
+      ChatWriteRefusal(
+        code: $0["refusal"]?["code"]?.stringValue ?? "", message: $0["refusal"]?["message"]?.stringValue ?? "",
+        details: $0["refusal"]?["details"], write: .stop)
+    }
   }
 
   public func sendToBotGroup(

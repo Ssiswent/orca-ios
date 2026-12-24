@@ -558,8 +558,9 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
     Task { [weak self, api = session.api, room] in
       do {
         if let refusal = try await api.stopBotGroup(room, botId: botId) {
-          self?.sendError = refusal.isEmpty
-            ? String(localized: "bots.groups.stopCouldNotBeConfirmed", defaultValue: "Stop could not be confirmed.") : refusal
+          self?.sendError = refusal.code.isEmpty
+            ? String(localized: "bots.groups.stopCouldNotBeConfirmed", defaultValue: "Stop could not be confirmed.")
+            : ChatViewController.words(for: refusal, agent: nil)
         }
       } catch {
         self?.sendError = BotFailureText.text(error)
@@ -581,7 +582,7 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
       case .option(let id): await model.respond(to: item, optionId: id)
       case .answers(let answers): await model.answer(item, with: answers)
       }
-      return refusal.map(ChatViewController.words)
+      return refusal.map { ChatViewController.words(for: $0, agent: model.agent) }
     }) else { return }
     present(sheet, animated: true)
   }
@@ -771,7 +772,7 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
     do {
       post = try BotGroupPost(text: text.trimmingCharacters(in: .whitespacesAndNewlines), attachments: attachments)
     } catch {
-      attachmentError = ChatSessionModel.uploadFailure(error)
+      attachmentError = ChatViewController.uploadWords(error)
       updateControls()
       return
     }

@@ -95,7 +95,7 @@ func eventually(_ what: String, _ condition: () -> Bool) async {
     await eventually("the snapshot") { model.phase == .ready }
 
     await model.send(text: "refuse me", attachments: [])
-    #expect(model.pending.first?.state == .failed(reason: "Another device is driving this chat."))
+    #expect(model.pending.first?.state == .refused(.init(code: "agent_session_conflict", message: "Another device is driving this chat.", write: .send)))
     #expect(model.discard(model.pending[0].id)?.text == "refuse me")
 
     // The socket dies with the write on the wire: unknown, never "failed".
@@ -116,7 +116,7 @@ func eventually(_ what: String, _ condition: () -> Bool) async {
     model.start()
     await eventually("the snapshot") { model.phase == .ready }
     await model.send(text: "see file", attachments: [OutgoingAttachment(kind: .file, name: "a.pdf", data: Data([1]))])
-    guard case .failed = model.pending.first?.state else {
+    guard case .notUploaded(.unsupported) = model.pending.first?.state else {
       Issue.record("expected a failed send")
       return
     }

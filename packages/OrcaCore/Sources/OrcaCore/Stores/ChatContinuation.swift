@@ -239,7 +239,7 @@ extension ChatSessionModel {
           return .done(.filesKept(partial: value["filesRollbackIncomplete"]?.boolValue ?? false))
         }
         return .done(nil)
-      case .refused(let code, _):
+      case .refused(let code, _, _):
         rewinding = nil
         if code == "agent_session_operation_unknown" { return .unknown }
         let reason = reply["refusal"]?["details"]?["rewindReason"]?.stringValue

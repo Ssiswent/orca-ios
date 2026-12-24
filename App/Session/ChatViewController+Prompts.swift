@@ -128,7 +128,7 @@ extension ChatViewController {
       case .cancel, .skip: await model.cancelPrompt(item)
       }
     guard let refusal else { return nil }
-    guard refusal.code == ChatWriteRefusal.unknownOutcome else { return Self.words(for: refusal) }
+    guard refusal.code == ChatWriteRefusal.unknownOutcome else { return words(for: refusal) }
     if case .answers = response {
       return String(localized: "chat.promptSend.answerUnconfirmed", defaultValue: "Answer unconfirmed — check chat before retrying")
     }
@@ -140,7 +140,7 @@ extension ChatViewController {
     let picked = await AnswerFilePicker.pick(from: self)
     var uploaded: [(String, String)] = []
     for file in picked {
-      do { uploaded.append((try await model.upload(file) { _ in }, file.name)) } catch { say(ChatSessionModel.uploadFailure(error)) }
+      do { uploaded.append((try await model.upload(file) { _ in }, file.name)) } catch { say(Self.uploadWords(error, name: file.name)) }
     }
     return uploaded
   }

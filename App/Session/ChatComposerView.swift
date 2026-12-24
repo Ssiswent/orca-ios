@@ -866,7 +866,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       }
       do { try BotGroupPost.validateImageLimits(attachments + new) }
       catch {
-        onError?(ChatSessionModel.uploadFailure(error))
+        onError?(ChatViewController.uploadWords(error))
         return
       }
       onAttachmentEdit?()
@@ -944,7 +944,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
         guard let self, !Task.isCancelled else { return }
         if isGroup { failedGroupUploads.insert(id) }
         else { attachments.removeAll { $0.id == id } }
-        onError?(ChatSessionModel.uploadFailure(error))
+        onError?(ChatViewController.uploadWords(error, name: attachment.name))
       }
       guard let self, !Task.isCancelled else { return }
       uploadTasks.removeValue(forKey: id)
