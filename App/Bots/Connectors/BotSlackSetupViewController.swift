@@ -30,6 +30,7 @@ final class BotSlackSetupViewController: BotConnectorSetupController {
     case token(TokenStep)
     case adding
     case orca(OrcaStep)
+    case admin(teamId: String, SlackAdminApproval)
     case ready(teamId: String, link: SlackApprovalLink, opened: Bool)
     case expired(teamId: String)
     case otherUser(teamId: String)
@@ -116,10 +117,9 @@ final class BotSlackSetupViewController: BotConnectorSetupController {
       let choose = teamId == nil && states.orcaWorkspace() != nil
       let id = team.teamId ?? teamId ?? ""
       func chooseWorkspace() {
-        let known = states.setupTeamIds(known: teamId.map { [$0] } ?? others)
-        if choose || known.count > 1 { return show(.pick(known)) }
-        guard let only = known.first else { return show(.token(TokenStep())) }
-        if !goOn(states, only) { show(.prepare(teamId: only, update: false, ownApproval: false)) }
+        let known = states.setupTeamIds(known: others)
+        // These are guesses, even one alone: this bot may be meant for another workspace.
+        show(known.isEmpty ? .token(TokenStep()) : .pick(known))
       }
       if choose { return chooseWorkspace() }
       switch team.state {
@@ -128,7 +128,8 @@ final class BotSlackSetupViewController: BotConnectorSetupController {
       case "created" where teamId != nil: show(.prepare(teamId: id, update: false, ownApproval: false))
       case "uncertain": show(.uncertain(teamId: id))
       case "grant_expired": show(.token(TokenStep(reconnect: true, teamId: id)))
-      default: chooseWorkspace()
+      default:
+        if let teamId { show(.prepare(teamId: teamId, update: false, ownApproval: false)) } else { chooseWorkspace() }
       }
     }
   }
@@ -144,13 +145,15 @@ final class BotSlackSetupViewController: BotConnectorSetupController {
     case .allow(let teamId, let name, let already): show(.orca(OrcaStep(teamId: teamId, teamName: name, already: already)))
     case .adding(let teamId): setUp(teamId, unasked: true)
     case .lost(let teamId): show(.uncertain(teamId: teamId))
-    case .ownApproval(let teamId): show(.prepare(teamId: teamId, update: false, ownApproval: true))
     }
   }
 
   /// `only`: this bot alone, without Orca's own approval. `unasked`: Orca goes on by itself, so no page is opened.
   /// `from`: the waiting step whose Continue was pressed: its fresh link opens at once.
-  private func setUp(_ teamId: String, only: Bool = false, unasked: Bool = false, from orca: OrcaStep? = nil) {
+  /// `asksAdmin`: has Slack ask the admin.
+  private func setUp(
+    _ teamId: String, only: Bool = false, unasked: Bool = false, asksAdmin: Bool = false, from orca: OrcaStep? = nil
+  ) {
     guard !gone else { return }
     if var orca {
       orca.busy = true
@@ -162,7 +165,7 @@ final class BotSlackSetupViewController: BotConnectorSetupController {
       let until = Date().addingTimeInterval(300)
       do {
         while !gone {
-          switch try await api.setUpBotSlack(botId: route.botId, teamId: teamId, viaOrca: !only) {
+          switch try await api.setUpBotSlack(botId: route.botId, teamId: teamId, viaOrca: !only, asksAdmin: asksAdmin) {
           case .installed:
             await route.connectors.rereadSlack()
             return show(.installed(teamId: teamId))
@@ -174,19 +177,27 @@ final class BotSlackSetupViewController: BotConnectorSetupController {
           case .app(let link):
             await route.connectors.rereadSlack()
             return show(unasked ? .prepare(teamId: teamId, update: false, ownApproval: true) : .ready(teamId: teamId, link: link, opened: false))
+          case .admin(let approval):
+            await route.connectors.rereadSlack()
+            return show(.admin(teamId: teamId, approval))
           case .adding:
             if Date() > until { return show(.failed(ConnectorFailure(code: "slack_unavailable"), teamId: teamId)) }
             show(.adding)
             try await Task.sleep(for: .seconds(3))
           }
         }
-      } catch let failure as ConnectorFailure where failure.code == "grant_expired" {
-        // A token lapsed only where this bot's app was made with one, as its latest read says.
-        await route.connectors.rereadSlack()
-        let made = slack.map { $0.team(teamId).state != "not_created" } ?? false
-        show(.token(TokenStep(reconnect: true, teamId: teamId, unsure: !made, only: only)))
       } catch {
-        show(.failed(error as? ConnectorFailure ?? ConnectorFailure(code: "failed", detail: (error as? RPCError)?.message), teamId: teamId))
+        await route.connectors.rereadSlack()
+        let team = slack?.team(teamId)
+        // Finished on another device meanwhile.
+        if let team, Self.isIn(team) { return show(.installed(teamId: teamId)) }
+        guard let failure = error as? ConnectorFailure, failure.code == "grant_expired" else {
+          return show(
+            .failed(error as? ConnectorFailure ?? ConnectorFailure(code: "failed", detail: (error as? RPCError)?.message), teamId: teamId))
+        }
+        // A token lapsed only where this bot's app was made with one, as its latest read says.
+        let made = team.map { $0.state != "not_created" } ?? false
+        show(.token(TokenStep(reconnect: true, teamId: teamId, unsure: !made, only: only)))
       }
     }
   }
@@ -211,6 +222,9 @@ final class BotSlackSetupViewController: BotConnectorSetupController {
   }
 
   // MARK: Watching Slack
+
+  /// Not while it is behind on permissions: the approval a setup waits for isn't in then.
+  private static func isIn(_ team: BotSlackState) -> Bool { team.installed && !team.updateNeeded && !team.updateAvailable }
 
   private var watches: Bool {
     switch step {
@@ -243,22 +257,22 @@ final class BotSlackSetupViewController: BotConnectorSetupController {
     guard let slack else { return }
     let teamId: String
     switch step {
-    case .prepare(let id, _, _): teamId = id
+    case .prepare(let id, _, _), .admin(let id, _): teamId = id
     case .orca(let orca): teamId = orca.teamId
     case .ready(let id, _, true): teamId = id
     default: return
     }
     let team = slack.team(teamId)
-    if team.installed, !team.updateNeeded, !team.updateAvailable {
+    if Self.isIn(team) {
       step = .installed(teamId: teamId)
       return
     }
     switch step {
     case .orca(let orca) where !orca.busy:
-      guard let next = slack.orcaNext(teamId) else { return }
+      guard let next = slack.orcaNext(teamId, hasLink: orca.link != nil) else { return }
       step = .adding
       DispatchQueue.main.async { [weak self] in self?.move(next) }
-    case .prepare where team.state == "uncertain": step = .uncertain(teamId: teamId)
+    case .prepare where team.state == "uncertain", .admin where team.state == "uncertain": step = .uncertain(teamId: teamId)
     case .ready where team.state == "created" && team.oauthFailure == "other_user": step = .otherUser(teamId: teamId)
     default: break
     }
@@ -319,6 +333,9 @@ final class BotSlackSetupViewController: BotConnectorSetupController {
     guard case .token(let token) = step else {
       if case .installed = step {
         setBar(primary: (String(localized: "common.done", defaultValue: "Done"), { [weak self] in self?.finish() }))
+      } else if case .admin(_, let approval) = step, approval != .needed {
+        // Slack has the request, or refused: there is nothing left to cancel.
+        setBar()
       } else {
         setBar(cancel: { [weak self] in self?.finish() })
       }
@@ -346,6 +363,7 @@ final class BotSlackSetupViewController: BotConnectorSetupController {
       sections.append(checking(String(localized: "bots.slack.setup.settingUp", defaultValue: "Setting up your Slack app…")))
     case .adding: sections.append(checking(String(localized: "bots.slack.orca.adding", defaultValue: "Adding \(name) to Slack…")))
     case .orca(let orca): addOrca(orca, name, to: &sections)
+    case .admin(let teamId, let approval): addAdmin(teamId, approval, name, to: &sections)
     case .prepare(let teamId, let update, let ownApproval):
       let own = ownApproval
         ? String(localized: "bots.slack.orca.ownApproval", defaultValue: "Slack wants \(name) approved separately.") + " " : ""
@@ -464,6 +482,27 @@ final class BotSlackSetupViewController: BotConnectorSetupController {
           localized: "bots.slack.orca.waitingDetail",
           defaultValue: "Finish in Slack. If an admin has to approve Orca, come back here once they do."), to: &sections)
     if !orca.already || orca.teamName == nil { sections.append(onlyThis(orca.teamId, name, enabled: enabled)) }
+  }
+
+  private func addAdmin(_ teamId: String, _ approval: SlackAdminApproval, _ name: String, to sections: inout [Section]) {
+    let title: String
+    switch approval {
+    case .needed:
+      sections.append(note(String(localized: "bots.slack.orca.ownApproval", defaultValue: "Slack wants \(name) approved separately.")))
+      title = String(localized: "bots.slack.admin.ask", defaultValue: "Ask your admin")
+    case .requested:
+      sections.append(note(String(localized: "bots.slack.admin.asked", defaultValue: "Your Slack admin has been notified.")))
+      title = String(localized: "bots.slack.admin.check", defaultValue: "Check again")
+    case .denied:
+      sections.append(
+        errorSection(
+          String(localized: "bots.slack.admin.denied", defaultValue: "Slack didn’t allow this. Only your Slack admin can change that.")))
+      title = String(localized: "bots.slack.setup.retry", defaultValue: "Try again")
+    }
+    sections.append(
+      Section(rows: [
+        .button(title: title, enabled: route.online) { [weak self] in self?.setUp(teamId, asksAdmin: approval == .needed) }
+      ]))
   }
 
   private func addToken(_ token: TokenStep, to sections: inout [Section]) {

@@ -985,6 +985,11 @@
       "filterSheet": {
         "reset": "重置"
       }
+    },
+    "automations": {
+      "runFailures": {
+        "agentStoppedOnError": "{{agent}} 因出错停止，没有完成本次运行。"
+      }
     }
   },
   "zh-Hant": {
@@ -1498,6 +1503,11 @@
     "tasks": {
       "filterSheet": {
         "reset": "重設"
+      }
+    },
+    "automations": {
+      "runFailures": {
+        "agentStoppedOnError": "{{agent}} 因錯誤停止，未完成此次執行。"
       }
     }
   }

@@ -196,9 +196,13 @@ enum BotSettingsText {
         ? String(
           localized: "components.native-chat.composer.permissionFullAccessCodexDescription",
           defaultValue: "Never asks; can edit any file and use the network")
-        : String(
-          localized: "components.native-chat.composer.permissionFullAccessDescription",
-          defaultValue: "Never asks before edits or commands")
+        : agent == "claude"
+          ? String(
+            localized: "components.native-chat.composer.permissionFullAccessDescription",
+            defaultValue: "Never asks; in chats, not even for your ask rules and hooks")
+          : String(
+            localized: "components.native-chat.composer.permissionFullAccessSharedDescription",
+            defaultValue: "Never asks before edits or commands")
     }
   }
 }

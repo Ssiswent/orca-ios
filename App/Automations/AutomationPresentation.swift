@@ -417,6 +417,11 @@ enum AutomationPresentation {
       return String(
         localized: "automations.runFailures.agentDidNotComplete",
         defaultValue: "\(agent) did not complete this run. Open the chat and try again.")
+    case "agentStoppedOnError":
+      guard let agent = params["agent"] else { return error }
+      return String(
+        localized: "automations.runFailures.agentStoppedOnError",
+        defaultValue: "\(agent) stopped on an error before it finished this run.")
     case "agentDidNotStartSlept":
       guard let agent = params["agent"] else { return error }
       return String(

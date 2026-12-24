@@ -27,8 +27,11 @@ public enum SlackOrcaStep: Sendable, Equatable {
   case adding(teamId: String)
   /// Slack's answer to adding the bot got lost.
   case lost(teamId: String)
-  /// Orca is allowed there, yet Slack wants this bot approved by itself.
-  case ownApproval(teamId: String)
+}
+
+/// How far an admin's approval of one bot is, where Orca itself is allowed.
+public enum SlackAdminApproval: String, Sendable {
+  case needed, requested, denied
 }
 
 extension BotSlackStates {
@@ -58,12 +61,17 @@ extension BotSlackStates {
       ? .adding(teamId: orca.teamId) : .allow(teamId: orca.teamId, teamName: orca.teamName, already: orca.step == "allow")
   }
 
-  /// What a setup waiting for Orca's approval moves on to; nil while it still waits.
-  public func orcaNext(_ teamId: String) -> SlackOrcaStep? {
+  /// What a setup waiting for Orca's approval moves on to; nil while it still waits. `hasLink`: Slack's page wasn't
+  /// opened yet.
+  public func orcaNext(_ teamId: String, hasLink: Bool = false) -> SlackOrcaStep? {
+    let created = team(teamId).state == "created"
+    // A bot with an app gets a link when Orca's approval is gone: it stays until it is used.
+    if hasLink, created { return nil }
     if let next = orcaStart(teamId) {
       if case .allow = next {} else { return next }
     }
-    return team(teamId).state == "created" ? .ownApproval(teamId: teamId) : nil
+    let place = viaOrca.first { $0.teamId == teamId }?.step
+    return created && place != "waiting" && place != "allow" ? .adding(teamId: teamId) : nil
   }
 }
 
@@ -90,6 +98,8 @@ public enum SlackSetUpReply: Sendable, Equatable {
   case installed
   /// The bot's own app is made; Slack asks about it.
   case app(SlackApprovalLink)
+  /// An admin has to approve this bot by itself.
+  case admin(SlackAdminApproval)
 
   init?(_ json: JSONValue) {
     switch json["state"]?.stringValue {
@@ -99,6 +109,10 @@ public enum SlackSetUpReply: Sendable, Equatable {
       self = .allow(link)
     case .some: self = .adding
     case nil:
+      if let approval = json["adminApproval"]?.stringValue.flatMap(SlackAdminApproval.init) {
+        self = .admin(approval)
+        return
+      }
       guard let link = SlackApprovalLink(json) else { return nil }
       self = .app(link)
     }
@@ -106,9 +120,13 @@ public enum SlackSetUpReply: Sendable, Equatable {
 }
 
 extension HostAPI {
-  public func setUpBotSlack(botId: String, teamId: String, viaOrca: Bool) async throws -> SlackSetUpReply {
+  /// `asksAdmin`: has Slack ask the admin to approve this bot, rather than say that one has to.
+  public func setUpBotSlack(botId: String, teamId: String, viaOrca: Bool, asksAdmin: Bool = false) async throws -> SlackSetUpReply {
     var params: [String: JSONValue] = ["botId": .string(botId), "teamId": .string(teamId)]
-    if viaOrca { params["viaOrca"] = true }
+    if viaOrca {
+      params["viaOrca"] = true
+      params["adminRequest"] = asksAdmin ? "send" : "offer"
+    }
     guard let reply = SlackSetUpReply(try await connector("bots.slack.setUpApp", .object(params), timeout: .seconds(60))) else {
       throw Self.invalidBotReply
     }

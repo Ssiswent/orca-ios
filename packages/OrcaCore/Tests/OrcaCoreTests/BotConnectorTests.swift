@@ -89,9 +89,19 @@ import Testing
     #expect(states.setupTeamIds(known: ["T9"]) == ["T9", "T1", "T2", "T3"])
     #expect(states.orcaNext("T1") == nil)
     let own = slack(["state": "created", "teamId": "T1", "viaOrca": [["teamId": "T1", "step": "ready"]]])
-    #expect(own.orcaNext("T1") == .ownApproval(teamId: "T1"))
+    #expect(own.orcaNext("T1") == .adding(teamId: "T1"))
     let lost = slack(["state": "uncertain", "teamId": "T1", "viaOrca": [["teamId": "T1", "step": "ready"]]])
     #expect(lost.orcaStart("T1") == .lost(teamId: "T1"))
+  }
+
+  @Test func slackSaysWhenAnAdminHasToApprove() {
+    // The answer carries the app's own link too, which waits for the admin.
+    #expect(SlackSetUpReply(["authorizeUrl": "https://slack.com/x", "adminApproval": "needed"]) == .admin(.needed))
+    #expect(SlackSetUpReply(["authorizeUrl": "https://slack.com/x", "adminApproval": "later"]) == .app(.init(authorizeUrl: "https://slack.com/x", expiresAt: nil)))
+    let made = slack(["state": "created", "teamId": "T1", "viaOrca": [["teamId": "T1", "step": "allow"]]])
+    #expect(made.orcaNext("T1") == nil)
+    let gone = slack(["state": "created", "teamId": "T1", "viaOrca": []])
+    #expect(gone.orcaNext("T1") == .adding(teamId: "T1") && gone.orcaNext("T1", hasLink: true) == nil)
   }
 
   @Test func tellsSlacksTwoTokensApart() {

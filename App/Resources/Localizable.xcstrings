@@ -53961,6 +53961,29 @@
         }
       }
     },
+    "automations.runFailures.agentStoppedOnError": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ stopped on an error before it finished this run."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 因出错停止，没有完成本次运行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 因錯誤停止，未完成此次執行。"
+          }
+        }
+      }
+    },
     "automations.runFailures.agentStoppedReporting": {
       "extractionState": "manual",
       "localizations": {
@@ -84518,7 +84541,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 等另外 %2$lld 個"
+            "value": "%1$@ 及另外 %2$lld 個"
           }
         },
         "de": {
@@ -116347,7 +116370,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "消息未发送。请最多选择 %1$@ 个技能文件后重试。"
+            "value": "消息未发送。请最多选择 %1$@ 个技能文件后重试"
           }
         },
         "zh-Hant": {
@@ -119262,19 +119285,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld of %2$lld"
+            "value": "%1$@ of %2$@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "第 %1$lld 项，共 %2$lld 项"
+            "value": "第 %1$@ 项，共 %2$@ 项"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "第 %1$lld 個，共 %2$lld 個"
+            "value": "第 %1$@ 個，共 %2$@ 個"
           }
         },
         "de": {
@@ -139420,19 +139443,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld days"
+            "value": "%1$@ days"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld 天"
+            "value": "%1$@ 天"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld 天"
+            "value": "%1$@ 天"
           }
         },
         "de": {
@@ -154323,6 +154346,290 @@
           "stringUnit": {
             "state": "translated",
             "value": "Beceriler"
+          }
+        }
+      }
+    },
+    "bots.slack.admin.ask": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask your admin"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求管理员批准"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請求管理員核准"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Admin fragen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pedir al administrador"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demander à l’administrateur"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理者に依頼"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "관리자에게 요청"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pedir ao admin"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запросить у администратора"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yöneticinize sorun"
+          }
+        }
+      }
+    },
+    "bots.slack.admin.asked": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Slack admin has been notified."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已通知你的 Slack 管理员。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已通知你的 Slack 管理員。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Slack-Admin wurde benachrichtigt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se notificó a tu administrador de Slack."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre administrateur Slack a été prévenu."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack の管理者に通知しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack 관리자에게 알렸습니다."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seu admin do Slack foi notificado."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Администратор Slack уведомлён."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack yöneticiniz bilgilendirildi."
+          }
+        }
+      }
+    },
+    "bots.slack.admin.check": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新检查"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新檢查"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut prüfen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificar de nuevo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revérifier"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再確認"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 확인"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificar novamente"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить снова"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden kontrol et"
+          }
+        }
+      }
+    },
+    "bots.slack.admin.denied": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack didn’t allow this. Only your Slack admin can change that."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack 未允许此操作。只有你的 Slack 管理员才能更改。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack 未允許此操作。只有你的 Slack 管理員才能更改。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack no lo permitió. Solo tu administrador de Slack puede cambiarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack ne l’a pas autorisé. Seul votre administrateur Slack peut changer cela."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack で許可されませんでした。変更できるのは Slack の管理者だけです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack에서 허용하지 않았습니다. Slack 관리자만 변경할 수 있습니다."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Slack não permitiu isso. Só o seu admin do Slack pode mudar isso."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack не разрешил это. Изменить это может только администратор Slack."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir."
           }
         }
       }
@@ -210272,6 +210579,12 @@
             "state": "translated",
             "value": "%1$@ 和另外 %2$lld 个"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ и ещё %2$lld"
+          }
         }
       }
     },
@@ -210365,6 +210678,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "尚未接收"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё не взято в работу"
           }
         }
       }
@@ -213553,6 +213872,12 @@
             "state": "translated",
             "value": "已创建"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создано"
+          }
         }
       }
     },
@@ -213575,6 +213900,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "已运行"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполнено"
           }
         }
       }
@@ -213599,6 +213930,12 @@
             "state": "translated",
             "value": "已更新"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновлено"
+          }
         }
       }
     },
@@ -213621,6 +213958,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "等待至 %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ожидание до %1$@"
           }
         }
       }
@@ -213944,7 +214287,13 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "點按<b>複製連結</b>"
+            "value": "點一下<b>複製連結</b>"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажмите <b>Копировать ссылку</b>"
           }
         }
       }
@@ -214055,7 +214404,13 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "回到這裡點按<b>完成</b>"
+            "value": "回到這裡，點一下<b>完成</b>"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернитесь и нажмите <b>Готово</b>"
           }
         }
       }
@@ -214166,7 +214521,13 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 Composio 設定的 <b>Webhooks</b> 下貼上"
+            "value": "在 Composio 的 Settings 中，將連結貼到 <b>Webhooks</b> 下方"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В настройках Composio вставьте её в раздел <b>Webhooks</b>"
           }
         }
       }
@@ -214206,7 +214567,13 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 已連接"
+            "value": "%1$@ 已連線"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ подключён"
           }
         }
       }
@@ -214229,7 +214596,13 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "出現「%2$@」時，Composio 會通知 %1$@"
+            "value": "Composio 會在 %2$@ 觸發時呼叫 %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composio вызывает %1$@ при %2$@"
           }
         }
       }
@@ -214253,6 +214626,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "已新增 Composio 金鑰"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ Composio добавлен"
           }
         }
       }
@@ -214380,7 +214759,13 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "登入資訊由 Composio 保存，Orca 不保存。"
+            "value": "登入資訊由 Composio 保管，而非 Orca。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход хранится в Composio, а не в Orca."
           }
         }
       }
@@ -214803,7 +215188,13 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "出現「%2$@」時啟動 %1$@"
+            "value": "「%2$@」觸發時啟動 %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускать %1$@ при «%2$@»"
           }
         }
       }
@@ -214826,7 +215217,13 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Composio 目前把事件傳送到另一個位址。設定後，該位址將不再收到事件。"
+            "value": "Composio 目前將事件傳送到另一個位址。設定後，原位址將不再收到事件。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сейчас Composio отправляет события на другой адрес. Тот адрес перестанет их получать."
           }
         }
       }
@@ -214866,7 +215263,13 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "讓 Orca 設定"
+            "value": "讓 Orca 幫你設定"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настроить через Orca"
           }
         }
       }
@@ -214889,7 +215292,13 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "每次發生時，Composio 都會通知 %1$@。"
+            "value": "每次觸發，Composio 都會通知 %1$@。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Composio уведомляет %1$@ каждый раз."
           }
         }
       }
@@ -214914,6 +215323,12 @@
             "state": "translated",
             "value": "Composio 設定"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройка Composio"
+          }
         }
       }
     },
@@ -214936,6 +215351,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "請在瀏覽器中完成"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завершите в браузере"
           }
         }
       }
@@ -215293,7 +215714,13 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "供你的所有 Bot 使用，保存在 %1$@ 上。"
+            "value": "你的所有 bot 共用。儲存在 %1$@ 上。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для всех ваших ботов. Хранится на %1$@."
           }
         }
       }
@@ -215636,6 +216063,12 @@
             "state": "translated",
             "value": "舊金鑰已失效"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Старый ключ перестал работать"
+          }
         }
       }
     },
@@ -215729,6 +216162,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "尚未設定"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё не настроено"
           }
         }
       }
@@ -216125,6 +216564,12 @@
             "state": "translated",
             "value": "取代"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменить"
+          }
         }
       }
     },
@@ -216146,7 +216591,13 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 Composio 的 <b>Auth Configs</b> 中，用該應用程式的金鑰為 %1$@ 新增一項"
+            "value": "在 Composio 的 <b>Auth Configs</b> 中，用該應用程式的金鑰為 %1$@ 新增一個 Auth Config"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В разделе <b>Auth Configs</b> в Composio добавьте конфигурацию для %1$@ с ключами этого приложения"
           }
         }
       }
@@ -216242,6 +216693,12 @@
             "state": "translated",
             "value": "手動設定"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настроить вручную"
+          }
         }
       }
     },
@@ -216299,6 +216756,12 @@
             "state": "translated",
             "value": "在 Composio 中設定 %1$@"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройте %1$@ в Composio"
+          }
         }
       }
     },
@@ -216320,7 +216783,13 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "為 %1$@ 建立開發者應用程式，步驟見 Composio 的 <b>%1$@ 頁面</b>"
+            "value": "為 %1$@ 建立開發者應用程式，作法請看 Composio 的 <b>%1$@ 頁面</b>"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создайте приложение разработчика для %1$@. Подробности на <b>странице %1$@</b> в Composio"
           }
         }
       }
@@ -216360,7 +216829,13 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "只需設定一次"
+            "value": "只需要做一次"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это нужно сделать один раз"
           }
         }
       }
@@ -216384,6 +216859,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "設定"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настроить"
           }
         }
       }
@@ -216513,6 +216994,12 @@
             "state": "translated",
             "value": "停止等待"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не ждать"
+          }
         }
       }
     },
@@ -216536,6 +217023,12 @@
             "state": "translated",
             "value": "你的電腦"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ваш компьютер"
+          }
         }
       }
     },
@@ -216558,6 +217051,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "請在電腦上的 Orca 中完成"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Orca auf deinem Computer abschließen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Termínalo en Orca en tu equipo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminez dans Orca sur votre ordinateur"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コンピュータの Orca で完了してください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컴퓨터의 Orca에서 완료하세요"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conclua no Orca no seu computador"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завершите в Orca на компьютере"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilgisayarınızdaki Orca’da tamamlayın"
           }
         }
       }
@@ -216631,7 +217172,55 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用哪個 Google 帳號？"
+            "value": "使用哪個 Google 帳戶？"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welches Google-Konto?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Qué cuenta de Google?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quel compte Google ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "どの Google アカウントにしますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "어떤 Google 계정을 사용할까요?"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qual conta Google?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Какую учётную запись Google использовать?"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hangi Google hesabı?"
           }
         }
       }
@@ -217250,13 +217839,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@：请在电脑上的 Orca 中操作"
+            "value": "请在电脑上的 Orca 中%1$@"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@：請在電腦上的 Orca 中操作"
+            "value": "請在電腦上的 Orca 中%1$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ in Orca auf deinem Computer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ en Orca en tu equipo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ dans Orca sur votre ordinateur"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コンピュータの Orca で「%1$@」を実行してください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컴퓨터의 Orca에서 %1$@"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ no Orca no seu computador"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ в Orca на компьютере"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilgisayarınızdaki Orca’da %1$@"
           }
         }
       }
@@ -218213,13 +218850,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已在此暂停，目前的进度都已保存。"
+            "value": "已暂停在这里。目前的进度都已保存"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已在此暫停，目前的進度都已儲存。"
+            "value": "已暫停在這裡。目前的進度都已儲存。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier pausiert. Alles Bisherige ist gespeichert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausado aquí. Todo lo hecho hasta ahora está guardado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pause ici. Tout ce qui a été fait est enregistré."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ここで一時停止しています。ここまでの内容は保存されています。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기에서 일시 중지되었습니다. 지금까지 진행한 내용은 저장되어 있습니다."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausado aqui. Tudo até aqui está salvo."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приостановлено здесь. Всё, что сделано, сохранено."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Burada duraklatıldı. Şu ana kadarki işlemler kaydedildi."
           }
         }
       }
@@ -218528,6 +219213,54 @@
             "state": "translated",
             "value": "Google 設定已停止"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google-Einrichtung gestoppt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuración de Google detenida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuration Google arrêtée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google のセットアップを停止しました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 설정 중지됨"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuração do Google interrompida"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройка Google остановлена"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google kurulumu durduruldu"
+          }
         }
       }
     },
@@ -218543,13 +219276,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用其他 Google 账户"
+            "value": "改用其他 Google 账户"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用其他 Google 帳號"
+            "value": "改用其他 Google 帳戶"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anderes Google-Konto verwenden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar otra cuenta de Google"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser un autre compte Google"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別の Google アカウントを使う"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 Google 계정 사용"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar outra conta Google"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использовать другую учётную запись Google"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başka bir Google hesabı kullan"
           }
         }
       }
@@ -218566,13 +219347,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "更改 %1$@ 可以使用的服务"
+            "value": "更改 %1$@ 可使用的内容"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "更改 %1$@ 可以使用的服務"
+            "value": "變更 %1$@ 可使用的內容"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ändern, was %1$@ verwenden darf"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar lo que puede usar %1$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifier ce que %1$@ peut utiliser"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ が使える内容を変更"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@이(가) 사용할 항목 변경"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alterar o que %1$@ pode usar"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить доступ для %1$@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ için nelerin kullanılabileceğini değiştir"
           }
         }
       }
@@ -218853,13 +219682,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "登录以完成设置"
+            "value": "登录以完成"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "登入以完成設定"
+            "value": "登入以完成"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Abschließen anmelden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicia sesión para terminar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connectez-vous pour terminer"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サインインして完了"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그인하여 완료"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entre para concluir"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войдите, чтобы завершить"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamamlamak için oturum açın"
           }
         }
       }
@@ -218883,6 +219760,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "在電腦上的 Orca 中操作"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Orca auf deinem Computer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En Orca en tu equipo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dans Orca sur votre ordinateur"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コンピュータの Orca で操作"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컴퓨터의 Orca에서 진행"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Orca no seu computador"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В Orca на компьютере"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bilgisayarınızdaki Orca’da"
           }
         }
       }
@@ -218916,13 +219841,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "要使用 %1$@，请在电脑上登录。"
+            "value": "要使用 %1$@，请在你的电脑上登录"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "要使用 %1$@，請在電腦上登入。"
+            "value": "若要使用 %1$@，請在你的電腦上登入。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um %1$@ zu verwenden, melde dich auf deinem Computer an."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para usar %1$@, inicia sesión en tu equipo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pour utiliser %1$@, connectez-vous sur votre ordinateur."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ を使うには、コンピュータでサインインしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 계정을 사용하려면 컴퓨터에서 로그인하세요."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para usar %1$@, entre no seu computador."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы использовать %1$@, войдите на компьютере."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ hesabını kullanmak için bilgisayarınızda oturum açın."
           }
         }
       }
@@ -219010,13 +219983,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你登录的是 %1$@。"
+            "value": "你已登录为 %1$@"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "你登入的是 %1$@。"
+            "value": "你已登入為 %1$@。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du bist als %1$@ angemeldet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Has iniciado sesión como %1$@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous êtes connecté en tant que %1$@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ としてサインインしました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 계정으로 로그인했습니다."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você entrou como %1$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы вошли как %1$@."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ olarak oturum açtınız."
           }
         }
       }
@@ -219073,7 +220094,55 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 應該使用哪個帳號？"
+            "value": "%1$@ 應該使用哪個帳戶？"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welches Konto soll %1$@ verwenden?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Qué cuenta debería usar %1$@?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quel compte %1$@ doit-il utiliser ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ でどのアカウントを使いますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@이(가) 어떤 계정을 사용할까요?"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qual conta %1$@ deve usar?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Какую учётную запись использовать для %1$@?"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ hangi hesabı kullanmalı?"
           }
         }
       }
@@ -219090,13 +220159,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 会在 Google Cloud 中为你完成设置。"
+            "value": "%1$@ 会在 Google Cloud 中替你完成设置"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 會在 Google Cloud 中為你完成設定。"
+            "value": "%1$@ 會在 Google Cloud 中替你完成設定。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ richtet es für dich in Google Cloud ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ lo configura por ti en Google Cloud."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ le configure pour vous dans Google Cloud."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ が Google Cloud でセットアップします。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@이(가) Google Cloud에서 대신 설정합니다."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ configura tudo para você no Google Cloud."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ настроит всё за вас в Google Cloud."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, Google Cloud’da sizin yerinize kurar."
           }
         }
       }
@@ -219119,7 +220236,55 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "連接 Google"
+            "value": "連線 Google"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google verbinden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectar Google"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecter Google"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google に接続"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 연결"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectar Google"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключить Google"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google’a bağlan"
           }
         }
       }
@@ -219443,7 +220608,55 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "不設定 Google"
+            "value": "不要設定 Google"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google nicht einrichten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No configurar Google"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne pas configurer Google"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google をセットアップしない"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 설정 안 함"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não configurar o Google"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не настраивать Google"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google’ı kurma"
           }
         }
       }
@@ -219485,6 +220698,54 @@
             "state": "translated",
             "value": "Google 設定已結束"
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google-Einrichtung beendet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuración de Google terminada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuration Google terminée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google のセットアップが終了しました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 설정 종료됨"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuração do Google encerrada"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройка Google завершена"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google kurulumu sona erdi"
+          }
         }
       }
     },
@@ -219507,6 +220768,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Google 設定"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google-Einrichtung"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuración de Google"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuration Google"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google のセットアップ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 설정"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuração do Google"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройка Google"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google kurulumu"
           }
         }
       }
@@ -219540,13 +220849,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你可以继续聊天。"
+            "value": "你可以继续聊天"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "你可以繼續聊天。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du kannst weiterchatten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes seguir chateando."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous pouvez continuer à discuter."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このままチャットを続けられます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계속 대화하실 수 있습니다."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você pode continuar conversando."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы можете продолжать общаться."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sohbete devam edebilirsiniz."
           }
         }
       }
@@ -219570,6 +220927,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "讓 %1$@ 來做"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ das erledigen lassen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dejar que lo haga %1$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laisser %1$@ s’en charger"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ に任せる"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@에게 맡기기"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deixar %1$@ fazer"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пусть сделает %1$@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ yapsın"
           }
         }
       }
@@ -219833,13 +221238,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "勾选 <b>I agree</b>，然后点按 <b>Create</b>"
+            "value": "勾选<b>我同意</b>，然后点击<b>创建</b>"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "勾選 <b>I agree</b>，然後點按 <b>Create</b>"
+            "value": "勾選<b>我同意</b>，然後點選<b>建立</b>"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setze ein Häkchen bei <b>Ich stimme zu</b> und klicke dann auf <b>Erstellen</b>"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marca <b>Acepto</b> y luego <b>Crear</b>"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cochez <b>J’accepte</b>, puis <b>Créer</b>"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<b>同意します</b>にチェックを入れ、<b>作成</b>をクリック"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<b>동의합니다</b>를 선택한 뒤 <b>만들기</b> 클릭"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marque <b>I agree</b> e clique em <b>Create</b>"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отметьте <b>Я принимаю</b>, затем <b>Создать</b>"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<b>I agree</b> kutusunu işaretleyin, ardından <b>Create</b> düğmesine tıklayın"
           }
         }
       }
@@ -219873,13 +221326,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "应用名称填 <b>Orca</b>"
+            "value": "应用名称 <b>Orca</b>"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "應用程式名稱填 <b>Orca</b>"
+            "value": "應用程式名稱 <b>Orca</b>"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App-Name <b>Orca</b>"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre de la app <b>Orca</b>"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nom de l’application <b>Orca</b>"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリ名 <b>Orca</b>"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앱 이름 <b>Orca</b>"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nome do app <b>Orca</b>"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Название приложения <b>Orca</b>"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulama adı <b>Orca</b>"
           }
         }
       }
@@ -219896,13 +221397,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "点按 <b>Get started</b>"
+            "value": "点击<b>开始</b>"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "點按 <b>Get started</b>"
+            "value": "點選<b>開始</b>"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klicke auf <b>Jetzt starten</b>"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haz clic en <b>Comenzar</b>"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cliquez sur <b>Commencer</b>"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<b>スタートガイド</b>をクリック"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<b>시작하기</b> 클릭"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clique em <b>Get started</b>"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажмите <b>Начать</b>"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<b>Get started</b> düğmesine tıklayın"
           }
         }
       }
@@ -219953,13 +221502,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "<b>support</b> 和 <b>contact</b> 都填你自己的邮箱"
+            "value": "<b>支持</b>和<b>联系信息</b>填写你自己的邮箱"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "<b>support</b> 和 <b>contact</b> 都填你自己的電子郵件"
+            "value": "<b>支援</b>與<b>聯絡資訊</b>填寫你自己的電子郵件位址"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine eigene E-Mail-Adresse für <b>Support</b> und <b>Kontakt</b>"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu propio correo para <b>asistencia</b> y <b>contacto</b>"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre propre e-mail pour <b>l’assistance</b> et le <b>contact</b>"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<b>サポート</b>と<b>連絡先</b>に自分のメールアドレスを入力"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<b>지원</b> 및 <b>연락처</b>에 내 이메일 입력"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seu próprio e-mail para <b>support</b> e <b>contact</b>"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваш адрес электронной почты для <b>поддержки</b> и <b>связи</b>"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<b>support</b> ve <b>contact</b> için kendi e-posta adresiniz"
           }
         }
       }
@@ -220010,13 +221607,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "受众：Gmail 选 <b>External</b>，工作账户选 <b>Internal</b>"
+            "value": "受众群体：Gmail 选<b>外部</b>，工作账户选<b>内部</b>"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "目標對象：Gmail 選 <b>External</b>，工作帳號選 <b>Internal</b>"
+            "value": "受眾群體：Gmail 選<b>外部</b>，工作帳戶選<b>內部</b>"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zielgruppe <b>Extern</b> für Gmail, <b>Intern</b> für Arbeitskonten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Público <b>Externo</b> para Gmail, <b>Interno</b> para cuentas de trabajo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audience <b>Externe</b> pour Gmail, <b>Interne</b> pour un compte professionnel"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対象は Gmail なら<b>外部</b>、仕事用なら<b>内部</b>"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대상은 Gmail의 경우 <b>외부</b>, 직장의 경우 <b>내부</b>"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Público <b>External</b> para Gmail, <b>Internal</b> para trabalho"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Аудитория <b>Внешняя</b> для Gmail, <b>Внутренняя</b> для работы"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audience olarak Gmail için <b>External</b>, iş için <b>Internal</b>"
           }
         }
       }
@@ -220033,13 +221678,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "受众选 <b>External</b>"
+            "value": "受众群体<b>外部</b>"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "目標對象選 <b>External</b>"
+            "value": "受眾群體<b>外部</b>"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zielgruppe <b>Extern</b>"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Público <b>Externo</b>"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audience <b>Externe</b>"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対象 <b>外部</b>"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대상 <b>외부</b>"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Público <b>External</b>"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Аудитория <b>Внешняя</b>"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audience <b>External</b>"
           }
         }
       }
@@ -220056,13 +221749,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "受众选 <b>Internal</b>"
+            "value": "受众群体<b>内部</b>"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "目標對象選 <b>Internal</b>"
+            "value": "受眾群體<b>內部</b>"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zielgruppe <b>Intern</b>"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Público <b>Interno</b>"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audience <b>Interne</b>"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対象 <b>内部</b>"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대상 <b>내부</b>"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Público <b>Internal</b>"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Аудитория <b>Внутренняя</b>"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audience <b>Internal</b>"
           }
         }
       }
@@ -221124,13 +222865,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "由你点按，这里逐步提示"
+            "value": "在这里一步步跟着指引点击操作"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "由你點按，這裡逐步提示"
+            "value": "在這裡一步步跟著指引點選操作"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du klickst, Schritt für Schritt hier angeleitet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haces clic tú, paso a paso desde aquí"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous cliquez, guidé étape par étape ici"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ここで1つずつ手順を見ながら操作します"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기서 한 단계씩 보며 직접 클릭합니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você clica, com um passo por vez aqui"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы нажимаете сами, шаг за шагом по подсказкам здесь"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buradan adım adım izleyerek siz tıklarsınız"
           }
         }
       }
@@ -221235,13 +223024,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "由你在 Orca 中点按"
+            "value": "你在 Orca 中点击操作"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "由你在 Orca 中點按"
+            "value": "你在 Orca 中點選操作"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du klickst, in Orca"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haces clic tú, en Orca"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous cliquez, dans Orca"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca であなたが操作します"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca에서 직접 클릭합니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você clica, no Orca"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы нажимаете сами, в Orca"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orca içinden siz tıklarsınız"
           }
         }
       }
@@ -221275,13 +223112,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "登录信息只保存在你的电脑上。"
+            "value": "你的登录信息会保留在你的电脑上"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "登入資訊只保存在你的電腦上。"
+            "value": "你的登入資訊會保留在你的電腦上。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Anmeldung bleibt auf deinem Computer."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu inicio de sesión se queda en tu equipo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre connexion reste sur votre ordinateur."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サインイン情報はコンピュータに残ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그인 정보는 컴퓨터에 남습니다."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seu login fica no seu computador."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Данные для входа остаются на вашем компьютере."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oturum bilgileriniz bilgisayarınızda kalır."
           }
         }
       }
@@ -221393,6 +223278,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Google 設定已暫停"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google-Einrichtung ist pausiert"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La configuración de Google está pausada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La configuration Google est en pause"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google のセットアップは一時停止中です"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 설정이 일시 중지되었습니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A configuração do Google está pausada"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройка Google приостановлена"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google kurulumu duraklatıldı"
           }
         }
       }
@@ -221738,13 +223671,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "目前的进度都已保存。"
+            "value": "目前的进度都已保存"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "目前的進度都已儲存。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles Bisherige ist gespeichert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo lo hecho hasta ahora está guardado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout ce qui a été fait est enregistré."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ここまでの内容は保存されています。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금까지 진행한 내용은 저장되어 있습니다."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tudo até aqui está salvo."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё, что сделано, сохранено."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şu ana kadarki işlemler kaydedildi."
           }
         }
       }
@@ -221761,13 +223742,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 可以使用哪些服务？"
+            "value": "%1$@ 可以使用哪些内容？"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 可以使用哪些服務？"
+            "value": "%1$@ 可以使用哪些內容？"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was darf %1$@ verwenden?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Qué puede usar %1$@?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Que peut utiliser %1$@ ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ に何を使わせますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@이(가) 무엇을 사용할 수 있나요?"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que %1$@ pode usar?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что может использовать %1$@?"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ neleri kullanabilir?"
           }
         }
       }
@@ -221784,13 +223813,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "它可以读取和更改你选择的内容。"
+            "value": "它可以读取和修改你选择的内容"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "它可以讀取和更改你選擇的內容。"
+            "value": "它可以讀取並變更你選擇的內容。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er kann lesen und ändern, was du auswählst."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puede leer y modificar lo que elijas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il peut lire et modifier ce que vous choisissez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選んだ内容の読み取りと変更ができます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택한 항목을 읽고 변경할 수 있습니다."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ele pode ler e alterar o que você escolher."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Он сможет читать и изменять выбранное."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seçtiklerinizi okuyabilir ve değiştirebilir."
           }
         }
       }
@@ -221807,13 +223884,61 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "它也会在你的通讯录里查找姓名。"
+            "value": "它也可以在你的通讯录中按姓名查找联系人"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "它也會在你的通訊錄中查找姓名。"
+            "value": "它也會在你的聯絡人中查詢姓名。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er sucht auch Namen in deinen Kontakten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "También busca nombres en tus contactos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il recherche aussi des noms dans vos contacts."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "連絡先から名前を検索することもできます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연락처에서 이름도 찾아볼 수 있습니다."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ele também busca nomes nos seus contatos."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Он также ищет имена в ваших контактах."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kişilerinizde adları da arar."
           }
         }
       }
@@ -222490,6 +224615,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "停止設定"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einrichtung stoppen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detener configuración"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrêter la configuration"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セットアップを停止"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정 중지"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parar configuração"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить настройку"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kurulumu durdur"
           }
         }
       }
@@ -226910,6 +229083,12 @@
             "state": "translated",
             "value": "无法联系 %1$@"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось связаться с %1$@"
+          }
         }
       }
     },
@@ -227376,6 +229555,12 @@
             "state": "translated",
             "value": "正在等待回答"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ожидание ответа"
+          }
         }
       }
     },
@@ -227470,6 +229655,12 @@
             "state": "translated",
             "value": "无法连接 %1$@"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет связи с %1$@"
+          }
         }
       }
     },
@@ -227492,6 +229683,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "请完成 %1$@ 登录"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завершите вход в %1$@"
           }
         }
       }
@@ -227516,6 +229713,12 @@
             "state": "translated",
             "value": "正在完成 %1$@ 登录…"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завершение входа в %1$@…"
+          }
         }
       }
     },
@@ -227538,6 +229741,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 需要登录"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для %1$@ требуется вход"
           }
         }
       }
@@ -227562,6 +229771,12 @@
             "state": "translated",
             "value": "请重新登录 %1$@"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Войдите в %1$@ снова"
+          }
         }
       }
     },
@@ -227585,6 +229800,12 @@
             "state": "translated",
             "value": "暂不支持 %1$@"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ пока не поддерживается"
+          }
         }
       }
     },
@@ -227607,6 +229828,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ 需要更新版本的 Orca"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для %1$@ нужна более новая версия Orca"
           }
         }
       }
@@ -229584,6 +231811,12 @@
             "state": "translated",
             "value": "设置"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки"
+          }
         }
       }
     },
@@ -229606,6 +231839,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "複製連結"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копировать ссылку"
           }
         }
       }
@@ -233435,7 +235674,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paused goal"
+            "value": "Goal paused"
           }
         },
         "zh-Hans": {
@@ -233577,19 +235816,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pursuing goal"
+            "value": "Goal"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在追求目标"
+            "value": "目标"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在追求目標"
+            "value": "目標"
           }
         },
         "de": {
@@ -233719,19 +235958,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Goal set"
+            "value": "Goal"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "目标已设定"
+            "value": "目标"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "目標已設定"
+            "value": "目標"
           }
         },
         "de": {
@@ -234962,6 +237201,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "此聊天保存时开着 DeepSeek Harness 沙盒，因此命令和文件更改会先在沙盒中运行。使用完全访问权限时，Orca 会自动批准在沙盒外运行的请求。如需不使用沙盒，请开始新聊天。"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот чат был сохранён с включённой песочницей DeepSeek Harness, поэтому команды и изменения файлов запускаются в ней. При «Полном доступе» Orca автоматически одобряет запросы на выход за её пределы. Чтобы работать без песочницы, начните новый чат."
           }
         }
       }
@@ -237176,6 +239421,12 @@
             "state": "translated",
             "value": "最近 %1$lld 次巡视都失败了"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последние %1$lld осмотров не удались"
+          }
         }
       }
     },
@@ -237198,6 +239449,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "巡视已关闭"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Осмотр выключен"
           }
         }
       }
@@ -239608,9 +241865,21 @@
           }
         },
         "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld 個工具"
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 個工具"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 個工具"
+                }
+              }
+            }
           }
         },
         "de": {
@@ -240184,9 +242453,21 @@
           }
         },
         "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld 個需要登入"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 個需要登入"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 個需要登入"
+                }
+              }
+            }
           }
         },
         "de": {
@@ -247812,6 +250093,12 @@
             "state": "translated",
             "value": "%1$@: Yapılandırma uyarısı. Ayrıntıları görüntüleyin."
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предупреждение конфигурации %1$@. Подробнее."
+          }
         }
       }
     },
@@ -247947,6 +250234,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@: Kullanımdan kaldırma bildirimi. Ayrıntıları görüntüleyin."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уведомление об устаревании %1$@. Подробнее."
           }
         }
       }
@@ -251970,6 +254263,12 @@
             "state": "translated",
             "value": "目標"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цель"
+          }
         }
       }
     },
@@ -251992,6 +254291,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "進行中"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "активна"
           }
         }
       }
@@ -252016,6 +254321,12 @@
             "state": "translated",
             "value": "已達 token 上限"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "лимит исчерпан"
+          }
         }
       }
     },
@@ -252038,6 +254349,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "已清除"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "сброшена"
           }
         }
       }
@@ -252062,6 +254379,12 @@
             "state": "translated",
             "value": "已達成"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "достигнута"
+          }
         }
       }
     },
@@ -252084,6 +254407,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "繼續進行中"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "продолжается"
           }
         }
       }
@@ -252108,6 +254437,12 @@
             "state": "translated",
             "value": "已暫停"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "на паузе"
+          }
         }
       }
     },
@@ -252131,6 +254466,12 @@
             "state": "translated",
             "value": "已恢復"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "возобновлена"
+          }
         }
       }
     },
@@ -252153,6 +254494,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ / %2$@ token"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ / %2$@ токенов"
           }
         }
       }
@@ -258929,7 +261276,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "返回到此消息后聊天未更新。请重新打开以查看最新内容。"
+            "value": "返回到此消息后聊天未更新。请重新打开以查看最新内容"
           }
         },
         "zh-Hant": {
@@ -260071,6 +262418,12 @@
             "state": "translated",
             "value": "已保留"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перенесены"
+          }
         }
       }
     },
@@ -260093,6 +262446,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "之前的消息"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предыдущие сообщения"
           }
         }
       }
@@ -260117,6 +262476,12 @@
             "state": "translated",
             "value": "未带上之前的消息"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предыдущие сообщения не перенесены"
+          }
         }
       }
     },
@@ -260139,6 +262504,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "新的 %1$@ 会话"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая сессия %1$@"
           }
         }
       }
@@ -260163,6 +262534,12 @@
             "state": "translated",
             "value": "新的智能体会话"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая сессия агента"
+          }
         }
       }
     },
@@ -260185,6 +262562,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "未保留"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не перенесены"
           }
         }
       }
@@ -260556,7 +262939,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "High"
+            "value": "高"
           }
         },
         "zh-Hant": {
@@ -260627,7 +263010,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Low"
+            "value": "低"
           }
         },
         "zh-Hant": {
@@ -260769,7 +263152,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Medium"
+            "value": "中"
           }
         },
         "zh-Hant": {
@@ -267386,7 +269769,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "连接已更改。请重试以重新打开附件。"
+            "value": "连接已更改。请重试以重新打开附件"
           }
         },
         "zh-Hant": {
@@ -268258,6 +270641,12 @@
             "state": "translated",
             "value": "最近 %1$lld 次整理都失败了"
           }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последние %1$lld уборок не удались"
+          }
         }
       }
     },
@@ -268280,6 +270669,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "整理已关闭"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уборка выключена"
           }
         }
       }
@@ -278039,6 +280434,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "等待你处理"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждёт вас"
           }
         }
       }
@@ -301182,6 +303583,77 @@
         "en": {
           "stringUnit": {
             "state": "translated",
+            "value": "Never asks; in chats, not even for your ask rules and hooks"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从不询问；在聊天中，即使 ask 规则或钩子要求确认也不询问"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從不詢問；在聊天中，即使 ask 規則或鉤子要求確認也不詢問"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragt nie vor Änderungen oder Befehlen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nunca pregunta antes de ediciones o comandos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne demande jamais avant les modifications ou les commandes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編集やコマンドの前に確認しません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "편집이나 명령 전에 묻지 않습니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nunca pede aprovação antes de edições ou comandos"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не спрашивает перед правками и командами"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Düzenleme veya komutlardan önce asla sormaz"
+          }
+        }
+      }
+    },
+    "components.native-chat.composer.permissionFullAccessSharedDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
             "value": "Never asks before edits or commands"
           }
         },
@@ -302002,6 +304474,12 @@
           }
         },
         "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@"
+          }
+        },
+        "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ %2$@"
@@ -439973,19 +442451,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continue in terminal"
+            "value": "Open a copy in terminal"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在终端中继续"
+            "value": "在终端中打开副本"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "在終端機中繼續"
+            "value": "在終端機中開啟副本"
           }
         },
         "de": {
@@ -441088,7 +443566,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "找不到该消息。"
+            "value": "找不到该消息"
           }
         },
         "zh-Hant": {
@@ -453353,19 +455831,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continue in chat"
+            "value": "Resume in new chat"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在聊天中继续"
+            "value": "在新聊天中恢复"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "在聊天中繼續"
+            "value": "在新聊天中恢復"
           }
         },
         "de": {
@@ -522135,7 +524613,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有任何"
+            "value": "无"
           }
         },
         "zh-Hant": {
@@ -524834,13 +527312,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "您的token无法获取子议题数据"
+            "value": "你的token无法获取子议题数据"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "您的權杖無法取得子議題資料。"
+            "value": "你的權杖無法取得子議題資料。"
           }
         },
         "de": {
