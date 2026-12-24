@@ -151,7 +151,11 @@ public struct Worktree: Sendable, Equatable, Identifiable {
   public var hostId: String?
   private let lineageHostId: String
   private let worktreeInstanceId: String?
-  private let parentWorktreeId: String?
+  let parentWorktreeId: String?
+  /// The folder workspace it sits in (`folder:<id>`), such as a bot's home.
+  public private(set) var parentWorkspaceKey: String?
+  /// Its parent on another computer, as the host stores it.
+  private(set) var crossStoreParent: JSONValue?
   private let lineageWorktreeInstanceId: String?
   private let parentWorktreeInstanceId: String?
 
@@ -237,6 +241,8 @@ public struct Worktree: Sendable, Equatable, Identifiable {
     lineageHostId = hostId ?? "local"
     worktreeInstanceId = json["worktreeInstanceId"]?.stringValue
     parentWorktreeId = json["parentWorktreeId"]?.stringValue
+    parentWorkspaceKey = json["workspaceLineage"]?["parentWorkspaceKey"]?.stringValue
+    crossStoreParent = json["crossStoreParent"]?["parent"]
     lineageWorktreeInstanceId = json["lineageWorktreeInstanceId"]?.stringValue
     parentWorktreeInstanceId = json["parentWorktreeInstanceId"]?.stringValue
     if let pr = json["linkedPR"], let number = pr["number"]?.intValue {

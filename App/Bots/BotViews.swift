@@ -77,6 +77,16 @@ final class BotAvatarView: UIView {
     }
   }
 
+  /// The bot's picture as an image, for a list row or a menu.
+  static func picture(of bot: Bot, size: CGFloat) -> UIImage {
+    let view = BotAvatarView(size: size)
+    view.show(bot)
+    view.frame = CGRect(x: 0, y: 0, width: size, height: size)
+    view.layoutIfNeeded()
+    return UIGraphicsImageRenderer(bounds: view.bounds).image { view.layer.render(in: $0.cgContext) }
+      .withRenderingMode(.alwaysOriginal)
+  }
+
   private static var cache: [String: UIImage] = [:]
 
   private static func image(_ name: String) -> UIImage? {

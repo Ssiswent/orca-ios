@@ -837,7 +837,7 @@ public final class ChatSessionModel {
   private static func isDrawable(_ item: TranscriptItem) -> Bool {
     switch item.body {
     case .message(let message):
-      return !message.blocks.isEmpty || message.commandName != nil
+      return !message.blocks.isEmpty || message.commandName != nil || message.tookOver != nil
     case .status(let text, _):
       return !text.isEmpty
     case .toolCall, .diff, .approval, .question, .agentStarted:

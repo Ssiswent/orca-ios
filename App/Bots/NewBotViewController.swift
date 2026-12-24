@@ -15,7 +15,16 @@ final class NewBotViewController: UITableViewController {
     Agent(id: "codex", title: "Codex", mark: AgentMark.codex),
   ]
 
+  /// A bot made to take a workspace over: its first turn is the hand-over.
+  struct Seed {
+    var name: String
+    var purpose: String
+    var agent: String?
+    var origin: String
+  }
+
   private let session: HostSession
+  private let seed: Seed?
   private let onCreated: (Bot) -> Void
   private var mascotId = BotAvatarView.mascotIds.randomElement()
   private var agent = agents[0]
@@ -28,16 +37,19 @@ final class NewBotViewController: UITableViewController {
   private let nameField = UITextField()
   private var creating = false
 
-  init(session: HostSession, onCreated: @escaping (Bot) -> Void) {
+  init(session: HostSession, seed: Seed? = nil, onCreated: @escaping (Bot) -> Void) {
     self.session = session
+    self.seed = seed
+    if let agent = Self.agents.first(where: { $0.id == seed?.agent }) { self.agent = agent }
     self.onCreated = onCreated
     super.init(style: .insetGrouped)
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  static func sheet(session: HostSession, onCreated: @escaping (Bot) -> Void) -> UIViewController {
-    let navigation = UINavigationController(rootViewController: NewBotViewController(session: session, onCreated: onCreated))
+  static func sheet(session: HostSession, seed: Seed? = nil, onCreated: @escaping (Bot) -> Void) -> UIViewController {
+    let navigation = UINavigationController(
+      rootViewController: NewBotViewController(session: session, seed: seed, onCreated: onCreated))
     if let sheet = navigation.sheetPresentationController {
       sheet.detents = [.large()]
       sheet.prefersGrabberVisible = true
@@ -48,8 +60,7 @@ final class NewBotViewController: UITableViewController {
   override func viewDidLoad() {
     super.viewDidLoad()
     title = String(localized: "bots.new.title", defaultValue: "New bot")
-    navigationItem.subtitle = String(
-      format: String(localized: "bots.new.runsOnHost", defaultValue: "Runs on %@."), session.name)
+    navigationItem.subtitle = defaultSubtitle
     navigationItem.leftBarButtonItem = UIBarButtonItem(
       systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
     let create = UIBarButtonItem(
@@ -69,6 +80,7 @@ final class NewBotViewController: UITableViewController {
     }
 
     nameField.placeholder = String(localized: "bots.new.namePlaceholder", defaultValue: "Name your bot")
+    nameField.text = seed?.name
     nameField.font = .systemFont(ofSize: 17)
     nameField.returnKeyType = .done
     nameField.autocorrectionType = .no
@@ -81,6 +93,11 @@ final class NewBotViewController: UITableViewController {
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
     nameField.becomeFirstResponder()
+  }
+
+  private var defaultSubtitle: String {
+    seed?.origin
+      ?? String(format: String(localized: "bots.new.runsOnHost", defaultValue: "Runs on %@."), session.name)
   }
 
   private var name: String { (nameField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -157,7 +174,12 @@ final class NewBotViewController: UITableViewController {
   /// What a template adds to the create (bot-proposal.ts proposalCreateParams). A host without template
   /// packages takes the seed alone, and a newer template's id only from a host that knows it.
   private var templateFields: [String: JSONValue] {
-    guard let template else { return [:] }
+    var takingOver: [String: JSONValue] = [:]
+    if let seed {
+      takingOver["takingOver"] = true
+      if !seed.purpose.isEmpty { takingOver["seed"] = ["purpose": .string(seed.purpose)] }
+    }
+    guard let template else { return takingOver }
     let packages = session.status?.supports("bots.templates.v2") ?? false
     var seed: [String: JSONValue] = [
       "purpose": .string(template.line), "watches": .string(template.watches), "does": .string(template.does),
@@ -168,7 +190,7 @@ final class NewBotViewController: UITableViewController {
     if packages {
       fields["fromTemplate"] = ["id": .string(template.id), "skills": .array(template.skills.map { .string($0) })]
     }
-    return fields
+    return takingOver.merging(fields) { $1 }
   }
 
   private func use(_ picked: BotTemplate?) {
@@ -181,8 +203,7 @@ final class NewBotViewController: UITableViewController {
         format: String(localized: "bots.templates.originTemplateNamed", defaultValue: "From the %@ template"),
         picked.shownName)
     } else {
-      navigationItem.subtitle = String(
-        format: String(localized: "bots.new.runsOnHost", defaultValue: "Runs on %@."), session.name)
+      navigationItem.subtitle = defaultSubtitle
     }
     updateCreate()
     tableView.reloadData()
@@ -196,6 +217,8 @@ final class NewBotViewController: UITableViewController {
   private enum StartRow { case template, importing, link }
 
   private var startRows: [StartRow] {
+    // Made for a workspace, it can't be another app's bot or one from a link.
+    if seed != nil { return [.template] }
     if case .ready = importRead { return [.template, .importing, .link] }
     return [.template, .link]
   }

@@ -1553,6 +1553,8 @@ final class ChatViewController: UIViewController {
     let notice = registration(NoticeDividerView.init) { [weak self] view, line, _ in
       if case .notice(let id) = line, let change = self?.projection.items[id]?.harnessSwitch {
         view.show(change)
+      } else if case .notice(let id) = line, case .message(let message)? = self?.projection.items[id]?.body, let taken = message.tookOver {
+        view.show(String(format: String(localized: "chat.notice.tookOver", defaultValue: "Took over %@"), taken.workspace))
       } else {
         view.show(String(localized: "chat.notice.botCreated", defaultValue: "Bot created"))
       }

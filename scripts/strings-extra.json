@@ -192,7 +192,10 @@
       }
     },
     "chat": {
-      "scrollToBottom": "Scroll to bottom"
+      "scrollToBottom": "Scroll to bottom",
+      "notice": {
+        "tookOver": "Took over {{workspace}}"
+      }
     },
     "home": {
       "automationsTab": {
@@ -428,7 +431,10 @@
       }
     },
     "chat": {
-      "scrollToBottom": "滚动到底部"
+      "scrollToBottom": "滚动到底部",
+      "notice": {
+        "tookOver": "已接管 {{workspace}}"
+      }
     },
     "home": {
       "automationsTab": {
@@ -642,7 +648,10 @@
       }
     },
     "chat": {
-      "scrollToBottom": "捲動到底部"
+      "scrollToBottom": "捲動到底部",
+      "notice": {
+        "tookOver": "已接手 {{workspace}}"
+      }
     },
     "home": {
       "automationsTab": {

@@ -61899,6 +61899,29 @@
         }
       }
     },
+    "chat.notice.tookOver": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Took over %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已接管 %1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已接手 %1$@"
+          }
+        }
+      }
+    },
     "chat.notice.truncatedResponse": {
       "extractionState": "manual",
       "localizations": {
@@ -89006,6 +89029,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "交接"
+          }
+        }
+      }
+    },
+    "hostScreen.hostScreenOverlays.handOffToAgent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To an agent"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给智能体"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "給代理程式"
+          }
+        }
+      }
+    },
+    "hostScreen.hostScreenOverlays.handOffToBot": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To a bot"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给 bot"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "給 bot"
           }
         }
       }

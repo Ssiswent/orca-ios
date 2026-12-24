@@ -84,6 +84,12 @@ struct ChatProjection {
         items[item.id] = item
         switch item.body {
         case .message(let message) where message.role == "user":
+          if message.origin == "took-over" {
+            // Orca's words to the bot stay out of the chat: the divider, then the owner's goal if they gave one.
+            if message.tookOver != nil { turns.append(Turn(key: "\(item.id):notice", head: .notice(id: item.id))) }
+            turns.append(Turn(key: item.id, head: message.tookOver?.goal == nil ? nil : .user(id: item.id)))
+            continue
+          }
           let botCreated = message.origin == "bot-created"
           let head: ChatLine = message.agentSenders != nil ? .agentMail(id: item.id)
             : botCreated ? .notice(id: item.id) : .user(id: item.id)

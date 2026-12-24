@@ -587,7 +587,7 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
     let push = { [weak self] (controller: UIViewController) -> Void in
       self?.navigationController?.pushViewController(controller, animated: true)
     }
-    var actions = [
+    var actions: [UIMenuElement] = [
       UIAction(
         title: String(localized: "agentHistory.worktreeNavigationActions.sourceControl", defaultValue: "Source control"),
         image: Lucide.gitBranch.image(size: 18)
@@ -600,12 +600,33 @@ extension HostViewController: UICollectionViewDelegate, UISearchResultsUpdating 
           image: Lucide.history.image(size: 18)
         ) { _ in push(AgentHistoryViewController(session: session, worktreeId: worktree.id)) })
     }
+    // One Hand off: to an agent, picked from the history, or to a bot, which takes the whole workspace.
+    var choices: [UIAction] = []
     if AgentHistoryActions.canHandOff(session.status) {
-      actions.append(
+      choices.append(
         UIAction(
-          title: String(localized: "hostScreen.hostScreenOverlays.handOff", defaultValue: "Hand off"),
-          image: Lucide.bot.image(size: 18)
+          title: String(localized: "hostScreen.hostScreenOverlays.handOffToAgent", defaultValue: "To an agent"),
+          image: Lucide.squareTerminal.image(size: 18)
         ) { _ in push(AgentHistoryViewController(session: session, worktreeId: worktree.id, mode: .pickHandoff)) })
+    }
+    if session.bots.enabled, !worktree.isFolderWorkspace, worktree.hostId?.hasPrefix("runtime:") != true {
+      choices.append(
+        UIAction(
+          title: String(localized: "hostScreen.hostScreenOverlays.handOffToBot", defaultValue: "To a bot"),
+          image: Lucide.bot.image(size: 18)
+        ) { [weak self] _ in
+          self?.present(
+            HandToBotViewController.sheet(session: session, worktree: worktree) { bot, sessionId in
+              push(SessionViewController(session: session, worktreeId: bot.homeWorktreeId, sessionId: sessionId))
+            }, animated: true)
+        })
+    }
+    let title = String(localized: "hostScreen.hostScreenOverlays.handOff", defaultValue: "Hand off")
+    if choices.count > 1 {
+      actions.append(UIMenu(title: title, image: Lucide.bot.image(size: 18), children: choices))
+    } else if let only = choices.first {
+      only.title = title
+      actions.append(only)
     }
     return actions
   }

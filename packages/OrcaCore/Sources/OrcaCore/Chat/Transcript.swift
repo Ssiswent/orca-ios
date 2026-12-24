@@ -136,6 +136,18 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     }
   }
 
+  /// took-over-notice.ts
+  public struct TookOver: Sendable, Equatable {
+    public var workspace: String
+    public var goal: String?
+
+    init?(_ json: JSONValue?) {
+      guard let workspace = json?["workspace"]?.stringValue, !workspace.isEmpty else { return nil }
+      self.workspace = workspace
+      goal = json?["goal"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+    }
+  }
+
   public struct Message: Sendable, Equatable {
     /// `user`, `assistant`, `tool`, `reasoning`, `system`.
     public var role: String
@@ -146,6 +158,9 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     public var commandName: String?
     /// Who Orca delivered it for: `bot-created` is Orca's own first turn to a new bot, drawn as a notice.
     public var origin: String? = nil
+    /// Orca's turn handing a bot a workspace: a divider naming it, and the owner's goal as their own words.
+    /// The turn's text is the agent's context, so it is dropped here and never shown.
+    public var tookOver: TookOver? = nil
     /// Orca delivers worker mail through the user role, with the original sender attached.
     public var agentSenders: [String]? = nil
     /// Mail's human-readable fields, when the host supplies their ranges in the canonical message.
@@ -363,14 +378,18 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
       let role = json["role"]?.stringValue ?? "assistant"
       // A reasoning row says so itself; an assistant row is live until it carries a completion time.
       let streaming = json["state"]?.stringValue.map { $0 == "running" } ?? (role == "assistant" && json["completedAt"] == nil)
-      let blocks = (json["blocks"]?.arrayValue ?? []).map(Block.init)
+      let handedOver = json["origin"]?.stringValue == "took-over"
+      let tookOver = handedOver ? TookOver(json["tookOver"]) : nil
+      let blocks = handedOver
+        ? tookOver?.goal.map { [Block.text($0, tone: nil)] } ?? []
+        : (json["blocks"]?.arrayValue ?? []).map(Block.init)
       let source = json["from"]
       return .message(Message(
         role: role,
         blocks: blocks,
         isStreaming: streaming,
         commandName: json["command"]?["name"]?.stringValue,
-        origin: json["origin"]?.stringValue,
+        origin: json["origin"]?.stringValue, tookOver: tookOver,
         agentSenders: source.flatMap { source in
           guard source["kind"]?.stringValue == "agent" else { return nil }
           return (source["senders"]?.arrayValue ?? []).compactMap { $0["name"]?.stringValue ?? $0["agent"]?.stringValue }
