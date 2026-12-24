@@ -20,6 +20,8 @@ public struct GitStatusEntry: Sendable, Equatable, Hashable {
   public var submodule: Submodule?
   public var added: Int?
   public var removed: Int?
+  /// The staged blob; restaging changes it even when the line counts stay.
+  public var indexOid: String?
 
   /// What changed in a submodule's row: its commit, or only files inside it.
   public struct Submodule: Sendable, Equatable, Hashable {
@@ -53,6 +55,7 @@ public struct GitStatusEntry: Sendable, Equatable, Hashable {
     }
     added = json["added"]?.intValue
     removed = json["removed"]?.intValue
+    indexOid = json["indexOid"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
   }
 
   /// Pinned to the Conflicts section, as desktop pins them.
@@ -89,6 +92,14 @@ public struct GitUpstreamStatus: Sendable, Equatable {
   public var ahead: Int
   public var behind: Int
   public var upstreamName: String?
+  /// What the remote has over the branch is only older copies of its commits, as after a rebase.
+  public var behindIsOlderCopies: Bool
+
+  /// Replacing the remote is the next step; a pull would bring the old copies back (git-upstream-status.ts).
+  public var needsForcePush: Bool { hasUpstream && ahead > 0 && behind > 0 && behindIsOlderCopies }
+
+  /// Nothing of its own to push, only commits to catch up on.
+  public var isBehindOnly: Bool { hasUpstream && ahead == 0 && behind > 0 }
 
   init?(_ json: JSONValue?) {
     guard let json, let hasUpstream = json["hasUpstream"]?.boolValue else { return nil }
@@ -96,6 +107,7 @@ public struct GitUpstreamStatus: Sendable, Equatable {
     ahead = json["ahead"]?.intValue ?? 0
     behind = json["behind"]?.intValue ?? 0
     upstreamName = json["upstreamName"]?.stringValue
+    behindIsOlderCopies = json["behindCommitsArePatchEquivalent"]?.boolValue == true
   }
 }
 
@@ -110,6 +122,11 @@ public struct GitStatus: Sendable, Equatable {
   public var conflictOperation: String?
   /// The host's own failure reading status, sent with whatever entries it got.
   public var readError: String?
+  /// The tree has more changes than the host lists.
+  public var isCapped: Bool
+
+  /// The branch as the header names it: a detached HEAD goes by its commit.
+  public var headLabel: String? { branch ?? head.map { String($0.prefix(7)) } }
 
   init(_ json: JSONValue) {
     entries = (json["entries"]?.arrayValue ?? []).compactMap(GitStatusEntry.init)
@@ -121,6 +138,7 @@ public struct GitStatus: Sendable, Equatable {
     let operation = json["conflictOperation"]?.stringValue
     conflictOperation = operation == nil || operation == "none" ? nil : operation
     readError = json["readError"]?.stringValue
+    isCapped = json["didHitLimit"]?.boolValue == true
   }
 }
 
@@ -138,18 +156,33 @@ public struct GitLocalBranches: Sendable, Equatable {
 /// `git.diff` for one file: both sides, or why there is no text to show.
 public enum GitFileDiff: Sendable, Equatable {
   case text(original: String, modified: String)
+  case image(Data)
   case binary
   case tooLarge
+  /// Deleted, and nothing left to read.
+  case deleted
 
   init(_ result: JSONValue) {
     switch result["kind"]?.stringValue {
+    case "text" where result["largeDiffRenderLimit"]?["limited"]?.boolValue == true:
+      self = .tooLarge
     case "text":
       self = .text(
         original: result["originalContent"]?.stringValue ?? "", modified: result["modifiedContent"]?.stringValue ?? "")
     case "too-large":
       self = .tooLarge
     default:
-      self = result["tooLarge"]?.boolValue == true ? .tooLarge : .binary
+      if result["tooLarge"]?.boolValue == true {
+        self = .tooLarge
+        return
+      }
+      // A deleted image has only its original side.
+      let content = [result["modifiedContent"], result["originalContent"]].compactMap { $0?.stringValue }.first { !$0.isEmpty }
+      if result["isImage"]?.boolValue == true, let data = content.flatMap({ Data(base64Encoded: $0) }) {
+        self = .image(data)
+      } else {
+        self = .binary
+      }
     }
   }
 }
@@ -171,7 +204,40 @@ public struct GitCommitOutcome: Sendable, Equatable {
   public var error: String?
 }
 
+/// What the desktop's settings say about Source Control (mobile-source-control-settings.ts).
+public struct SourceControlSettings: Sendable, Equatable {
+  public var stagedFirst = false
+  /// "On this branch" compares with the branch's own upstream when nothing pins a base.
+  public var comparesUpstream = false
+  public var showsWhitespace = false
+  public var writesWithAI = true
+  /// Logins the user marked as bots on the desktop, lowercased.
+  public var botAuthors: Set<String> = []
+  /// How often open reviews are read again: `default`, `reduced`, `minimal` or `off`.
+  public var prAutoRefresh = "default"
+
+  public init() {}
+
+  init(_ settings: JSONValue?) {
+    stagedFirst = settings?["sourceControlGroupOrder"]?.stringValue == "staged-first"
+    comparesUpstream = settings?["sourceControlCompareAgainstUpstream"]?.boolValue == true
+    showsWhitespace = settings?["diffShowWhitespace"]?.boolValue == true
+    botAuthors = Set((settings?["prBotAuthorOverrides"]?.arrayValue ?? []).compactMap { $0.stringValue?.lowercased() })
+    prAutoRefresh = settings?["prAutoRefresh"]?.stringValue ?? "default"
+    writesWithAI = settings?["sourceControlAi"]?["enabled"]?.boolValue ?? true
+  }
+}
+
+/// The host is too old to stage changes it didn't list; nothing was staged.
+public struct StageAllNeedsNewerHost: Error {}
+
 extension HostAPI {
+  /// `settings.get`'s Source Control fields; nil when it can't be read.
+  public func sourceControlSettings() async -> SourceControlSettings? {
+    guard let reply = try? await connection.request("settings.get", [:]) else { return nil }
+    return SourceControlSettings(reply["settings"])
+  }
+
   /// Hooks and large pushes routinely run past two minutes (git-write-rpc-timeout.ts).
   static let gitWriteTimeout: Duration = .seconds(600)
 
@@ -191,7 +257,11 @@ extension HostAPI {
     let staged = entry.area == .staged
     var params: [String: JSONValue] = ["filePath": .string(entry.path), "staged": .bool(staged)]
     if staged, let oldPath = entry.oldPath { params["oldPath"] = .string(oldPath) }
-    return GitFileDiff(try await connection.request("git.diff", gitParams(worktreeId, params)))
+    do {
+      return try await readDiff("git.diff", gitParams(worktreeId, params))
+    } catch let error as RPCError where entry.status == "deleted" && !error.isUnsupportedMethod {
+      return .deleted
+    }
   }
 
   /// One file as the branch changed it, from the merge base to its head (`git.branchDiff`).
@@ -204,8 +274,15 @@ extension HostAPI {
     if let oid = compare.mergeBase { range["mergeBase"] = .string(oid) }
     var params: [String: JSONValue] = ["filePath": .string(file.path), "compare": .object(range)]
     if let oldPath = file.oldPath { params["oldPath"] = .string(oldPath) }
-    return GitFileDiff(
-      try await connection.request("git.branchDiff", gitParams(worktreeId, params), timeout: .seconds(60)))
+    return try await readDiff("git.branchDiff", gitParams(worktreeId, params))
+  }
+
+  private func readDiff(_ method: String, _ params: JSONValue) async throws -> GitFileDiff {
+    do {
+      return GitFileDiff(try await connection.request(method, params, timeout: .seconds(60)))
+    } catch let error as RPCError where error.code == "diff_too_large" {
+      return .tooLarge
+    }
   }
 
   /// One file as a commit changed it (`git.commitDiff`).
@@ -217,8 +294,7 @@ extension HostAPI {
       "parentOid": parentId.map(JSONValue.string) ?? .null,
     ]
     if let oldPath = file.oldPath { params["oldPath"] = .string(oldPath) }
-    return GitFileDiff(
-      try await connection.request("git.commitDiff", gitParams(worktreeId, params), timeout: .seconds(60)))
+    return try await readDiff("git.commitDiff", gitParams(worktreeId, params))
   }
 
   /// Settles one conflicted file (`git.resolveConflict`).
@@ -252,6 +328,14 @@ extension HostAPI {
   public func gitStage(worktreeId: String, paths: [String]) async throws {
     _ = try await connection.request(
       "git.bulkStage", gitParams(worktreeId, ["filePaths": .array(paths.map(JSONValue.string))]))
+  }
+
+  /// Stages everything, listed or not. An older host would stage the empty list and call it done, so its receipt is
+  /// required (git-stage-worktree-scope.ts).
+  public func gitStageEverything(worktreeId: String) async throws {
+    let reply = try await connection.request(
+      "git.bulkStage", gitParams(worktreeId, ["filePaths": [], "scope": "all"]), timeout: .seconds(60))
+    guard reply["stagedScope"]?.stringValue == "all" else { throw StageAllNeedsNewerHost() }
   }
 
   public func gitUnstage(worktreeId: String, paths: [String]) async throws {

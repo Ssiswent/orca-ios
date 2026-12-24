@@ -11,17 +11,12 @@ enum HostServers {
     return session.servers.filter { $0.installationId.map(paired.contains) != true }
   }
 
-  /// Nil without servers. One that is down still opens, on what it last showed.
-  static func menu(_ session: HostSession, open: @escaping (HostSession) -> Void) -> UIMenu? {
-    let servers = shown(session)
-    guard !servers.isEmpty else { return nil }
-    return UIMenu(
-      title: String(localized: "orcaios.host.servers", defaultValue: "Servers"), image: Lucide.server.image(size: 18),
-      children: servers.map { server in
-        UIAction(title: server.label, subtitle: state(server, on: session), image: Lucide.server.image(size: 18)) { _ in
-          if let session = session.session(forServer: server.id) { open(session) }
-        }
-      })
+  /// One that is down still opens, on what it last showed.
+  static func row(_ server: RelayedServer, on session: HostSession) -> TileRowConfiguration {
+    let ready = session.connectionState == .connected && server.relay == .ready
+    return TileRowConfiguration(
+      icon: .server, title: server.label, subtitle: [(state(server, on: session), Palette.textSecondary)],
+      dot: ready ? Palette.statusGreen : Palette.textMuted)
   }
 
   private static func state(_ server: RelayedServer, on session: HostSession) -> String {

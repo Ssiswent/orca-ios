@@ -203,6 +203,13 @@ public struct AgentList: Sendable {
     return sections.flatMap(\.rows).flatMap(Self.withWorkers).filter { seen.insert($0.id).inserted }
   }
 
+  /// Every agent of a desktop, workers included, each on its own.
+  public static func agents(
+    of host: AgentListHost, now: Double, pending: [String: AgentActivityChange], typeLabel: (String?) -> String
+  ) -> [AgentListRow] {
+    read(host, now: now, pending: pending, typeLabel: typeLabel).roots.flatMap(withWorkers).map(\.alone)
+  }
+
   static func withWorkers(_ row: AgentListRow) -> [AgentListRow] { [row] + row.workers }
 
   /// A desktop's agents, workers under the coordinator the desktop files them with.

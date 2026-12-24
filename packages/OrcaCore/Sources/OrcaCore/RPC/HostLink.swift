@@ -20,6 +20,8 @@ public final class HostLink: Sendable {
     get async { await base.state }
   }
 
+  func waitUntilConnected(for timeout: Duration) async -> Bool { await base.waitUntilConnected(for: timeout) }
+
   public func request(
     _ method: String, _ params: JSONValue? = nil, timeout: Duration? = nil, envelope: [String: JSONValue] = [:]
   ) async throws -> JSONValue {

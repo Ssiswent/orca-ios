@@ -18,6 +18,8 @@ struct TaskSheetRow {
   var segments: [String] = []
   var selectedSegment = 0
   var onSegment: ((Int) -> Void)?
+  /// A button at the row's end that leaves the sheet open.
+  var trailing: (title: String, action: () -> Void)?
   var action: (() -> Void)?
 
   init(
@@ -48,6 +50,8 @@ final class TaskSheetViewController: UITableViewController, UISearchResultsUpdat
   private var sections: [TaskSheetSection] = []
   /// Shown above the rows, as the official sheets' subtitle.
   private let subtitle: String?
+  /// Clears what the sheet chose, at its leading edge; enabled while there is something to clear.
+  var reset: (enabled: () -> Bool, action: () -> Void)?
   /// What the search field holds, when the sheet has one.
   private(set) var searchText = ""
 
@@ -102,6 +106,12 @@ final class TaskSheetViewController: UITableViewController, UISearchResultsUpdat
     reload()
   }
 
+  // A page pushed from here may have changed what these rows say.
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    if !isBeingPresented { reload() }
+  }
+
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
     // The subtitle header sizes to its text at the sheet's width.
@@ -119,6 +129,17 @@ final class TaskSheetViewController: UITableViewController, UISearchResultsUpdat
   func reload() {
     sections = build(self)
     guard isViewLoaded else { return }
+    if let reset {
+      let title = String(localized: "agents.filterSheet.reset", defaultValue: "Reset")
+      let item = UIBarButtonItem(
+        title: title,
+        primaryAction: UIAction(title: title) { [weak self] _ in
+          reset.action()
+          self?.reload()
+        })
+      item.isEnabled = reset.enabled()
+      navigationItem.leftBarButtonItem = item
+    }
     tableView.reloadData()
   }
 
@@ -180,6 +201,37 @@ final class TaskSheetViewController: UITableViewController, UISearchResultsUpdat
       let fitted = stack.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
       stack.frame.size = CGSize(width: min(fitted.width, 200), height: max(fitted.height, 22))
       cell.accessoryView = stack
+    }
+    if let trailing = row.trailing {
+      // The accessory replaces the checkmark, so the picked row carries its own.
+      let check = UIImageView(image: UIImage(systemName: "checkmark"))
+      check.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
+      check.isHidden = !row.selected
+      var configuration = UIButton.Configuration.gray()
+      configuration.title = trailing.title
+      configuration.buttonSize = .small
+      configuration.cornerStyle = .capsule
+      let button = UIButton(
+        configuration: configuration,
+        primaryAction: UIAction { [weak self] _ in
+          Haptics.select()
+          trailing.action()
+          self?.reload()
+        })
+      let stack = UIStackView(arrangedSubviews: [check, button])
+      stack.spacing = Spacing.sm
+      stack.alignment = .center
+      stack.frame.size = stack.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+      cell.accessoryView = stack
+    }
+    cell.accessibilityCustomActions = row.trailing.map { trailing in
+      [
+        UIAccessibilityCustomAction(name: trailing.title) { [weak self] _ in
+          trailing.action()
+          self?.reload()
+          return true
+        }
+      ]
     }
     if !row.segments.isEmpty {
       let control = UISegmentedControl(items: row.segments)

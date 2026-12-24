@@ -185,6 +185,7 @@
         "addItems": "Add {{count}} items"
       },
       "tasks": {
+        "currentIteration": "Current",
         "makeDefault": "Make Default",
         "repositoryCount_one": "{{count}} repository",
         "repositoryCount_other": "{{count}} repositories",
@@ -563,6 +564,7 @@
         "addItems": "添加 {{count}} 项"
       },
       "tasks": {
+        "currentIteration": "进行中",
         "makeDefault": "设为默认",
         "repositoryCount_other": "{{count}} 个仓库",
         "partialFailure": "{{count}} 个仓库中有 {{failed}} 个加载失败。"
@@ -1095,6 +1097,7 @@
         "addItems": "加入 {{count}} 項"
       },
       "tasks": {
+        "currentIteration": "進行中",
         "makeDefault": "設為預設",
         "repositoryCount_other": "{{count}} 個儲存庫",
         "partialFailure": "{{count}} 個儲存庫中有 {{failed}} 個載入失敗。"

@@ -1280,10 +1280,10 @@ final class WorkItemView: UIView {
       label.text = ToolStepWords.sentence(call.line)
     case .message(let message) where message.role == "reasoning":
       icon.icon = .brain
-      label.text = message.text
+      label.text = BotMention.plain(message.text)
     case .message(let message):
       icon.icon = .messageSquareText
-      label.text = message.text
+      label.text = BotMention.plain(message.text)
     case .diff(let diff):
       icon.icon = .filePen
       label.text = diff.path

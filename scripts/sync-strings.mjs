@@ -39,6 +39,7 @@ for (const [file, locale] of Object.entries(LOCALES)) {
   const { overrides = {}, ...own } = extra[file] ?? {}
   const official = officialTexts(file)
   catalogs[locale] = { ...flatten(own), ...official, ...flatten(overrides) }
+  if (locale === 'zh-Hans') for (const [key, text] of Object.entries(catalogs[locale])) catalogs[locale][key] = named(text)
 }
 // t('key', 'English') and t("key", `English`): the English of keys newer than en.json.
 const literal = String.raw`(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")`
@@ -58,6 +59,13 @@ if (flag === '--find') {
     if (text.toLowerCase().includes(wanted.toLowerCase())) console.log(`${key}\t${text}\t${catalogs['zh-Hans'][key] ?? '-'}`)
   }
   process.exit(0)
+}
+
+/** The official Chinese names an agent and a bot in more than one way; here each has one name. */
+function named(text) {
+  return text
+    .replace(/代理(?!服务器|設定|设置|地址)/g, '智能体')
+    .replace(/([\u4e00-\u9fff])?机器人(?=([\u4e00-\u9fff])?)/g, (_, before, after) => `${before ? `${before} ` : ''}bot${after ? ' ' : ''}`)
 }
 
 function toFormat(text, order) {
@@ -109,6 +117,8 @@ function localized(key, english, byLocale) {
   return localizations
 }
 
+// --refresh takes the official app's words of today for the keys already there.
+const refresh = flag === '--refresh'
 const missing = []
 let added = 0
 for (const key of [...used].sort()) {
@@ -118,7 +128,7 @@ for (const key of [...used].sort()) {
     const unit = known?.localizations?.[locale]
     return unit && (unit.variations || unit.stringUnit?.value)
   }
-  if (known && Object.keys(catalogs).every(filled)) continue
+  if (known && !refresh && Object.keys(catalogs).every(filled)) continue
   const english = catalogs.en[key] ?? catalogs.en[`${key}_other`]
   if (english === undefined) {
     if (!known) missing.push(key)
@@ -127,7 +137,10 @@ for (const key of [...used].sort()) {
   const localizations = localized(key, english, catalogs)
   for (const locale of Object.keys(catalogs)) if (!localizations[locale] && !filled(locale)) missing.push(`${key} (${locale})`)
   if (known) {
-    const gaps = Object.keys(localizations).filter((locale) => !filled(locale))
+    const stale = (locale) => refresh && JSON.stringify(known.localizations?.[locale]) !== JSON.stringify(localizations[locale])
+    const gaps = Object.keys(localizations).filter((locale) => !filled(locale) || stale(locale))
+    if (stale('en') && filled('en')) console.log(`${key}\n  - ${JSON.stringify(known.localizations.en)}\n  + ${JSON.stringify(localizations.en)}`)
+    else if (stale('zh-Hans') && filled('zh-Hans')) console.log(`${key}\n  - ${JSON.stringify(known.localizations['zh-Hans'])}\n  + ${JSON.stringify(localizations['zh-Hans'])}`)
     for (const locale of gaps) known.localizations[locale] = localizations[locale]
     added += gaps.length > 0 ? 1 : 0
     continue

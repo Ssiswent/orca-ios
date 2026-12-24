@@ -15,7 +15,12 @@ public struct WorkspaceView: Sendable, Equatable {
   public var hideAutomationCreated = false
   public var hideCliCreated = false
   public var hideDetachedHead = false
+  public var hideOtherDevices = false
+  /// The host lets clients set `hideOtherDevices`; one that keeps it to itself has other devices' workspaces hidden.
+  public var sharesOtherDevices = true
   public var filterRepoIds: [String] = []
+  /// Folded sections and parents, shared with the desktop's sidebar: `pinned`, `repo:<id>`, a status, `lineage:<id>`…
+  public var collapsedGroups: Set<String> = []
   /// The host's workspace statuses in board order, as named there (workspace-status-defaults.ts).
   public var statuses: [(id: String, label: String)] = WorkspaceView.defaultStatuses
 
@@ -30,7 +35,8 @@ public struct WorkspaceView: Sendable, Equatable {
       && a.hideSleeping == b.hideSleeping && a.alwaysShowDefaultBranch == b.alwaysShowDefaultBranch
       && a.hideDefaultBranch == b.hideDefaultBranch && a.hideAutomationCreated == b.hideAutomationCreated
       && a.hideCliCreated == b.hideCliCreated && a.hideDetachedHead == b.hideDetachedHead
-      && a.filterRepoIds == b.filterRepoIds && a.statuses.map(\.id) == b.statuses.map(\.id)
+      && a.hideOtherDevices == b.hideOtherDevices && a.sharesOtherDevices == b.sharesOtherDevices
+      && a.filterRepoIds == b.filterRepoIds && a.collapsedGroups == b.collapsedGroups && a.statuses.map(\.id) == b.statuses.map(\.id)
       && a.statuses.map(\.label) == b.statuses.map(\.label)
   }
 
@@ -51,6 +57,13 @@ public struct WorkspaceView: Sendable, Equatable {
     }
   }
 
+  /// The `ui.get` fields read here, for caching without the rest of the desktop's state.
+  static let cachedFields = [
+    "groupBy", "sortBy", "projectOrderBy", "hideSleepingWorkspaces", "alwaysShowDefaultBranchWorkspace",
+    "hideDefaultBranchWorkspace", "hideAutomationGeneratedWorkspaces", "hideCliCreatedWorkspaces",
+    "hideDetachedHeadWorkspaces", "hideWorkspacesFromOtherDevices", "filterRepoIds", "collapsedGroups", "workspaceStatuses",
+  ]
+
   init(_ ui: JSONValue) {
     groupBy = ui["groupBy"]?.stringValue ?? groupBy
     sortBy = ui["sortBy"]?.stringValue ?? sortBy
@@ -61,12 +74,27 @@ public struct WorkspaceView: Sendable, Equatable {
     hideAutomationCreated = ui["hideAutomationGeneratedWorkspaces"]?.boolValue ?? false
     hideCliCreated = ui["hideCliCreatedWorkspaces"]?.boolValue ?? false
     hideDetachedHead = ui["hideDetachedHeadWorkspaces"]?.boolValue ?? false
+    sharesOtherDevices = ui["hideWorkspacesFromOtherDevices"]?.boolValue != nil
+    hideOtherDevices = ui["hideWorkspacesFromOtherDevices"]?.boolValue ?? false
     filterRepoIds = (ui["filterRepoIds"]?.arrayValue ?? []).compactMap(\.stringValue)
+    collapsedGroups = Set((ui["collapsedGroups"]?.arrayValue ?? []).compactMap(\.stringValue))
     let listed = (ui["workspaceStatuses"]?.arrayValue ?? []).compactMap { status -> (id: String, label: String)? in
       guard let id = status["id"]?.stringValue, let label = status["label"]?.stringValue else { return nil }
       return (id, label)
     }
     if !listed.isEmpty { statuses = listed }
+  }
+
+  /// Every field, in the desktop's own shape.
+  var settings: [String: JSONValue] {
+    [
+      "groupBy": .string(groupBy), "sortBy": .string(sortBy), "projectOrderBy": .string(projectOrderBy),
+      "hideSleepingWorkspaces": .bool(hideSleeping), "alwaysShowDefaultBranchWorkspace": .bool(alwaysShowDefaultBranch),
+      "hideDefaultBranchWorkspace": .bool(hideDefaultBranch), "hideAutomationGeneratedWorkspaces": .bool(hideAutomationCreated),
+      "hideCliCreatedWorkspaces": .bool(hideCliCreated), "hideDetachedHeadWorkspaces": .bool(hideDetachedHead),
+      "filterRepoIds": .array(filterRepoIds.map(JSONValue.string)),
+      "collapsedGroups": .array(collapsedGroups.sorted().map(JSONValue.string)),
+    ]
   }
 
   /// The `ui.set` fields where `other` differs; only those are sent, so an older host's strict schema and
@@ -83,6 +111,7 @@ public struct WorkspaceView: Sendable, Equatable {
       ("hideAutomationGeneratedWorkspaces", \.hideAutomationCreated),
       ("hideCliCreatedWorkspaces", \.hideCliCreated),
       ("hideDetachedHeadWorkspaces", \.hideDetachedHead),
+      ("hideWorkspacesFromOtherDevices", \.hideOtherDevices),
     ]
     for (key, path) in flags where self[keyPath: path] != other[keyPath: path] {
       patch[key] = .bool(other[keyPath: path])
@@ -100,18 +129,22 @@ public struct WorkspaceView: Sendable, Equatable {
     view.hideAutomationCreated = false
     view.hideCliCreated = false
     view.hideDetachedHead = false
+    view.hideOtherDevices = false
     view.filterRepoIds = []
     return view
   }
 
   public var activeFilterCount: Int {
-    [hideSleeping, hideDefaultBranch, hideAutomationCreated, hideCliCreated, hideDetachedHead, !filterRepoIds.isEmpty]
-      .filter { $0 }.count
+    [
+      hideSleeping, hideSleeping && !alwaysShowDefaultBranch, hideDefaultBranch, hideAutomationCreated, hideCliCreated,
+      hideDetachedHead, hideOtherDevices, !filterRepoIds.isEmpty,
+    ].filter { $0 }.count
   }
 
-  /// Whether the filters keep `row` (workspace-row-filters.ts). Folder workspaces follow none of them.
+  /// Whether the filters keep `row` (workspace-row-filters.ts). Folder workspaces follow only the devices one.
   public func keeps(_ row: Worktree, knownRepoIds: Set<String>) -> Bool {
     if row.isArchived { return false }
+    if row.otherClient && (hideOtherDevices || !sharesOtherDevices) { return false }
     if row.isFolderWorkspace { return true }
     if hideDefaultBranch && row.isDefaultBranch { return false }
     if hideAutomationCreated && row.automationCreated { return false }
@@ -127,7 +160,11 @@ extension WorkspaceView {
   /// Rows in Sort by order (workspace-list-ordering.ts). A host that stamps its rows decides Agent activity;
   /// an older one is ranked by its saved order, then attention, then Recent.
   public func sorted(_ rows: [Worktree], now: Double = Date().timeIntervalSince1970 * 1000) -> [Worktree] {
-    let byStamps = rows.contains(where: \.sortedByStamps)
+    sorted(rows, row: \.self, now: now)
+  }
+
+  func sorted<Item>(_ items: [Item], row: (Item) -> Worktree, now: Double) -> [Item] {
+    let byStamps = items.contains { row($0).sortedByStamps }
     func label(_ a: Worktree, _ b: Worktree) -> Bool {
       let order = a.displayName.localizedStandardCompare(b.displayName)
       return order == .orderedSame ? a.id < b.id : order == .orderedAscending
@@ -166,7 +203,8 @@ extension WorkspaceView {
       return recent(b) - recent(a)
     }
     func manual(_ row: Worktree) -> Double? { row.manualOrder ?? row.sortOrder }
-    return rows.sorted { a, b in
+    return items.map { (item: $0, row: row($0)) }.sorted { left, right in
+      let (a, b) = (left.row, right.row)
       switch sortBy {
       case "name":
         return label(a, b)
@@ -183,14 +221,37 @@ extension WorkspaceView {
         let order = smart(a, b)
         return order == 0 ? label(a, b) : order < 0
       }
-    }
+    }.map(\.item)
   }
 }
 
+extension Worktree {
+  /// Where the desktop keeps this parent's fold (getWorktreeLineageGroupKey).
+  public var lineageGroupKey: String { "lineage:" + (hostId.map { "\($0)|\(id)" } ?? id) }
+}
+
 extension HostAPI {
-  public func workspaceView() async throws -> WorkspaceView {
-    WorkspaceView(try await connection.request("ui.get", [:])["ui"] ?? [:])
+  /// The desktop's `ui` state as sent; `WorkspaceView` reads its part of it.
+  func workspaceViewReply() async throws -> JSONValue {
+    try await connection.request("ui.get", [:])["ui"] ?? [:]
   }
+
+  /// Folds or unfolds one section, leaving another device's edit to a sibling alone (`ui.setCollapsed`). `sequence`
+  /// grows with every change this launch makes, so the host can settle a repeat.
+  func setCollapsed(_ collapsed: Bool, group key: String, sequence: Int, all: Set<String>) async throws {
+    do {
+      _ = try await connection.request(
+        "ui.setCollapsed",
+        [
+          "key": .string(key), "collapsed": .bool(collapsed),
+          "opId": ["writer": .string(Self.viewWriter), "seq": .number(Double(sequence))],
+        ])
+    } catch let error as RPCError where error.isUnsupportedMethod {
+      _ = try await connection.request("ui.set", ["collapsedGroups": .array(all.sorted().map(JSONValue.string))])
+    }
+  }
+
+  private static let viewWriter = "phone-\(UUID().uuidString.lowercased())"
 
   /// Sends only the fields that changed from `old`.
   public func setWorkspaceView(from old: WorkspaceView, to new: WorkspaceView) async throws {

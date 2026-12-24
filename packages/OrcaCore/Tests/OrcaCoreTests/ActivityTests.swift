@@ -70,6 +70,16 @@ import Testing
     #expect(list([], access: [request(500)]).entries.isEmpty)
   }
 
+  @Test func feedGivesEachBotOneLine() {
+    let agents = [agent("chat", "waiting", ["sortAt": 60]), agent("done", "done", ["sortAt": 90])]
+    let own = hosted([agent("bot chat", "waiting", ["sortAt": 40])], workspace: "folder:f")
+    let entries = list([hosted(agents), own], items: [item("a"), item("b")]).entries
+    let asks = FeedAsks(entries) { $0.worktreeId == "folder:f" ? bot : nil }
+    #expect(asks.total == 4)
+    #expect(asks.lines.map(\.more) == [0, 2])
+    #expect(asks.lines.map { $0.bot?.id } == [nil, "b"])
+  }
+
   @Test func aClearedItemReturnsWhenSomeoneElseMovesIt() {
     var marks = ActivityItemMarks()
     #expect(!marks.clears(item("a"), local: nil))

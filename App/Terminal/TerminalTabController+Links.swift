@@ -71,7 +71,11 @@ extension TerminalTabController {
   /// Follows the browser preference, asking beside the link itself.
   func open(_ url: URL, at point: CGPoint) {
     linkAnchor.frame = CGRect(origin: view.convert(point, from: terminal), size: CGSize(width: 1, height: 1))
-    links.open(url, from: self, anchor: linkAnchor)
+    if let onOpenLink, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+      onOpenLink(url, linkAnchor)
+    } else {
+      links.open(url, from: self, anchor: linkAnchor)
+    }
   }
 
   private func openPath(_ path: String, at point: CGPoint) {

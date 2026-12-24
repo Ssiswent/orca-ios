@@ -1,8 +1,8 @@
 import OrcaCore
 import UIKit
 
-/// New issue (workspace-creation/mobile-tasks-create-drawers.tsx): where it goes (a repository for GitHub, a team
-/// for Linear), a fork's issue source, a title and a description.
+/// New issue (workspace-creation/mobile-tasks-create-drawers.tsx): which source it goes to when there are several, the
+/// repository or Linear team, a fork's issue source, a title and a description. What is typed outlives the sheet.
 final class NewTaskIssueViewController: UITableViewController {
   /// Where an issue can be filed: its picker label and, for a repository, its badge colour.
   struct Target {
@@ -18,28 +18,36 @@ final class NewTaskIssueViewController: UITableViewController {
     var usesOrigin: Bool
   }
 
-  private let providerLabel: String
-  private let isLinear: Bool
-  private let targets: [Target]
-  private var target: Target
+  /// A tracker issues can be filed in, with its repositories or teams.
+  struct Source {
+    var provider: TaskProvider
+    var targets: [Target]
+    var selected: String?
+  }
+
+  private let sources: [Source]
+  private var provider: TaskProvider
+  private var picked: [TaskProvider: Target] = [:]
+  private let draftKey: String
   private let issueSource: (String) -> IssueSource?
   private let setIssueSource: (String, Bool) async throws -> Void
-  private let create: (String, String, String) async throws -> Void
-  private let onCreated: () -> Void
+  private let create: (TaskProvider, String, String, String) async throws -> TaskItem?
+  private let onCreated: (TaskItem?) -> Void
   private let titleField = UITextField()
   private let bodyView = UITextView()
   private var creating = false
 
   init(
-    providerLabel: String, isLinear: Bool, targets: [Target], selected: String?,
+    sources: [Source], draftKey: String,
     issueSource: @escaping (String) -> IssueSource? = { _ in nil },
     setIssueSource: @escaping (String, Bool) async throws -> Void = { _, _ in },
-    create: @escaping (String, String, String) async throws -> Void, onCreated: @escaping () -> Void
+    create: @escaping (TaskProvider, String, String, String) async throws -> TaskItem?,
+    onCreated: @escaping (TaskItem?) -> Void
   ) {
-    self.providerLabel = providerLabel
-    self.isLinear = isLinear
-    self.targets = targets
-    target = targets.first { $0.id == selected } ?? targets[0]
+    self.sources = sources
+    provider = sources[0].provider
+    for source in sources { picked[source.provider] = source.targets.first { $0.id == source.selected } ?? source.targets[0] }
+    self.draftKey = draftKey
     self.issueSource = issueSource
     self.setIssueSource = setIssueSource
     self.create = create
@@ -51,29 +59,31 @@ final class NewTaskIssueViewController: UITableViewController {
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    title = String(
-      format: String(localized: "tasks.tasksCreateDrawers.newIssueTitle", defaultValue: "New %@ Issue"), providerLabel)
-    navigationItem.subtitle =
-      isLinear
-      ? String(
-        localized: "tasks.tasksCreateDrawers.linearTeamSubtitle", defaultValue: "Create an issue in the selected Linear team.")
-      : String(
-        localized: "tasks.tasksCreateDrawers.repositorySubtitle",
-        defaultValue: "Create an issue in the selected repository.")
+    title = String(localized: "tasks.tasksCreateDrawers.newIssue", defaultValue: "New issue")
     navigationItem.leftBarButtonItem = UIBarButtonItem(
       systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
     let submit = UIBarButtonItem(
-      title: String(localized: "tasks.tasksCreateDrawers.createIssue", defaultValue: "Create Issue"), style: .prominent,
+      title: String(localized: "tasks.tasksCreateDrawers.create", defaultValue: "Create"), style: .prominent,
       target: nil, action: nil)
     submit.primaryAction = UIAction(
-      title: String(localized: "tasks.tasksCreateDrawers.createIssue", defaultValue: "Create Issue")
+      title: String(localized: "tasks.tasksCreateDrawers.create", defaultValue: "Create")
     ) { [weak self] _ in self?.submit() }
     navigationItem.rightBarButtonItem = submit
     tableView.backgroundColor = Palette.bgBase
     tableView.register(UITableViewCell.self, forCellReuseIdentifier: "row")
-    titleField.placeholder = String(localized: "tasks.tasksCreateDrawers.titlePlaceholder", defaultValue: "Task title")
+    titleField.placeholder = String(localized: "tasks.tasksCreateDrawers.title", defaultValue: "Title")
     titleField.font = .systemFont(ofSize: 17)
-    titleField.addAction(UIAction { [weak self] _ in self?.updateSubmit() }, for: .editingChanged)
+    titleField.addAction(
+      UIAction { [weak self] _ in
+        self?.updateSubmit()
+        self?.keepDraft()
+      }, for: .editingChanged)
+    titleField.returnKeyType = .next
+    titleField.addAction(UIAction { [weak self] _ in self?.bodyView.becomeFirstResponder() }, for: .editingDidEndOnExit)
+    let draft = UserDefaults.standard.stringArray(forKey: draftKey) ?? []
+    titleField.text = draft.first
+    bodyView.text = draft.count > 1 ? draft[1] : ""
+    bodyView.delegate = self
     bodyView.font = .systemFont(ofSize: 17)
     bodyView.backgroundColor = .clear
     bodyView.textContainerInset = .zero
@@ -84,6 +94,18 @@ final class NewTaskIssueViewController: UITableViewController {
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
     titleField.becomeFirstResponder()
+  }
+
+  private var targets: [Target] { sources.first { $0.provider == provider }?.targets ?? [] }
+  private var target: Target { picked[provider] ?? targets[0] }
+
+  private func keepDraft() {
+    let draft = [titleField.text ?? "", bodyView.text ?? ""]
+    if draft == ["", ""] {
+      UserDefaults.standard.removeObject(forKey: draftKey)
+    } else {
+      UserDefaults.standard.set(draft, forKey: draftKey)
+    }
   }
 
   private var issueTitle: String { (titleField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -97,17 +119,26 @@ final class NewTaskIssueViewController: UITableViewController {
     creating = true
     updateSubmit()
     let target = target
+    let provider = provider
     let title = issueTitle
     let body = bodyView.text ?? ""
     Task {
       do {
-        try await create(target.id, title, body)
+        let created = try await create(provider, target.id, title, body)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        dismiss(animated: true) { self.onCreated() }
+        UserDefaults.standard.removeObject(forKey: draftKey)
+        dismiss(animated: true) { self.onCreated(created) }
       } catch {
         creating = false
         updateSubmit()
-        alert(TasksViewController.message(error))
+        alert(
+          TaskActions.message(
+            error,
+            fallback: provider == .linear
+              ? String(localized: "tasks.listErrors.createLinearIssueFailed", defaultValue: "Failed to create Linear issue")
+              : String(
+                format: String(localized: "tasks.listErrors.createProviderIssueFailed", defaultValue: "Failed to create %1$@ issue"),
+                provider.label)))
       }
     }
   }
@@ -118,10 +149,14 @@ final class NewTaskIssueViewController: UITableViewController {
     present(alert, animated: true)
   }
 
-  private enum Section { case target, source, title, body }
+  private enum Section { case provider, target, source, title, body }
 
   private var layout: [Section] {
-    issueSource(target.id) == nil ? [.target, .title, .body] : [.target, .source, .title, .body]
+    var layout: [Section] = [.title, .body]
+    if sources.count > 1 { layout.append(.provider) }
+    layout.append(.target)
+    if provider == .github, issueSource(target.id) != nil { layout.append(.source) }
+    return layout
   }
 
   override func numberOfSections(in tableView: UITableView) -> Int { layout.count }
@@ -130,8 +165,9 @@ final class NewTaskIssueViewController: UITableViewController {
 
   override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
     switch layout[section] {
+    case .provider: String(localized: "tasks.tasksCreateDrawers.source", defaultValue: "Create in")
     case .target:
-      isLinear
+      provider == .linear
         ? String(localized: "tasks.tasksCreateDrawers.team", defaultValue: "Team")
         : String(localized: "tasks.tasksCreateDrawers.repository", defaultValue: "Repository")
     case .source: String(localized: "tasks.tasksCreateDrawers.issueSource", defaultValue: "Issue source")
@@ -156,31 +192,37 @@ final class NewTaskIssueViewController: UITableViewController {
     cell.contentConfiguration = nil
     cell.accessoryView = nil
     switch layout[indexPath.section] {
+    case .provider:
+      var content = UIListContentConfiguration.cell()
+      content.text = provider.label
+      cell.contentConfiguration = content
+      menu(
+        in: cell, title: String(localized: "tasks.tasksCreateDrawers.source", defaultValue: "Create in"),
+        choices: sources.map { source in
+          UIAction(title: source.provider.label, state: source.provider == provider ? .on : .off) { [weak self] _ in
+            self?.provider = source.provider
+            self?.tableView.reloadData()
+          }
+        })
     case .target:
       var content = UIListContentConfiguration.subtitleCell()
       content.text = target.label
       content.secondaryText = target.detail
       content.secondaryTextProperties.color = Palette.textSecondary
       cell.contentConfiguration = content
-      let picker = UIButton(type: .system)
-      picker.showsMenuAsPrimaryAction = true
-      picker.menu = UIMenu(
-        title: isLinear
+      menu(
+        in: cell,
+        title: provider == .linear
           ? String(localized: "tasks.tasksCreateDrawers.linearTeam", defaultValue: "Linear Team")
           : String(localized: "tasks.tasksCreateDrawers.repository", defaultValue: "Repository"),
-        children: targets.map { choice in
+        choices: targets.map { choice in
           UIAction(title: choice.label, subtitle: choice.detail, state: choice.id == target.id ? .on : .off) {
             [weak self] _ in
-            self?.target = choice
-            self?.tableView.reloadData()
+            guard let self else { return }
+            picked[provider] = choice
+            tableView.reloadData()
           }
         })
-      picker.translatesAutoresizingMaskIntoConstraints = false
-      cell.contentView.addSubview(picker)
-      picker.pin(to: cell.contentView)
-      let chevrons = UIImageView(image: Lucide.chevronsUpDown.image(size: 14))
-      chevrons.tintColor = Palette.textMuted
-      cell.accessoryView = chevrons
     case .source:
       let source = issueSource(target.id)
       let control = UISegmentedControl(items: [
@@ -220,6 +262,19 @@ final class NewTaskIssueViewController: UITableViewController {
     return cell
   }
 
+  /// The whole row opens the menu.
+  private func menu(in cell: UITableViewCell, title: String, choices: [UIAction]) {
+    let picker = UIButton(type: .system)
+    picker.showsMenuAsPrimaryAction = true
+    picker.menu = UIMenu(title: title, children: choices)
+    picker.translatesAutoresizingMaskIntoConstraints = false
+    cell.contentView.addSubview(picker)
+    picker.pin(to: cell.contentView)
+    let chevrons = UIImageView(image: Lucide.chevronsUpDown.image(size: 14))
+    chevrons.tintColor = Palette.textMuted
+    cell.accessoryView = chevrons
+  }
+
   private func embed(_ field: UIView, in cell: UITableViewCell, height: CGFloat) {
     field.translatesAutoresizingMaskIntoConstraints = false
     cell.contentView.addSubview(field)
@@ -231,4 +286,8 @@ final class NewTaskIssueViewController: UITableViewController {
       field.heightAnchor.constraint(equalToConstant: height > 44 ? height - 2 * Spacing.md : height),
     ])
   }
+}
+
+extension NewTaskIssueViewController: UITextViewDelegate {
+  func textViewDidChange(_ textView: UITextView) { keepDraft() }
 }

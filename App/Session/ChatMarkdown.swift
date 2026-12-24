@@ -1,3 +1,4 @@
+import OrcaCore
 import UIKit
 
 /// Chat prose (components/markdown/mobile-markdown-styles.ts at the chat's 1.25 scale): body 13/21,
@@ -171,6 +172,13 @@ enum ChatMarkdown {
         padded.addAttribute(.kern, value: 2, range: NSRange(location: padded.length - 1, length: 1))
         out.append(padded)
         index = text.index(after: close)
+      } else if rest.hasPrefix("[Bot: "), let (mention, length) = BotMention.first(of: rest) {
+        emitPlain()
+        var attributes = base
+        attributes[.font] = ChatTextSettings.current.bodyFont(ofSize: baseFont.pointSize, weight: .medium)
+        attributes[.chipBackground] = Palette.bgRaised
+        out.append(NSAttributedString(string: "\u{202F}\(mention.label)\u{202F}", attributes: attributes))
+        index = text.index(index, offsetBy: length)
       } else if rest.hasPrefix("**"), let close = rest.dropFirst(2).range(of: "**") {
         emitPlain()
         var attributes = base

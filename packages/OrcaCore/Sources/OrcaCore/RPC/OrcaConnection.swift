@@ -1743,6 +1743,11 @@ public actor OrcaConnection {
     connectWaiters.removeAll()
   }
 
+  /// Whether the connection is up within `timeout`, for a caller about to repeat a request a drop cut off.
+  func waitUntilConnected(for timeout: Duration) async -> Bool {
+    (try? await waitUntilConnected(timeout: timeout, method: "")) != nil
+  }
+
   private func waitUntilConnected(timeout: Duration, method: String) async throws {
     if state == .relayUnavailable {
       throw RelayError.noUsableCredential

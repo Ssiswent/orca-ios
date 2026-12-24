@@ -122,7 +122,8 @@ extension ChatViewController {
     guard models.count >= 11 else { return nil }
     let title = String(localized: "chat.sessionOptionPickers.searchModels", defaultValue: "Search models")
     return UIAction(title: title, image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
-      let sheet = ChatModelSearchController.sheet(models: models, current: options.currentModel?.id) { set("model", $0) }
+      let sheet = ChatModelSearchController.sheet(
+        groups: ChatModelGroups(models, agent: self?.model.pendingSwitch?.agent ?? self?.model.agent, selected: options.currentModel?.id), current: options.currentModel?.id) { set("model", $0) }
       self?.present(sheet, animated: true)
     }
   }
@@ -246,7 +247,7 @@ extension ChatViewController {
       rows.append(
         UIAction(
           title: String(localized: "session.nativeChatAttachActions.workspaceFile", defaultValue: "Workspace file"),
-          image: Lucide.fileText.image(size: 18)) { [weak self] _ in self?.composer.start("@") })
+          image: Lucide.fileText.image(size: 18)) { [weak self] _ in self?.startFile() })
     }
     if !model.skills.isEmpty || model.findsSkills {
       rows.append(

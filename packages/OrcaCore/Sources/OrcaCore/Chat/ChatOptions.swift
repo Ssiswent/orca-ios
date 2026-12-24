@@ -16,6 +16,8 @@ public struct ChatOptions: Sendable, Equatable {
     public var efforts: [Choice]
     public var defaultEffort: String?
     public var supportsFastMode: Bool
+    /// The versioned model an alias runs (`opus` runs `claude-opus-5-5`).
+    public var resolvedModel: String?
     /// Runs now though the agent's own list doesn't name it.
     public var isRunningOnly = false
     /// Codex's speeds besides Standard (`default`); a model with them shows Speed in place of Fast mode.
@@ -152,6 +154,7 @@ public struct ChatOptions: Sendable, Equatable {
         efforts: (model["efforts"]?.arrayValue ?? []).compactMap(choice),
         defaultEffort: model["defaultEffort"]?.stringValue,
         supportsFastMode: model["supportsFastMode"]?.boolValue ?? false,
+        resolvedModel: model["resolvedModel"]?.stringValue,
         isRunningOnly: model["runningOnly"]?.boolValue ?? false,
         serviceTiers: (model["serviceTiers"]?.arrayValue ?? []).compactMap(choice))
     }

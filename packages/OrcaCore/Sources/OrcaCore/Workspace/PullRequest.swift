@@ -100,8 +100,18 @@ public struct PullRequestInfo: Sendable, Equatable {
   /// The base and files GitHub reports in conflict, from hosts that send them.
   public var conflictBaseRef: String?
   public var conflictFiles: [String]
-  /// The PR sits in a stack; GitHub merges it with every PR below, which this client leaves to the desktop.
-  public var isStacked: Bool
+  /// False where GitHub says this account may not merge.
+  public var viewerCanMerge: Bool
+  /// The GitHub stack the PR sits in; merging it merges every PR below too.
+  public var stack: PullRequestStack?
+  /// `github` or `gitlab`; the same model stands for a GitLab merge request.
+  public var provider = "github"
+  /// The GitLab project the request lives in, sent back as the host gave it.
+  var gitLabProject: JSONValue?
+
+  public var isGitLab: Bool { provider == "gitlab" }
+  /// `#12` on GitHub, `!12` on GitLab.
+  public var label: String { "\(isGitLab ? "!" : "#")\(number)" }
 
   init?(_ json: JSONValue) {
     guard let number = json["number"]?.intValue,
@@ -134,11 +144,14 @@ public struct PullRequestInfo: Sendable, Equatable {
     conflictFiles = (json["conflictSummary"]?["files"]?.arrayValue ?? []).compactMap {
       $0.stringValue ?? $0["path"]?.stringValue
     }
-    isStacked = json["stack"]?["number"]?.intValue != nil
+    viewerCanMerge = json["viewerCanMerge"]?.boolValue != false
+    stack = PullRequestStack(json["stack"])
   }
 
   public var isOpen: Bool { state == "open" || state == "draft" }
-  public var hasConflicts: Bool { mergeable == "CONFLICTING" || mergeStateStatus == "DIRTY" }
+  public var hasConflicts: Bool {
+    mergeable == "CONFLICTING" || mergeStateStatus == "DIRTY" || (isGitLab && mergeStateStatus?.lowercased() == "conflict")
+  }
 
   /// The repo's merge methods, its default first (pull-request-merge-methods.ts).
   public var mergeMethods: (defaultMethod: String, methods: [String]) {
@@ -154,7 +167,8 @@ public struct PullRequestInfo: Sendable, Equatable {
 
 /// What `github.prForBranch` found for the branch.
 public enum PullRequestLookup: Sendable, Equatable {
-  case found(PullRequestInfo)
+  /// `retryAfter` when this is the host's last answer and a newer one is on its way.
+  case found(PullRequestInfo, retryAfter: Double? = nil)
   /// No pull request; `retryAfter` when the host is still revalidating and asks to be read again that soon.
   case none(retryAfter: Double?)
   /// The host kept no answer yet; read again after this many seconds.
@@ -171,7 +185,7 @@ public enum PullRequestLookup: Sendable, Equatable {
       self = .none(retryAfter: retry)
     case "found":
       guard let pr = PullRequestInfo(json["pr"] ?? .null) else { throw PullRequestReplyError.unreadable }
-      self = .found(pr)
+      self = .found(pr, retryAfter: retry)
     case .some:
       throw PullRequestReplyError.unreadable
     case nil:
@@ -181,7 +195,7 @@ public enum PullRequestLookup: Sendable, Equatable {
         self = .revalidating(retryAfter: retry ?? 5)
       } else if let pr = PullRequestInfo(json) {
         // Older hosts answer with the bare PR.
-        self = .found(pr)
+        self = .found(pr, retryAfter: retry)
       } else {
         throw PullRequestReplyError.unreadable
       }
@@ -214,6 +228,26 @@ public struct PullRequestCheck: Sendable, Equatable {
   public var url: String?
   public var checkRunId: Int?
   public var workflowRunId: Int?
+  public var startedAt: String?
+  public var completedAt: String?
+  var gitLabJobId: Int?
+  var gitLabProject: JSONValue?
+
+  /// Which run this is, for what was read about it.
+  public var key: String {
+    (checkRunId ?? workflowRunId ?? gitLabJobId).map(String.init) ?? "\(name)|\(url ?? "")"
+  }
+
+  /// How long it ran, once it has finished.
+  public var seconds: Int? {
+    guard let start = startedAt.flatMap(Self.date), let end = completedAt.flatMap(Self.date), end >= start else { return nil }
+    return Int(end.timeIntervalSince(start))
+  }
+
+  private static func date(_ text: String) -> Date? {
+    (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+      ?? (try? Date(text, strategy: .iso8601))
+  }
 
   public init(name: String, status: String, conclusion: String?, url: String? = nil) {
     self.name = name
@@ -230,11 +264,13 @@ public struct PullRequestCheck: Sendable, Equatable {
     url = json["url"]?.stringValue
     checkRunId = json["checkRunId"]?.intValue
     workflowRunId = json["workflowRunId"]?.intValue
+    startedAt = json["startedAt"]?.stringValue
+    completedAt = json["completedAt"]?.stringValue
   }
 
   public var outcome: Outcome {
     let conclusion = (conclusion ?? "").lowercased()
-    if ["failure", "error", "startup_failure", "timed_out", "cancelled"].contains(conclusion) { return .failed }
+    if ["failure", "error", "startup_failure", "timed_out", "cancelled", "stale"].contains(conclusion) { return .failed }
     if conclusion == "action_required" { return .pending }
     if conclusion == "success" || conclusion == "skipped" { return .passed }
     if conclusion == "pending" || status.lowercased() != "completed" { return .pending }
@@ -295,6 +331,12 @@ public struct PullRequestComment: Sendable, Equatable, Identifiable {
   public var isOutdated: Bool?
   public var line: Int?
   public var isBot: Bool?
+  /// First line of a range ending on `line`.
+  public var startLine: Int?
+  /// `LEFT` when the comment is on removed lines, numbered in the base file.
+  public var side: String?
+  /// The end of the hunk the thread is anchored to, on its own side.
+  public var diffHunk: String?
 
   init?(_ json: JSONValue) {
     guard let id = json["id"]?.intValue else { return nil }
@@ -309,7 +351,13 @@ public struct PullRequestComment: Sendable, Equatable, Identifiable {
     isOutdated = json["isOutdated"]?.boolValue
     line = json["line"]?.intValue
     isBot = json["isBot"]?.boolValue
+    startLine = json["startLine"]?.intValue
+    side = json["side"]?.stringValue
+    diffHunk = json[side == "LEFT" ? "originalDiffHunk" : "diffHunk"]?.stringValue
   }
+
+  /// A conversation comment GitHub lets its author change; threads and review summaries go through other APIs.
+  public var isEditable: Bool { threadId == nil && path == nil && !url.contains("pullrequestreview") && id > 0 }
 
   /// A bot or review service, by the desktop's rules (pr-comment-audience.ts).
   public var isBotAuthored: Bool {
@@ -399,6 +447,10 @@ public struct PullRequestFile: Sendable, Equatable {
   public var additions: Int
   public var deletions: Int
   public var viewed: Bool
+  /// The host reported GitHub's own viewed state for it, so marking it goes to GitHub.
+  public var hasViewedState: Bool
+  /// New-side lines GitHub takes a comment on: those inside the diff's hunks.
+  public var commentableLines: Set<Int>
 
   init?(_ json: JSONValue) {
     guard let path = json["path"]?.stringValue, !path.isEmpty else { return nil }
@@ -406,6 +458,8 @@ public struct PullRequestFile: Sendable, Equatable {
     additions = json["additions"]?.intValue ?? 0
     deletions = json["deletions"]?.intValue ?? 0
     viewed = json["viewerViewedState"]?.stringValue == "VIEWED"
+    hasViewedState = json["viewerViewedState"]?.stringValue != nil
+    commentableLines = Set((json["reviewCommentLineNumbers"]?.arrayValue ?? []).compactMap(\.intValue))
   }
 }
 
@@ -423,6 +477,13 @@ public struct PullRequestDetails: Sendable, Equatable {
   public var comments: [PullRequestComment]
   /// Nil from a host that sends no file list, or could not list them; the changes card then stays hidden.
   public var files: [PullRequestFile]?
+  public var headSha: String?
+  /// The host could not read the description, which is not the same as there being none.
+  public var bodyUnavailable: Bool
+  /// Approvals still wanted (GitLab), where the host says.
+  public var approvalsLeft: Int?
+  /// GitHub's node id, which marking a file viewed needs.
+  public var pullRequestId: String?
 
   init?(_ json: JSONValue) {
     guard let item = json["item"], item["number"]?.intValue != nil else { return nil }
@@ -439,12 +500,69 @@ public struct PullRequestDetails: Sendable, Equatable {
     files =
       json["filesUnavailable"]?.boolValue == true
       ? nil : json["files"]?.arrayValue.map { $0.compactMap(PullRequestFile.init) }
+    bodyUnavailable = json["bodyUnavailable"]?.boolValue == true
+    approvalsLeft = json["approvalsLeft"]?.intValue
+    headSha = json["headSha"]?.stringValue
+    pullRequestId = json["pullRequestId"]?.stringValue
   }
 
   /// Requested reviewers, then everyone who reviewed, once each (pr-reviewer-display.ts).
   public var reviewerLogins: [String] {
     var seen = Set<String>()
     return (reviewRequests.map(\.login) + latestReviews.map(\.login)).filter { seen.insert($0.lowercased()).inserted }
+  }
+}
+
+/// A GitHub-registered stack, as far as this PR sees it (pull-request-stack-merge.ts).
+public struct PullRequestStack: Sendable, Equatable {
+  public struct Entry: Sendable, Equatable {
+    var position: Int
+    var number: Int
+    var state: String?
+    var mergeable: String?
+    var reviewDecision: String?
+    var mergeStateStatus: String?
+
+    var blocker: Reason? {
+      if state == "draft" { return .draft }
+      if state == "closed" { return .closed }
+      if mergeable == "CONFLICTING" || mergeStateStatus == "DIRTY" { return .conflicts }
+      if reviewDecision == "CHANGES_REQUESTED" { return .changesRequested }
+      if reviewDecision == "REVIEW_REQUIRED" { return .reviewRequired }
+      if mergeStateStatus == "BEHIND" { return .behind }
+      return mergeStateStatus == "BLOCKED" ? .blocked : nil
+    }
+  }
+
+  public enum Reason: Sendable, Equatable {
+    case draft, closed, conflicts, changesRequested, reviewRequired, behind, blocked
+  }
+
+  /// This PR's place from the bottom, which is how many PRs its merge takes.
+  public var position: Int
+  /// This PR and those below it, from the bottom.
+  var entries: [Entry]
+
+  init?(_ json: JSONValue?) {
+    guard json?["number"]?.intValue != nil, let position = json?["position"]?.intValue else { return nil }
+    self.position = position
+    entries = (json?["entries"]?.arrayValue ?? []).compactMap { row in
+      guard let place = row["position"]?.intValue, place <= position, let number = row["number"]?.intValue else { return nil }
+      return Entry(
+        position: place, number: number, state: row["state"]?.stringValue, mergeable: row["mergeable"]?.stringValue,
+        reviewDecision: row["reviewDecision"]?.stringValue, mergeStateStatus: row["mergeStateStatus"]?.stringValue)
+    }.sorted { $0.position < $1.position }
+  }
+
+  /// The lowest PR that keeps the stack from merging.
+  public var blocker: (reason: Reason, number: Int)? {
+    entries.lazy.compactMap { entry in entry.blocker.map { ($0, entry.number) } }.first
+  }
+
+  /// `direct` is whether the PR could merge on its own, which counts when the host didn't list the whole stack.
+  func canMerge(_ pr: PullRequestInfo, direct: Bool) -> Bool {
+    let isComplete = entries.map(\.position) == Array(1...max(1, position))
+    return pr.viewerCanMerge && blocker == nil && (isComplete || direct || pr.mergeQueueRequired == true)
   }
 }
 
@@ -462,7 +580,7 @@ public struct PullRequestMergeState: Sendable, Equatable {
     kind = Self.kind(pr)
     directMergeAvailable = [
       "mergeable_checks_failed", "mergeable_checks_pending", "mergeable_checks_passed", "mergeable", "checks_passed",
-    ].contains(kind)
+    ].contains(kind) && pr.viewerCanMerge
     autoMergeAction = Self.autoMergeAction(pr)
   }
 
@@ -473,6 +591,7 @@ public struct PullRequestMergeState: Sendable, Equatable {
   }
 
   private static func kind(_ pr: PullRequestInfo) -> String {
+    if pr.isGitLab { return gitLabKind(pr) }
     if pr.state == "merged" { return "merged" }
     if pr.state == "closed" { return "closed" }
     if pr.state == "draft" { return "draft" }
@@ -496,7 +615,7 @@ public struct PullRequestMergeState: Sendable, Equatable {
   }
 
   private static func autoMergeAction(_ pr: PullRequestInfo) -> String? {
-    guard pr.state == "open" else { return nil }
+    guard pr.state == "open", !pr.isGitLab else { return nil }
     if pr.autoMergeEnabled == true { return "disable_auto_merge" }
     if pr.hasConflicts { return nil }
     if pr.mergeQueueRequired == true { return "merge_when_ready" }
@@ -562,8 +681,12 @@ public enum SourceControlNextStep: Sendable, Equatable {
       if pr.hasConflicts { return .resolveConflicts(review: true) }
       if failed > 0 { return .fixChecks(failed: failed) }
       if pr.autoMergeEnabled == true { return .autoMergeOn }
-      if state.directMergeAvailable { return pr.isStacked ? .mergeBlocked(mergeState: state.kind) : .merge }
-      if state.autoMergeAction != nil, !pr.isStacked {
+      // A stack merge lands every PR below this one, so the stack's readiness replaces this PR's.
+      if let stack = pr.stack {
+        return stack.canMerge(pr, direct: state.directMergeAvailable) ? .merge : .mergeBlocked(mergeState: state.kind)
+      }
+      if state.directMergeAvailable { return .merge }
+      if state.autoMergeAction != nil {
         return .mergeWhenReady(mergeState: state.kind, pendingChecks: pending)
       }
       return .mergeBlocked(mergeState: state.kind)
@@ -581,10 +704,13 @@ public struct HostedReviewEligibility: Sendable, Equatable {
   public var defaultBaseRef: String?
   public var title: String?
   public var body: String?
+  /// `unavailable` when the host couldn't check for a review the branch already has; nil from an older host.
+  public var reviewLookupOutcome: String?
 
   init?(_ json: JSONValue) {
     guard let provider = json["provider"]?.stringValue else { return nil }
     self.provider = provider
+    reviewLookupOutcome = json["reviewLookupOutcome"]?.stringValue
     canCreate = json["canCreate"]?.boolValue ?? false
     blockedReason = json["blockedReason"]?.stringValue
     defaultBaseRef = json["defaultBaseRef"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
@@ -603,7 +729,7 @@ extension HostAPI {
     return .string("id:\(repoId)")
   }
 
-  private func prParams(_ worktreeId: String, _ extra: [String: JSONValue], prRepo: GitHubRepoSlug? = nil) -> JSONValue {
+  func prParams(_ worktreeId: String, _ extra: [String: JSONValue], prRepo: GitHubRepoSlug? = nil) -> JSONValue {
     var params = extra
     params["repo"] = Self.repoSelector(worktreeId: worktreeId)
     if let prRepo { params["prRepo"] = prRepo.json }
@@ -611,7 +737,7 @@ extension HostAPI {
   }
 
   /// A PR write: `{ok: false, error}` is the host declining with its reason; any other reply is success.
-  private func prMutation(_ method: String, _ params: JSONValue) async throws {
+  func prMutation(_ method: String, _ params: JSONValue) async throws {
     let reply = try await connection.request(method, params, timeout: .seconds(60))
     guard let ok = reply["ok"] else { return }
     guard ok.boolValue == true else {
@@ -628,54 +754,58 @@ extension HostAPI {
 
   /// `github.prForBranch`: the PR the workspace links, else the branch's own.
   public func pullRequestForBranch(
-    worktreeId: String, branch: String, linkedPR: Int?, headSha: String?, refresh: Bool = false
+    worktreeId: String, branch: String, linkedPR: Int?, headSha: String?, intent: ReviewReadIntent = .open
   ) async throws -> PullRequestLookup {
     var params: [String: JSONValue] = [
       "branch": .string(branch), "linkedPRNumber": linkedPR.map { .number(Double($0)) } ?? .null,
       "currentHeadOid": headSha.map(JSONValue.string) ?? .null,
     ]
-    if refresh {
-      params["userRefresh"] = true
-      params["reason"] = "manual"
+    switch intent {
+    case .open: break
+    case .refresh: params.merge(["userRefresh": true, "reason": "manual", "wakeWslDistro": true]) { $1 }
+    // The host may answer from its last read and say when to ask again.
+    case .background: params.merge(["reason": "swr", "acceptRevalidationOnly": true]) { $1 }
     }
     return try PullRequestLookup(try await connection.request("github.prForBranch", prParams(worktreeId, params)))
   }
 
   /// `github.workItemDetails` for the PR: body, reviewers, comments, files.
-  public func pullRequestDetails(worktreeId: String, number: Int, prRepo: GitHubRepoSlug?) async throws
-    -> PullRequestDetails?
-  {
-    var params: [String: JSONValue] = ["number": .number(Double(number)), "type": "pr"]
-    if let prRepo { params["ownerRepo"] = prRepo.json }
+  public func pullRequestDetails(worktreeId: String, pr: PullRequestInfo) async throws -> PullRequestDetails? {
+    var params: [String: JSONValue] = ["number": .number(Double(pr.number)), "type": "pr"]
+    if let prRepo = pr.prRepo { params["ownerRepo"] = prRepo.json }
     return PullRequestDetails(try await connection.request("github.workItemDetails", prParams(worktreeId, params)))
   }
 
   /// `github.prChecks` on the PR's head.
   public func pullRequestChecks(
-    worktreeId: String, number: Int, headSha: String?, prRepo: GitHubRepoSlug?, refresh: Bool = false
+    worktreeId: String, number: Int, headSha: String?, prRepo: GitHubRepoSlug?, intent: ReviewReadIntent = .open
   ) async throws -> [PullRequestCheck] {
     var params: [String: JSONValue] = ["prNumber": .number(Double(number))]
     if let headSha { params["headSha"] = .string(headSha) }
-    if refresh {
-      params["noCache"] = true
-      params["userRefresh"] = true
-    }
+    if intent == .refresh { params.merge(["noCache": true, "userRefresh": true, "wakeWslDistro": true]) { $1 } }
     let reply = try await connection.request("github.prChecks", prParams(worktreeId, params, prRepo: prRepo))
-    return (reply.arrayValue ?? []).compactMap(PullRequestCheck.init)
+    return (reply.arrayValue ?? []).compactMap { PullRequestCheck($0) }
   }
 
-  /// The failed jobs' log tails for one check (`github.prCheckDetails`), for the Fix prompt.
-  public func pullRequestCheckLogTail(worktreeId: String, check: PullRequestCheck, prRepo: GitHubRepoSlug?) async
-    -> String?
+  /// What one check reported: its annotations, jobs and log tails. Nil when the host has nothing on it.
+  public func pullRequestCheckDetails(worktreeId: String, check: PullRequestCheck, pr: PullRequestInfo) async throws
+    -> PullRequestCheckRunDetails?
   {
+    if pr.isGitLab { return try await gitLabJobDetails(worktreeId: worktreeId, check: check, pr: pr) }
     var params: [String: JSONValue] = ["checkName": .string(check.name)]
     if let id = check.checkRunId { params["checkRunId"] = .number(Double(id)) }
     if let id = check.workflowRunId { params["workflowRunId"] = .number(Double(id)) }
     if let url = check.url { params["url"] = .string(url) }
-    guard let reply = try? await connection.request("github.prCheckDetails", prParams(worktreeId, params, prRepo: prRepo))
-    else { return nil }
-    let tails = (reply["jobs"]?.arrayValue ?? []).filter { $0["logState"]?.stringValue != "error" }
-      .compactMap { $0["logTail"]?.stringValue }.filter { !$0.isEmpty }
+    params["wakeWslDistro"] = true
+    let reply = try await connection.request(
+      "github.prCheckDetails", prParams(worktreeId, params, prRepo: pr.prRepo), timeout: .seconds(60))
+    return reply.isNull ? nil : PullRequestCheckRunDetails(reply)
+  }
+
+  /// The failed jobs' log tails for one check, for the Fix prompt.
+  public func pullRequestCheckLogTail(worktreeId: String, check: PullRequestCheck, pr: PullRequestInfo) async -> String? {
+    guard let details = try? await pullRequestCheckDetails(worktreeId: worktreeId, check: check, pr: pr) else { return nil }
+    let tails = details.jobs.compactMap(\.logTail).filter { !$0.isEmpty }
     guard !tails.isEmpty else { return nil }
     // The last 150 lines, as desktop bounds them.
     let lines = tails.joined(separator: "\n\n").replacingOccurrences(of: "\r\n", with: "\n").split(
@@ -685,6 +815,7 @@ extension HostAPI {
 
   /// `github.mergePR` with the head the user reviewed, so a push since then isn't merged unseen.
   public func mergePullRequest(worktreeId: String, pr: PullRequestInfo, method: String) async throws {
+    if pr.isGitLab { return try await gitLabWrite("gitlab.mergeMR", worktreeId, pr, ["method": .string(method)]) }
     var params: [String: JSONValue] = ["prNumber": .number(Double(pr.number)), "method": .string(method)]
     if let head = pr.headSha, head.count == 40 { params["expectedHeadSha"] = .string(head.lowercased()) }
     try await prMutation("github.mergePR", prParams(worktreeId, params, prRepo: pr.prRepo))
@@ -698,6 +829,9 @@ extension HostAPI {
 
   /// Closes or reopens the PR (`github.updatePRState`).
   public func setPullRequestState(worktreeId: String, pr: PullRequestInfo, open: Bool) async throws {
+    if pr.isGitLab {
+      return try await gitLabWrite("gitlab.updateMRState", worktreeId, pr, ["state": open ? "opened" : "closed"])
+    }
     let params: [String: JSONValue] = [
       "prNumber": .number(Double(pr.number)), "updates": ["state": open ? "open" : "closed"],
     ]
@@ -706,12 +840,18 @@ extension HostAPI {
 
   /// `github.markPRReadyForReview`, or `github.markPRDraft` to turn it back into a draft.
   public func setPullRequestDraft(worktreeId: String, pr: PullRequestInfo, draft: Bool) async throws {
+    if pr.isGitLab {
+      return try await gitLabWrite("gitlab.updateMR", worktreeId, pr, ["updates": ["readyForReview": true]])
+    }
     try await prMutation(
       draft ? "github.markPRDraft" : "github.markPRReadyForReview",
       prParams(worktreeId, ["prNumber": .number(Double(pr.number))], prRepo: pr.prRepo))
   }
 
   public func updatePullRequestTitle(worktreeId: String, pr: PullRequestInfo, title: String) async throws {
+    if pr.isGitLab {
+      return try await gitLabWrite("gitlab.updateMR", worktreeId, pr, ["updates": ["title": .string(title)]])
+    }
     try await prConfirmation(
       "github.updatePRTitle",
       prParams(worktreeId, ["prNumber": .number(Double(pr.number)), "title": .string(title)], prRepo: pr.prRepo),
@@ -719,6 +859,9 @@ extension HostAPI {
   }
 
   public func updatePullRequestBody(worktreeId: String, pr: PullRequestInfo, body: String) async throws {
+    if pr.isGitLab {
+      return try await gitLabWrite("gitlab.updateMR", worktreeId, pr, ["updates": ["body": .string(body)]])
+    }
     try await prMutation(
       "github.updatePR",
       prParams(worktreeId, ["prNumber": .number(Double(pr.number)), "updates": ["body": .string(body)]], prRepo: pr.prRepo))
@@ -726,20 +869,26 @@ extension HostAPI {
 
   /// `github.requestPRReviewers`, or `github.removePRReviewers` to take the request back.
   public func setPullRequestReviewer(worktreeId: String, pr: PullRequestInfo, login: String, requested: Bool) async throws {
+    if pr.isGitLab {
+      return try await setGitLabReviewer(worktreeId: worktreeId, pr: pr, login: login, requested: requested)
+    }
     try await prMutation(
       requested ? "github.requestPRReviewers" : "github.removePRReviewers",
       prParams(worktreeId, ["prNumber": .number(Double(pr.number)), "reviewers": [.string(login)]], prRepo: pr.prRepo))
   }
 
   /// People who can review in the PR's repository (`github.listAssignableUsers`).
-  public func pullRequestAssignableUsers(worktreeId: String, prRepo: GitHubRepoSlug?) async throws -> [PullRequestUser] {
+  public func pullRequestAssignableUsers(worktreeId: String, pr: PullRequestInfo?) async throws -> [PullRequestUser] {
+    if pr?.isGitLab == true { return try await gitLabUsers(worktreeId: worktreeId).compactMap(PullRequestUser.init) }
+    let prRepo = pr?.prRepo
     var params: [String: JSONValue] = [:]
     if let prRepo { params["ownerRepo"] = prRepo.json }
     let reply = try await connection.request("github.listAssignableUsers", prParams(worktreeId, params))
     return (reply.arrayValue ?? []).compactMap(PullRequestUser.init)
   }
 
-  public func rerunFailedChecks(worktreeId: String, pr: PullRequestInfo) async throws {
+  public func rerunFailedChecks(worktreeId: String, pr: PullRequestInfo, checks: [PullRequestCheck]) async throws {
+    if pr.isGitLab { return try await retryGitLabJobs(worktreeId: worktreeId, pr: pr, checks: checks) }
     var params: [String: JSONValue] = ["prNumber": .number(Double(pr.number)), "failedOnly": true]
     if let head = pr.headSha { params["headSha"] = .string(head) }
     try await prMutation("github.rerunPRChecks", prParams(worktreeId, params, prRepo: pr.prRepo))
@@ -747,9 +896,32 @@ extension HostAPI {
 
   /// A conversation comment on the PR (`github.addIssueComment`).
   public func addPullRequestComment(worktreeId: String, pr: PullRequestInfo, body: String) async throws {
+    if pr.isGitLab { return try await gitLabWrite("gitlab.addMRComment", worktreeId, pr, ["body": .string(body)]) }
     try await prMutation(
       "github.addIssueComment",
       prParams(worktreeId, ["number": .number(Double(pr.number)), "body": .string(body), "type": "pr"], prRepo: pr.prRepo))
+  }
+
+  /// A new review thread on the PR's lines (`github.addPRReviewComment`).
+  public func addPullRequestLineComment(
+    worktreeId: String, pr: PullRequestInfo, headSha: String, path: String, lines: ClosedRange<Int>, body: String
+  ) async throws {
+    var params: [String: JSONValue] = [
+      "prNumber": .number(Double(pr.number)), "commitId": .string(headSha), "path": .string(path),
+      "line": .number(Double(lines.upperBound)), "body": .string(body),
+    ]
+    if lines.lowerBound < lines.upperBound { params["startLine"] = .number(Double(lines.lowerBound)) }
+    try await prMutation("github.addPRReviewComment", prParams(worktreeId, params, prRepo: pr.prRepo))
+  }
+
+  public func setPullRequestFileViewed(
+    worktreeId: String, pr: PullRequestInfo, pullRequestId: String, path: String, viewed: Bool
+  ) async throws {
+    try await prConfirmation(
+      "github.setPRFileViewed",
+      prParams(
+        worktreeId, ["pullRequestId": .string(pullRequestId), "path": .string(path), "viewed": .bool(viewed)], prRepo: pr.prRepo),
+      unconfirmed: "Failed to update viewed state.")
   }
 
   /// A reply in a review thread (`github.addPRReviewCommentReply`).
@@ -765,36 +937,68 @@ extension HostAPI {
     try await prMutation("github.addPRReviewCommentReply", prParams(worktreeId, params, prRepo: pr.prRepo))
   }
 
+  /// Rewrites one of the user's own conversation comments; the project API takes it by repository, not by workspace.
+  public func editPullRequestComment(pr: PullRequestInfo, commentId: Int, body: String) async throws {
+    try await prMutation("github.project.updateIssueCommentBySlug", commentParams(pr, commentId, ["body": .string(body)]))
+  }
+
+  public func deletePullRequestComment(pr: PullRequestInfo, commentId: Int) async throws {
+    try await prMutation("github.project.deleteIssueCommentBySlug", commentParams(pr, commentId))
+  }
+
+  private func commentParams(_ pr: PullRequestInfo, _ id: Int, _ extra: [String: JSONValue] = [:]) throws -> JSONValue {
+    guard let slug = pr.prRepo?.json.objectValue else { throw PullRequestReplyError.unreadable }
+    return .object(slug.merging(extra) { $1 }.merging(["commentId": .number(Double(id))]) { $1 })
+  }
+
   public func resolveReviewThread(worktreeId: String, pr: PullRequestInfo, threadId: String, resolve: Bool) async throws {
+    if pr.isGitLab {
+      return try await gitLabWrite(
+        "gitlab.resolveMRDiscussion", worktreeId, pr, ["discussionId": .string(threadId), "resolved": .bool(resolve)])
+    }
     try await prConfirmation(
       "github.resolveReviewThread",
       prParams(worktreeId, ["threadId": .string(threadId), "resolve": .bool(resolve)], prRepo: pr.prRepo),
       unconfirmed: "Failed to update review thread.")
   }
 
-  /// `worktree.show`'s review link and base branch.
-  public func worktreeReviewLink(worktreeId: String) async throws -> (linkedPR: Int?, baseRef: String?) {
+  /// `worktree.show`'s review links and base branch.
+  public func worktreeReviewLink(worktreeId: String) async throws -> (linkedPR: Int?, linkedMR: Int?, baseRef: String?) {
     let worktree = try await connection.request("worktree.show", ["worktree": .string("id:\(worktreeId)")])["worktree"]
-    return (worktree?["linkedPR"]?.intValue, worktree?["baseRef"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 })
+    return (
+      worktree?["linkedPR"]?.intValue, worktree?["linkedGitLabMR"]?.intValue,
+      worktree?["baseRef"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+    )
   }
 
   /// Links a PR to the workspace; nil unlinks `suppressing` so branch discovery doesn't bring it straight back.
-  public func setLinkedPullRequest(worktreeId: String, number: Int?, suppressing: Int? = nil) async throws {
-    var params: [String: JSONValue] = [
-      "worktree": .string("id:\(worktreeId)"), "linkedPR": number.map { .number(Double($0)) } ?? .null,
+  /// `baseRef`: the base it was opened against, for the workspace's own comparison.
+  public func setLinkedPullRequest(
+    worktreeId: String, number: Int?, provider: String = "github", suppressing: Int? = nil, baseRef: String? = nil
+  ) async throws {
+    let keys = [
+      "github": "linkedPR", "gitlab": "linkedGitLabMR", "bitbucket": "linkedBitbucketPR", "azure-devops": "linkedAzureDevOpsPR",
+      "gitea": "linkedGiteaPR",
     ]
-    if let suppressing { params["suppressedGitHubPR"] = .number(Double(suppressing)) }
+    guard let key = keys[provider] else { return }
+    var params: [String: JSONValue] = [
+      "worktree": .string("id:\(worktreeId)"), key: number.map { .number(Double($0)) } ?? .null,
+    ]
+    if let baseRef, !baseRef.isEmpty { params["baseRef"] = .string(baseRef) }
+    if let suppressing, provider == "github" { params["suppressedGitHubPR"] = .number(Double(suppressing)) }
     _ = try await connection.request("worktree.set", .object(params))
   }
 
   public func hostedReviewEligibility(
-    worktreeId: String, branch: String, hasUncommittedChanges: Bool, upstream: GitUpstreamStatus?, linkedPR: Int?
+    worktreeId: String, branch: String, hasUncommittedChanges: Bool, upstream: GitUpstreamStatus?, linkedPR: Int?,
+    base: String? = nil, wake: Bool = false
   ) async throws -> HostedReviewEligibility? {
     var params: [String: JSONValue] = [
       "repo": Self.repoSelector(worktreeId: worktreeId), "worktree": .string("id:\(worktreeId)"),
-      "branch": .string(branch), "base": .null, "hasUncommittedChanges": .bool(hasUncommittedChanges),
+      "branch": .string(branch), "base": base.map(JSONValue.string) ?? .null, "hasUncommittedChanges": .bool(hasUncommittedChanges),
       "linkedGitHubPR": linkedPR.map { .number(Double($0)) } ?? .null, "linkedGitLabMR": .null,
     ]
+    if wake { params["wakeWslDistro"] = true }
     if let upstream {
       params["hasUpstream"] = .bool(upstream.hasUpstream)
       params["ahead"] = .number(Double(upstream.ahead))
@@ -823,22 +1027,32 @@ extension HostAPI {
     return provider == "github" || provider == "gitlab"
   }
 
-  /// `hostedReview.create`; answers the new review's number and URL, or throws the host's reason.
+  /// What `hostedReview.create` answered.
+  public enum HostedReviewCreation: Sendable, Equatable {
+    case created(number: Int, url: String)
+    /// The branch already has one open.
+    case existing(number: Int?, url: String)
+    case refused(message: String, reason: String?)
+  }
+
   public func createHostedReview(
-    worktreeId: String, provider: String, base: String, title: String, body: String, draft: Bool
-  ) async throws -> (number: Int, url: String) {
+    worktreeId: String, provider: String, base: String, head: String, title: String, body: String, draft: Bool
+  ) async throws -> HostedReviewCreation {
     var params: [String: JSONValue] = [
       "repo": Self.repoSelector(worktreeId: worktreeId), "worktree": .string("id:\(worktreeId)"),
-      "provider": .string(provider), "base": .string(base.trimmingCharacters(in: .whitespaces)),
+      "provider": .string(provider), "base": .string(base.trimmingCharacters(in: .whitespaces)), "head": .string(head),
       "title": .string(title.trimmingCharacters(in: .whitespacesAndNewlines)), "draft": .bool(draft),
     ]
     let body = body.trimmingCharacters(in: .whitespacesAndNewlines)
     if !body.isEmpty { params["body"] = .string(body) }
     let reply = try await connection.request("hostedReview.create", .object(params), timeout: .seconds(120))
     if reply["ok"]?.boolValue == true, let number = reply["number"]?.intValue {
-      return (number, reply["url"]?.stringValue ?? "")
+      return .created(number: number, url: reply["url"]?.stringValue ?? "")
     }
-    throw PullRequestReplyError.refused(reply["error"]?.stringValue ?? "Create PR failed")
+    if let existing = reply["existingReview"], let url = existing["url"]?.stringValue, !url.isEmpty {
+      return .existing(number: existing["number"]?.intValue, url: url)
+    }
+    return .refused(message: reply["error"]?.stringValue ?? "", reason: reply["reason"]?.stringValue)
   }
 
   /// `git.generatePullRequestFields`: a title and description written by the host's agent.
@@ -852,7 +1066,7 @@ extension HostAPI {
     if ["github", "gitlab", "bitbucket", "azure-devops", "gitea"].contains(provider) { params["provider"] = .string(provider) }
     let reply = try await connection.request("git.generatePullRequestFields", .object(params), timeout: .seconds(300))
     guard reply["success"]?.boolValue == true, let fields = reply["fields"] else {
-      throw PullRequestReplyError.refused(reply["error"]?.stringValue ?? "No pull request description generated")
+      throw TextGenerationFailure(reply, fallback: "No pull request description generated")
     }
     return (fields["title"]?.stringValue ?? title, fields["body"]?.stringValue ?? body)
   }

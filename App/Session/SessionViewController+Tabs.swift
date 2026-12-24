@@ -62,24 +62,11 @@ extension SessionViewController {
     case .terminal(let shell):
       let after = shownTabId
       createTab { try await api.createTerminalTab(worktree: selector, shell: shell?.rawValue, after: after).id.map(PendingTab.tab) }
-    case .browser(let profileId):
-      guard session.status?.supports(BrowserCapability.screencast) == true else {
-        Toast.shared.show(
-          String(
-            localized: "session.useContentCreateActions.browserStreamingUnavailable",
-            defaultValue: "This host can't stream browser tabs"), kind: .error)
-        return
-      }
-      createTab { [weak self] in
-        let page = try await api.createBrowserTab(worktree: selector, profileId: profileId)
-        // A blank page asks for its address.
-        self?.pageAwaitingAddress = page
-        return page.map(PendingTab.page)
-      }
     case .homeChat(let bot): confirmNewHomeChat(bot)
     case .sideChat(let bot, let agent):
       let id = UUID().uuidString.lowercased()
       openBotChat { try await api.startBotChat(botId: bot.id, agent: agent, newChatId: id) }
+    case .browser(let profileId): openBrowser(profileId: profileId)
     case .note:
       createTab { try await api.createMarkdownNote(worktree: selector).map(PendingTab.document) }
     }

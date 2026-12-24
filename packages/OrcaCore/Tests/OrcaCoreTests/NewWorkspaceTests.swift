@@ -33,11 +33,20 @@ import Testing
 
     let branch = WorkspaceCreateRequest(
       repoId: "r1", name: "feature", displayName: "feature", nameWasGenerated: false,
-      source: .branch(refName: "refs/remotes/origin/feature"), branchName: "mine"
+      source: .branch(refName: "refs/remotes/origin/feature", localName: "feature", reuse: false), branchName: "mine"
     ).params
     #expect(branch["baseBranch"] == "refs/remotes/origin/feature")
     #expect(branch["branchNameOverride"] == "mine")
+    #expect(branch["branchIntent"] == "create-new")
     #expect(branch["displayNameKind"] == "user")
+
+    let reused = WorkspaceCreateRequest(
+      repoId: "r1", name: "feature", displayName: nil, nameWasGenerated: false,
+      source: .branch(refName: "refs/remotes/origin/feature", localName: "feature", reuse: true))
+    #expect(reused.params["branchIntent"] == "open-existing-v2")
+    #expect(reused.params["branchNameOverride"] == "feature")
+    #expect(reused.params["displayNameKind"] == nil)
+    #expect(reused.hasFixedBranch)
     #expect(branch["startupAgent"] == nil)
   }
 
@@ -172,5 +181,36 @@ import Testing
     #expect(trust.wasPreviouslyApproved(repoId: "r1"))
     trust = trust.alwaysTrusting(repoId: "r2")
     #expect(trust.isRepoTrusted(repoId: "r2", hostsWithRepo: 1))
+  }
+}
+
+struct NewWorkspaceSettingsTests {
+  private func repo(_ id: String, key: String, connection: String? = nil) -> Repo {
+    var json: [String: JSONValue] = ["id": .string(id), "displayName": .string(id), "gitRemoteIdentity": ["canonicalKey": .string(key)]]
+    if let connection { json["connectionId"] = .string(connection) }
+    return Repo(.object(json))!
+  }
+
+  @Test func theDefaultComputerMovesTheSameProject() {
+    let here = repo("a", key: "orca")
+    let there = repo("b", key: "orca", connection: "box")
+    let other = repo("c", key: "else", connection: "box")
+    let settings = NewWorkspaceSettings(["defaultWorktreeHostId": "ssh:box"])
+    #expect(settings.preferred(over: here, among: [here, other, there]) == there)
+    #expect(settings.preferred(over: there, among: [here, there]) == nil)
+    #expect(settings.preferred(over: here, among: [here, other]) == nil)
+    #expect(NewWorkspaceSettings([:]).preferred(over: here, among: [here, there]) == nil)
+    #expect(NewWorkspaceSettings(["defaultWorktreeHostId": "local"]).preferred(over: there, among: [here, there]) == here)
+  }
+
+  @Test func aStaleServerLockAsksForTheDesktop() {
+    let detail = "Run orcad --reclaim-stale-lock on the host."
+    func state(_ serving: String) -> SSHConnectionState? {
+      SSHConnectionState(
+        ["status": "error", "managedServer": ["kind": "managed", "serving": ["state": .string(serving), "detail": .string(detail)]]],
+        targetId: "box")
+    }
+    #expect(state("unverifiable")?.needsServerRecovery == true)
+    #expect(state("serving")?.needsServerRecovery == false)
   }
 }

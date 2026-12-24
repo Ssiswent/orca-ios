@@ -66,6 +66,7 @@ final class SessionViewController: UIViewController, DetailPage {
   /// The chat to bring to the front once the tabs arrive, as an item or a past session asked.
   private var focusSessionId: String?
   private var focusPaneKey: String?
+  private static let floatingWorkspaceId = "global-floating-terminal"
   /// A chat the host says it brought back, asked for only once.
   private var revealedSessionId: String?
   private var openTask: Task<Void, Never>?
@@ -101,6 +102,7 @@ final class SessionViewController: UIViewController, DetailPage {
   override func viewDidLoad() {
     super.viewDidLoad()
     session.connect()
+    LastVisitedWorkspace.record(worktreeId, on: session)
     view.backgroundColor = Palette.bgBase
     navigationItem.largeTitleDisplayMode = .never
     // Built as it opens: its toggles read their current state.
@@ -587,7 +589,7 @@ final class SessionViewController: UIViewController, DetailPage {
     shownTerminalColors = terminalColors
     // A browser tab's address and back/forward change under the same page; the pane on screen takes them.
     if let tab, tab.id == shownTabId, let state = tab.browser {
-      (current as? BrowserTabViewController)?.apply(state)
+      (current as? BrowserTabViewController)?.apply(state, capabilities: session.status?.capabilities)
     }
     if current === terminals, tab?.id == shownTabId { terminals.refresh(tabs.tabs) }
     // The same tab is shown again when what it holds changed: a new terminal tab gets its terminal a moment
@@ -659,6 +661,9 @@ final class SessionViewController: UIViewController, DetailPage {
         }
         chat.onOpenChat = { [weak self] sessionId in self?.openChat(sessionId) }
         chat.onOpenSender = { [weak self] sender, messageIds in self?.openSender(sender, messageIds: messageIds) }
+        chat.links.openWeb = { [weak self] in self?.openLink($0, at: $1, $2) }
+        chat.onOpenBotPage = { [weak self] botId, page in self?.openBotPage(botId, page) }
+        chat.onGoogleSignIn = { [weak self] run in self?.signInToGoogle(run) }
         if bot != nil {
           chat.onOpenItem = { [weak self] reference in
             guard let self else { return }
@@ -706,21 +711,27 @@ final class SessionViewController: UIViewController, DetailPage {
         chat.fileLinks = ChatFileLinks(api: session.api, worktreeId: worktreeId, root: worktree?.path, repoId: worktree?.repoId)
         chat.imageLoader = ChatImageLoader(api: session.api, worktreeId: worktreeId)
         chat.onOpenPath = { [weak self] in self?.openPath($0) }
+        chat.links.openWeb = { [weak self] in self?.openLink($0, at: $1, $2) }
         chat.onActivity = { [weak self] _, _ in self?.setNeedsUpdateProperties() }
         next = chat
       } else {
         if let tab { terminals.show(tab, among: tabs.tabs) }
         next = terminals
       }
-    case .markdown(let path), .file(let path, _):
-      // A note or file tab reads as its preview: Markdown rendered, code highlighted.
-      next = FilePreviewViewController(session: session, worktreeId: worktreeId, path: path)
+    case .markdown(let path):
+      // The desktop editor's text, unsaved edits included.
+      next = FilePreviewViewController(session: session, worktreeId: worktreeId, path: path, tabId: tab?.id)
+    case .file(let path, _):
+      if let change = tab?.diffEntry {
+        next = GitDiffViewController(session: session, worktreeId: worktreeId, items: [.change(change)], open: .change(change))
+      } else {
+        next = FilePreviewViewController(session: session, worktreeId: worktreeId, path: path)
+      }
     case .browser:
       // The desktop's page, streamed; nil support means the host's capabilities haven't been read yet.
       next = BrowserTabViewController(
         api: session.api, worktreeId: worktreeId, tab: tab?.browser ?? BrowserTabState([:]),
-        streamingSupported: session.status?.supports(BrowserCapability.screencast),
-        certificateTrustSupported: session.status?.supports(BrowserCertificateTrustCapability.certificateTrust) == true)
+        capabilities: session.status?.capabilities, hostPlatform: session.status?.hostPlatform)
     default:
       next = SessionStateViewController(bodyState) { [weak self] _ in self?.bodyAction() }
     }
@@ -773,6 +784,7 @@ final class SessionViewController: UIViewController, DetailPage {
         guard let self else { return }
         path.open(in: self.session, worktreeId: self.worktreeId, from: self)
       }
+      terminal.onOpenLink = { [weak self] url, anchor in self?.openLink(url, at: anchor) }
       terminal.onQuickCommands = { [weak self] in self?.openQuickCommands(runsHere: true) }
       return terminal
     }
@@ -959,13 +971,16 @@ final class SessionViewController: UIViewController, DetailPage {
       switch found {
       case .worktree(let id, let relative, false):
         self.navigationController?.pushViewController(
-          FilePreviewViewController(session: self.session, worktreeId: id, path: relative), animated: true)
-      case .worktree(let id, _, true):
+          FilePreviewViewController(session: self.session, worktreeId: id, path: relative, line: reference.line, column: reference.column),
+          animated: true)
+      case .worktree(let id, let relative, true):
         self.navigationController?.pushViewController(
-          FileExplorerViewController(session: self.session, worktreeId: id), animated: true)
+          FileExplorerViewController(session: self.session, worktreeId: id, path: relative), animated: true)
       case .absolute(let grant):
         self.navigationController?.pushViewController(
-          FilePreviewViewController(session: self.session, worktreeId: worktreeId, path: grant.absolutePath, artifact: grant),
+          FilePreviewViewController(
+            session: self.session, worktreeId: worktreeId, path: grant.absolutePath, artifact: grant, line: reference.line,
+            column: reference.column),
           animated: true)
       case nil:
         UINotificationFeedbackGenerator().notificationOccurred(.warning)
@@ -988,7 +1003,8 @@ final class SessionViewController: UIViewController, DetailPage {
   }
 
   func openSourceControl() {
-    navigationController?.pushViewController(SourceControlViewController(session: session, worktreeId: worktreeId), animated: true)
+    navigationController?.pushViewController(
+      FolderSourceControlViewController.page(session: session, worktreeId: worktreeId), animated: true)
   }
 
   func openChecks() {
@@ -1167,6 +1183,68 @@ final class SessionViewController: UIViewController, DetailPage {
         Toast.shared.show(
           refused ?? String(localized: "bots.chatStartFailed", defaultValue: "Couldn’t start the chat"), kind: .error)
       }
+    }
+  }
+
+  private var canOpenBrowser: Bool {
+    guard let status = session.status, status.supports(BrowserCapability.screencast) else { return false }
+    return worktreeId != Self.floatingWorkspaceId || status.supports(BrowserCapability.floatingWorkspace)
+  }
+
+  /// A new browser tab, blank with its address ready to type unless a link says where. Hosts that can't stream a
+  /// page to the phone don't get one opened from it.
+  func openBrowser(_ url: String = "about:blank", profileId: String? = nil) {
+    guard canOpenBrowser else {
+      Toast.shared.show(
+        String(
+          localized: "session.useContentCreateActions.browserStreamingUnavailable",
+          defaultValue: "This host can't stream browser tabs"), kind: .error)
+      return
+    }
+    // Named here, so the tab is known as this phone's when it arrives before the answer.
+    let pageId = UUID().uuidString.lowercased()
+    BrowserPages.markOpenedHere(page: pageId, worktree: worktreeId)
+    let api = session.api
+    let selector = selector
+    let worktreeId = worktreeId
+    createTab { [weak self] in
+      let page = try await api.createBrowserTab(worktree: selector, url: url, pageId: pageId, profileId: profileId) ?? pageId
+      BrowserPages.markOpenedHere(page: page, worktree: worktreeId)
+      // A blank page asks for its address.
+      if BrowserURL.isBlank(url) { self?.pageAwaitingAddress = page }
+      return .page(page)
+    }
+  }
+
+  /// A web link from a terminal or a chat, by Settings › Browser. One naming the computer that printed it opens
+  /// there: on the phone it would be the phone.
+  private func openLink(_ url: URL, at anchor: UIView, _ spot: CGRect? = nil) {
+    let text = url.absoluteString
+    let inOrca = canOpenBrowser && session.connectionState == .connected
+    if inOrca, BrowserURL.isLoopback(text) { return openBrowser(text) }
+    switch PhoneSettings.linkOpenMode {
+    case .orcaBrowser where inOrca: openBrowser(text)
+    case .orcaBrowser, .phoneBrowser: UIApplication.shared.open(url)
+    case .ask:
+      let alert = UIAlertController(title: nil, message: text, preferredStyle: .actionSheet)
+      alert.popoverPresentationController?.sourceView = anchor
+      if let spot { alert.popoverPresentationController?.sourceRect = spot }
+      if inOrca {
+        alert.addAction(
+          UIAlertAction(
+            title: String(localized: "session.linkActionSheet.openInOrca", defaultValue: "Open in Orca browser"), style: .default
+          ) { [weak self] _ in self?.openBrowser(text) })
+      }
+      alert.addAction(
+        UIAlertAction(
+          title: String(localized: "session.linkActionSheet.openInBrowser", defaultValue: "Open in system browser"), style: .default
+        ) { _ in UIApplication.shared.open(url) })
+      alert.addAction(
+        UIAlertAction(title: String(localized: "session.linkActionSheet.copyLink", defaultValue: "Copy link"), style: .default) { _ in
+          UIPasteboard.general.string = text
+        })
+      alert.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
+      present(alert, animated: true)
     }
   }
 

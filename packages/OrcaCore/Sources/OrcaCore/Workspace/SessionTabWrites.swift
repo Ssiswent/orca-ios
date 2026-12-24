@@ -5,6 +5,7 @@ extension HostCapability {
   public static let launchPlacement = "agent.launch.placement.v1"
   public static let launchPlainSessionId = "agent.launch.plain-session-id.v1"
   public static let launchSurface = "agent.launch.surface.v1"
+  public static let launchChatOptions = "agent.launch.chat-options.v1"
   public static let phoneAvailability = "agent-session.availability.phone.v1"
   public static let terminalShells = "session-tabs.terminal-shell-choices.v1"
   public static let closeReplay = "session-tabs.close-replay-reason.v1"
@@ -183,12 +184,12 @@ extension HostAPI {
   }
 
   /// A browser tab (`browser.tabCreate`); answers with its page. No `profileId` lets the host pick by desktop's rule.
-  @discardableResult
-  public func createBrowserTab(worktree selector: String, url: String = "about:blank", profileId: String? = nil) async throws
+  /// `pageId` is what the phone calls the page until then; older hosts ignore it.
+  public func createBrowserTab(worktree selector: String, url: String, pageId: String, profileId: String? = nil) async throws
     -> String?
   {
     var params: [String: JSONValue] = [
-      "worktree": .string(selector), "url": .string(url), "page": .string(UUID().uuidString.lowercased()), "activate": true,
+      "worktree": .string(selector), "url": .string(url), "page": .string(pageId), "activate": true,
       "waitForRegistration": true,
     ]
     if let profileId { params["profileId"] = .string(profileId) }

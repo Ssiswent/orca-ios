@@ -324,6 +324,15 @@ final class BotGoogleSetupViewController: BotConnectorSetupController, UIDocumen
     placeholder: String(localized: "bots.tools.signIn.pastePlaceholder", defaultValue: "Paste the address"),
     label: String(localized: "bots.tools.address", defaultValue: "Address"), code: true)
 
+  /// The setup in the bot's chat this signs in for: its step is answered once Google is on, or left off.
+  private var setup: GoogleSetupRun?
+
+  convenience init(route: BotRoute, setup: GoogleSetupRun) {
+    let services = setup.services.isEmpty ? ["gmail"] : setup.services.map(\.rawValue)
+    self.init(route: route, signIn: GoogleSignInAsk(account: setup.account, services: services, currentApp: true))
+    self.setup = setup
+  }
+
   init(route: BotRoute, signIn ask: GoogleSignInAsk? = nil, onOn: @escaping () -> Void = {}) {
     self.ask = ask
     self.onOn = onOn
@@ -358,6 +367,18 @@ final class BotGoogleSetupViewController: BotConnectorSetupController, UIDocumen
 
   override func left() {
     trip.leave(.google)
+    if let setup, signedIn {
+      let api = session.api
+      let values = ["done", "connect"] + (turnedOn ? [] : ["google-off"])
+      let continues = route.bot.map { bot in
+        String(localized: "bots.google.continuesInChat", defaultValue: "Google’s setup continues in \(bot.name)’s chat.")
+      }
+      Task {
+        do { _ = try await api.answerGoogleSetup(setup, card: "step", values: values, anyCopy: true) } catch {
+          if let continues { Toast.shared.show(continues) }
+        }
+      }
+    }
     guard turnedOn, let bot = route.bot else { return }
     Toast.shared.show(String(localized: "bots.google.isOn", defaultValue: "Google is on for \(bot.name)"))
     onOn()
@@ -382,7 +403,7 @@ final class BotGoogleSetupViewController: BotConnectorSetupController, UIDocumen
       if case .linked = state {
         signing = nil
         signedIn = true
-        if ask != nil {
+        if ask != nil, setup == nil {
           DispatchQueue.main.async { [weak self] in self?.finish() }
           return []
         }
@@ -557,7 +578,14 @@ final class BotGoogleSetupViewController: BotConnectorSetupController, UIDocumen
     var sections: [Section] = []
     if case .waiting = state {
       setBar(cancel: close)
-      addHandoff(.google, message: String(localized: "bots.google.handoff", defaultValue: "Pick your account and choose Allow."), to: &sections)
+      addHandoff(.google, message: String(localized: "bots.google.handoff", defaultValue: "Pick your account and choose Allow."),
+        stuck: setup.flatMap { setup in
+          setup.kind == "work" ? nil
+            : String(
+              localized: "bots.google.signInWarning",
+              defaultValue:
+                "Google will show a warning because this app is yours and brand new. Choose Advanced, then Go to Orca, and tick every box on the next screen.")
+        }, to: &sections)
       return sections
     }
     dismissSignIn()
