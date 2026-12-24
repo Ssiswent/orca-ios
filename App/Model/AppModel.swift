@@ -23,6 +23,8 @@ final class AppModel {
 
   @ObservationIgnored private var loadingHosts = false
   @ObservationIgnored private let store = PairedHostStore()
+  /// Last connections as saved at launch, so rows don't trade places while each computer answers.
+  @ObservationIgnored private var seenBeforeLaunch: [PairedHost.ID: Date] = [:]
   /// One identity for this install, as the official app's device id.
   @ObservationIgnored let clientId: String = {
     let key = "orca.clientId"
@@ -43,6 +45,7 @@ final class AppModel {
     defer { loadingHosts = false }
     do {
       hosts = try await store.hosts()
+      seenBeforeLaunch = hosts.reduce(into: [:]) { $0[$1.id] = $1.lastConnectedAt }
       credentialsUnavailable = false
     } catch {
       credentialsUnavailable = true
@@ -55,9 +58,10 @@ final class AppModel {
     }
   }
 
-  /// Hosts in the official Desktops order: the most recently paired first.
+  /// Hosts in the official Computers order: the most recently connected first.
   var orderedHosts: [PairedHost] {
-    hosts.sorted { $0.pairedAt > $1.pairedAt }
+    let seen = { (host: PairedHost) in max(self.seenBeforeLaunch[host.id] ?? host.pairedAt, host.pairedAt) }
+    return hosts.sorted { seen($0) > seen($1) }
   }
 
   func session(for id: PairedHost.ID) -> HostSession? { sessions[id] }

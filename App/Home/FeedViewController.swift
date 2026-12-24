@@ -16,6 +16,7 @@ final class FeedViewController: UIViewController {
     case nothingNeedsYou
     case bot(BotKey)
     case host(PairedHost.ID)
+    case notConnected(count: Int, open: Bool)
     case pair
   }
 
@@ -26,6 +27,12 @@ final class FeedViewController: UIViewController {
   private var botRows: [BotKey: (Bot, HostSession)] = [:]
   /// Asks and working agents shown before the rest are counted.
   private static let shown = 3
+  private var awayOpen = false
+  /// Computers folded under Not connected, and when each was last connected.
+  private var away: [PairedHost.ID: Date] = [:]
+  private var wasConnected: Set<PairedHost.ID> = []
+  /// When a connection ended while Home was up; the saved times are when one began.
+  private var droppedAt: [PairedHost.ID: Date] = [:]
   private let home = AgentHome.shared
   private let reader = BotAskReader()
   private var asks: [String: FeedAsks.Line] = [:]
@@ -135,7 +142,7 @@ final class FeedViewController: UIViewController {
       snapshot.appendItems(bots.map { .bot($0.key) }, toSection: .bots)
     }
     snapshot.appendSections([.desktops])
-    snapshot.appendItems(hosts.map { .host($0.id) } + [.pair], toSection: .desktops)
+    snapshot.appendItems(computers(hosts) + [.pair], toSection: .desktops)
     Task { await ArtifactHosts.shared.check() }
     for host in hosts {
       // Read what each row shows, so a change to any of it reconfigures that row.
@@ -143,8 +150,25 @@ final class FeedViewController: UIViewController {
         _ = (session.connectionState, session.status, session.worktrees, session.isLoading)
       }
     }
-    snapshot.reconfigureItems(agentItems + hosts.map { .host($0.id) } + bots.map { .bot($0.key) })
+    snapshot.reconfigureItems(agentItems + snapshot.itemIdentifiers(inSection: .desktops) + bots.map { .bot($0.key) })
     dataSource.apply(snapshot, animatingDifferences: view.window != nil)
+  }
+
+  /// The computers in reach, then a fold for those that haven't connected in a day.
+  private func computers(_ hosts: [PairedHost]) -> [Item] {
+    let connected = Set(hosts.map(\.id).filter { model.session(for: $0)?.connectionState == .connected })
+    for id in wasConnected.subtracting(connected) { droppedAt[id] = Date() }
+    wasConnected = connected
+    let seen = hosts.reduce(into: [PairedHost.ID: Date]()) { seen, host in
+      let times = [host.lastConnectedAt, model.session(for: host.id)?.lastConnectedAt, droppedAt[host.id]].compactMap { $0 }
+      seen[host.id] = times.max() ?? host.pairedAt
+    }
+    let split = ComputersAway.split(
+      hosts.map { .init(id: $0.id, connected: connected.contains($0.id), seenAt: seen[$0.id] ?? $0.pairedAt) }, now: Date())
+    away = seen.filter { split.away.contains($0.key) }
+    guard !split.away.isEmpty else { return split.shown.map { .host($0) } }
+    return split.shown.map { .host($0) } + [.notConnected(count: split.away.count, open: awayOpen)]
+      + (awayOpen ? split.away.map { .host($0) } : [])
   }
 
   /// Needs you, then Working, or a line saying neither; the rows to draw again.
@@ -191,7 +215,9 @@ final class FeedViewController: UIViewController {
       list.backgroundColor = Palette.bgBase
       list.headerMode = self?.dataSource?.sectionIdentifier(for: index) == .calm ? .none : .supplementary
       list.leadingSwipeActionsConfigurationProvider = { path in self?.agent(at: path).flatMap(AgentRowActions.readSwipe) }
-      list.trailingSwipeActionsConfigurationProvider = { path in self?.agent(at: path).flatMap(AgentRowActions.clearSwipe(for:)) }
+      list.trailingSwipeActionsConfigurationProvider = { path in
+        self?.agent(at: path).flatMap(AgentRowActions.clearSwipe(for:)) ?? self?.removeSwipe(at: path)
+      }
       list.separatorConfiguration.color = Palette.borderSubtle
       // Separators start where a tile row's text does (home-list-styles tileSeparator).
       list.itemSeparatorHandler = { _, configuration in
@@ -205,6 +231,22 @@ final class FeedViewController: UIViewController {
       section.contentInsets.trailing = Spacing.lg
       return section
     }
+  }
+
+  /// Old pairings pile up under Not connected, so clearing one out is a swipe.
+  private func removeSwipe(at path: IndexPath) -> UISwipeActionsConfiguration? {
+    guard case .host(let id) = dataSource.itemIdentifier(for: path), away[id] != nil, let session = model.session(for: id)
+    else { return nil }
+    let remove = UIContextualAction(
+      style: .destructive, title: String(localized: "common.remove", defaultValue: "Remove")
+    ) { [weak self] _, _, done in
+      done(false)
+      if let self { HostActions.confirmRemove(session, from: self) }
+    }
+    remove.image = Lucide.trash2.image(size: 20)
+    let swipe = UISwipeActionsConfiguration(actions: [remove])
+    swipe.performsFirstActionWithFullSwipe = false
+    return swipe
   }
 
   /// The one agent a row stands for, so it takes Sessions' swipes and menu.
@@ -239,13 +281,13 @@ final class FeedViewController: UIViewController {
   private func configureDataSource() {
     let hostCell = UICollectionView.CellRegistration<UICollectionViewListCell, PairedHost.ID> { [weak self] cell, _, id in
       guard let self, let host = self.model.hosts.first(where: { $0.id == id }) else { return }
-      cell.contentConfiguration = TileRowConfiguration.host(host, session: self.model.session(for: id))
+      cell.contentConfiguration = TileRowConfiguration.host(host, session: self.model.session(for: id), seenAt: self.away[id])
       cell.accessories = [.disclosureIndicator(options: .init(tintColor: Palette.textMuted))]
       cell.backgroundConfiguration = Self.rowBackground()
     }
     let pairCell = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { cell, _, _ in
       var content = UIListContentConfiguration.cell()
-      content.text = String(localized: "home.desktops.pairDesktop", defaultValue: "Pair a desktop")
+      content.text = String(localized: "home.computers.pairComputer", defaultValue: "Pair a computer")
       content.textProperties.color = Palette.accentBlue
       content.textProperties.font = .systemFont(ofSize: 16)
       content.image = Lucide.plus.image(size: 18, strokeWidth: 2)
@@ -256,6 +298,26 @@ final class FeedViewController: UIViewController {
       content.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 12, leading: Spacing.lg, bottom: 12, trailing: Spacing.lg)
       cell.contentConfiguration = content
       cell.backgroundConfiguration = Self.rowBackground()
+    }
+    let foldCell = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { cell, _, item in
+      guard case .notConnected(let count, let open) = item else { return }
+      var content = UIListContentConfiguration.valueCell()
+      content.text = String(localized: "hostScreen.hostScreenHeader.notConnected", defaultValue: "Not connected")
+      content.textProperties.font = .systemFont(ofSize: 16)
+      content.textProperties.color = Palette.textSecondary
+      content.secondaryText = "\(count)"
+      content.secondaryTextProperties.color = Palette.textMuted
+      content.image = (open ? Lucide.chevronDown : .chevronRight).image(size: 16, strokeWidth: 2)
+      content.imageProperties.tintColor = Palette.textMuted
+      content.imageToTextPadding = 10
+      content.axesPreservingSuperviewLayoutMargins = []
+      content.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 12, leading: Spacing.lg, bottom: 12, trailing: Spacing.lg)
+      cell.contentConfiguration = content
+      cell.backgroundConfiguration = Self.rowBackground()
+      cell.accessibilityTraits = .button
+      cell.accessibilityValue =
+        open
+        ? String(localized: "orcaios.chat.expanded", defaultValue: "Expanded") : String(localized: "orcaios.chat.collapsed", defaultValue: "Collapsed")
     }
     let updateCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { cell, _, version in
       var content = UIListContentConfiguration.cell()
@@ -295,7 +357,7 @@ final class FeedViewController: UIViewController {
         ]
         header.isHidden = false
       case .desktops:
-        header.label.text = String(localized: "home.listHeader.desktopsHeading", defaultValue: "Desktops")
+        header.label.text = String(localized: "home.listHeader.computersHeading", defaultValue: "Computers")
         header.isHidden = false
       case .needsYou:
         header.label.runs = [
@@ -356,6 +418,7 @@ final class FeedViewController: UIViewController {
         collection.dequeueConfiguredReusableCell(using: wordsCell, for: indexPath, item: item)
       case .bot(let key): collection.dequeueConfiguredReusableCell(using: botCell, for: indexPath, item: key)
       case .host(let id): collection.dequeueConfiguredReusableCell(using: hostCell, for: indexPath, item: id)
+      case .notConnected: collection.dequeueConfiguredReusableCell(using: foldCell, for: indexPath, item: item)
       case .pair: collection.dequeueConfiguredReusableCell(using: pairCell, for: indexPath, item: item)
       }
     }
@@ -400,6 +463,9 @@ extension FeedViewController: UICollectionViewDelegate {
     case .bot(let key):
       if let (bot, session) = botRows[key] { BotDirectory.open(bot, in: session, from: navigationController) }
     case .host(let id): openHost(id)
+    case .notConnected:
+      awayOpen.toggle()
+      setNeedsUpdateProperties()
     case .pair: pairDesktop()
     case .none: break
     }
@@ -453,10 +519,23 @@ struct TileRowConfiguration: UIContentConfiguration {
 }
 
 extension TileRowConfiguration {
-  @MainActor static func host(_ host: PairedHost, session: HostSession?) -> TileRowConfiguration {
+  /// `seenAt` for one folded under Not connected: when it last connected tells same-named computers apart.
+  @MainActor static func host(_ host: PairedHost, session: HostSession?, seenAt: Date? = nil) -> TileRowConfiguration {
     let status = HostConnectionPresentation(session)
-    let summary = session.flatMap { status.connected ? HostWorktreeSummary.text(for: $0) : nil }
-    var subtitle: [(String, UIColor)] = [(summary ?? status.label, status.connected ? Palette.textSecondary : status.labelColor)]
+    var line = (status.label, status.labelColor)
+    if let session, status.connected {
+      line.1 = Palette.textSecondary
+      if session.loadError != nil, !session.hasLiveWorktrees {
+        line.0 = String(localized: "home.hostCard.workspaceListUnavailable", defaultValue: "Workspace list unavailable")
+      } else if let summary = HostWorktreeSummary.text(for: session) {
+        line.0 = summary
+      }
+    } else if let seenAt, session?.verdict != .pairingInvalid, let ago = RelativeTime.short(seenAt.timeIntervalSince1970 * 1000) {
+      line = (String(localized: "agents.sections.seenAgo", defaultValue: "Seen \(ago) ago"), Palette.textMuted)
+    } else if host.relay == nil, case .outage(let outage) = session?.verdict, outage == .desktopUnreachable(checkTailscale: false) {
+      line.0 = String(localized: "components.hostCard.offlineSameWifiOnly", defaultValue: "Offline · same Wi-Fi only")
+    }
+    var subtitle: [(String, UIColor)] = [line]
     if let machine = session?.machineLine ?? host.knownMachine?.machineLine { subtitle.append((" · \(machine)", Palette.textSecondary)) }
     let icon: Lucide =
       switch session?.machineKind ?? host.knownMachine?.kind {

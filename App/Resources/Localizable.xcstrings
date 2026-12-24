@@ -89870,6 +89870,29 @@
         }
       }
     },
+    "components.hostCard.offlineSameWifiOnly": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline · same Wi-Fi only"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离线 · 仅限同一 Wi-Fi"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "離線 · 僅限同一 Wi-Fi"
+          }
+        }
+      }
+    },
     "components.hostCard.openHost": {
       "extractionState": "manual",
       "localizations": {
@@ -108442,6 +108465,29 @@
         }
       }
     },
+    "home.hostCard.workspaceListUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workspace list unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法获取工作区列表"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作區清單無法使用"
+          }
+        }
+      }
+    },
     "home.listFooter.hostPickerTitle": {
       "extractionState": "manual",
       "localizations": {
@@ -108484,6 +108530,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "選擇開啟任務的主機"
+          }
+        }
+      }
+    },
+    "home.listHeader.computersHeading": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computers"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电脑"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "電腦"
           }
         }
       }
