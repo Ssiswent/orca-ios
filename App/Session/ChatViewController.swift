@@ -23,6 +23,7 @@ final class ChatViewController: UIViewController {
   let quoteBar = ChatQuoteBar()
   private let dock = ChatDockView()
   let suggestions = ChatSuggestionPanel()
+  lazy var mentions = ChatMentionMenu(self)
   /// Dims the chat behind a full-screen composer.
   private let dim = UIView()
   var suggestionTask: Task<Void, Never>?
@@ -192,6 +193,7 @@ final class ChatViewController: UIViewController {
 
     setUpComposer()
     composer.onToken = { [weak self] token in self?.suggest(token) }
+    composer.keepsMentionOpen = { [weak self] query, start in self?.mentions.keepsOpen(query, start) ?? false }
     let uploader = model
     composer.upload = { attachment, progress in try await uploader.upload(attachment, progress: progress) }
     // Full screen: the field grows to just under the top bar, the chat dims behind it.
@@ -407,7 +409,7 @@ final class ChatViewController: UIViewController {
       switch line {
       case .answer(let id), .user(let id):
         if let item = self.projection.items[id], case .message(let message) = item.body, !message.text.isEmpty {
-          return message.text
+          return BotMention.plain(message.text)
         }
         return nil
       case .pending(let id): return self.projection.pending[id]?.text
@@ -786,8 +788,8 @@ final class ChatViewController: UIViewController {
   static func transcriptText(_ items: [TranscriptItem]) -> String {
     items.compactMap { item -> String? in
       switch item.body {
-      case .message(let message) where message.role == "reasoning": return "› " + message.text
-      case .message(let message): return message.text
+      case .message(let message) where message.role == "reasoning": return "› " + BotMention.plain(message.text)
+      case .message(let message): return BotMention.plain(message.text)
       case .toolCall(let call):
         let head = "$ \(call.name) \(call.summary)"
         return [head, call.output].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
@@ -1059,7 +1061,7 @@ final class ChatViewController: UIViewController {
   /// Markdown read as plain words: markers and fences dropped, list items as bullets, a table's rows as
   /// their cells joined with a dot.
   private static func plain(_ markdown: String) -> String {
-    markdown.replacingOccurrences(of: "```[a-zA-Z0-9]*", with: "", options: .regularExpression)
+    BotMention.plain(markdown).replacingOccurrences(of: "```[a-zA-Z0-9]*", with: "", options: .regularExpression)
       .replacingOccurrences(of: "(?m)^\\s*\\|?\\s*:?-{2,}:?\\s*(\\|\\s*:?-{2,}:?\\s*)*\\|?\\s*$\\n?", with: "", options: .regularExpression)
       .replacingOccurrences(of: "(?m)^\\s*\\|\\s*(.*?)\\s*\\|\\s*$", with: "$1", options: .regularExpression)
       .replacingOccurrences(of: "\\s*\\|\\s*", with: " · ", options: .regularExpression)

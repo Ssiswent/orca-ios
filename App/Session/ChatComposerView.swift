@@ -500,11 +500,11 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   func insertMention(_ name: String) {
     guard textView.isEditable else { return }
     focus()
-    if let token = ComposerToken.at(draftText, cursor: textView.selectedRange.location), case .file = token {
+    if let token = ComposerToken.at(textView.text ?? "", cursor: textView.selectedRange.location), case .file = token {
       complete(token, with: "@" + name)
       return
     }
-    let source = draftText as NSString
+    let source = (textView.text ?? "") as NSString
     let cursor = textView.selectedRange.location
     guard cursor <= source.length else { return }
     let spacing = source.substring(to: cursor).last.map { $0.isWhitespace ? "" : " " } ?? ""
@@ -514,6 +514,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
 
   /// Whatever is put in from outside (a paste, a drop) goes in without the characters that hide text.
   func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+    if editsMention(range, with: text) { return false }
     guard textView.markedTextRange == nil, !text.isEmpty else { return true }
     let whole = (textView.text ?? "") as NSString
     guard NSMaxRange(range) <= whole.length else { return true }
@@ -531,35 +532,51 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   }
 
   func textViewDidChange(_ textView: UITextView) {
+    settleMentions()
     refresh()
     reportToken()
     onDraftChange?()
   }
 
   func textViewDidChangeSelection(_ textView: UITextView) {
+    keepCaretOutOfMentions()
     reportToken()
   }
 
   /// A `/command` or `@mention` being typed, for the suggestion panel; nil when there is none.
   var onToken: ((ComposerToken?) -> Void)?
   private var lastToken: ComposerToken?
+  var token: ComposerToken? { lastToken }
+  /// Where the caret was, to step over a mention the way it was going.
+  var lastCaret = 0
+
+  /// Whether an `@` with a space in it still names a bot.
+  var keepsMentionOpen: ((_ query: String, _ start: Int) -> Bool)?
 
   private func reportToken() {
-    let token = ComposerToken.at(textView.text ?? "", cursor: textView.selectedRange.location)
+    let token = ComposerToken.at(typedText, cursor: textView.selectedRange.location, keepsOpen: keepsMentionOpen)
     guard token != lastToken else { return }
     lastToken = token
     onToken?(token)
   }
 
-  /// Puts a picked command or file in place of the token being typed, with a space after it.
-  func complete(_ token: ComposerToken, with insert: String) {
+  /// Puts a picked command, file or bot in place of the token being typed, with a space after it.
+  func complete(_ token: ComposerToken, with insert: String, mention: BotMention? = nil) {
     let ns = (textView.text ?? "") as NSString
     guard NSMaxRange(token.range) <= ns.length else { return }
-    let replacement = insert + " "
-    textView.text = ns.replacingCharacters(in: token.range, with: replacement)
-    textView.selectedRange = NSRange(location: token.range.location + (replacement as NSString).length, length: 0)
+    // Agents read an `@` only after a space, so one picked right after a word (unspaced prose) gets one.
+    let before = ns.substring(to: token.range.location)
+    let picked = NSMutableAttributedString(string: before.last.map { $0.isWhitespace } ?? true ? "" : " ", attributes: Self.draftAttributes)
+    picked.append(mention.map(Self.mark) ?? NSAttributedString(string: insert, attributes: Self.draftAttributes))
+    picked.append(NSAttributedString(string: " ", attributes: Self.draftAttributes))
+    var replaced = token.range
+    if ns.substring(from: NSMaxRange(replaced)).hasPrefix(" ") { replaced.length += 1 }
+    textView.textStorage.replaceCharacters(in: replaced, with: picked)
+    textView.selectedRange = NSRange(location: token.range.location + picked.length, length: 0)
+    textView.typingAttributes = Self.draftAttributes
     refresh()
     reportToken()
+    onDraftChange?()
   }
 
   private var currentText: String { textView.text.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -569,6 +586,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     // over the field's own text, which goes clear so a tap still lands in the field.
     let summarizing = isCollapsed && (!currentText.isEmpty || !attachments.isEmpty)
     textView.textColor = summarizing ? .clear : Palette.textPrimary
+    if !summarizing { colorMentions() }
     attachmentStrip.isHidden = isCollapsed || (attachments.isEmpty && (groupPlaceholder == nil || reading == 0))
     if summarizing {
       let words = currentText.replacingOccurrences(of: "\n", with: " ")
@@ -673,7 +691,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   }
 
   private func send(alternate: Bool) {
-    let text = textView.text ?? ""
+    let text = draftText
     guard sendAvailable, !sending, !currentText.isEmpty || !attachments.isEmpty else { return }
     if !failedGroupUploads.isEmpty { return }
     if let waiting = attachments.first(where: { uploadTasks[$0.id] != nil }) ?? (reading > 0 ? attachments.first : nil) {
@@ -687,7 +705,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     if isDictating { Dictation.shared.cancel() }
     let outgoing = attachments
     if groupPlaceholder == nil {
-      textView.text = ""
+      fill("")
       attachments = []
       refresh()
     }
@@ -696,16 +714,13 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     if fullScreenProgress > 0 { settleFullScreen(false) }
   }
 
-  /// What is typed, unsent.
-  var draftText: String { textView.text ?? "" }
-
   /// Puts a saved draft back, without raising the keyboard.
   func restore(text: String, attachments saved: [OutgoingAttachment]) {
     if groupPlaceholder != nil {
       let kept = Set(saved.map(\.id))
       for id in Set(uploadTasks.keys).union(failedGroupUploads).subtracting(kept) { cancelUpload(id) }
     }
-    textView.text = text
+    fill(text)
     attachments = saved
     saved.forEach(startUpload)
     refresh()
@@ -724,7 +739,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
         textView.insertText(sign)
       }
     } else {
-      let before = (draftText as NSString).substring(to: textView.selectedRange.location)
+      let before = ((textView.text ?? "") as NSString).substring(to: textView.selectedRange.location)
       textView.insertText((before.last.map { $0.isWhitespace } ?? true ? "" : " ") + sign)
     }
     textViewDidChange(textView)
@@ -750,13 +765,13 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
 
   /// Gives a message back to the field, after anything already written there.
   func restore(_ message: String) {
-    let typed = textView.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    let typed = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
     setText(typed.isEmpty ? message : typed + "\n\n" + message)
   }
 
   /// Puts text in the field (a rewound message, ready to edit), with the keyboard up.
   func setText(_ value: String) {
-    textView.text = value
+    fill(value)
     refresh()
     onDraftChange?()
     textView.becomeFirstResponder()

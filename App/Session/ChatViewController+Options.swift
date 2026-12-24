@@ -246,7 +246,7 @@ extension ChatViewController {
       rows.append(
         UIAction(
           title: String(localized: "session.nativeChatAttachActions.workspaceFile", defaultValue: "Workspace file"),
-          image: Lucide.fileText.image(size: 18)) { [weak self] _ in self?.composer.start("@") })
+          image: Lucide.fileText.image(size: 18)) { [weak self] _ in self?.startFile() })
     }
     if !model.skills.isEmpty || model.findsSkills {
       rows.append(

@@ -119,7 +119,7 @@ extension ChatViewController {
     let text = ChatQuote.wrap(quoteBar.quoted, around: typed)
     setQuote(nil)
     saveDraft()
-    TerminalInputHistory.shared.record(typed, source: .chat)
+    TerminalInputHistory.shared.record(BotMention.plain(typed), source: .chat)
     model.followUpOverride = SendWhileWorking.current.queues
     followsBottom = true
     expectPin()
@@ -210,7 +210,7 @@ extension ChatViewController {
     let reorders = model.canReorderQueue && model.queueEdit == nil
     content.rows = cards.enumerated().map { index, card in
       ChatQueueView.Row(
-        id: card.id, text: card.message.text, images: card.message.images.count, caption: caption(card),
+        id: card.id, text: BotMention.plain(card.message.text), images: card.message.images.count, caption: caption(card),
         needsAttention: card.message.needsAttention, send: card.waitsForAgent ? nil : sendTitle(card), sendHint: sendHint(card),
         edits: card.message.isEditable && model.queueEdit == nil, movesUp: reorders && index > 0, movesDown: reorders && index < cards.count - 1)
     }

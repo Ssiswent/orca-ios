@@ -8,10 +8,18 @@ extension ChatViewController {
     suggestionTask?.cancel()
     guard let token else {
       composerParts.picksSkill = false
+      mentions.close()
       suggestions.show([])
       return
     }
+    suggestions.host = model.host
     suggestions.onPick = { [weak self] row in self?.pick(row, for: token) }
+    suggestions.onButton = { [weak self] row in
+      guard let self, case .bot(let id)? = row.mention else { return self?.pick(row, for: token) ?? () }
+      var chats = row
+      chats.mention = .chats(of: id)
+      self.pick(chats, for: token)
+    }
     switch token {
     case .command(let query, _):
       let skills = skillGroup(model.skillSigil == "/" ? query : nil, descriptions: true)
@@ -26,24 +34,39 @@ extension ChatViewController {
       }
       suggestions.show(groups: [skillGroup(query, descriptions: false)])
       readSkills(for: token)
-    case .file(let query, _):
-      guard let searchFiles else { return }
+    case .file(let query, let range):
+      showMentions(token)
+      guard let searchFiles, let query = mentions.fileQuery(query, start: range.location) else { return }
       suggestionTask = Task { [weak self] in
         // Waits for a pause in typing before asking the desktop.
         try? await Task.sleep(for: .milliseconds(query.isEmpty ? 0 : 150))
         guard !Task.isCancelled else { return }
         let paths = await searchFiles(query)
         guard !Task.isCancelled, let self else { return }
-        let rows = paths.prefix(30).map { path in
+        mentions.files = paths.prefix(30).map { path in
           let name = (path as NSString).lastPathComponent
           let folder = (path as NSString).deletingLastPathComponent
-          return ChatSuggestionPanel.Row(icon: .fileText, title: name, detail: folder.isEmpty ? nil : folder, insert: "@" + path)
+          return .init(icon: .fileText, title: name, detail: folder.isEmpty ? nil : folder, insert: "@" + path)
         }
-        self.suggestions.show(groups: [
-          .init(title: String(localized: "components.native-chat.composer.files", defaultValue: "Files"), rows: rows)
-        ])
+        showMentions(token)
       }
     }
+  }
+
+  private func showMentions(_ token: ComposerToken) {
+    guard case .file(let query, let range) = token else { return }
+    suggestions.show(groups: mentions.groups(query, start: range.location) { [weak self] in self?.redrawMentions(token) })
+  }
+
+  /// Something the list waited on was read, while the same words are still being typed.
+  private func redrawMentions(_ token: ComposerToken) {
+    if composer.token == token { showMentions(token) }
+  }
+
+  /// The + menu's Workspace file: the list with no bots in it.
+  func startFile() {
+    mentions.picksFile = true
+    composer.start("@")
   }
 
   /// The + menu's Skills: the list with nothing else in it.
@@ -53,6 +76,12 @@ extension ChatViewController {
   }
 
   private func pick(_ row: ChatSuggestionPanel.Row, for token: ComposerToken) {
+    if let pick = row.mention, case .file(let query, let range) = token {
+      if let mention = mentions.pick(pick, query: query, start: range.location, changed: { [weak self] in self?.redrawMentions(token) }) {
+        composer.complete(token, with: "", mention: mention)
+      }
+      return
+    }
     if let skill = row.skill, !composer.skills.contains(skill) {
       guard composer.skills.count < PickedSkill.maxPerMessage else {
         say(

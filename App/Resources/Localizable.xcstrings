@@ -24426,6 +24426,12 @@
             "state": "translated",
             "value": "无法加载聊天"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法載入聊天"
+          }
         }
       }
     },
@@ -24439,6 +24445,12 @@
           }
         },
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的其他聊天"
+          }
+        },
+        "zh-Hant": {
           "stringUnit": {
             "state": "translated",
             "value": "你的其他聊天"
@@ -24459,6 +24471,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "已暂停"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暫停"
           }
         }
       }
@@ -102292,6 +102310,35 @@
             "state": "translated",
             "value": "聊天"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聊天"
+          }
+        }
+      }
+    },
+    "components.native-chat.composer.bots": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots"
+          }
         }
       }
     },
@@ -102401,6 +102448,12 @@
             "state": "translated",
             "value": "正在加载 %1$@ 的聊天…"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在載入 %1$@ 的聊天…"
+          }
         }
       }
     },
@@ -102418,6 +102471,12 @@
             "state": "translated",
             "value": "没有匹配的聊天"
           }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有符合的聊天"
+          }
         }
       }
     },
@@ -102434,6 +102493,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有其他聊天"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有其他聊天"
           }
         }
       }
@@ -102777,6 +102842,29 @@
         }
       }
     },
+    "components.native-chat.composer.recent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近"
+          }
+        }
+      }
+    },
     "components.native-chat.composer.retryChats": {
       "extractionState": "manual",
       "localizations": {
@@ -102790,6 +102878,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "重试"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重試"
           }
         }
       }

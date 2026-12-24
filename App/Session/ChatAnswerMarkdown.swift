@@ -172,7 +172,8 @@ final class ChatAnswerMarkdownView: UIView {
   private var isShownWhole = false
 
   private func linking(_ text: String) -> String {
-    links?.linking(text, asks: isShownWhole && !measures) ?? ChatLinkText.linking(text) { $0.looksLikeFile }
+    let text = BotMention.plain(text)
+    return links?.linking(text, asks: isShownWhole && !measures) ?? ChatLinkText.linking(text) { $0.looksLikeFile }
   }
 
   /// What is known about the files changed: the same words, with other links.
