@@ -79,6 +79,18 @@ public struct WorkspaceView: Sendable, Equatable {
     if !listed.isEmpty { statuses = listed }
   }
 
+  /// Every field, in the desktop's own shape.
+  var settings: [String: JSONValue] {
+    [
+      "groupBy": .string(groupBy), "sortBy": .string(sortBy), "projectOrderBy": .string(projectOrderBy),
+      "hideSleepingWorkspaces": .bool(hideSleeping), "alwaysShowDefaultBranchWorkspace": .bool(alwaysShowDefaultBranch),
+      "hideDefaultBranchWorkspace": .bool(hideDefaultBranch), "hideAutomationGeneratedWorkspaces": .bool(hideAutomationCreated),
+      "hideCliCreatedWorkspaces": .bool(hideCliCreated), "hideDetachedHeadWorkspaces": .bool(hideDetachedHead),
+      "filterRepoIds": .array(filterRepoIds.map(JSONValue.string)),
+      "collapsedGroups": .array(collapsedGroups.sorted().map(JSONValue.string)),
+    ]
+  }
+
   /// The `ui.set` fields where `other` differs; only those are sent, so an older host's strict schema and
   /// another client's sibling edits both survive.
   public func changes(to other: WorkspaceView) -> [String: JSONValue] {
@@ -137,7 +149,11 @@ extension WorkspaceView {
   /// Rows in Sort by order (workspace-list-ordering.ts). A host that stamps its rows decides Agent activity;
   /// an older one is ranked by its saved order, then attention, then Recent.
   public func sorted(_ rows: [Worktree], now: Double = Date().timeIntervalSince1970 * 1000) -> [Worktree] {
-    let byStamps = rows.contains(where: \.sortedByStamps)
+    sorted(rows, row: \.self, now: now)
+  }
+
+  func sorted<Item>(_ items: [Item], row: (Item) -> Worktree, now: Double) -> [Item] {
+    let byStamps = items.contains { row($0).sortedByStamps }
     func label(_ a: Worktree, _ b: Worktree) -> Bool {
       let order = a.displayName.localizedStandardCompare(b.displayName)
       return order == .orderedSame ? a.id < b.id : order == .orderedAscending
@@ -176,7 +192,8 @@ extension WorkspaceView {
       return recent(b) - recent(a)
     }
     func manual(_ row: Worktree) -> Double? { row.manualOrder ?? row.sortOrder }
-    return rows.sorted { a, b in
+    return items.map { (item: $0, row: row($0)) }.sorted { left, right in
+      let (a, b) = (left.row, right.row)
       switch sortBy {
       case "name":
         return label(a, b)
@@ -193,7 +210,7 @@ extension WorkspaceView {
         let order = smart(a, b)
         return order == 0 ? label(a, b) : order < 0
       }
-    }
+    }.map(\.item)
   }
 }
 

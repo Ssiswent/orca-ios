@@ -2,7 +2,7 @@ import OrcaCore
 import UIKit
 
 /// Sessions (home/tabs/MobileHomeAgentsTab.tsx): every desktop's agents, grouped and filtered as the user picks, each
-/// section cut to its first rows until asked for more.
+/// section cut to its first rows until asked for more; or, on its other segment, every desktop's workspaces.
 final class AgentsViewController: UIViewController {
   private enum Item: Hashable {
     /// An agent, under its coordinator when it is one of its workers.
@@ -19,6 +19,17 @@ final class AgentsViewController: UIViewController {
   private lazy var collection = UICollectionView(frame: .zero, collectionViewLayout: layout())
   private var dataSource: UICollectionViewDiffableDataSource<String, Item>!
   private let search = UISearchController(searchResultsController: nil)
+  private lazy var segments = UISegmentedControl(items: [
+    HomeTab.agents.title, String(localized: "homeSessions.segments.workspaces", defaultValue: "Workspaces"),
+  ])
+  private lazy var workspaces = HomeWorkspacesViewController(page: self)
+  private var showsWorkspaces: Bool { segments.selectedSegmentIndex == 1 }
+  private lazy var workspaceOptionsButton = UIBarButtonItem(
+    image: Lucide.slidersHorizontal.image(size: 20, strokeWidth: 2),
+    primaryAction: UIAction { [weak self] _ in
+      guard let self else { return }
+      topPresenter.present(workspaces.optionsSheet(), animated: true)
+    })
   private var query = ""
   private var options = AgentsViewController.savedOptions
   private var hostFilter: UUID?
@@ -34,7 +45,7 @@ final class AgentsViewController: UIViewController {
     menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] in $0(self?.optionsMenu() ?? []) }]))
   private lazy var newButton = UIBarButtonItem(
     image: Lucide.plus.image(size: 20, strokeWidth: 2),
-    menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] in $0(self.map { HomeStart(screen: $0).workspaceMenu(only: $0.hostFilter) } ?? []) }]))
+    menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] in $0(self.map { HomeStart(screen: $0).workspaceMenu(only: $0.showsWorkspaces ? nil : $0.hostFilter) } ?? []) }]))
 
   private static var savedOptions: AgentListView {
     get {
@@ -49,7 +60,10 @@ final class AgentsViewController: UIViewController {
     title = HomeTab.agents.title
     view.backgroundColor = Palette.bgBase
     navigationItem.largeTitleDisplayMode = .inline
-    search.searchBar.placeholder = String(localized: "homeSessions.search", defaultValue: "Search sessions")
+    segments.selectedSegmentIndex = 0
+    segments.addAction(UIAction { [weak self] _ in self?.showSegment() }, for: .valueChanged)
+    navigationItem.titleView = segments
+    workspaces.onFiltersChange = { [weak self] in self?.setNeedsUpdateProperties() }
     search.searchResultsUpdater = self
     search.obscuresBackgroundDuringPresentation = false
     navigationItem.searchController = search
@@ -70,6 +84,35 @@ final class AgentsViewController: UIViewController {
     view.addSubview(collection)
     collection.pin(to: view)
     configureDataSource()
+    showSegment()
+  }
+
+  /// Sessions, whichever segment was left open.
+  func showSessions() {
+    guard isViewLoaded, showsWorkspaces else { return }
+    segments.selectedSegmentIndex = 0
+    showSegment()
+  }
+
+  private func showSegment() {
+    search.searchBar.text = nil
+    search.searchBar.placeholder = showsWorkspaces
+      ? String(localized: "homeWorkspaces.search", defaultValue: "Search workspaces")
+      : String(localized: "homeSessions.search", defaultValue: "Search sessions")
+    query = ""
+    collection.isHidden = showsWorkspaces
+    if showsWorkspaces, workspaces.parent == nil {
+      addChild(workspaces)
+      view.addSubview(workspaces.view)
+      workspaces.view.pin(to: view)
+      workspaces.didMove(toParent: self)
+    } else if !showsWorkspaces, workspaces.parent != nil {
+      workspaces.search("")
+      workspaces.willMove(toParent: nil)
+      workspaces.view.removeFromSuperview()
+      workspaces.removeFromParent()
+    }
+    setNeedsUpdateProperties()
   }
 
   override func viewWillAppear(_ animated: Bool) {
@@ -122,13 +165,15 @@ final class AgentsViewController: UIViewController {
     refreshHeaders()
 
     collection.backgroundView = window.sections.isEmpty ? emptyState() : nil
-    let connected = !HomeStart.connected.isEmpty
-    navigationItem.rightBarButtonItems = connected ? [filterButton, newButton] : [filterButton]
-    let active = activeFilters
+    let filterButton = showsWorkspaces ? workspaceOptionsButton : filterButton
+    navigationItem.rightBarButtonItems = HomeStart.connected.isEmpty ? [filterButton] : [filterButton, newButton]
+    let active = showsWorkspaces ? workspaces.activeFilterCount : activeFilters
     filterButton.badge = active > 0 ? .count(active) : nil
     filterButton.accessibilityLabel = active > 0
       ? String(localized: "agents.filterSheet.activeLabel", defaultValue: "Filter, \(active) active")
-      : String(localized: "agents.filterSheet.title", defaultValue: "Filter")
+      : showsWorkspaces
+        ? String(localized: "hostScreen.hostBottomBar.workspaceOptions", defaultValue: "Workspace options")
+        : String(localized: "agents.filterSheet.title", defaultValue: "Filter")
   }
 
   private var activeFilters: Int {
@@ -404,6 +449,7 @@ final class AgentsViewController: UIViewController {
 extension AgentsViewController: UICollectionViewDelegate, UISearchResultsUpdating {
   func updateSearchResults(for searchController: UISearchController) {
     let text = (searchController.searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    if showsWorkspaces { return workspaces.search(text) }
     guard text != query else { return }
     query = text
     restartPaging(keepsGroups: true)

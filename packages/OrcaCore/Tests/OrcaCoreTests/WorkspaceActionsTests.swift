@@ -17,12 +17,9 @@ import Testing
       Self.row("parent", ["lastActivityAt": old]),
       Self.row("child", ["lastActivityAt": .number(now), "parentWorktreeId": "parent"]),
     ]
-    let split = WorkspaceFold.split(Worktree.lineage(rows), now: now)
-    #expect(split.folded.map(\.entry.id) == ["quiet"])
-    #expect(split.shown.map(\.entry.id) == ["busy", "open", "parent"])
-    let quiet = WorkspaceFold.split(Worktree.lineage([Self.row("a", ["lastActivityAt": old]), Self.row("b", ["lastActivityAt": old])]), now: now)
-    #expect(quiet.shown.map(\.entry.id) == ["a"])
-    #expect(quiet.folded.map(\.entry.id) == ["b"])
+    #expect(WorkspaceFold.folded(Worktree.lineage(rows), now: now) == [1])
+    let quiet = Worktree.lineage([Self.row("a", ["lastActivityAt": old]), Self.row("b", ["lastActivityAt": old])])
+    #expect(WorkspaceFold.folded(quiet, now: now) == [1])
   }
 
   @Test func listStateNamesWhyNothingShows() {

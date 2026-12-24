@@ -106,6 +106,7 @@ final class HomeTabController: UITabBarController {
     selectedTab = tab
     let navigation = (tab.viewController as? ColumnsController)?.list
     navigation?.popToRootViewController(animated: false)
+    (navigation?.viewControllers.first as? AgentsViewController)?.showSessions()
     if let hostId, let root = navigation?.viewControllers.first as? HostScoped { root.show(hostId: hostId) }
   }
 

@@ -108,16 +108,13 @@ public enum WorkspaceFold {
   }
 
   /// Splits by subtree: a parent folds with its children, only when every one is inactive. A section keeps at least one.
-  public static func split(_ branches: [LineageBranch<Worktree>], now: Double = Date().timeIntervalSince1970 * 1000)
-    -> (shown: [LineageBranch<Worktree>], folded: [LineageBranch<Worktree>])
-  {
+  /// The indexes of the roots that fold.
+  static func folded(_ branches: [LineageBranch<Worktree>], now: Double) -> Set<Int> {
     func inactive(_ branch: LineageBranch<Worktree>) -> Bool {
       isInactive(branch.entry, now: now) && branch.children.allSatisfy(inactive)
     }
-    var folded = branches.filter(inactive)
-    guard !folded.isEmpty else { return (branches, []) }
-    let shown = branches.filter { !inactive($0) }
-    return shown.isEmpty ? ([folded.removeFirst()], folded) : (shown, folded)
+    let folded = branches.indices.filter { inactive(branches[$0]) }
+    return Set(folded.count == branches.count ? folded.dropFirst() : folded[...])
   }
 }
 

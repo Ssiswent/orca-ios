@@ -21,12 +21,6 @@ final class HostViewController: UIViewController {
     case more(Section)
   }
 
-  private struct WorkspacePlacement {
-    let depth: Int
-    let childCount: Int
-    let childrenNeedingYou: Int
-  }
-
   private let session: HostSession
   private lazy var collection = UICollectionView(frame: .zero, collectionViewLayout: makeLayout())
   private var dataSource: UICollectionViewDiffableDataSource<Section, Item>!
@@ -34,7 +28,7 @@ final class HostViewController: UIViewController {
   private var unfoldedSections: Set<Section> = []
   private var foldedCounts: [Section: Int] = [:]
   private var foldedBots: Set<String> = []
-  private var placements: [String: WorkspacePlacement] = [:]
+  private var placements: [String: WorkspacePlan.Row] = [:]
   private var query = ""
   private var workspaceView: WorkspaceView { session.workspaceView }
   private var create: UIBarButtonItem!
@@ -181,29 +175,17 @@ final class HostViewController: UIViewController {
       !botHomes.contains($0.id) && workspaceView.keeps($0, knownRepoIds: repoIds)
     }
     guard !query.isEmpty else { return all }
-    let needle = query
-    return all.filter { row in
-      [row.displayName, row.branch, row.repo].contains { $0.range(of: needle, options: Self.searchOptions) != nil }
-    }
+    return all.filter { WorkspacePlan.matches($0, query) }
   }
 
   private static let searchOptions: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
-
-  /// The key the desktop folds a section under (group-keys.ts).
-  private func groupKey(_ section: Section) -> String {
-    switch section {
-    case .bots: "bots"
-    case .project(let id): "repo:\(id)"
-    case .lane(let key): key.split(separator: ":", maxSplits: 1).last.map(String.init) ?? key
-    }
-  }
 
   private func applySnapshot() {
     var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
     // A search narrows the bots to the ones it names, and drops the section when none match.
     let needle = query
     let bots = session.bots.bots.filter { needle.isEmpty || $0.name.range(of: needle, options: Self.searchOptions) != nil }
-    let sorted = workspaceView.sorted(visibleWorktrees)
+    let plan = WorkspacePlan([.init(rows: visibleWorktrees)], view: workspaceView, searching: !needle.isEmpty)
     if needle.isEmpty || !bots.isEmpty {
       snapshot.appendSections([.bots])
       snapshot.appendItems(
@@ -212,67 +194,20 @@ final class HostViewController: UIViewController {
           : bots.flatMap { foldedBots.contains($0.id) ? [Item.bot($0.id)] : [.bot($0.id), .botHome($0.id)] },
         toSection: .bots)
     }
-    let roots = Worktree.lineage(sorted)
-    let pinned = roots.filter { $0.entry.isPinned }
-    let worktrees = roots.filter { !$0.entry.isPinned }
     placements.removeAll(keepingCapacity: true)
     foldedCounts.removeAll(keepingCapacity: true)
-    let collapsed = workspaceView.collapsedGroups
-    func needing(_ branch: LineageBranch<Worktree>) -> Int {
-      branch.children.reduce(0) { $0 + ($1.entry.needsAttention ? 1 : 0) + needing($1) }
+    for section in plan.sections {
+      let id: Section = section.id.hasPrefix("repo:") ? .project(String(section.id.dropFirst(5))) : .lane(section.id)
+      snapshot.appendSections([id])
+      let rows = section.rows + (unfoldedSections.contains(id) ? section.folded : [])
+      for row in rows { placements[row.id] = row }
+      snapshot.appendItems(rows.map { .worktree($0.id) }, toSection: id)
+      if section.foldedCount > 0 {
+        foldedCounts[id] = section.foldedCount
+        snapshot.appendItems([.more(id)], toSection: id)
+      }
     }
-    func size(_ branches: [LineageBranch<Worktree>]) -> Int { branches.reduce(0) { $0 + 1 + size($1.children) } }
-    func append(_ branches: [LineageBranch<Worktree>], to section: Section) {
-      snapshot.appendSections([section])
-      // A search looks inside folded sections and parents.
-      guard !needle.isEmpty || !collapsed.contains(groupKey(section)) else { return }
-      var items: [Item] = []
-      func visit(_ branch: LineageBranch<Worktree>, depth: Int) {
-        let id = branch.entry.id
-        items.append(.worktree(id))
-        placements[id] = WorkspacePlacement(
-          depth: depth, childCount: branch.children.count, childrenNeedingYou: needing(branch))
-        guard !needle.isEmpty || !collapsed.contains(branch.entry.lineageGroupKey) else { return }
-        for child in branch.children { visit(child, depth: depth + 1) }
-      }
-      let (shown, folded) = needle.isEmpty ? WorkspaceFold.split(branches) : (branches, [])
-      for root in shown { visit(root, depth: 0) }
-      if !folded.isEmpty {
-        foldedCounts[section] = size(folded)
-        if unfoldedSections.contains(section) { for root in folded { visit(root, depth: 0) } }
-        items.append(.more(section))
-      }
-      snapshot.appendItems(items, toSection: section)
-    }
-    func lane(_ key: String, _ branches: [LineageBranch<Worktree>]) {
-      guard !branches.isEmpty else { return }
-      // Folder workspaces sit after the git ones.
-      let ordered = branches.filter { !$0.entry.isFolderWorkspace } + branches.filter { $0.entry.isFolderWorkspace }
-      append(ordered, to: .lane(key))
-    }
-    lane("pinned", pinned)
-    switch workspaceView.groupBy {
-    case "repo":
-      for repoId in projectOrder(worktrees) {
-        var branches = worktrees.filter { $0.entry.repoId == repoId }
-        // A project's own checkout leads its group unless the order is manual (section-order.ts).
-        if workspaceView.sortBy != "manual" {
-          branches = branches.filter { $0.entry.isMainWorktree } + branches.filter { !$0.entry.isMainWorktree }
-        }
-        append(branches, to: .project(repoId))
-      }
-    case "workspace-status":
-      for status in workspaceView.statuses {
-        lane("status:\(status.id)", worktrees.filter { workspaceView.status(of: $0.entry) == status.id })
-      }
-    case "pr-status":
-      for state in ["done", "in-review", "in-progress", "closed"] {
-        lane("pr:\(state)", worktrees.filter { WorkspaceView.prLane(of: $0.entry) == state })
-      }
-    default:
-      lane("all", worktrees)
-    }
-    showState(rows: sorted.count + bots.count, sections: roots.count + bots.count)
+    showState(rows: visibleWorktrees.count + bots.count, sections: plan.sections.count + bots.count)
     snapshot.reconfigureItems(snapshot.itemIdentifiers)
     dataSource.apply(snapshot, animatingDifferences: view.window != nil) { [weak self] in self?.refreshHeaders() }
   }
@@ -372,21 +307,6 @@ final class HostViewController: UIViewController {
     }
   }
 
-  /// Projects in the host's order, or by their latest workspace activity.
-  private func projectOrder(_ branches: [LineageBranch<Worktree>]) -> [String] {
-    var order: [String] = []
-    for branch in branches where !order.contains(branch.entry.repoId) { order.append(branch.entry.repoId) }
-    guard workspaceView.projectOrderBy == "recent" else {
-      let hostOrder = session.worktrees.map(\.repoId)
-      return order.sorted { (hostOrder.firstIndex(of: $0) ?? 0) < (hostOrder.firstIndex(of: $1) ?? 0) }
-    }
-    func newest(_ branch: LineageBranch<Worktree>) -> Double {
-      max(branch.entry.lastActivityAt ?? 0, branch.children.map(newest).max() ?? 0)
-    }
-    let latest = Dictionary(grouping: branches, by: \.entry.repoId).mapValues { $0.map(newest).max() ?? 0 }
-    return order.sorted { (latest[$0] ?? 0) > (latest[$1] ?? 0) }
-  }
-
   // MARK: Layout
 
   private func makeLayout() -> UICollectionViewLayout {
@@ -432,7 +352,7 @@ final class HostViewController: UIViewController {
       configuration.depth = placement?.depth ?? 0
       configuration.childCount = placement?.childCount ?? 0
       configuration.childrenNeedingYou = placement?.childrenNeedingYou ?? 0
-      configuration.childrenCollapsed = self.workspaceView.collapsedGroups.contains(worktree.lineageGroupKey)
+      configuration.childrenCollapsed = placement?.childrenCollapsed ?? false
       configuration.dimmed = self.session.connectionState != .connected
       if configuration.childCount > 0, self.query.isEmpty {
         configuration.onToggleChildren = { [weak self] in self?.toggleGroup(worktree.lineageGroupKey) }
@@ -471,12 +391,12 @@ final class HostViewController: UIViewController {
         header.configureBots(count: self.session.bots.bots.count) { [weak self] in self?.newBot() }
       case .project(let repoId):
         let name = self.session.repo(id: repoId)?.displayName ?? self.session.worktrees.first { $0.repoId == repoId }?.repo ?? repoId
-        header.configure(title: name, collapsed: self.workspaceView.collapsedGroups.contains(self.groupKey(section))) {
+        header.configure(title: name, collapsed: self.workspaceView.collapsedGroups.contains(Self.foldKey(section))) {
           [weak self] in self?.toggle(section)
         }
       case .lane(let key):
         header.configure(
-          title: self.laneTitle(key), collapsed: self.workspaceView.collapsedGroups.contains(self.groupKey(section))
+          title: WorkspaceSectionHeader.laneTitle(key, statuses: self.workspaceView.statuses), collapsed: self.workspaceView.collapsedGroups.contains(Self.foldKey(section))
         ) { [weak self] in self?.toggle(section) }
       }
     }
@@ -537,21 +457,15 @@ final class HostViewController: UIViewController {
       }, animated: true)
   }
 
-  private func laneTitle(_ key: String) -> String {
-    switch key {
-    case "pinned": return String(localized: "worktree.workspaceListSections.pinned", defaultValue: "Pinned")
-    case "all": return String(localized: "worktree.workspaceListSections.all", defaultValue: "All")
-    case "pr:done": return String(localized: "worktree.workspaceListSections.done", defaultValue: "Done")
-    case "pr:in-review": return String(localized: "worktree.workspaceListSections.inReview", defaultValue: "In review")
-    case "pr:in-progress": return String(localized: "worktree.workspaceListSections.inProgress", defaultValue: "In progress")
-    case "pr:closed": return String(localized: "worktree.workspaceListSections.closed", defaultValue: "Closed")
-    default:
-      let id = String(key.dropFirst("status:".count))
-      return workspaceView.statuses.first { $0.id == id }.map(WorkspaceMenu.statusLabel) ?? id
+  private func toggle(_ section: Section) { toggleGroup(Self.foldKey(section)) }
+
+  private static func foldKey(_ section: Section) -> String {
+    switch section {
+    case .bots: "bots"
+    case .project(let id): "repo:\(id)"
+    case .lane(let key): WorkspacePlan.foldKey(key)
     }
   }
-
-  private func toggle(_ section: Section) { toggleGroup(groupKey(section)) }
 
   /// Folds are the desktop's own, so they show the same there and survive a relaunch.
   private func toggleGroup(_ key: String) {

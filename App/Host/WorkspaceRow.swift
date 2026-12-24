@@ -371,3 +371,20 @@ final class WorkspaceSectionHeader: UICollectionReusableView {
     accessibilityTraits = [.header, .button]
   }
 }
+
+extension WorkspaceSectionHeader {
+  /// A `WorkspacePlan` lane's heading.
+  static func laneTitle(_ key: String, statuses: [(id: String, label: String)]) -> String {
+    switch key {
+    case "pinned": return String(localized: "worktree.workspaceListSections.pinned", defaultValue: "Pinned")
+    case "all": return String(localized: "worktree.workspaceListSections.all", defaultValue: "All")
+    case "pr:done": return String(localized: "worktree.workspaceListSections.done", defaultValue: "Done")
+    case "pr:in-review": return String(localized: "worktree.workspaceListSections.inReview", defaultValue: "In review")
+    case "pr:in-progress": return String(localized: "worktree.workspaceListSections.inProgress", defaultValue: "In progress")
+    case "pr:closed": return String(localized: "worktree.workspaceListSections.closed", defaultValue: "Closed")
+    default:
+      let id = String(key.dropFirst("status:".count))
+      return statuses.first { $0.id == id }.map(WorkspaceMenu.statusLabel) ?? id
+    }
+  }
+}

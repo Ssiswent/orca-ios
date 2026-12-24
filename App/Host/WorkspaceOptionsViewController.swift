@@ -9,7 +9,19 @@ final class WorkspaceOptionsViewController: UITableViewController {
     let name: String
   }
 
+  /// What a list spanning computers adds: which to show, and grouping by them.
+  struct Computers {
+    var choices: [OptionChoice]
+    var shown: [String]
+    var groups: Bool
+    /// The computers now shown, nil for all of them, and whether they group the list.
+    var onChange: ([String]?, Bool) -> Void
+  }
+
+  private static let computerGroup = "computer"
+
   private enum Row {
+    case computers
     case projects
     case groupBy
     case sortBy
@@ -20,10 +32,13 @@ final class WorkspaceOptionsViewController: UITableViewController {
   private var workspaceView: WorkspaceView
   private let projects: [Project]
   private let onChange: (WorkspaceView) -> Void
+  /// nil on one computer's list, whose options are the desktop's.
+  private var computers: Computers?
   private var sections: [(title: String?, rows: [Row])] = []
 
-  init(view: WorkspaceView, projects: [Project], onChange: @escaping (WorkspaceView) -> Void) {
+  init(view: WorkspaceView, projects: [Project], computers: Computers? = nil, onChange: @escaping (WorkspaceView) -> Void) {
     workspaceView = view
+    self.computers = computers
     self.projects = projects
     self.onChange = onChange
     super.init(style: .insetGrouped)
@@ -32,11 +47,11 @@ final class WorkspaceOptionsViewController: UITableViewController {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   /// The sheet, in its own navigation stack so option pages push inside it.
-  static func sheet(view: WorkspaceView, projects: [Project], onChange: @escaping (WorkspaceView) -> Void)
-    -> UIViewController
-  {
+  static func sheet(
+    view: WorkspaceView, projects: [Project], computers: Computers? = nil, onChange: @escaping (WorkspaceView) -> Void
+  ) -> UIViewController {
     let navigation = UINavigationController(
-      rootViewController: WorkspaceOptionsViewController(view: view, projects: projects, onChange: onChange))
+      rootViewController: WorkspaceOptionsViewController(view: view, projects: projects, computers: computers, onChange: onChange))
     if let sheet = navigation.sheetPresentationController {
       sheet.detents = [.medium(), .large()]
       sheet.prefersGrabberVisible = true
@@ -47,13 +62,16 @@ final class WorkspaceOptionsViewController: UITableViewController {
   override func viewDidLoad() {
     super.viewDidLoad()
     title = String(localized: "hostScreen.workspaceOptionsSheet.workspaceOptions", defaultValue: "Workspace options")
-    navigationItem.subtitle = String(
-      localized: "hostScreen.workspaceOptionsSheet.syncedAcrossDevices", defaultValue: "Synced across your devices")
+    if computers == nil {
+      navigationItem.subtitle = String(
+        localized: "hostScreen.workspaceOptionsSheet.syncedAcrossDevices", defaultValue: "Synced across your devices")
+    }
     navigationItem.largeTitleDisplayMode = .never
     navigationItem.leftBarButtonItem = UIBarButtonItem(
       title: String(localized: "hostScreen.workspaceOptionsSheet.reset", defaultValue: "Reset"),
       primaryAction: UIAction { [weak self] _ in
         guard let self else { return }
+        if let computers = self.computers { self.setComputers(Set(computers.choices.map(\.id))) }
         self.update(self.workspaceView.cleared)
       })
     navigationItem.rightBarButtonItem = UIBarButtonItem(
@@ -75,14 +93,26 @@ final class WorkspaceOptionsViewController: UITableViewController {
     rebuild()
   }
 
+  private func setComputers(_ shown: Set<String>) {
+    guard var computers else { return }
+    computers.shown = computers.choices.map(\.id).filter(shown.contains)
+    self.computers = computers
+    computers.onChange(computers.shown.count == computers.choices.count ? nil : computers.shown, computers.groups)
+    rebuild()
+  }
+
+  private var hidesComputers: Bool { computers.map { $0.shown.count < $0.choices.count } ?? false }
+
   private func rebuild() {
-    navigationItem.leftBarButtonItem?.isEnabled = workspaceView.activeFilterCount > 0
+    navigationItem.leftBarButtonItem?.isEnabled = workspaceView.activeFilterCount > 0 || hidesComputers
     sections = []
-    if projects.count > 1 {
-      sections.append((String(localized: "hostScreen.workspaceOptionsSheet.show", defaultValue: "Show"), [.projects]))
+    var show: [Row] = projects.count > 1 ? [.projects] : []
+    if let computers, computers.choices.count > 1 { show.insert(.computers, at: 0) }
+    if !show.isEmpty {
+      sections.append((String(localized: "hostScreen.workspaceOptionsSheet.show", defaultValue: "Show"), show))
     }
     sections.append((String(localized: "hostScreen.workspaceOptionsSheet.groupBy", defaultValue: "Group by"), [.groupBy]))
-    sections.append((nil, workspaceView.groupBy == "repo" ? [.sortBy, .projectOrder] : [.sortBy]))
+    sections.append((nil, workspaceView.groupBy == "repo" && computers?.groups != true ? [.sortBy, .projectOrder] : [.sortBy]))
     var filters: [Row] = [
       .filter(String(localized: "hostScreen.workspaceOptionsSheet.hideSleeping", defaultValue: "Hide sleeping"), \.hideSleeping)
     ]
@@ -185,6 +215,14 @@ final class WorkspaceOptionsViewController: UITableViewController {
     cell.contentView.subviews.filter { $0 is UISegmentedControl }.forEach { $0.removeFromSuperview() }
     var content = UIListContentConfiguration.valueCell()
     switch sections[indexPath.section].rows[indexPath.row] {
+    case .computers:
+      content.text = String(localized: "hostScreen.workspaceOptionsSheet.computers", defaultValue: "Computers")
+      let shown = computers?.choices.filter { computers?.shown.contains($0.id) == true } ?? []
+      content.secondaryText =
+        !hidesComputers
+        ? String(localized: "agents.filterSheet.allComputers", defaultValue: "All computers")
+        : shown.count == 1 ? shown[0].title : "\(shown.count)/\(computers?.choices.count ?? 0)"
+      cell.accessoryType = .disclosureIndicator
     case .projects:
       content.text = String(localized: "hostScreen.workspaceOptionsSheet.projects", defaultValue: "Projects")
       content.secondaryText = projectsValue
@@ -200,13 +238,24 @@ final class WorkspaceOptionsViewController: UITableViewController {
     case .groupBy:
       cell.contentConfiguration = nil
       cell.selectionStyle = .none
-      let choices = Self.groupByChoices
+      var choices = Self.groupByChoices
+      if (computers?.choices.count ?? 0) > 1 || computers?.groups == true {
+        choices.append(
+          OptionChoice(id: Self.computerGroup, title: String(localized: "homeWorkspaces.groupByComputer", defaultValue: "Computer")))
+      }
       let control = UISegmentedControl(
         items: choices.map(\.title))
-      control.selectedSegmentIndex = choices.firstIndex { $0.id == workspaceView.groupBy } ?? UISegmentedControl.noSegment
+      control.selectedSegmentIndex = choices.firstIndex {
+        $0.id == (computers?.groups == true ? Self.computerGroup : workspaceView.groupBy)
+      } ?? UISegmentedControl.noSegment
       control.addAction(
-        UIAction { [weak self, weak control] _ in
+        UIAction { [weak self, weak control, choices] _ in
           guard let self, let index = control?.selectedSegmentIndex, choices.indices.contains(index) else { return }
+          if let computers = self.computers {
+            self.computers?.groups = choices[index].id == Self.computerGroup
+            self.setComputers(Set(computers.shown))
+            if choices[index].id == Self.computerGroup { return }
+          }
           var view = self.workspaceView
           view.groupBy = choices[index].id
           self.update(view)
@@ -263,6 +312,12 @@ final class WorkspaceOptionsViewController: UITableViewController {
         view.projectOrderBy = id
         self.update(view)
       }
+    case .computers:
+      guard let computers else { return }
+      page = OptionChoiceViewController(
+        title: String(localized: "hostScreen.workspaceOptionsSheet.computers", defaultValue: "Computers"),
+        choices: computers.choices, selected: Set(computers.shown), multiple: true
+      ) { [weak self] picked in self?.setComputers(picked) }
     case .projects:
       // No project listed means all of them; the page shows that as every row checked.
       let listed = workspaceView.filterRepoIds.filter { id in projects.contains { $0.id == id } }
