@@ -50,7 +50,7 @@ public enum PredictiveEcho {
       self.lines = lines
     }
 
-    /// Dim text is not known here, so a placeholder is taken for text and a prediction over it is given up.
+    /// Dim text is not known here; `markDim` adds what the output said about it.
     public init(_ screen: TerminalScreenText, cols: Int, rows: Int) {
       self.init(cols: cols, rows: rows, lines: screen.rows.map { $0.cells.map { Cell($0.char, width: $0.width) } })
     }

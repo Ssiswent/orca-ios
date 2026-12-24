@@ -11,6 +11,8 @@ final class TerminalInputState {
   var panel: TerminalShortcutsPanel?
   var pad: TerminalDirectionPad?
   var agent: TerminalAgent?
+  /// Counts what was typed, to tell whether anything followed.
+  var typed = 0
   /// The agent the host's own list names, which corrects the tab's row.
   var identity: String?
   var identityTask: Task<Void, Never>?
@@ -110,8 +112,18 @@ extension TerminalTabController: PHPickerViewControllerDelegate, UIDocumentPicke
         localized: "session.useSessionTerminalSendActions.inputTooLarge", defaultValue: "Input too large (max 256 KiB)"))
       return
     }
-    model.send(text, accepted: predict(text))
+    input.typed += 1
+    let predicted = predict(text)
+    let lowersKeyboard = text == "\r" && input.agent != nil && typesOnScreen
+    model.send(text, accepted: { [weak self, typed = input.typed] in
+      predicted?()
+      // An agent has the turn now, so its reply is shown whole; a shell keeps the keyboard for the next command.
+      if lowersKeyboard, let self, self.input.typed == typed { _ = self.terminal.resignFirstResponder() }
+    })
   }
+
+  /// A keyboard on the glass covers the terminal; the shortcut bar a hardware one leaves is shorter than any of them.
+  private var typesOnScreen: Bool { (view.window?.keyboardLayoutGuide.layoutFrame.height ?? 0) >= 120 }
 
   /// A key of the toolbar or a panel. The engine only follows its own keyboard to the bottom.
   func type(_ text: String) {

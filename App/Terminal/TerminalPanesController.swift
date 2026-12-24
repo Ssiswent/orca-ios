@@ -17,7 +17,9 @@ final class TerminalPanesController: UIViewController, WorkspaceContent {
   private var kept: [TerminalTabController] = []
   private static let limit = 3
   /// The computer's own terminal preferences, read once for every terminal here.
+  private let api: HostAPI
   private var settings: TerminalHostSettings?
+  private var settingsTask: Task<Void, Never>?
 
   private let column = UIStackView()
   private let row = UIStackView()
@@ -46,9 +48,19 @@ final class TerminalPanesController: UIViewController, WorkspaceContent {
   }
 
   init(api: HostAPI) {
+    self.api = api
     super.init(nibName: nil, bundle: nil)
-    Task { [weak self] in
-      guard let settings = try? await api.terminalHostSettings(), let self else { return }
+    readSettings()
+  }
+
+  /// Read when the page opens, and again with each terminal shown until the computer has answered.
+  private func readSettings() {
+    guard settings == nil, settingsTask == nil else { return }
+    settingsTask = Task { [weak self, api] in
+      let settings = try? await api.terminalHostSettings()
+      guard let self else { return }
+      self.settingsTask = nil
+      guard let settings else { return }
       self.settings = settings
       for terminal in self.kept { terminal.adopt(settings) }
     }
@@ -87,6 +99,7 @@ final class TerminalPanesController: UIViewController, WorkspaceContent {
   /// Brings the tab on screen, in the pane it has or in place of one.
   func show(_ tab: SessionTab, among all: [SessionTab]) {
     loadViewIfNeeded()
+    readSettings()
     adopt(all)
     activeId = tab.id
     layOut()
