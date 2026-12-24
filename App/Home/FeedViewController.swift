@@ -241,7 +241,7 @@ final class FeedViewController: UIViewController {
     }
     let botCell = UICollectionView.CellRegistration<UICollectionViewListCell, BotKey> { [weak self] cell, _, key in
       guard let self, let (bot, session) = self.botRows[key] else { return }
-      cell.contentConfiguration = BotRowConfiguration.make(bot: bot, session: session, showHost: true)
+      cell.contentConfiguration = BotRowConfiguration.make(bot: bot, session: session)
       cell.backgroundConfiguration = Self.rowBackground()
     }
     let workingCell = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { [weak self] cell, _, item in
@@ -274,7 +274,7 @@ final class FeedViewController: UIViewController {
     return background
   }
 
-  private func pairDesktop(_ offer: PairingOffer? = nil) {
+  func pairDesktop(_ offer: PairingOffer? = nil) {
     let pairing = PairingViewController(offer: offer)
     present(UINavigationController(rootViewController: pairing), animated: true)
   }
@@ -326,7 +326,7 @@ extension FeedViewController: UICollectionViewDelegate {
       guard let session = model.session(for: hostId) else { return }
       navigationController?.pushViewController(SessionViewController(session: session, worktreeId: worktreeId), animated: true)
     case .bot(let key):
-      if let (bot, session) = botRows[key] { BotDirectory.open(bot, in: session, from: navigationController) }
+      if let (bot, session) = botRows[key] { BotDirectory.openRow(bot, in: session, from: navigationController) }
     case .host(let id): openHost(id)
     case .pair: pairDesktop()
     case .activity: navigationController?.pushViewController(ActivityViewController(), animated: true)

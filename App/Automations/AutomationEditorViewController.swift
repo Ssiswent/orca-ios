@@ -5,108 +5,7 @@ import UIKit
 /// steps, Task (name, instructions, where it runs, the agent and advanced options), Schedule
 /// (AutomationScheduleFields.tsx) and Review (AutomationDraftReview.tsx), then Create automation / Save changes.
 final class AutomationEditorViewController: UIViewController {
-  private enum Cadence: String, CaseIterable {
-    case hourly, daily, weekdays, weekly, custom
-
-    var title: String {
-      switch self {
-      case .hourly: String(localized: "automations.mobile.hourly", defaultValue: "Hourly")
-      case .daily: String(localized: "automations.mobile.daily", defaultValue: "Daily")
-      case .weekdays: String(localized: "automations.mobile.weekdays", defaultValue: "Weekdays")
-      case .weekly: String(localized: "automations.mobile.weekly", defaultValue: "Weekly")
-      case .custom: String(localized: "automations.mobile.customCronOrRRULE", defaultValue: "Custom cron or RRULE")
-      }
-    }
-  }
-
-  /// A cron or RRULE read back into the preset it is (describeAutomationSchedule); anything else is custom.
-  private struct Schedule {
-    var cadence = Cadence.custom
-    var hour = 9
-    var minute = 0
-    /// 0 = Sunday … 6 = Saturday.
-    var day = 1
-
-    init(parsing expression: String) {
-      let trimmed = expression.trimmingCharacters(in: .whitespaces)
-      let fields = trimmed.split(separator: " ").map(String.init)
-      if fields.count == 5, let m = Int(fields[0]), (0...59).contains(m), fields[2] == "*", fields[3] == "*" {
-        minute = m
-        if fields[1] == "*", fields[4] == "*" {
-          cadence = .hourly
-          return
-        }
-        guard let h = Int(fields[1]), (0...23).contains(h) else { return }
-        hour = h
-        switch fields[4] {
-        case "*": cadence = .daily
-        case "1-5": cadence = .weekdays
-        case let d where Int(d).map({ (0...6).contains($0) }) == true:
-          cadence = .weekly
-          day = Int(d)!
-        default: break
-        }
-        return
-      }
-      var parts: [String: String] = [:]
-      for part in trimmed.replacingOccurrences(of: "RRULE:", with: "").split(separator: ";") {
-        let pair = part.split(separator: "=", maxSplits: 1).map(String.init)
-        if pair.count == 2 { parts[pair[0].uppercased()] = pair[1].uppercased() }
-      }
-      let days = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"]
-      guard let freq = parts["FREQ"], let m = parts["BYMINUTE"].flatMap({ Int($0) }) else { return }
-      minute = m
-      if freq == "HOURLY" {
-        cadence = .hourly
-        return
-      }
-      guard let h = parts["BYHOUR"].flatMap({ Int($0) }) else { return }
-      hour = h
-      if freq == "DAILY" {
-        cadence = parts["BYDAY"] == "MO,TU,WE,TH,FR" ? .weekdays : parts["BYDAY"] == nil ? .daily : .custom
-      } else if freq == "WEEKLY", let byDay = parts["BYDAY"] {
-        if byDay == "MO,TU,WE,TH,FR" {
-          cadence = .weekdays
-        } else if let index = days.firstIndex(of: byDay) {
-          cadence = .weekly
-          day = index
-        }
-      }
-    }
-
-    /// The schedule's words (automation-schedule-label.ts formatAutomationSchedule).
-    static func label(_ expression: String) -> String {
-      let trimmed = expression.trimmingCharacters(in: .whitespacesAndNewlines)
-      guard !trimmed.isEmpty else {
-        return String(localized: "auto.components.automations.automation.schedule.label.086a5a9fe2", defaultValue: "Invalid schedule")
-      }
-      let schedule = Schedule(parsing: trimmed)
-      let formatter = DateFormatter()
-      formatter.setLocalizedDateFormatFromTemplate("jmm")
-      var components = DateComponents(year: 2024, month: 1, day: 1, hour: schedule.hour, minute: schedule.minute)
-      components.calendar = Calendar(identifier: .gregorian)
-      let time = components.date.map(formatter.string) ?? ""
-      switch schedule.cadence {
-      case .custom: return trimmed
-      case .hourly:
-        return String(
-          format: String(localized: "auto.components.automations.automation.schedule.label.a95afb7483", defaultValue: "Hourly at :%1$@"),
-          String(format: "%02d", schedule.minute))
-      case .daily:
-        return String(
-          format: String(localized: "auto.components.automations.automation.schedule.label.280ccd2701", defaultValue: "Daily at %1$@"),
-          time)
-      case .weekdays:
-        return String(
-          format: String(localized: "auto.components.automations.automation.schedule.label.3f1422adc1", defaultValue: "Weekdays at %1$@"),
-          time)
-      case .weekly:
-        return String(
-          format: String(localized: "auto.components.automations.automation.schedule.label.cc71e252ba", defaultValue: "%1$@s at %2$@"),
-          AutomationEditorViewController.weekdays[schedule.day], time)
-      }
-    }
-  }
+  private typealias Cadence = AutomationSchedule.Cadence
 
   /// Sunday first, as the official Day picker lists them.
   private static let weekdays = DateFormatter().standaloneWeekdaySymbols ?? []
@@ -195,7 +94,7 @@ final class AutomationEditorViewController: UIViewController {
       name: automation?.name ?? "", prompt: automation?.prompt ?? "", agentId: automation?.agentId ?? "",
       rrule: rrule, timezone: TimeZone.current.identifier, setup: nil, workspaceMode: "new_per_run", workspaceId: nil)
     original = draft
-    let schedule = Schedule(parsing: rrule)
+    let schedule = AutomationSchedule(parsing: rrule)
     cadence = schedule.cadence
     time = String(format: "%02d:%02d", schedule.hour, schedule.minute)
     day = schedule.day
@@ -568,7 +467,7 @@ final class AutomationEditorViewController: UIViewController {
       choice(
         String(localized: "automations.mobile.cadence", defaultValue: "Cadence"),
         Cadence.allCases.map { cadence in
-          Choice(title: cadence.title, selected: cadence == self.cadence) { [weak self] in
+          Choice(title: AutomationWhenRows.name(cadence), selected: cadence == self.cadence) { [weak self] in
             guard let self else { return }
             self.cadence = cadence
             self.updateSchedule()
@@ -611,7 +510,7 @@ final class AutomationEditorViewController: UIViewController {
       labeled(
         String(localized: "automations.mobile.timeZone", defaultValue: "Time zone"),
         field(text: draft.timezone, literal: true, onChange: change { $0.timezone = $1 })))
-    let summary = meta("\(Schedule.label(draft.rrule)) · \(draft.timezone)")
+    let summary = meta("\(AutomationWhenRows.label(draft.rrule)) · \(draft.timezone)")
     summary.tag = 1
     views.append(summary)
     views.append(
@@ -644,7 +543,7 @@ final class AutomationEditorViewController: UIViewController {
   }
 
   private func refreshSummary() {
-    (body.viewWithTag(1) as? TextLabel)?.text = "\(Schedule.label(draft.rrule)) · \(draft.timezone)"
+    (body.viewWithTag(1) as? TextLabel)?.text = "\(AutomationWhenRows.label(draft.rrule)) · \(draft.timezone)"
   }
 
   /// AutomationDraftReview.tsx: the draft as it will be saved.
@@ -682,7 +581,7 @@ final class AutomationEditorViewController: UIViewController {
       (String(localized: "automations.mobile.workspace", defaultValue: "Workspace"), workspace),
       (
         String(localized: "automations.mobile.schedule", defaultValue: "Schedule"),
-        "\(Schedule.label(draft.rrule)) · \(draft.timezone)"
+        "\(AutomationWhenRows.label(draft.rrule)) · \(draft.timezone)"
       ),
     ]
     for (label, value) in rows {
@@ -960,8 +859,6 @@ final class AutomationEditorViewController: UIViewController {
   static func agentName(_ id: String) -> String { agentNames[id] ?? id }
 
   /// The schedule's words (automation-schedule-label.ts formatAutomationSchedule).
-  static func scheduleLabel(_ expression: String) -> String { Schedule.label(expression) }
-
   /// A failed action in the official words.
   static func message(_ error: Error) -> String {
     if let error = error as? RPCError { return error.message }

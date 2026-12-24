@@ -20,6 +20,9 @@ public final class HostSession {
   @ObservationIgnored private var statusFeedTask: Task<Void, Never>?
   /// The host's bots; empty on a host without them.
   public private(set) var bots = BotsListing()
+  public private(set) var botsAvailability = BotsAvailability.loading
+  /// What the bot rows read beside the bots themselves.
+  public private(set) var botReads = BotRowReads()
   public private(set) var botGroups: [BotGroup] = []
   public private(set) var botGroupListingState: BotGroupListingState = .loading
   public private(set) var botGroupsForeground = true
@@ -47,6 +50,9 @@ public final class HostSession {
   @ObservationIgnored private var eventObservers: [UUID: AsyncStream<JSONValue>.Continuation] = [:]
   @ObservationIgnored private var refreshTask: Task<Void, Never>?
   @ObservationIgnored private var refreshQueued = false
+  @ObservationIgnored private var botReadsTask: Task<Void, Never>?
+  @ObservationIgnored private var botReadsQueued = false
+  @ObservationIgnored private var needsYouTimer: Task<Void, Never>?
   @ObservationIgnored private var groupRefreshTask: Task<Void, Never>?
   @ObservationIgnored private var groupRefreshQueued = false
   @ObservationIgnored private var groupObservers: [UUID: (String, AsyncStream<Void>.Continuation)] = [:]
@@ -203,6 +209,7 @@ public final class HostSession {
     tasks.append(Task { [weak self] in
       while (try? await Task.sleep(for: Self.pollInterval)) != nil {
         self?.scheduleRefresh()
+        self?.scheduleBotReads()
         self?.scheduleGroupRefresh()
         self?.invalidateGroups()
       }
@@ -220,6 +227,8 @@ public final class HostSession {
     keeper?.stop()
     eventsTask?.cancel()
     refreshTask?.cancel()
+    botReadsTask?.cancel()
+    needsYouTimer?.cancel()
     groupRefreshTask?.cancel()
     markBotGroupsUnavailable()
     for (_, continuation) in groupObservers.values { continuation.finish() }
@@ -244,6 +253,7 @@ public final class HostSession {
     }
     Task { await connection.nudge(retryRelay: retryRelay) }
     scheduleRefresh()
+    scheduleBotReads()
     scheduleGroupRefresh()
     invalidateGroups()
   }
@@ -399,6 +409,7 @@ public final class HostSession {
       }
     }
     scheduleRefresh()
+    scheduleBotReads()
 
     // OrcaConnection replays open streams. Start a new one only if the host ended the old one.
     guard eventsTask == nil else {
@@ -423,6 +434,7 @@ public final class HostSession {
             default:
               break
             }
+            if let change = BotChangeScope(event: event) { self.botsChanged(change) }
             if let change = BotGroupChange(event: event) {
               self.scheduleGroupRefresh()
               self.invalidateGroups(change.groupIds)
@@ -521,6 +533,92 @@ public final class HostSession {
 
   /// Which conversation each chat holds. A member not seen before means history rows read earlier are out of date.
   public var chatAssociations: Set<String> { Set(chatStatuses.values.map(\.association)) }
+  // MARK: Bots
+
+  public func bot(id: String) -> Bot? { bots.bots.first { $0.id == id } }
+
+  /// Shows a saved bot everywhere at once, before the list is read again.
+  public func apply(_ bot: Bot) {
+    guard let index = bots.bots.firstIndex(where: { $0.id == bot.id }) else {
+      bots.bots.append(bot)
+      return
+    }
+    if bots.bots[index] != bot { bots.bots[index] = bot }
+  }
+
+  /// Drops a deleted bot at once.
+  public func removeBot(id: String) {
+    bots.bots.removeAll { $0.id == id }
+    scheduleRefresh()
+  }
+
+  /// Chats stopped on a usage limit that still holds, soonest first.
+  public func usageLimitStops(now: Double) -> [UsageLimitStop] {
+    chatStatuses.values.compactMap(\.usageLimit)
+      // A chat Orca goes on with keeps its stop a little past its time, while the send waits.
+      .filter { $0.at + ($0.continues ? 10 * 60_000 : 0) > now }
+      .sorted { ($0.at, $0.sessionId) < ($1.at, $1.sessionId) }
+  }
+
+  /// A bot's row as its desktop would draw it.
+  public func rowFacts(of bot: Bot, now: Double = Date().timeIntervalSince1970 * 1000) -> BotRowFacts {
+    BotRowFacts(
+      bot: bot, listing: bots, reads: botReads, worktrees: worktrees, online: connectionState == .connected,
+      stops: usageLimitStops(now: now), now: now)
+  }
+
+  /// Ends when the screen stops listening; a value each time something the page shows may have changed.
+  public func botUpdates(botId: String?, kinds: Set<String> = BotChangeScope.all) -> AsyncStream<Void> {
+    let events = hostEvents()
+    return AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+      let task = Task {
+        for await event in events {
+          // A replayed stream may have missed changes, so it counts as one.
+          if event["type"]?.stringValue == "ready" || BotChangeScope(event: event)?.concerns(botId: botId, kinds) == true {
+            continuation.yield()
+          }
+        }
+        continuation.finish()
+      }
+      continuation.onTermination = { _ in task.cancel() }
+    }
+  }
+
+  private func botsChanged(_ change: BotChangeScope) {
+    if let counts = change.needsYou {
+      bots.needsYou.merge(counts) { $1 }
+      rearmNeedsYou(after: change.needsYouStaleIn)
+    }
+    if change.concerns(botId: nil, ["bot", "chats", "threads", "lookAround", "access"]) { scheduleBotReads() }
+  }
+
+  /// A snoozed item comes back, and an old one goes stale, without an event.
+  private func rearmNeedsYou(after milliseconds: Double?) {
+    needsYouTimer?.cancel()
+    guard let milliseconds, milliseconds > 0 else { return }
+    needsYouTimer = Task { [weak self] in
+      guard (try? await Task.sleep(for: .milliseconds(milliseconds + 500))) != nil else { return }
+      self?.scheduleRefresh()
+    }
+  }
+
+  private func scheduleBotReads() {
+    guard connectionState == .connected else { return }
+    botReadsQueued = true
+    guard botReadsTask == nil else { return }
+    let api = api
+    botReadsTask = Task { [weak self] in
+      defer { self?.botReadsTask = nil }
+      while let self, botReadsQueued, !Task.isCancelled {
+        botReadsQueued = false
+        guard !bots.bots.isEmpty || isLoading else { return }
+        let connectedAt = lastConnectedAt
+        let reads = await api.botRowReads()
+        guard connectionState == .connected, lastConnectedAt == connectedAt, !Task.isCancelled else { return }
+        if reads != botReads { botReads = reads }
+      }
+    }
+  }
 
   /// The desktop's events (`runtime.clientEvents`) as they arrive, for a screen that keeps itself current while open.
   public func hostEvents() -> AsyncStream<JSONValue> {
@@ -653,7 +751,8 @@ public final class HostSession {
       }
       // An old host without `repo.list` still has a usable workspace list.
       let repoReply = try? await repos
-      let botReply = try? await bots
+      let botResult: Result<(bots: BotsListing, raw: JSONValue), Error>
+      do { botResult = .success(try await bots) } catch { botResult = .failure(error) }
       // The two optional replies can finish after a reconnect. Do not mix them into the new cache.
       guard connectionState == .connected, lastConnectedAt == connectedAt, !Task.isCancelled else {
         return
@@ -662,10 +761,19 @@ public final class HostSession {
         savedRepos = repos.raw
         if repos.repos != self.repos { self.repos = repos.repos }
       }
-      // A host from before bots answers with an unknown method; it simply has none.
-      if let bots = botReply {
-        savedBots = bots.raw
-        if bots.bots != self.bots { self.bots = bots.bots }
+      switch botResult {
+      case .success(let reply):
+        savedBots = reply.raw
+        let first = self.bots.bots.isEmpty
+        if reply.bots != self.bots { self.bots = reply.bots }
+        rearmNeedsYou(after: reply.bots.needsYouStaleIn)
+        botsAvailability = reply.bots.enabled ? .ready : .off
+        if first { scheduleBotReads() }
+      case .failure(let error as RPCError) where ["method_not_found", "forbidden"].contains(error.code):
+        // A host from before bots on phones.
+        botsAvailability = .unsupported
+      case .failure:
+        botsAvailability = .failed
       }
       loadError = nil
       saveToCache()

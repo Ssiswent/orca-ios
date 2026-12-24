@@ -306,14 +306,11 @@ final class ActivityViewController: UIViewController {
 
   /// The question an item waits on, and how many when it asks several.
   private static func question(of item: BotItem) -> String {
-    let first = AgentRowText.firstLine(item.decisions.first ?? "")
-    let count = item.decisions.count
-    if count > 1 {
-      return first.isEmpty
-        ? String(localized: "bots.needs.questions", defaultValue: "\(count) questions")
-        : String(localized: "bots.needs.questionWithCount", defaultValue: "\(first) · \(count) questions")
-    }
-    return first.isEmpty ? AgentRowText.firstLine(item.question ?? "") : first
+    guard let (text, count) = item.question?.line else { return "" }
+    guard count > 1 else { return text }
+    return text.isEmpty
+      ? String(localized: "bots.needs.questions", defaultValue: "\(count) questions")
+      : String(localized: "bots.needs.questionWithCount", defaultValue: "\(text) · \(count) questions")
   }
 
   // MARK: Actions

@@ -49,8 +49,10 @@ final class HostAutomationsViewController: UIViewController {
   private var fullFailed: String?
   private var openError: String?
 
-  init(session: HostSession) {
+  /// `focus`: the automation it opens on.
+  init(session: HostSession, focus: String? = nil) {
     self.session = session
+    if let focus { page = .detail(id: focus) }
     super.init(nibName: nil, bundle: nil)
     hidesBottomBarWhenPushed = true
   }
@@ -236,6 +238,11 @@ final class HostAutomationsViewController: UIViewController {
 
   /// New (nil) or existing. A save comes back on the saved automation's detail; Cancel on the page as it was.
   private func edit(_ automation: Automation?) {
+    if let automation, automation.isBot {
+      return present(
+        BotAutomationEditorViewController.sheet(session: session, automation: automation, from: self) { [weak self] in self?.load() },
+        animated: true)
+    }
     let editor = AutomationEditorViewController(session: session, automation: automation, showsActions: false) {
       [weak self] id in
       guard let self else { return }
@@ -486,17 +493,19 @@ final class HostAutomationsViewController: UIViewController {
         metadata(String(localized: "automations.mobile.schedule", defaultValue: "Schedule"), AutomationPresentation.schedule(automation)),
         metadata(
           String(localized: "automations.mobile.nextRun", defaultValue: "Next run"),
-          automation.enabled
-            ? AutomationPresentation.date(automation.nextRunAt, timezone: automation.timezone)
-            : String(localized: "automations.mobile.noNextScheduledRun", defaultValue: "No next scheduled run")),
+          AutomationPresentation.nextRun(automation)),
         metadata(
           String(localized: "automations.mobile.agent", defaultValue: "Agent"),
           AutomationEditorViewController.agentName(automation.agentId)),
-        metadata(
-          String(localized: "automations.mobile.project", defaultValue: "Project"),
-          setup.map { "\($0.label) · \($0.path)" } ?? unavailable),
-        metadata(String(localized: "automations.mobile.workspace", defaultValue: "Workspace"), workspace),
-      ]))
+      ]
+        + (automation.isBot
+          ? []
+          : [
+            metadata(
+              String(localized: "automations.mobile.project", defaultValue: "Project"),
+              setup.map { "\($0.label) · \($0.path)" } ?? unavailable),
+            metadata(String(localized: "automations.mobile.workspace", defaultValue: "Workspace"), workspace),
+          ])))
     views.append(heading(String(localized: "automations.mobile.instructions", defaultValue: "Instructions")))
     views.append(TextLabel(automation.prompt, size: Typography.bodySize, lineHeight: 21, lines: 0))
 

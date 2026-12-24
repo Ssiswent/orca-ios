@@ -159,6 +159,8 @@ struct ActivityLook: Equatable {
   var dimmed = false
   /// One of an opened group's rows.
   var indented = false
+  /// The line runs on instead of being cut.
+  var wraps = false
 }
 
 final class ActivityRowView: UIView {
@@ -230,7 +232,6 @@ final class ActivityRowView: UIView {
   /// Joins this row to the activity above and below it.
   func connect(up: Bool, down: Bool) { rails?.show(up: up, down: down) }
 
-  var wrapsText = false
 
   func show(icon: Lucide, text: String, running: Bool, opens: Bool = true) {
     show(ActivityLook(icon: icon, text: text, running: running, opens: opens))
@@ -243,7 +244,7 @@ final class ActivityRowView: UIView {
   }
 
   private func draw(_ look: ActivityLook) {
-    label.numberOfLines = wrapsText ? 0 : 1
+    label.numberOfLines = look.wraps ? 0 : 1
     leading.constant = look.indented ? Spacing.lg + 23 : Spacing.lg
     let picture = look.agent.flatMap { AgentMark.icon(for: $0)?.image(size: 15) ?? AgentMark.logo(for: $0, size: 15) }
     logo.image = picture

@@ -43,7 +43,7 @@ extension SessionViewController {
   func openNewTab() {
     guard !creating else { return }
     let sheet = NewTabSheet(
-      session: session, worktreeId: worktreeId, workspaceName: title, agents: newTabAgents,
+      session: session, worktreeId: worktreeId, bot: bot, workspaceName: title, agents: newTabAgents,
       rescans: !rescannedNewTabAgents,
       onLoaded: { [weak self] agents, rescanned in
         self?.newTabAgents = agents
@@ -76,6 +76,10 @@ extension SessionViewController {
         self?.pageAwaitingAddress = page
         return page.map(PendingTab.page)
       }
+    case .homeChat(let bot): confirmNewHomeChat(bot)
+    case .sideChat(let bot, let agent):
+      let id = UUID().uuidString.lowercased()
+      openBotChat { try await api.startBotChat(botId: bot.id, agent: agent, newChatId: id) }
     case .note:
       createTab { try await api.createMarkdownNote(worktree: selector).map(PendingTab.document) }
     }
@@ -388,7 +392,7 @@ extension SessionViewController {
       return [
         .init(
           title: String(localized: "session.header.items", defaultValue: "Items"), icon: .listChecks,
-          badge: session.bots.needsYou[bot.id] ?? 0, open: { [weak self] in self?.openItems() })
+          badge: session.bots.needsYou[bot.id] ?? 0, open: { [weak self] in self?.openPanel() })
       ]
     }
     let state = session.worktree(id: worktreeId)?.linkedPR?.state

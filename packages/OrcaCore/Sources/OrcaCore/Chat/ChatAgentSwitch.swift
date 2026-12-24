@@ -74,6 +74,16 @@ public struct ChatStatus: Sendable, Equatable {
     guard let permissionReport, let fence, permissionReport.fence >= fence else { return nil }
     return permissionReport.mode
   }
+  /// Its agent stopped on a usage limit.
+  public var usageLimit: UsageLimitStop?
+  /// The host runs this chat's agent, so its status is the agent's own.
+  public var isOwned: Bool
+  /// `starting`…
+  public var phase: String?
+  public var isCompacting: Bool
+  /// Item events the reply under way was given.
+  public var replyItemEvents: [String]
+  public var statusStartedAt: Double?
 
   init?(_ json: JSONValue) {
     guard let sessionId = json["sessionId"]?.stringValue, let agent = json["agent"]?.stringValue else { return nil }
@@ -98,6 +108,16 @@ public struct ChatStatus: Sendable, Equatable {
     launchPermissionMode = json["launchPermissionMode"]?.stringValue
     reportFence = json["runtimePermission"]?["fence"]?.intValue
     reportMode = json["runtimePermission"]?["mode"]?.stringValue
+    isOwned = json["hostExecutionOwned"]?.boolValue == true
+    phase = json["hostExecutionPhase"]?.stringValue
+    isCompacting = json["compacting"] != nil && json["compacting"] != .null && json["compacting"]?.boolValue != false
+    replyItemEvents = (json["replyItemEvents"]?.arrayValue ?? []).compactMap(\.stringValue)
+    statusStartedAt = json["statusStartedAt"]?.doubleValue
+    if let cut = json["usageLimitContinue"], let at = cut["continueAt"]?.doubleValue ?? cut["resetsAt"]?.doubleValue {
+      usageLimit = UsageLimitStop(
+        sessionId: sessionId, workspaceId: workspaceId, name: json["conversationName"]?.stringValue, at: at,
+        continues: cut["state"]?.stringValue == "scheduled")
+    }
   }
 
   /// One frame of the feed over what is held: `snapshot` replaces it, `status` sets a chat, `removed` drops some.

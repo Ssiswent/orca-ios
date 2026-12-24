@@ -407,7 +407,6 @@ extension ChatViewController {
 
   // MARK: A tool
 
-  private static let toolSignIn = "bots.tools.owned-sign-in.v1"
 
   func toolLook(_ key: String, _ added: BotToolAdded) -> ChatCardLook {
     let name = added.title
@@ -424,12 +423,12 @@ extension ChatViewController {
       return line
     case .here(let tool):
       let attempt = cards.signIns[key]
-      let live = attempt.map { ["waiting", "finishing"].contains($0.state) } ?? false
+      let live = attempt != nil
       line.buttons = [remove]
       if !live, tool.signIn == nil || tool.signIn == "signed-in" { return line }
       var look = Look(mark: .icon(.plug), isCard: true, title: "", note: added.subtitle)
       look.problem = cards.problems[key]
-      if attempt?.state == "finishing" {
+      if attempt?.state == .finishing {
         look.title = String(localized: "chat.botCards.tool.finishing", defaultValue: "Finishing \(name) sign-in…")
         look.mark = .spinner
         return look
@@ -440,7 +439,7 @@ extension ChatViewController {
         look.buttons = [
           .init(id: "paste", title: String(localized: "bots.tools.signIn.pastePlaceholder", defaultValue: "Paste the address"), style: .filled)
         ]
-        if attempt.url != nil {
+        if attempt.page != nil {
           look.buttons += [
             .init(id: "page", title: String(localized: "bots.tools.signIn.openAgain", defaultValue: "Open page again")),
             .init(id: "link", title: String(localized: "bots.tools.signIn.copyLink", defaultValue: "Copy link")),
@@ -454,7 +453,7 @@ extension ChatViewController {
         look.buttons = [remove]
         return look
       }
-      if !cards.supports(Self.toolSignIn) {
+      if !cards.supports(HostCapability.botToolSignIn) {
         look.title = String(localized: "chat.botCards.tool.updateNeeded", defaultValue: "\(name) needs a newer Orca")
         look.text = ChatCardFailure.updateNeeded(cards.host)
         look.buttons = [remove]
@@ -476,47 +475,39 @@ extension ChatViewController {
     }
   }
 
-  private func toolFailure(_ code: String?) -> String {
-    let host = cards.host?.name ?? "Orca"
-    return switch code {
-    case "no-tool": String(localized: "bots.tools.signInFailure.noTool", defaultValue: "This bot no longer has that tool.")
-    case "unsupported": String(localized: "bots.tools.signInFailure.unsupported", defaultValue: "This app isn’t supported yet.")
-    case "unavailable":
-      String(localized: "bots.tools.signInFailure.unavailable", defaultValue: "Can’t reach this app. Check the address, then try again.")
-    case "expired": String(localized: "bots.tools.signInFailure.expired", defaultValue: "The sign-in expired. Try again.")
-    case "denied": String(localized: "bots.tools.signInFailure.denied", defaultValue: "Access wasn’t allowed.")
-    case "desktop-only": String(localized: "bots.tools.signInFailure.desktopOnly", defaultValue: "Sign in from Orca on \(host).")
-    default: String(localized: "bots.tools.signInFailure.couldNotSignIn", defaultValue: "Couldn’t sign in. Try again.")
+  private func toolFailure(_ code: ToolSignInFailure) -> String { ToolText.failure(code, host: cards.host?.name ?? "Orca") }
+
+  /// An attempt's end: the tools say the rest; a failure is said on the card.
+  private func settle(_ key: String, _ botId: String, _ attempt: ToolSignInAttempt) {
+    switch attempt.state {
+    case .waiting, .finishing: cards.signIns[key] = attempt
+    case .done:
+      cards.signIns[key] = nil
+      cards.reread("tools:\(botId)")
+    case .failed(let code):
+      cards.signIns[key] = nil
+      if code != .cancelled, code != .superseded { cards.problems[key] = toolFailure(code) }
+      cards.reread("tools:\(botId)")
     }
   }
 
-  /// An attempt's end: the tools say the rest; a failure is said on the card.
-  private func settle(_ key: String, _ botId: String, _ attempt: ToolSignInAttempt?) {
-    guard let attempt else { return }
-    cards.signIns[key] = attempt
-    guard ["done", "failed"].contains(attempt.state) else { return }
-    cards.signIns[key] = nil
-    if attempt.state == "failed", attempt.code != "cancelled", attempt.code != "superseded" { cards.problems[key] = toolFailure(attempt.code) }
-    cards.reread("tools:\(botId)")
-  }
-
   /// Follows the sign-in on the host until it ends or runs out.
-  private func follow(_ key: String, _ botId: String, _ started: ToolSignInAttempt) {
+  private func follow(_ key: String, _ added: BotToolAdded, _ started: ToolSignInAttempt) {
     let store = cards
     Task { [weak self] in
       var attempt = started
       while store.signIns[key]?.flowId == started.flowId, Date().timeIntervalSince1970 * 1000 < attempt.expiresAt {
-        if let next = try? await store.api.waitToolSignIn(attempt, after: attempt.revision) {
+        if let next = try? await store.api.waitSignIn(added.signInTarget, flowId: attempt.flowId, after: attempt.revision) {
           guard store.signIns[key]?.flowId == started.flowId else { return }
           attempt = next
-          self?.settle(key, botId, next)
+          self?.settle(key, added.botId, next)
         } else {
           try? await Task.sleep(for: .seconds(2))
         }
       }
       if store.signIns[key]?.flowId == started.flowId {
         store.signIns[key] = nil
-        store.problems[key] = self?.toolFailure("expired")
+        store.problems[key] = self?.toolFailure(.expired)
       }
     }
   }
@@ -526,19 +517,17 @@ extension ChatViewController {
     switch action {
     case "signIn":
       store.press(key, "signIn") { [weak self] in
-        guard let attempt = try await store.api.startToolSignIn(botId: added.botId, name: added.name) else {
-          throw ChatCardRefusal(words: self?.toolFailure(nil) ?? "")
-        }
+        let attempt = try await store.api.startSignIn(added.signInTarget)
         self?.settle(key, added.botId, attempt)
         guard store.signIns[key] != nil else { return }
-        self?.follow(key, added.botId, attempt)
-        if let url = attempt.url { await UIApplication.shared.open(url) }
+        self?.follow(key, added, attempt)
+        if let url = attempt.page { await UIApplication.shared.open(url) }
       }
-    case "page": if let url = store.signIns[key]?.url { UIApplication.shared.open(url) }
-    case "link": if let url = store.signIns[key]?.url { copy(url.absoluteString) }
+    case "page": if let url = store.signIns[key]?.page { UIApplication.shared.open(url) }
+    case "link": if let url = store.signIns[key]?.page { copy(url.absoluteString) }
     case "cancel":
       guard let attempt = store.signIns.removeValue(forKey: key) else { return }
-      Task { await store.api.cancelToolSignIn(attempt) }
+      Task { await store.api.cancelSignIn(added.signInTarget, flowId: attempt.flowId) }
     case "paste":
       let app = added.title
       let sheet = ChatCardFieldSheet(
@@ -550,13 +539,13 @@ extension ChatViewController {
           button: String(localized: "bots.tools.signIn.finish", defaultValue: "Finish"))
       ) { [weak self] pasted in
         guard let self, let attempt = store.signIns[key] else { return nil }
-        guard let query = attempt.query(in: pasted) else {
+        guard let query = attempt.query(pasted: pasted) else {
           return String(
             localized: "bots.tools.signIn.notThisSignIn",
             defaultValue: "That address isn’t from this sign-in. Paste the address you landed on.")
         }
         do {
-          self.settle(key, added.botId, try await store.api.finishToolSignIn(attempt, query: query))
+          self.settle(key, added.botId, try await store.api.finishSignIn(added.signInTarget, flowId: attempt.flowId, query: query))
           return nil
         } catch { return store.words(error) }
       }
@@ -769,4 +758,16 @@ private final class ChatWebhookBlock: UIView, AnswerBlock {
 
 extension BotTemplate {
   fileprivate static func named(_ id: String) -> BotTemplate? { catalog.templates.first { $0.id == id } }
+}
+
+extension BotToolAdded {
+  fileprivate var signInTarget: ToolSignInTarget { .tool(botId: botId, name: name) }
+}
+
+extension ToolSignInAttempt {
+  /// The page to sign in on; only a web page may open.
+  fileprivate var page: URL? {
+    guard case .waiting(let page, _) = state, ToolNaming.isURL(page) else { return nil }
+    return URL(string: page)
+  }
 }

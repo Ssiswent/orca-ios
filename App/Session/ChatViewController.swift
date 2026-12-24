@@ -985,6 +985,14 @@ final class ChatViewController: UIViewController {
     model.stopWatchingWorkers()
   }
 
+  /// Adds words to what is typed, unsent.
+  func appendDraft(_ text: String) {
+    let typed = composer.draftText
+    composer.restore(text: typed.isEmpty ? text : typed + "\n\n" + text, attachments: composer.attachments)
+    saveDraft()
+  }
+
+
   /// The chat for picture in picture: what the agent is doing now, then its newest words, calls and thoughts.
   func pipLines() -> (working: Bool, lines: [(text: String, style: PiPFrame.Style)]) {
     var lines: [(text: String, style: PiPFrame.Style)] = []
@@ -1369,7 +1377,7 @@ final class ChatViewController: UIViewController {
       return ActivityLook(
         icon: .brain, text: text, detail: latest, running: group.live, opens: !group.live,
         expanded: openThoughts.contains(key))
-    case .prompt(let id): return projection.items[id].map(promptLook)
+    case .prompt(let id): return projection.items[id].map(Self.promptLook)
     case .subagent(let itemId, let agentId): return subagent(itemId: itemId, agentId: agentId).map { subagentLook($0, grouped: false) }
     case .subagents(let key): return projection.subagentGroups[key].map { groupLook(key, $0.map(\.agent)) }
     case .subagentOf(let itemId, let agentId):
@@ -2031,7 +2039,7 @@ extension ChatViewController: UICollectionViewDelegateFlowLayout {
     case .work, .run, .call, .edit, .backgroundRun, .subagents, .subagent, .subagentOf, .agentStarted, .agentMail: return true
     // A live thought opens too, and its words stream in under it.
     case .thoughts: return true
-    case .prompt(let id): return projection.items[id].map { promptLook($0).opens } ?? false
+    case .prompt(let id): return projection.items[id].map { Self.promptLook($0).opens } ?? false
     case .pending(let id): return projection.pending[id].map(Self.isStuck) ?? false
     case .status(let id): return projection.items[id].map { noticeLook($0).opens } ?? false
     case .notice(let id): return projection.items[id].map(dividerOpens) ?? false

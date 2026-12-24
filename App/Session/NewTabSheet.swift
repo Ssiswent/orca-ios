@@ -2,7 +2,7 @@ import OrcaCore
 import UIKit
 
 /// What a new tab can be (session/tabs/MobileNewTabSheet.tsx): an agent as a chat or its CLI, a terminal, a browser
-/// or a note.
+/// or a note. In a bot's home, a new Home Chat and side chats with the bot take the agents' place.
 final class NewTabSheet: UITableViewController {
   enum Choice {
     /// `asChat` nil starts it as its host would. `terminalView`: the CLI was picked, so it shows as one.
@@ -10,6 +10,9 @@ final class NewTabSheet: UITableViewController {
     case terminal(WindowsShell?)
     case browser(profileId: String?)
     case note
+    case homeChat(Bot)
+    /// `agent` nil: the bot's own.
+    case sideChat(Bot, agent: String?)
   }
 
   private enum Row {
@@ -17,10 +20,18 @@ final class NewTabSheet: UITableViewController {
     case agent(String)
     case terminal(WindowsShell?)
     case browser, profile, note
+    case homeChat(Bot)
+    case sideChat(BotAgentChoices.NewChat, Bot)
+  }
+
+  private struct Section {
+    var title: String?
+    var rows: [Row]
   }
 
   private let session: HostSession
   private let worktreeId: String
+  private let bot: Bot?
   private let onChoose: (Choice) -> Void
   /// Keeps what was read for the next time the sheet opens.
   private let onLoaded: (NewTabAgents, _ rescanned: Bool) -> Void
@@ -30,7 +41,8 @@ final class NewTabSheet: UITableViewController {
   private var shells: [WindowsShell] = []
   private var profiles: [(id: String, label: String)] = []
   private var profileId: String?
-  private var rows: [Row] = []
+  private var sections: [Section] = []
+  private var sideChats: [BotAgentChoices.NewChat] = []
   private var loadTask: Task<Void, Never>?
   private lazy var surfaces = UISegmentedControl(
     items: [
@@ -44,15 +56,18 @@ final class NewTabSheet: UITableViewController {
   }
 
   init(
-    session: HostSession, worktreeId: String, workspaceName: String?, agents: NewTabAgents?, rescans: Bool,
+    session: HostSession, worktreeId: String, bot: Bot?, workspaceName: String?, agents: NewTabAgents?, rescans: Bool,
     onLoaded: @escaping (NewTabAgents, _ rescanned: Bool) -> Void, onChoose: @escaping (Choice) -> Void
   ) {
     self.session = session
     self.worktreeId = worktreeId
+    self.bot = bot
     self.agents = agents
     self.rescans = rescans
     self.onLoaded = onLoaded
     self.onChoose = onChoose
+    // Its own is always offered: if it can't start, the desktop's refusal says why.
+    sideChats = bot.map { [BotAgentChoices.NewChat(agent: $0.agent)] } ?? []
     super.init(style: .insetGrouped)
     title = String(localized: "session.sheets.newTab", defaultValue: "New tab")
     navigationItem.subtitle = workspaceName
@@ -99,17 +114,23 @@ final class NewTabSheet: UITableViewController {
     let api = session.api
     let asksShells = session.status?.supports(HostCapability.terminalShells) == true
     let asksProfiles = hostsBrowser && streamsBrowser
-    loadTask = Task { [weak self, worktreeId, rescans] in
+    loadTask = Task { [weak self, worktreeId, rescans, bot] in
       async let shells = asksShells ? api.terminalShells(worktree: "id:\(worktreeId)") : []
       async let profiles = asksProfiles ? api.browserProfiles() : []
-      await self?.readAgents(rescan: false)
+      if let bot {
+        let choices = (await api.botAgentChoices().chatAgents(own: bot.agent) ?? []).filter { BotAgentChoices.known.contains($0.agent) }
+        self?.sideChats = (choices.contains { $0.agent == bot.agent } ? [] : [BotAgentChoices.NewChat(agent: bot.agent)]) + choices
+        self?.reload()
+      } else {
+        await self?.readAgents(rescan: false)
+      }
       let read = await (shells: shells, profiles: profiles)
       guard let self, !Task.isCancelled else { return }
       self.shells = read.shells
       self.profiles = read.profiles.count > 1 ? read.profiles.map { ($0.id, $0.label) } : []
       self.reload()
       // What the host already knew shows at once; agents installed since then follow.
-      if rescans, self.failure == nil { await self.readAgents(rescan: true) }
+      if rescans, bot == nil, self.failure == nil { await self.readAgents(rescan: true) }
     }
   }
 
@@ -131,43 +152,60 @@ final class NewTabSheet: UITableViewController {
     reload()
   }
 
-  private func reload() {
-    let picked = Self.picked
-    rows = []
+  /// The agents, or a line saying why there are none.
+  private var agentRows: [Row] {
     if failure == .otherServer {
-      rows.append(
+      return [
         .status(
           String(localized: "session.usePanelRouteActions.otherServerAgents", defaultValue: "Agents on Another Server"),
           hint: String(localized: "session.usePanelRouteActions.pairServerHint", defaultValue: "Pair that server directly"),
-          loading: false))
-    } else if let agents {
-      if agents.isEmpty {
-        rows.append(
-          .status(
-            String(localized: "session.usePanelRouteActions.noEnabledAgents", defaultValue: "No Enabled Agents"), hint: nil,
-            loading: false))
-      }
-      rows += (agents.clis + agents.chatOnly).map(Row.agent)
-    } else if failure != nil {
-      rows.append(
+          loading: false)
+      ]
+    }
+    if let agents {
+      guard agents.isEmpty else { return (agents.clis + agents.chatOnly).map(Row.agent) }
+      return [
+        .status(
+          String(localized: "session.usePanelRouteActions.noEnabledAgents", defaultValue: "No Enabled Agents"), hint: nil,
+          loading: false)
+      ]
+    }
+    if failure != nil {
+      return [
         .status(
           String(localized: "session.usePanelRouteActions.presetsUnavailable", defaultValue: "Agent Presets Unavailable"),
           hint: String(localized: "session.usePanelRouteActions.checkHostHint", defaultValue: "Check the host connection"),
-          loading: false))
-    } else {
-      rows.append(
-        .status(
-          String(localized: "session.usePanelRouteActions.detectingAgents", defaultValue: "Detecting Agents"), hint: nil,
-          loading: true))
+          loading: false)
+      ]
     }
+    return [
+      .status(
+        String(localized: "session.usePanelRouteActions.detectingAgents", defaultValue: "Detecting Agents"), hint: nil, loading: true)
+    ]
+  }
+
+  private func reload() {
+    let picked = Self.picked
+    var rows: [Row] = []
     rows += shells.isEmpty ? [.terminal(nil)] : shells.map { .terminal($0) }
     if hostsBrowser {
       rows.append(.browser)
       if !profiles.isEmpty { rows.append(.profile) }
     }
     if hostsNotes { rows.append(.note) }
+    if let bot {
+      sections = [
+        Section(rows: [.homeChat(bot)]),
+        Section(
+          title: String(localized: "bots.sideChatsWith", defaultValue: "Side chats with \(bot.name)"),
+          rows: sideChats.map { .sideChat($0, bot) }),
+        Section(title: String(localized: "session.sheets.more", defaultValue: "More"), rows: rows),
+      ]
+    } else {
+      sections = [Section(rows: agentRows + rows)]
+    }
 
-    if failure != .otherServer, let agents, agents.offersSurface {
+    if bot == nil, failure != .otherServer, let agents, agents.offersSurface {
       surfaces.selectedSegmentIndex =
         switch agents.surface(picked: picked) {
         case .chat: 0
@@ -195,7 +233,15 @@ final class NewTabSheet: UITableViewController {
     return header
   }
 
-  override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { rows.count }
+  override func numberOfSections(in tableView: UITableView) -> Int { sections.count }
+
+  override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { sections[section].rows.count }
+
+  override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? { sections[section].title }
+
+  private func row(_ path: IndexPath) -> Row { sections[path.section].rows[path.row] }
+
+  private static func isBlocked(_ chat: BotAgentChoices.NewChat, _ bot: Bot) -> Bool { chat.unavailable != nil && chat.agent != bot.agent }
 
   override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
     let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath)
@@ -206,7 +252,7 @@ final class NewTabSheet: UITableViewController {
     content.imageProperties.reservedLayoutSize = CGSize(width: 24, height: 24)
     cell.accessoryView = nil
     cell.selectionStyle = .default
-    switch rows[indexPath.row] {
+    switch row(indexPath) {
     case .status(let text, let hint, let loading):
       content = .subtitleCell()
       content.text = text
@@ -237,6 +283,21 @@ final class NewTabSheet: UITableViewController {
     case .note:
       content.text = String(localized: "session.sheets.markdownNote", defaultValue: "Markdown note")
       content.image = Lucide.fileText.image(size: 18)
+    case .homeChat(let bot):
+      let avatar = BotAvatarView(size: 22)
+      avatar.show(bot, session: session)
+      content.text = String(localized: "bots.newHomeChat.sheetLabel", defaultValue: "Home chat")
+      content.secondaryText = String(localized: "bots.newHomeChat.hint", defaultValue: "starts fresh")
+      content.image = avatar.snapshotImage()
+    case .sideChat(let chat, let bot):
+      let blocked = Self.isBlocked(chat, bot)
+      content.text = BotRowText.agentName(chat.agent)
+      content.image = AgentMark.menuImage(for: chat.agent, size: 18)
+      content.secondaryText = blocked ? String(localized: "bots.newAgentChatUnavailable", defaultValue: "Unavailable") : nil
+      if blocked {
+        content.textProperties.color = Palette.textMuted
+        cell.selectionStyle = .none
+      }
     }
     cell.contentConfiguration = content
     return cell
@@ -293,15 +354,16 @@ final class NewTabSheet: UITableViewController {
   }
 
   override func tableView(_ tableView: UITableView, shouldHighlightRowAt indexPath: IndexPath) -> Bool {
-    switch rows[indexPath.row] {
+    switch row(indexPath) {
     case .status, .profile: false
+    case .sideChat(let chat, let bot): !Self.isBlocked(chat, bot)
     default: true
     }
   }
 
   override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
     let choice: Choice
-    switch rows[indexPath.row] {
+    switch row(indexPath) {
     case .status, .profile: return
     case .agent(let id):
       choice = .agent(
@@ -310,6 +372,10 @@ final class NewTabSheet: UITableViewController {
     case .terminal(let shell): choice = .terminal(shell)
     case .browser: choice = .browser(profileId: profileId)
     case .note: choice = .note
+    case .homeChat(let bot): choice = .homeChat(bot)
+    case .sideChat(let chat, let bot):
+      guard !Self.isBlocked(chat, bot) else { return }
+      choice = .sideChat(bot, agent: chat.agent == bot.agent ? nil : chat.agent)
     }
     let onChoose = onChoose
     dismiss(animated: true) { onChoose(choice) }

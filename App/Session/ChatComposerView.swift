@@ -106,7 +106,9 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   private var textTop: NSLayoutConstraint!
   private var textUnderChips: NSLayoutConstraint!
   private var working = false
-  private let groupPlaceholder: String?
+  var isWorking: Bool { working }
+  /// Set for good at init: a room's or an item's box, without a chat's own controls. Only its words change.
+  var groupPlaceholder: String? { didSet { placeholder.text = groupPlaceholder ?? Self.placeholderText } }
   private var sendAvailable = true
   private var sending = false
   private var groupAttachmentNotice: String?

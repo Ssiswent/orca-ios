@@ -46,10 +46,10 @@ enum AutomationCardWords {
   static var couldNotStart: String { String(localized: "orcaios.card.couldNotStart", defaultValue: "Couldn't start") }
 
   /// "Weekdays at 9:00 AM · On a Slack message"; empty when nothing on record starts it.
-  static func when(_ automation: AutomationFacts) -> String {
+  @MainActor static func when(_ automation: AutomationFacts) -> String {
     // An event automation keeps a schedule that never comes due.
     let scheduled = !automation.rrule.isEmpty && (automation.dtstart ?? 0) < 253_370_764_800_000
-    return ((scheduled ? [AutomationEditorViewController.scheduleLabel(automation.rrule)] : [])
+    return ((scheduled ? [AutomationWhenRows.label(automation.rrule)] : [])
       + automation.on.map { BotAutomationText.event(source: $0.source, event: $0.event) }).joined(separator: " · ")
   }
 

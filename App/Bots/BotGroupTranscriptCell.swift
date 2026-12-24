@@ -4,13 +4,16 @@ import UIKit
 /// Hosts the same message and activity views used by a Bot's own chat.
 final class BotGroupTranscriptCell: UITableViewCell {
   enum Kind: String, CaseIterable {
-    case owner, reply, activity
+    case owner, reply, activity, head, note, thought
 
     init(_ content: BotGroupTranscriptRow.Content) {
       switch content {
       case .owner: self = .owner
       case .reply: self = .reply
-      case .activity: self = .activity
+      case .activity, .tools, .call, .thoughts, .prompt: self = .activity
+      case .head: self = .head
+      case .note: self = .note
+      case .thoughtText: self = .thought
       }
     }
   }
@@ -22,19 +25,33 @@ final class BotGroupTranscriptCell: UITableViewCell {
   private let owner: UserMessageView?
   private let reply: AnswerView?
   private let activity: ActivityRowView?
+  private let head: BotGroupTurnHeadView?
+  private let note: BotGroupNoteView?
+  private let thought: ThoughtTextView?
+
+  struct Actions {
+    var openURL: ((URL) -> Void)?
+    var openPath: ((String) -> Void)?
+    var openImage: ((Int) -> Void)?
+    var scrollToTop: (() -> Void)?
+    var stop: (() -> Void)?
+    var reply: (() -> Void)?
+  }
 
   override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
     let kind = Kind(rawValue: reuseIdentifier ?? "") ?? .activity
     owner = kind == .owner ? UserMessageView() : nil
     reply = kind == .reply ? AnswerView() : nil
     activity = kind == .activity ? ActivityRowView() : nil
+    head = kind == .head ? BotGroupTurnHeadView() : nil
+    note = kind == .note ? BotGroupNoteView() : nil
+    thought = kind == .thought ? ThoughtTextView() : nil
     super.init(style: style, reuseIdentifier: reuseIdentifier)
     selectionStyle = .none
     backgroundColor = .clear
-    activity?.wrapsText = true
-    if let activity {
-      contentView.addSubview(activity)
-      activity.pin(to: contentView)
+    if let alone = (activity as UIView?) ?? head ?? note ?? thought {
+      contentView.addSubview(alone)
+      alone.pin(to: contentView)
       return
     }
     guard let message = (owner as UIView?) ?? (reply as UIView?) else { return }
@@ -68,15 +85,16 @@ final class BotGroupTranscriptCell: UITableViewCell {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   func configure(
-    _ row: BotGroupTranscriptRow, width: CGFloat, showsAuthor: Bool, bot: Bot?, scale: CGFloat, measuring: Bool = false,
-    openURL: ((URL) -> Void)? = nil, openPath: ((String) -> Void)? = nil
+    _ row: BotGroupTranscriptRow, width: CGFloat, showsAuthor: Bool, bot: Bot?, session: HostSession? = nil, scale: CGFloat,
+    images: [ImageViewerController.Source] = [], measuring: Bool = false, actions: Actions = Actions()
   ) {
     header.isHidden = !showsAuthor
     switch row.content {
-    case let .owner(text, time):
+    case let .owner(text, _, time):
       showName(String(localized: "bots.groups.you", defaultValue: "You"), scale: scale)
+      owner?.onOpenImage = actions.openImage
       owner?.show(
-        text: text, at: time, sending: row.delivery == .sending,
+        text: text, images: images, at: time, sending: row.delivery == .sending,
         notice: row.delivery == .failed
           ? String(localized: "session.structuredSendDelivery.messageNotSent", defaultValue: "Message not sent") : nil,
         sendingStatus: row.delivery == .sending
@@ -85,13 +103,53 @@ final class BotGroupTranscriptCell: UITableViewCell {
     case let .reply(text, author, _, time, _):
       let label = author ?? String(localized: "bots.groups.unknownBot", defaultValue: "Bot")
       showName(label, scale: scale)
-      if let bot { avatar.show(bot) } else { avatar.show(initialOf: label) }
+      if let bot { avatar.show(bot, session: session) } else { avatar.show(initialOf: label) }
       reply?.measures = measuring
-      reply?.onOpenURL = openURL
-      reply?.onOpenPath = openPath
-      reply?.show(markdown: text, id: row.id, at: time, streaming: false, width: width, scale: scale)
+      reply?.onOpenURL = actions.openURL
+      reply?.onOpenPath = actions.openPath
+      reply?.moreActions = {
+        [
+          actions.reply.map { run in
+            UIAction(title: String(localized: "tasks.projectComments.reply", defaultValue: "Reply"), image: Lucide.reply.image(size: 18)) { _ in run() }
+          },
+          actions.scrollToTop.map { run in
+            UIAction(
+              title: String(localized: "chat.message.scrollMessageToTop", defaultValue: "Scroll this message to top"),
+              image: Lucide.arrowUp.image(size: 18)
+            ) { _ in run() }
+          },
+        ].compactMap { $0 }
+      }
+      reply?.show(markdown: text, id: row.id, at: time, streaming: row.isOpen, width: width, scale: scale)
     case let .activity(event):
-      activity?.show(icon: event.icon, text: event.label, running: false, opens: false)
+      activity?.show(ActivityLook(icon: event.icon, text: event.label, running: false, opens: false, wraps: true))
+    case let .tools(calls, running, open):
+      activity?.show(
+        ActivityLook(
+          icon: ToolCategory.icon(for: calls), text: ToolCategory.sentence(for: calls, live: running),
+          detail: running ? calls.last?.summary : nil, running: running, expanded: open))
+    case let .call(call):
+      let failed = call.outcome == .failed
+      activity?.show(
+        ActivityLook(
+          icon: failed ? .circleAlert : call.category.icon, text: ToolStepWords.sentence(call.line), running: call.outcome == .running,
+          opens: false, badge: failed ? .failed : nil))
+    case let .thoughts(running, open):
+      activity?.show(
+        ActivityLook(
+          icon: .brain, text: String(localized: "chat.turnStatus.thinking", defaultValue: "Thinking"), running: running, expanded: open))
+    case let .thoughtText(text):
+      thought?.show(text, id: row.id, streaming: false, measuring: measuring, width: width)
+    case let .prompt(item):
+      var look = ChatViewController.promptLook(item)
+      look.opens = ChatProjection.isWaiting(item)
+      activity?.show(look)
+    case let .head(value):
+      head?.onStop = actions.stop
+      head?.onReply = actions.reply
+      head?.show(value, bot: bot, session: session, scale: scale)
+    case let .note(value):
+      note?.show(value, session: session, scale: scale)
     }
   }
 
@@ -104,24 +162,24 @@ final class BotGroupTranscriptCell: UITableViewCell {
 
 private extension BotGroupTranscriptRow.Activity {
   var icon: Lucide {
-    if case .paused = self { return .pause }
-    return .cornerDownRight
+    switch self {
+    case .paused: .pause
+    case .automation: .clock
+    default: .cornerDownRight
+    }
   }
 
   var label: String {
     switch self {
-    case let .asked(from, to):
-      String(format: String(localized: "bots.groups.activity.asked", defaultValue: "%1$@ asked %2$@"), from, to)
-    case let .told(from, to):
-      String(format: String(localized: "bots.groups.activity.told", defaultValue: "%1$@ told %2$@"), from, to)
+    case let .asked(from, to): String(localized: "bots.groups.peerAsked", defaultValue: "\(from) asked \(to)")
+    case let .told(from, to): String(localized: "bots.groups.peerTold", defaultValue: "\(from) told \(to)")
     case let .readReply(bot, peer):
-      String(format: String(localized: "bots.groups.activity.readReply", defaultValue: "%1$@ read a reply from %2$@"), bot, peer)
-    case let .readItems(bot):
-      String(format: String(localized: "bots.groups.activity.readItems", defaultValue: "%@ read an update to its items"), bot)
-    case let .followedUp(bot):
-      String(format: String(localized: "bots.groups.activity.followedUp", defaultValue: "%@ followed up"), bot)
+      String(localized: "bots.groups.peerReadReplyFrom", defaultValue: "\(bot) read the reply from \(peer)")
+    case let .readItems(bot): String(localized: "bots.groups.peerReadItems", defaultValue: "\(bot) read an update to its items")
+    case let .followedUp(bot): String(localized: "bots.groups.peerFollowedUp", defaultValue: "\(bot) followed up")
     case let .paused(count):
-      String(format: String(localized: "bots.groups.activity.paused", defaultValue: "Paused after %@ handoffs. Reply to continue."), count.formatted())
+      String(localized: "bots.groups.handoffsPaused", defaultValue: "Paused after \(count) hand-offs. Reply to continue.")
+    case let .automation(name): String(localized: "chat.automation.ran", defaultValue: "Ran") + " · " + name
     }
   }
 }

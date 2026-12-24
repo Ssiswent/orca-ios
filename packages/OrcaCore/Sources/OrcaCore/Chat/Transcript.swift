@@ -323,6 +323,12 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
       self.intent = intent
     }
 
+    init(id: String, label: String, description: String?) {
+      self.id = id
+      self.label = label
+      self.description = description
+    }
+
     init?(_ json: JSONValue) {
       guard let id = json["id"]?.stringValue else {
         return nil
@@ -448,10 +454,22 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
     public var state: String
     public var startedAt: Double?
     public var durationMs: Double?
+    public var completedAt: Double? = nil
     /// The provider's own verdict: `success`, `failure`, `cancellation`, `superseded`.
     public var outcome: String? = nil
     /// The message that opened it.
     public var userItemId: String? = nil
+    public var steered = false
+
+    public var isRunning: Bool { state == "running" }
+
+    /// How long it worked, in seconds; nil while it runs.
+    public var workedSeconds: Double? {
+      if isRunning { return nil }
+      if let durationMs { return durationMs / 1000 }
+      if let startedAt, let completedAt { return (completedAt - startedAt) / 1000 }
+      return 0
+    }
 
     public enum Verdict: String, Sendable {
       case success, failure, cancellation, superseded, interruption, unconfirmed
@@ -482,6 +500,11 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
       if let paths { call.input = .object(["path": .string(path), "paths": .array(paths.map(JSONValue.string))]) }
       return call
     }
+  }
+
+  /// A usage limit that stopped a turn, and when it ends if the provider said.
+  public struct UsageLimitStop: Sendable, Equatable {
+    public var resetsAt: Double?
   }
 
   public enum Body: Sendable, Equatable {
@@ -532,6 +555,8 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
   public var turnItemId: String?
   /// On a status row that marks a change of agent or model.
   public var harnessSwitch: HarnessSwitch?
+  /// On the status row a usage limit left behind.
+  public var usageLimit: UsageLimitStop?
   /// The row starts a fresh context (a /clear): whatever goal was before it no longer holds.
   public var clearsContext: Bool
 
@@ -562,6 +587,9 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
       reasoning = Reasoning(isCompleted: state == "completed", completedAt: state == "completed" ? body["completedAt"]?.doubleValue : nil)
     }
     turnItemId = json["turnScope"]?["kind"]?.stringValue == "turn" ? json["turnScope"]?["turnItemId"]?.stringValue : nil
+    if rawBody?["kind"]?.stringValue == "status", rawBody?["failure"]?["kind"]?.stringValue == "usageLimitReached" {
+      usageLimit = UsageLimitStop(resetsAt: rawBody?["failure"]?["usageLimit"]?["resetsAt"]?.doubleValue)
+    }
     harnessSwitch = HarnessSwitch(rawBody?["harnessSwitch"])
     clearsContext = rawBody?["contextClear"] != nil && rawBody?["contextClear"] != .null
     switch rawBody?["threadGoal"]?["state"]?.stringValue {
@@ -633,7 +661,8 @@ public struct TranscriptItem: Sendable, Equatable, Identifiable {
       return .turn(Turn(
         turnId: json["turnId"]?.stringValue ?? "", state: json["state"]?.stringValue ?? "",
         startedAt: json["startedAt"]?.doubleValue, durationMs: json["durationMs"]?.doubleValue,
-        outcome: json["outcome"]?.stringValue, userItemId: json["userItemId"]?.stringValue))
+        completedAt: json["completedAt"]?.doubleValue, outcome: json["outcome"]?.stringValue,
+        userItemId: json["userItemId"]?.stringValue, steered: json["steered"]?.boolValue ?? false))
     default:
       return .other(kind: kind)
     }
@@ -736,6 +765,10 @@ public struct TranscriptSubmission: Sendable, Equatable {
   public var isWithdrawn: Bool
   /// The queued card this send was, before it went out.
   public var queuedMessageId: String?
+  /// The turn it was answered in, by that turn row's id.
+  public var answeredTurnItemId: String?
+  /// It joined a turn another send had opened.
+  public var isSteer = false
   /// A rejected send the host put back as a card, so nothing is lost.
   public var keptAsQueuedMessageId: String?
 
@@ -753,6 +786,8 @@ public struct TranscriptSubmission: Sendable, Equatable {
     notAnswered = json["notAnswered"]?.stringValue
     isWithdrawn = json["rejection"]?["kind"]?.stringValue == "cancelled"
     queuedMessageId = json["queuedMessageId"]?.stringValue
+    answeredTurnItemId = json["answeredInTurn"]?["turnItemId"]?.stringValue
+    isSteer = json["answeredInTurn"]?["via"]?.stringValue == "steer"
     keptAsQueuedMessageId = json["keptAsQueuedMessageId"]?.stringValue
   }
 }

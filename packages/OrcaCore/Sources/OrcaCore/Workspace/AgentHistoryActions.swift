@@ -174,8 +174,9 @@ extension HostAPI {
     return nil
   }
 
-  /// Brings a chat back as a tab, wherever it is on the host (`agentSession.reveal`).
-  public func revealChat(sessionId: String) async throws -> (worktreeId: String, sessionId: String) {
+  /// Brings a chat back as a tab, wherever it is on the host (`agentSession.reveal`). `link` is the thread a bot
+  /// link named, which the host checks still leads to this chat.
+  public func revealChat(sessionId: String, link: JSONValue? = nil) async throws -> (worktreeId: String, sessionId: String) {
     let failure = { (code: String?, details: JSONValue?) -> ReopenChatFailure in
       switch code {
       case "invalid_argument", "method_not_found", "forbidden", "structured_agent_session_unsupported",
@@ -193,8 +194,9 @@ extension HostAPI {
     }
     let reply: JSONValue
     do {
-      reply = try await connection.request(
-        "agentSession.reveal", ["sessionId": .string(sessionId), "navigation": "caller"], timeout: .seconds(15))
+      var params: [String: JSONValue] = ["sessionId": .string(sessionId), "navigation": "caller"]
+      if let link { params["botLinkTarget"] = link }
+      reply = try await connection.request("agentSession.reveal", .object(params), timeout: .seconds(15))
     } catch let error as RPCError {
       throw failure(error.code, error.data)
     } catch is ConnectionError {

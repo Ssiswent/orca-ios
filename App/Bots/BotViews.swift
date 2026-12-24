@@ -8,14 +8,18 @@ final class BotAvatarView: UIView {
   private let mascot = UIImageView()
   private let letter = TextLabel(size: 14, weight: .semibold, alignment: .center)
   private let size: CGFloat
+  /// The mascot's cell of its outfit's sheet.
+  private let outfit = CALayer()
+  private var upload: BotPictures.Key?
 
   static let defaultColor = UIColor(hex: 0xb3dbf4)
 
-  init(size: CGFloat) {
+  /// `circular` as the lists draw it; a title or a card keeps the quarter corners.
+  init(size: CGFloat, circular: Bool = false) {
     self.size = size
     super.init(frame: .zero)
     translatesAutoresizingMaskIntoConstraints = false
-    layer.cornerRadius = size / 4
+    layer.cornerRadius = circular ? size / 2 : size / 4
     clipsToBounds = true
     for view in [rim, mascot] {
       view.translatesAutoresizingMaskIntoConstraints = false
@@ -23,6 +27,10 @@ final class BotAvatarView: UIView {
       addSubview(view)
       view.pin(to: self)
     }
+    outfit.frame = CGRect(x: 0, y: 0, width: size, height: size)
+    outfit.isHidden = true
+    outfit.actions = ["contents": NSNull(), "contentsRect": NSNull(), "hidden": NSNull()]
+    layer.addSublayer(outfit)
     letter.font = .systemFont(ofSize: (size * 0.6).rounded(), weight: .semibold)
     addSubview(letter)
     NSLayoutConstraint.activate([
@@ -33,21 +41,23 @@ final class BotAvatarView: UIView {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  /// The mascots bundled with the app, by id.
-  static let mascotIds: [String] = {
-    let names = Bundle.main.urls(forResourcesWithExtension: "webp", subdirectory: nil)?.map {
-      $0.deletingPathExtension().lastPathComponent
-    } ?? []
-    return names.filter { !$0.hasSuffix("-rim") }.sorted()
-  }()
+  /// Every mascot, in the order the outfit sheets place them; ids are never renamed.
+  static let allMascotIds = [
+    "A1", "B1", "D1", "E1", "F1", "G1", "H1", "H2", "I1", "J1", "K2", "L2", "M1", "N1", "O1", "P3", "Q1", "R3", "S2", "T1",
+  ]
+  /// The ones a new picture is picked from; a bot that has the retired one keeps it.
+  static let mascotIds = allMascotIds.filter { $0 != "S2" }
+  static let outfits = [
+    "tie", "detective", "hard-hat", "reviewer", "night-shift", "artist", "scientist", "party", "security",
+  ]
+  static let colors = [
+    "#b3dbf4", "#ffffff", "#c9b8e8", "#f4c4cf", "#f8cfa8", "#f6e3a1", "#c5dfb5", "#b5e3d8", "#8fa3b8", "#3a3f4b", "#1f2126",
+  ]
 
   /// A mascot on its default tile, before a bot has it.
   func show(mascot id: String) {
-    guard let picture = Self.image(id) else { return }
-    backgroundColor = Self.defaultColor
-    mascot.image = picture
-    rim.image = nil
-    letter.isHidden = true
+    guard Self.image(id) != nil else { return }
+    show(mascot: id, color: nil, outfit: nil)
   }
 
   /// A name's first letter on the raised fill (bot-avatar-fallback.ts botInitial), for a bot from another app.
@@ -59,28 +69,66 @@ final class BotAvatarView: UIView {
     letter.text = name.trimmingCharacters(in: .whitespaces).first.map { String($0).uppercased() } ?? "?"
   }
 
-  func show(_ bot: Bot) {
-    if let id = bot.mascotId, let picture = Self.image("\(id)") {
-      let color = bot.avatarColor.flatMap(Self.color) ?? Self.defaultColor
-      backgroundColor = color
-      mascot.image = picture
-      rim.image = Self.isDark(color) ? Self.image("\(id)-rim") : nil
-      letter.isHidden = true
-    } else {
-      backgroundColor = Palette.bgRaised
-      mascot.image = nil
-      rim.image = nil
-      letter.isHidden = false
-      // An emoji avatar draws itself; anything else falls back to the name's first letter.
-      let text = bot.avatar.flatMap { $0.count <= 2 ? $0 : nil } ?? bot.name.first.map { String($0).uppercased() } ?? "?"
-      letter.text = text
+  /// `session` reads an uploaded picture from the bot's desktop; without it, or until it lands, the letter shows.
+  func show(_ bot: Bot, session: HostSession? = nil) {
+    upload = nil
+    if let id = bot.mascotId, Self.image(id) != nil {
+      show(mascot: id, color: bot.avatarColor, outfit: bot.avatarOutfit)
+      return
+    }
+    // An emoji avatar draws itself; anything else falls back to the name's first letter.
+    showLetter(bot.avatar.flatMap { $0.count <= 2 ? $0 : nil } ?? bot.name.first.map { String($0).uppercased() } ?? "?")
+    guard let avatar = bot.avatar, avatar.count > 2, bot.mascotId == nil, let session else { return }
+    let key = BotPictures.Key(hostId: session.host.id, botId: bot.id, avatar: avatar)
+    upload = key
+    if let picture = BotPictures.shared.picture(key) { return show(picture: picture) }
+    Task { [weak self] in
+      guard let picture = await BotPictures.shared.read(key, api: session.api), let self, self.upload == key else { return }
+      self.show(picture: picture)
     }
   }
 
+  func show(picture: UIImage) {
+    mascot.image = picture
+    rim.image = nil
+    outfit.isHidden = true
+    letter.isHidden = true
+  }
+
+  func show(mascot id: String, color hex: String?, outfit worn: String?) {
+    let color = hex.flatMap(Self.color) ?? Self.defaultColor
+    backgroundColor = color
+    // The reviewer looks down at its page, so its sheet is the whole mascot.
+    mascot.image = worn == "reviewer" ? nil : Self.image(id)
+    rim.image = Self.isDark(color) ? Self.image("\(id)-rim") : nil
+    letter.isHidden = true
+    outfit.isHidden = true
+    guard let worn, Self.outfits.contains(worn), let sheet = Self.image("outfit-\(worn)"),
+      let index = Self.allMascotIds.firstIndex(of: id)
+    else { return }
+    let columns: CGFloat = 5
+    let rows = CGFloat((Self.allMascotIds.count + 4) / 5)
+    // Coral sits in the first column, so moving its hard hat right shows only empty space.
+    let nudge: CGFloat = id == "G1" && worn == "hard-hat" ? 0.125 : 0
+    outfit.contents = sheet.cgImage
+    outfit.contentsRect = CGRect(
+      x: (CGFloat(index % 5) - nudge) / columns, y: CGFloat(index / 5) / rows, width: 1 / columns, height: 1 / rows)
+    outfit.isHidden = false
+  }
+
+  private func showLetter(_ text: String) {
+    backgroundColor = Palette.bgRaised
+    mascot.image = nil
+    rim.image = nil
+    outfit.isHidden = true
+    letter.isHidden = false
+    letter.text = text
+  }
+
   /// The bot's picture as an image, for a list row or a menu.
-  static func picture(of bot: Bot, size: CGFloat) -> UIImage {
-    let view = BotAvatarView(size: size)
-    view.show(bot)
+  static func picture(of bot: Bot, size: CGFloat, circular: Bool = false, session: HostSession? = nil) -> UIImage {
+    let view = BotAvatarView(size: size, circular: circular)
+    view.show(bot, session: session)
     view.frame = CGRect(x: 0, y: 0, width: size, height: size)
     view.layoutIfNeeded()
     return UIGraphicsImageRenderer(bounds: view.bounds).image { view.layer.render(in: $0.cgContext) }
@@ -97,7 +145,7 @@ final class BotAvatarView: UIView {
     return image
   }
 
-  private static func color(_ hex: String) -> UIColor? {
+  static func color(_ hex: String) -> UIColor? {
     guard hex.hasPrefix("#"), hex.count == 7, let value = UInt32(hex.dropFirst(), radix: 16) else { return nil }
     return UIColor(hex: value)
   }
@@ -111,14 +159,45 @@ final class BotAvatarView: UIView {
   }
 }
 
-/// A bot on Home and in the Bots tab (home/MobileHomeBots.tsx): avatar, name, then its desktop's chip, its
-/// latest words and how long ago.
+/// Uploaded bot pictures, read from the desktop that keeps them (`bots.avatar.read`), once per upload.
+@MainActor
+final class BotPictures {
+  struct Key: Hashable {
+    var hostId: UUID
+    var botId: String
+    var avatar: String
+  }
+
+  static let shared = BotPictures()
+  private let pictures = NSCache<NSString, UIImage>()
+  private var reads: [Key: Task<UIImage?, Never>] = [:]
+
+  private func name(_ key: Key) -> NSString { "\(key.hostId)/\(key.botId)/\(key.avatar)" as NSString }
+
+  func picture(_ key: Key) -> UIImage? { pictures.object(forKey: name(key)) }
+
+  func read(_ key: Key, api: HostAPI) async -> UIImage? {
+    if let picture = picture(key) { return picture }
+    if let read = reads[key] { return await read.value }
+    let read = Task { await api.botAvatar(botId: key.botId).flatMap(UIImage.init) }
+    reads[key] = read
+    let picture = await read.value
+    reads[key] = nil
+    if let picture { pictures.setObject(picture, forKey: name(key)) }
+    return picture
+  }
+}
+
+/// A bot in a list (bots/MobileBotHomeRow.tsx): its face with its state, its name over what it is doing or
+/// asks, then how long ago.
 struct BotRowConfiguration: UIContentConfiguration {
   let bot: Bot
-  let hostName: String?
-  let latest: String?
-  let updatedAt: Double?
-  let needsYou: Int
+  let session: HostSession
+  let facts: BotRowFacts
+  let online: Bool
+  let line: String
+  /// Told apart by its desktop when another row has its name.
+  var hostName: String?
   /// Grouped rows sit 16 pt in from the group's edge; plain rows from the screen's.
   var inset: CGFloat = Spacing.lg
   /// Whether its chats show under it; nil draws no chevron.
@@ -128,76 +207,54 @@ struct BotRowConfiguration: UIContentConfiguration {
   func makeContentView() -> UIView & UIContentView { BotRowView(configuration: self) }
   func updated(for state: UIConfigurationState) -> BotRowConfiguration { self }
 
-  /// The desktop's word for a bot's state (host-bot-row-facts.ts botStatusLine).
-  static func statusWord(_ bot: Bot, home: Worktree?) -> String {
-    if bot.paused { return String(localized: "bots.row.paused", defaultValue: "Paused") }
-    switch home?.displayStatus {
-    case "working": return String(localized: "sidebar.cardSlot.working", defaultValue: "Working")
-    case "permission": return String(localized: "workspace.activity.permission", defaultValue: "Needs permission")
-    default: return String(localized: "bots.row.idle", defaultValue: "Idle")
-    }
+  @MainActor static func make(bot: Bot, session: HostSession, hostName: String? = nil) -> BotRowConfiguration {
+    let facts = session.rowFacts(of: bot)
+    let online = session.connectionState == .connected
+    return BotRowConfiguration(
+      bot: bot, session: session, facts: facts, online: online, line: BotRowText.line(facts, bot: bot, online: online),
+      hostName: hostName)
   }
 
-  @MainActor static func make(bot: Bot, session: HostSession, showHost: Bool) -> BotRowConfiguration {
-    // The bot's home workspace carries its latest line, as the desktop's sidebar shows it.
-    let home = session.worktree(id: bot.homeWorktreeId)
-    let agent = home?.agents.max { ($0.updatedAt ?? 0) < ($1.updatedAt ?? 0) }
-    // With nothing said yet, the row reads the bot's state, as the desktop's does.
-    let latest = [agent?.lastAssistantMessage, home?.preview].compactMap { $0 }.first { !$0.isEmpty }
-      ?? statusWord(bot, home: home)
-    return BotRowConfiguration(
-      bot: bot, hostName: showHost ? session.name : nil,
-      latest: MarkdownPreview.plain(latest), updatedAt: agent?.updatedAt ?? home?.lastActivityAt,
-      needsYou: session.bots.needsYou[bot.id] ?? 0)
+  /// When it said what the row shows; an ask, a limit and a desktop that is away have no age.
+  var at: Double? {
+    if !online { return facts.activityAt > 0 ? facts.activityAt : nil }
+    return facts.needsYou > 0 || facts.limit != nil ? nil : facts.line?.at
   }
 }
 
-private final class BotRowView: UIView, UIContentView {
-  private let avatar = BotAvatarView(size: 32)
-  // bots/MobileBotHomeRow.tsx: a 15 pt medium name over the host pill (10 pt), a 13 pt preview and an 11 pt age.
-  private let name = TextLabel(size: 15, weight: .medium)
-  private let chip = UIView()
-  private let chipLabel = TextLabel(size: 10, color: Palette.textMuted)
+final class BotRowView: UIView, UIContentView {
+  private let face = BotFaceView(size: .row)
+  private let name = TextLabel(size: 15)
+  private let suggestions = UIStackView()
+  private let suggestionCount = TextLabel(size: 11, color: Palette.textMuted, tabular: true)
   private let latest = TextLabel(size: 13, color: Palette.textMuted)
-  private let time = TextLabel(size: 11, color: Palette.textMuted, tabular: true)
-  private let count = UIView()
-  private let countLabel = TextLabel(size: 12, weight: .bold, color: .black, alignment: .center, tabular: true)
-  private var leading: NSLayoutConstraint!
-  private let line = UIStackView()
+  private let time = TextLabel(size: 12, color: Palette.textMuted, tabular: true)
   private let fold = UIButton(type: .system)
+  private var leading: NSLayoutConstraint!
+  private var trailing: NSLayoutConstraint!
 
   var configuration: UIContentConfiguration { didSet { apply() } }
 
   init(configuration: BotRowConfiguration) {
     self.configuration = configuration
     super.init(frame: .zero)
-    chip.backgroundColor = Palette.bgRaised
-    chip.layer.cornerRadius = 7
-    let monitor = LucideView(.monitor, size: 10, strokeWidth: 2, color: Palette.textMuted)
-    let chipRow = UIStackView(arrangedSubviews: [monitor, chipLabel])
-    chipRow.spacing = 3
-    chipRow.alignment = .center
-    chipRow.translatesAutoresizingMaskIntoConstraints = false
-    chip.addSubview(chipRow)
-    count.backgroundColor = Palette.statusAmber
-    count.layer.cornerRadius = 10
-    count.addSubview(countLabel)
-    line.addArrangedSubview(chip)
-    line.addArrangedSubview(latest)
-    line.spacing = Spacing.sm
-    line.alignment = .center
-    latest.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    chip.setContentCompressionResistancePriority(.required, for: .horizontal)
-    let text = UIStackView(arrangedSubviews: [name, line])
+    suggestions.addArrangedSubview(LucideView(.lightbulb, size: 12, strokeWidth: 2, color: Palette.textMuted))
+    suggestions.addArrangedSubview(suggestionCount)
+    suggestions.spacing = 2
+    suggestions.alignment = .center
+    let title = UIStackView(arrangedSubviews: [name, suggestions])
+    title.spacing = 6
+    title.alignment = .center
+    name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    let text = UIStackView(arrangedSubviews: [title, latest])
     text.axis = .vertical
     text.spacing = 3
     text.alignment = .leading
     text.translatesAutoresizingMaskIntoConstraints = false
-    let trailing = UIStackView(arrangedSubviews: [count, time])
-    trailing.spacing = 6
-    trailing.alignment = .center
-    trailing.translatesAutoresizingMaskIntoConstraints = false
+    latest.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    time.translatesAutoresizingMaskIntoConstraints = false
     time.setContentCompressionResistancePriority(.required, for: .horizontal)
+    time.setContentHuggingPriority(.required, for: .horizontal)
     fold.tintColor = Palette.textMuted
     fold.translatesAutoresizingMaskIntoConstraints = false
     fold.addAction(
@@ -205,36 +262,26 @@ private final class BotRowView: UIView, UIContentView {
         UISelectionFeedbackGenerator().selectionChanged()
         (self?.configuration as? BotRowConfiguration)?.onToggle?()
       }, for: .primaryActionTriggered)
-    for view in [avatar, text, trailing, fold] as [UIView] { addSubview(view) }
-    leading = avatar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg)
+    for view in [face, text, time, fold] as [UIView] { addSubview(view) }
+    leading = face.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg)
+    trailing = time.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg)
     NSLayoutConstraint.activate([
-      leading,
-      // At least 64 pt, the picture and the text centred in it.
-      heightAnchor.constraint(greaterThanOrEqualToConstant: 64),
-      // Hug the 64 pt minimum; taller text pushes past it. Without it the height is open-ended.
-      { let hug = heightAnchor.constraint(equalToConstant: 64); hug.priority = .defaultLow; return hug }(),
-      avatar.centerYAnchor.constraint(equalTo: centerYAnchor),
-      text.leadingAnchor.constraint(equalTo: avatar.trailingAnchor, constant: Spacing.md),
+      leading, trailing,
+      heightAnchor.constraint(greaterThanOrEqualToConstant: 62),
+      // Hug the 62 pt minimum; taller text pushes past it. Without it the height is open-ended.
+      { let hug = heightAnchor.constraint(equalToConstant: 62); hug.priority = .defaultLow; return hug }(),
+      face.centerYAnchor.constraint(equalTo: centerYAnchor),
+      text.leadingAnchor.constraint(equalTo: face.trailingAnchor, constant: 10),
       text.centerYAnchor.constraint(equalTo: centerYAnchor),
       text.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: Spacing.sm),
       text.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -Spacing.sm),
-      text.trailingAnchor.constraint(lessThanOrEqualTo: trailing.leadingAnchor, constant: -Spacing.sm),
-      trailing.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg),
-      trailing.lastBaselineAnchor.constraint(equalTo: latest.lastBaselineAnchor),
-      chipRow.leadingAnchor.constraint(equalTo: chip.leadingAnchor, constant: 5),
-      chipRow.trailingAnchor.constraint(equalTo: chip.trailingAnchor, constant: -5),
-      chipRow.topAnchor.constraint(equalTo: chip.topAnchor, constant: 1),
-      chipRow.bottomAnchor.constraint(equalTo: chip.bottomAnchor, constant: -1),
-      // A 44 pt target around the 14 pt chevron, its glyph at the row's trailing edge, level with the name.
+      text.trailingAnchor.constraint(lessThanOrEqualTo: time.leadingAnchor, constant: -Spacing.sm),
+      time.centerYAnchor.constraint(equalTo: title.centerYAnchor),
+      // A 44 pt target around the 14 pt chevron, its glyph at the row's trailing edge.
       fold.widthAnchor.constraint(equalToConstant: 44),
       fold.heightAnchor.constraint(equalToConstant: 44),
       fold.centerXAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg - 7),
-      fold.centerYAnchor.constraint(equalTo: name.centerYAnchor),
-      count.heightAnchor.constraint(equalToConstant: 20),
-      count.widthAnchor.constraint(greaterThanOrEqualToConstant: 20),
-      countLabel.leadingAnchor.constraint(equalTo: count.leadingAnchor, constant: 6),
-      countLabel.trailingAnchor.constraint(equalTo: count.trailingAnchor, constant: -6),
-      countLabel.centerYAnchor.constraint(equalTo: count.centerYAnchor),
+      fold.centerYAnchor.constraint(equalTo: centerYAnchor),
     ])
     apply()
   }
@@ -243,80 +290,39 @@ private final class BotRowView: UIView, UIContentView {
 
   private func apply() {
     guard let configuration = configuration as? BotRowConfiguration else { return }
-    leading.constant = configuration.inset
-    avatar.show(configuration.bot)
+    let facts = configuration.facts
+    leading.constant = configuration.inset - 4
+    face.show(configuration.bot, session: configuration.session, face: facts.face)
     name.text = configuration.bot.name
-    // A paused bot reads as the desktop's dimmed row.
-    name.textColor = configuration.bot.paused ? Palette.textMuted : Palette.textSecondary
-    chip.isHidden = configuration.hostName == nil
-    chipLabel.text = configuration.hostName
-    latest.text = configuration.latest
-    latest.isHidden = (configuration.latest ?? "").isEmpty
-    // An empty stack has no height; with neither piece, the row is the name alone.
-    line.isHidden = chip.isHidden && latest.isHidden
-    time.text = RelativeTime.short(configuration.updatedAt)
-    count.isHidden = configuration.needsYou == 0
+    let loud = facts.face == .ask || facts.face == .unread
+    name.font = .systemFont(ofSize: 15, weight: loud ? .medium : .regular)
+    name.textColor = facts.face == .asleep ? Palette.textSecondary : Palette.textPrimary
+    suggestions.isHidden = facts.newSuggestions == 0
+    suggestionCount.text = "\(facts.newSuggestions)"
+    latest.text = [configuration.hostName, configuration.line].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    time.text = RelativeTime.short(configuration.at)
     fold.isHidden = configuration.unfolded == nil
+    trailing.constant = configuration.unfolded == nil ? -Spacing.lg : -Spacing.lg - 22
     fold.setImage((configuration.unfolded == true ? Lucide.chevronDown : Lucide.chevronRight).image(size: 14), for: .normal)
-    fold.accessibilityLabel = String(
-      format: configuration.unfolded == true
-        ? String(localized: "bots.workspaces.hide", defaultValue: "Hide %@’s workspaces")
-        : String(localized: "bots.workspaces.show", defaultValue: "Show %@’s workspaces"), configuration.bot.name)
-    countLabel.text = "\(configuration.needsYou)"
+    fold.accessibilityLabel = foldLabel(configuration)
     isAccessibilityElement = true
-    accessibilityLabel = [configuration.bot.name, configuration.hostName, configuration.latest].compactMap { $0 }
-      .joined(separator: ", ")
-  }
-}
-
-/// A bot's Home Chat under its row (MobileBotChatRows.tsx): house, title, when it last spoke.
-struct BotHomeChatRowConfiguration: UIContentConfiguration {
-  let updatedAt: Double?
-
-  func makeContentView() -> UIView & UIContentView { BotHomeChatRowView(configuration: self) }
-  func updated(for state: UIConfigurationState) -> BotHomeChatRowConfiguration { self }
-}
-
-private final class BotHomeChatRowView: UIView, UIContentView {
-  private let title = TextLabel(
-    String(localized: "bots.chats.home", defaultValue: "Home Chat"), size: 15)
-  private let time = TextLabel(size: 13, color: Palette.textMuted, tabular: true)
-
-  var configuration: UIContentConfiguration { didSet { apply() } }
-
-  init(configuration: BotHomeChatRowConfiguration) {
-    self.configuration = configuration
-    super.init(frame: .zero)
-    let house = LucideView(.house, size: 16, strokeWidth: 2, color: Palette.textSecondary)
-    for view in [house, title, time] as [UIView] {
-      view.translatesAutoresizingMaskIntoConstraints = false
-      addSubview(view)
-    }
-    time.setContentCompressionResistancePriority(.required, for: .horizontal)
-    let height = heightAnchor.constraint(equalToConstant: 44)
-    height.priority = .defaultHigh
-    NSLayoutConstraint.activate([
-      height,
-      title.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 11),
-      title.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -11),
-      house.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 24),
-      house.centerYAnchor.constraint(equalTo: centerYAnchor),
-      title.leadingAnchor.constraint(equalTo: house.trailingAnchor, constant: Spacing.sm),
-      title.centerYAnchor.constraint(equalTo: centerYAnchor),
-      title.trailingAnchor.constraint(lessThanOrEqualTo: time.leadingAnchor, constant: -Spacing.sm),
-      // The chevron column stays reserved, so times line up whether or not a chat folds.
-      time.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg - 20 - Spacing.sm),
-      time.centerYAnchor.constraint(equalTo: centerYAnchor),
-    ])
-    apply()
+    accessibilityLabel = [
+      configuration.bot.name, configuration.session.name,
+      BotRowText.state(facts.face, bot: configuration.bot, online: configuration.online), configuration.line,
+      facts.newSuggestions > 0
+        ? String(localized: "bots.upNext.newInUpNext", defaultValue: "\(facts.newSuggestions) new in Suggestions") : nil,
+    ].compactMap { $0 }.joined(separator: ", ")
+    accessibilityCustomActions = configuration.unfolded == nil ? nil : [
+      UIAccessibilityCustomAction(name: foldLabel(configuration)) { _ in
+        configuration.onToggle?()
+        return true
+      }
+    ]
   }
 
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  private func apply() {
-    guard let configuration = configuration as? BotHomeChatRowConfiguration else { return }
-    time.text = RelativeTime.short(configuration.updatedAt)
-    isAccessibilityElement = true
-    accessibilityLabel = [title.text, time.text].compactMap { $0 }.joined(separator: ", ")
+  private func foldLabel(_ configuration: BotRowConfiguration) -> String {
+    configuration.unfolded == true
+      ? String(localized: "bots.chats.fold", defaultValue: "Fold \(configuration.bot.name)")
+      : String(localized: "bots.chats.unfold", defaultValue: "Unfold \(configuration.bot.name)")
   }
 }

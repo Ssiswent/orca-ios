@@ -104,11 +104,6 @@ extension HostAPI {
     return state
   }
 
-  /// `own` when the owner has to set the app up at Composio first.
-  public func composioSignIn(botId: String, app: String) async throws -> String {
-    try await connection.request("bots.composio.app", ["botId": .string(botId), "app": .string(app)])["signIn"]?.stringValue ?? ""
-  }
-
   /// Checks the key with Composio and saves it on the host. From a setup card it also moves its bot's chat on.
   public func setComposioKey(_ key: String, card: ComposioSetupCard?) async throws {
     var params: [String: JSONValue] = ["key": .string(key)]
@@ -229,41 +224,6 @@ public struct BotOwnTool: Sendable, Equatable {
   }
 }
 
-/// A sign-in the host runs for this phone.
-public struct ToolSignInAttempt: Sendable, Equatable {
-  public var flowId: String
-  public var revision: Int
-  public var expiresAt: Double
-  /// `waiting`, `finishing`, `done`, `failed`.
-  public var state: String
-  public var url: URL?
-  public var redirect: String?
-  public var code: String?
-
-  init?(_ json: JSONValue) {
-    guard let flowId = json["flowId"]?.stringValue, let state = json["state"]?.stringValue else { return nil }
-    self.flowId = flowId
-    self.state = state
-    revision = json["revision"]?.intValue ?? 0
-    expiresAt = json["expiresAt"]?.doubleValue ?? 0
-    url = json["authorizationUrl"]?.stringValue.flatMap(URL.init(string:)).flatMap { ["https", "http"].contains($0.scheme ?? "") ? $0 : nil }
-    redirect = json["redirectUri"]?.stringValue
-    code = json["code"]?.stringValue
-  }
-
-  /// The query of the address a browser ended on, or of one pasted whole; nil when it isn't this sign-in's.
-  public func query(in pasted: String) -> String? {
-    let text = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard let mark = text.firstIndex(of: "?") else { return nil }
-    if let redirect, let expected = URLComponents(string: redirect), let got = URLComponents(string: text), got.host != nil,
-      got.path != expected.path || got.port != expected.port
-    { return nil }
-    let query = text[text.index(after: mark)...].prefix { $0 != "#" }
-    let names = Set((URLComponents(string: "x://x?" + query)?.queryItems ?? []).map(\.name))
-    return names.contains("code") || names.contains("error") ? String(query) : nil
-  }
-}
-
 extension BotToolAdded {
   /// notion → Notion, globex-metrics → Globex metrics.
   public var title: String {
@@ -286,33 +246,6 @@ extension BotToolAdded {
 extension HostAPI {
   public func botOwnTools(botId: String) async throws -> [BotOwnTool] {
     (try await connection.request("bots.tools.list", ["botId": .string(botId)])["own"]?.arrayValue ?? []).compactMap(BotOwnTool.init)
-  }
-
-  public func removeBotTool(botId: String, name: String) async throws {
-    _ = try await connection.request("bots.tools.remove", ["botId": .string(botId), "name": .string(name)])
-  }
-
-  public func startToolSignIn(botId: String, name: String) async throws -> ToolSignInAttempt? {
-    ToolSignInAttempt(
-      try await connection.request(
-        "bots.tools.signIn.start", ["botId": .string(botId), "name": .string(name), "mode": "paste"], timeout: .seconds(40)))
-  }
-
-  /// Answers when the attempt moves past `after`, or after a while with nothing new.
-  public func waitToolSignIn(_ attempt: ToolSignInAttempt, after revision: Int) async throws -> ToolSignInAttempt? {
-    ToolSignInAttempt(
-      try await connection.request(
-        "bots.tools.signIn.wait", ["flowId": .string(attempt.flowId), "afterRevision": .number(Double(revision))], timeout: .seconds(60)))
-  }
-
-  public func finishToolSignIn(_ attempt: ToolSignInAttempt, query: String) async throws -> ToolSignInAttempt? {
-    ToolSignInAttempt(
-      try await connection.request(
-        "bots.tools.signIn.finish", ["flowId": .string(attempt.flowId), "query": .string(query)], timeout: .seconds(40)))
-  }
-
-  public func cancelToolSignIn(_ attempt: ToolSignInAttempt) async {
-    _ = try? await connection.request("bots.tools.signIn.cancel", ["flowId": .string(attempt.flowId)])
   }
 }
 
@@ -454,7 +387,7 @@ public struct BotQuestionState: Sendable, Equatable {
     var answers: [String] = []
     for event in events[(at + 1)...] {
       if event.kind == "commented" {
-        if event.actor == .owner {
+        if event.actor.isOwner {
           if let named = event.data["questionId"]?.stringValue, named != questionId { continue }
           answers.append(event.data["text"]?.stringValue ?? "")
         } else if event.data["ask"]?["questions"]?.arrayValue?.isEmpty == false, answers.isEmpty {
