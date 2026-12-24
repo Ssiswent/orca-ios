@@ -215,7 +215,9 @@
       "crash": {
         "title": "Crash reports",
         "notResponding": "Orca stopped responding",
-        "footer": "Reports stay on this phone. Copy or share one to send it yourself.",
+        "sent": "Sent",
+        "goesTo": "Sent to the makers of Orca at orca.dev.",
+        "footer": "A report leaves this phone only when you send or share it.",
         "deleteAll": "Delete all reports"
       },
       "connection": {
@@ -627,7 +629,9 @@
       "crash": {
         "title": "崩溃报告",
         "notResponding": "Orca 停止响应",
-        "footer": "报告只保存在这台手机上。需要时可以自己拷贝或分享。",
+        "sent": "已发送",
+        "goesTo": "报告会发给 Orca 官方（orca.dev）。",
+        "footer": "报告只有在你发送或分享时才会离开这台手机。",
         "deleteAll": "删除全部报告"
       },
       "connection": {
@@ -1244,7 +1248,9 @@
       "crash": {
         "title": "當機報告",
         "notResponding": "Orca 停止回應",
-        "footer": "報告只保存在這台手機上。需要時可以自行拷貝或分享。",
+        "sent": "已傳送",
+        "goesTo": "報告會傳送給 Orca 官方（orca.dev）。",
+        "footer": "報告只有在你傳送或分享時才會離開這台手機。",
         "deleteAll": "刪除全部報告"
       },
       "connection": {

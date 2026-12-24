@@ -2,8 +2,8 @@ import MetricKit
 import OrcaCore
 import UIKit
 
-/// Why Orca last closed or hung, as the system reports it at a later launch. The newest few stay on this phone
-/// until read or deleted; nothing sends them.
+/// Why Orca last closed or hung, as the system reports it at a later launch. The newest few stay on this phone; each
+/// is asked about once (CrashReportPrompt), and nothing leaves without that tap.
 @MainActor
 final class CrashReports: NSObject {
   static let shared = CrashReports()
@@ -15,6 +15,14 @@ final class CrashReports: NSObject {
     let date: Date
     let reason: Reason
     let text: String
+    // Reports kept before they could be sent lack these, and aren't asked about.
+    var state: State?
+    var signature: String?
+    var appVersion: String?
+    var osRelease: String?
+    var device: String?
+
+    enum State: String, Codable { case waiting, answered, sent }
   }
 
   private static let limit = 5
@@ -29,16 +37,31 @@ final class CrashReports: NSObject {
     take(MXMetricManager.shared.pastDiagnosticPayloads.flatMap(Self.read))
   }
 
+  /// The newest report nobody answered yet, but for those in `asked`.
+  func next(without asked: Set<String>) -> Report? { reports.first { $0.state == .waiting && !asked.contains($0.id) } }
+
+  func mark(_ id: String, _ state: Report.State) {
+    guard let index = reports.firstIndex(where: { $0.id == id }), reports[index].state != .sent else { return }
+    var next = reports
+    next[index].state = state
+    save(next)
+  }
+
   func remove(_ id: String) { save(reports.filter { $0.id != id }) }
   func removeAll() { save([]) }
 
   /// The system hands the same payload over more than once, and a deleted report must not come back.
   private func take(_ found: [Report]) {
     var seen = UserDefaults.standard.stringArray(forKey: Self.seenKey) ?? []
-    let fresh = found.filter { !seen.contains($0.id) }
+    var fresh = found.filter { !seen.contains($0.id) }
     guard !fresh.isEmpty else { return }
-    seen += fresh.map(\.id)
-    UserDefaults.standard.set(Array(seen.suffix(64)), forKey: Self.seenKey)
+    for index in fresh.indices {
+      seen.append(fresh[index].id)
+      // The same crash of the same build is asked about once.
+      guard let signature = fresh[index].signature else { continue }
+      if seen.contains(signature) { fresh[index].state = .answered } else { seen.append(signature) }
+    }
+    UserDefaults.standard.set(Array(seen.suffix(128)), forKey: Self.seenKey)
     save(Array((reports + fresh).sorted { $0.date > $1.date }.prefix(Self.limit)))
   }
 
@@ -71,14 +94,21 @@ final class CrashReports: NSObject {
     _ reason: Report.Reason, _ diagnostic: MXDiagnostic, _ facts: [(String, String?)], stack: MXCallStackTree, at date: Date, index: Int
   ) -> Report {
     let meta = diagnostic.metaData
+    let version = "\(diagnostic.applicationVersion) (\(meta.applicationBuildVersion))"
     var lines = [
-      "Orca iOS \(diagnostic.applicationVersion) (\(meta.applicationBuildVersion))", "Reason: \(reason.rawValue)",
+      "Orca iOS \(version), a community build: github.com/huami1314/orca-ios", "Reason: \(reason.rawValue)",
       "Reported: \(date.ISO8601Format())", "System: \(meta.osVersion)", "Device: \(meta.deviceType)",
     ]
-    lines += facts.compactMap { name, value in value.map { "\(name): \(ConnectionLogRedaction.redact($0))" } }
-    lines += ["", CrashStack.text(stack.jsonRepresentation())]
+    let known = facts.compactMap { name, value in value.map { "\(name): \(ConnectionLogRedaction.redact($0))" } }
+    let stackText = CrashStack.text(stack.jsonRepresentation())
+    lines += known + ["", stackText]
     return Report(
-      id: "\(reason.rawValue)-\(Int(date.timeIntervalSince1970))-\(index)", date: date, reason: reason, text: lines.joined(separator: "\n"))
+      id: "\(reason.rawValue)-\(Int(date.timeIntervalSince1970))-\(index)", date: date, reason: reason, text: lines.joined(separator: "\n"),
+      state: .waiting,
+      // How long a hang lasted differs every time.
+      signature: CrashSubmission.signature(reason: reason.rawValue, facts: reason == .hang ? [] : known, stack: stackText)
+        .map { "\(version) \($0)" },
+      appVersion: diagnostic.applicationVersion, osRelease: meta.osVersion, device: meta.deviceType)
   }
 }
 
@@ -116,10 +146,12 @@ final class CrashReportsViewController: SettingsPageViewController {
     sections = [
       Section(
         footer: String(
-          localized: "orcaios.crash.footer", defaultValue: "Reports stay on this phone. Copy or share one to send it yourself."),
+          localized: "orcaios.crash.footer", defaultValue: "A report leaves this phone only when you send or share it."),
         rows: reports.map { report in
           .value(
-            title: report.title, subtitle: report.date.formatted(date: .abbreviated, time: .shortened), navigates: true
+            title: report.title,
+            value: report.state == .sent ? String(localized: "orcaios.crash.sent", defaultValue: "Sent") : nil,
+            subtitle: report.date.formatted(date: .abbreviated, time: .shortened), navigates: true
           ) { [weak self] in
             self?.navigationController?.pushViewController(CrashReportViewController(report), animated: true)
           }

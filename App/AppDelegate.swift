@@ -76,6 +76,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       guard let url = note.object as? URL else { return }
       MainActor.assumeIsolated { self?.open(url) }
     }
+    // The system may hand a crash over some time after launch.
+    NotificationCenter.default.addObserver(forName: CrashReports.didChange, object: nil, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated { CrashReportPrompt.offerNext(in: self?.window) }
+    }
     Task {
       await AppModel.shared.load()
       AgentActivityCenter.shared.start(model: AppModel.shared)
@@ -122,6 +126,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     PiPCenter.shared.appBecameActive()
     AppModel.shared.becameActive()
     AppUpdateChecker.shared.checkIfDue()
+    CrashReportPrompt.offerNext(in: window)
   }
 
   /// orca://pair?code=… asks before pairing; orca://open?host=&worktree=
