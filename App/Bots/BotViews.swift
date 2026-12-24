@@ -125,14 +125,24 @@ final class BotAvatarView: UIView {
     letter.text = text
   }
 
+  /// A proposed bot's picture.
+  static func picture(mascot: String?, name: String, size: CGFloat) -> UIImage {
+    let view = BotAvatarView(size: size)
+    if let mascot, image(mascot) != nil { view.show(mascot: mascot) } else { view.show(initialOf: name) }
+    return view.rendered()
+  }
+
   /// The bot's picture as an image, for a list row or a menu.
   static func picture(of bot: Bot, size: CGFloat, circular: Bool = false, session: HostSession? = nil) -> UIImage {
     let view = BotAvatarView(size: size, circular: circular)
     view.show(bot, session: session)
-    view.frame = CGRect(x: 0, y: 0, width: size, height: size)
-    view.layoutIfNeeded()
-    return UIGraphicsImageRenderer(bounds: view.bounds).image { view.layer.render(in: $0.cgContext) }
-      .withRenderingMode(.alwaysOriginal)
+    return view.rendered()
+  }
+
+  private func rendered() -> UIImage {
+    frame = CGRect(x: 0, y: 0, width: size, height: size)
+    layoutIfNeeded()
+    return UIGraphicsImageRenderer(bounds: bounds).image { layer.render(in: $0.cgContext) }.withRenderingMode(.alwaysOriginal)
   }
 
   private static var cache: [String: UIImage] = [:]

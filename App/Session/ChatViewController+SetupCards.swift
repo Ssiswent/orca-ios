@@ -251,10 +251,12 @@ extension ChatViewController {
     switch face {
     case .connected:
       let accounts = cards.googleStatus()?.accounts
-      let ready = (accounts?.first { $0.email == run.account } ?? accounts?.first)?.ready ?? run.services
+      let account = run.account.flatMap { email in accounts?.first { $0.email.lowercased() == email.lowercased() } }
+        ?? (run.account == nil ? accounts?.first : nil)
+      let ready = account?.ready ?? run.services
       return Look(
         mark: .source("google"), title: String(localized: "chat.botCards.google.connected.heading", defaultValue: "Google connected"),
-        preview: ready.isEmpty ? nil : serviceNames(ready))
+        preview: [run.account ?? account?.email, ready.isEmpty ? nil : serviceNames(ready)].compactMap { $0 }.joined(separator: " · "))
     case .stopped:
       return Look(mark: .source("google"), title: String(localized: "chat.botCards.google.capsule.stopped", defaultValue: "Google setup stopped"))
     case .path:
@@ -309,6 +311,7 @@ extension ChatViewController {
         if canSignInToGoogle { look.buttons = [button("signIn", String(localized: "chat.notice.signIn", defaultValue: "Sign in"), .filled)] }
       }
     }
+    if look.opens { look.buttons.append(button("more", Self.moreOptions, .plain)) }
     look.buttons.append(.init(id: "later", title: Self.notNow, style: .plain, enabled: !busy))
     return look
   }

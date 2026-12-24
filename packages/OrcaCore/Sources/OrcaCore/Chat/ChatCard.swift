@@ -558,6 +558,7 @@ public struct BotConnectorOffer: Sendable, Equatable {
   public var botId: String
   /// `slack`, `linear`, `github`, `google`.
   public var source: String
+  /// A GitHub organization its owner named; the others are never offered by place.
   public var workspace: String?
   /// The connector is there; this asks for more of it.
   public var addsAccess: Bool
@@ -570,7 +571,7 @@ public struct BotConnectorOffer: Sendable, Equatable {
     else { return nil }
     self.botId = botId
     self.source = source
-    workspace = json["workspace"]?.stringValue ?? json["workspace"]?["name"]?.stringValue
+    workspace = source == "github" ? json["workspace"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } : nil
     addsAccess = json["addAccess"]?.boolValue ?? false
   }
 
@@ -583,8 +584,11 @@ public struct BotConnectorOffer: Sendable, Equatable {
     }
   }
 
-  /// Whether the bot already holds it, from its record.
-  public func isConnected(_ bot: JSONValue) -> Bool {
+  /// Which organizations a bot is in is read on the computer, so one named here never counts as connected.
+  public func isConnected(_ bot: JSONValue) -> Bool { workspace == nil && isLinked(bot) }
+
+  /// Whether the bot has the service at all, from its record.
+  public func isLinked(_ bot: JSONValue) -> Bool {
     if source == "google" { return bot["google"]?.boolValue == true }
     let lists: [String]
     switch source {
@@ -654,7 +658,8 @@ public struct BotImportDone: Sendable, Equatable {
   public var name: String
   public var created: [Created]
   public var stayed: [String]
-  public var paused: Bool
+  /// How many automations came over paused.
+  public var paused: Int
 
   init?(_ json: JSONValue) {
     guard let botId = json["botId"]?.stringValue, let app = json["app"]?.stringValue else { return nil }
@@ -666,7 +671,7 @@ public struct BotImportDone: Sendable, Equatable {
       return Created(kind: entry["kind"]?.stringValue ?? "", what: what, detail: entry["detail"]?.stringValue)
     }
     stayed = (json["stayed"]?.arrayValue ?? []).compactMap { $0.stringValue ?? $0["what"]?.stringValue }
-    paused = (json["paused"]?.intValue ?? 0) > 0
+    paused = max(0, json["paused"]?.intValue ?? 0)
   }
 }
 

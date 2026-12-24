@@ -800,12 +800,14 @@ final class ChatViewController: UIViewController {
         defaultValue: "\(name(refused.picked)) isn't available in this chat. Kept \(name(kept))."))
   }
 
+  static func effortLabel(_ effort: ChatOptions.Choice) -> String { effortLabel(id: effort.id, label: effort.label) }
+
   /// An effort as the official picker names it, by its id.
-  static func effortLabel(_ effort: ChatOptions.Choice) -> String {
+  static func effortLabel(id: String, label: String? = nil) -> String {
     let known = ["none", "off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "ultracode"]
-    if effort.id == "persistent" { return String(localized: "chat.sessionOptionCopy.persistent", defaultValue: "Persistent") }
-    guard known.contains(effort.id) else { return effort.label }
-    return Bundle.main.localizedString(forKey: "chat.sessionOptionCopy.\(effort.id)", value: effort.label, table: nil)
+    if id == "persistent" { return String(localized: "chat.sessionOptionCopy.persistent", defaultValue: "Persistent") }
+    guard known.contains(id) else { return label ?? id }
+    return Bundle.main.localizedString(forKey: "chat.sessionOptionCopy.\(id)", value: label ?? id, table: nil)
   }
 
   private func setOption(_ key: String, _ value: String) {

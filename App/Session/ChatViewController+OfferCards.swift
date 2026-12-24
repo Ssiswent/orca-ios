@@ -10,6 +10,30 @@ extension ChatViewController {
 
   private func answered(_ item: TranscriptItem, _ bot: Bot) -> BotOfferAnswer? { BotOfferAnswer.find(item.id, in: bot.raw) }
 
+  /// A card put away, as the one line that brings it back. `closed` is one its bot was told "not now" about.
+  private func putAway(_ key: String, _ mark: ChatCardLook.Mark, _ title: String, closed: Bool = false) -> ChatCardLook? {
+    guard cards.folded.contains(key) || (closed && !cards.opened.contains(key)) else { return nil }
+    return Look(mark: mark, title: title, opens: true)
+  }
+
+  /// Whether the press was for a card put away, which it brings back.
+  private func bringsBack(_ key: String, closed: Bool = false) -> Bool {
+    if cards.folded.remove(key) != nil {
+      cards.opened.insert(key)
+      return true
+    }
+    return closed && cards.opened.insert(key).inserted
+  }
+
+  private func putAway(_ key: String) {
+    cards.opened.remove(key)
+    cards.folded.insert(key)
+  }
+
+  private func later(_ key: String, enabled: Bool = true) -> ChatCardLook.Button {
+    .init(id: "later", title: Self.notNow, style: .plain, enabled: enabled && !cards.isBusy(key), busy: cards.isBusy(key, "later"))
+  }
+
   /// Claims the answer on the bot, then tells it, queued behind its running turn. Without words it is put away.
   private func answerOffer(_ item: TranscriptItem, _ botId: String, _ action: String, text: String? = nil, chosen: [String]? = nil) {
     let dismissWords = String(localized: "chat.botCards.offer.dismiss", defaultValue: "Dismiss")
@@ -57,87 +81,110 @@ extension ChatViewController {
   }
 
   func offerLook(_ item: TranscriptItem, _ offer: BotCreateOffer) -> ChatCardLook {
-    guard let proposer = cards.bot(offer.botId) else { return hostSentence(item) }
-    var look = Look(
-      mark: .icon(.bot), isCard: true, heading: String(localized: "chat.botCards.offer.heading", defaultValue: "New bot"), title: offer.name,
-      text: offer.purpose, opens: true)
-    look.problem = cards.problems[item.id]
-    let count = offer.worktrees.count
+    guard let proposer = cards.bot(offer.botId) else { return finishOffer }
+    let key = item.id
+    let face = ChatCardLook.Mark.face(mascot: offer.mascot, name: offer.name)
     let shared = isShared(proposer)
+    var look = Look(mark: face, isCard: true, title: offer.name, text: offer.purpose)
+    look.problem = cards.problems[key]
     if let computer = offer.destination, !shared {
-      let runs = offer.agent.map { agent in
-        let name = Self.agentName(agent)
-        return String(localized: "chat.botCards.offer.runsOn", defaultValue: "Runs on \(name)")
-      }
-      look.note = [
-        [computer, runs].compactMap { $0 }.joined(separator: " · "),
-        cards.host?.status?.supports("bots.remote-offer-accept.v1") == false
-          ? String(
-            localized: "chat.botCards.offer.updateAndRespondOnDesktop",
-            defaultValue: "Update the proposing server and open this chat on desktop.")
-          : String(localized: "chat.botCards.offer.respondOnDesktop", defaultValue: "Open this chat on desktop to respond."),
-      ].joined(separator: "\n")
+      if let line = putAway(key, face, savedForLater(offer.name)) { return line }
+      look.text = cards.host?.status?.supports("bots.remote-offer-accept.v1") == false
+        ? String(
+          localized: "chat.botCards.offer.updateAndRespondOnDesktop",
+          defaultValue: "Update the proposing server and open this chat on desktop.")
+        : String(localized: "chat.botCards.offer.respondOnDesktop", defaultValue: "Open this chat on desktop to respond.")
+      look.note = [computer, runs(offer, nil)].compactMap { $0 }.joined(separator: " · ")
+      look.buttons = [later(key)]
       return look
     }
-    switch shared ? .open : offerState(offer, proposer) {
+    let state = shared ? .open : offerState(offer, proposer)
+    switch state {
     case .created(let id):
-      look.mark = .icon(.check)
-      let name = offer.name
-      let taken = takenOver(offer, by: id)
-      look.note = switch count {
-      case 0: String(localized: "chat.botCards.offer.created", defaultValue: "Created")
-      case 1 where taken == 1: String(localized: "chat.botCards.offer.createdTookOverOne", defaultValue: "Created · took over 1 workspace")
-      case _ where taken == count:
-        String(localized: "chat.botCards.offer.createdTookOverMany", defaultValue: "Created · took over \(count) workspaces")
-      case _ where taken > 0:
-        String(localized: "chat.botCards.offer.createdTookOverSome", defaultValue: "Created · took over \(String(taken)) of \(count) workspaces")
-      case 1: String(localized: "chat.botCards.offer.createdAskedOne", defaultValue: "Created · asked to take over 1 workspace")
-      default: String(localized: "chat.botCards.offer.createdAskedMany", defaultValue: "Created · asked to take over \(count) workspaces")
-      }
-      if onOpenBot != nil {
-        look.buttons = [.init(id: "bot:\(id)", title: String(localized: "chat.botCards.offer.openBot", defaultValue: "Open \(name)"), style: .filled)]
-      }
-    case .deleted: look.note = String(localized: "chat.botCards.offer.deleted", defaultValue: "Created, then deleted")
-    case .nameTaken, .open:
-      let runs = Self.agentName(offer.agent ?? proposer.agent)
-      let proposerName = proposer.name
-      look.note = [
-        offer.agent == nil
-          ? String(localized: "chat.botCards.offer.runsOnLike", defaultValue: "Runs on \(runs), like \(proposerName)")
-          : String(localized: "chat.botCards.offer.runsOn", defaultValue: "Runs on \(runs)"), takesOver(count),
-      ].compactMap { $0 }.joined(separator: " · ")
-      if shared {
-        if answered(item, proposer)?.dismissed != true { look.buttons = [.init(id: "later", title: Self.notNow, busy: cards.isBusy(item.id))] }
-        return look
-      }
-      let busy = cards.isBusy(item.id)
-      if offerState(offer, proposer) == .nameTaken {
-        let name = offer.name
-        look.problem = look.problem ?? String(localized: "chat.botCards.offer.nameTaken", defaultValue: "You already have a bot named \(name).")
-        look.problemIsAmber = cards.problems[item.id] == nil
-        look.buttons = [.init(id: "rename", title: String(localized: "chat.botCards.offer.rename", defaultValue: "Rename"), style: .filled, busy: busy)]
-        return look
-      }
-      if NewWorkspaceViewController.agentNames[offer.agent ?? proposer.agent] == nil {
-        look.note = [
-          String(
-            localized: "chat.botCards.offer.unknownAgent", defaultValue: "\(proposerName) runs an agent this app doesn’t know. Edit to pick one."),
-          takesOver(count),
-        ].compactMap { $0 }.joined(separator: " · ")
-      }
-      let reason = agentProblem(offer.agent)
-      if let reason, look.problem == nil {
-        look.problem = String(localized: "chat.botCards.offer.agentUnavailable", defaultValue: "Asks for \(runs) · \(reason). Edit to pick an agent.")
-        look.problemIsAmber = true
-      }
-      look.buttons = [
-        .init(
-          id: "create", title: String(localized: "chat.botCards.offer.create", defaultValue: "Create bot"), style: .filled,
-          enabled: reason == nil && (offer.agent == nil || cards.agents != nil), busy: busy)
-      ]
-      look.buttons.append(.init(id: "edit", title: String(localized: "chat.botCards.offer.edit", defaultValue: "Edit"), enabled: !busy))
+      guard let bot = cards.bot(id) else { return look }
+      let name = bot.name
+      return Look(
+        mark: .bot(bot), title: String(localized: "chat.botCards.offer.createdCapsule", defaultValue: "Created \(name)"),
+        preview: tookOver(takenOver(offer, by: id), of: offer.worktrees.count), opens: onOpenBot != nil)
+    case .deleted:
+      return Look(
+        mark: face, title: offer.name, preview: String(localized: "chat.botCards.offer.deleted", defaultValue: "Created, then deleted"))
+    case .nameTaken, .open: break
     }
+    let dismissed = shared && answered(item, proposer)?.dismissed == true
+    if let line = putAway(key, face, savedForLater(offer.name), closed: dismissed) { return line }
+    look.opens = true
+    look.buttons = dismissed ? [] : [later(key)]
+    if shared { return look }
+    let busy = cards.isBusy(key)
+    if state == .nameTaken {
+      look.text = nameTaken(offer.name)
+      look.buttons.insert(
+        .init(id: "edit", title: String(localized: "chat.botCards.offer.rename", defaultValue: "Rename"), style: .filled, enabled: !busy), at: 0)
+      return look
+    }
+    let warning = offerWarning(offer, proposer)
+    if look.problem == nil, let warning {
+      look.problem = warning
+      look.problemIsAmber = true
+    }
+    look.buttons.insert(
+      warning != nil
+        ? .init(id: "edit", title: String(localized: "chat.botCards.offer.edit", defaultValue: "Edit"), style: .filled, enabled: !busy)
+        : .init(
+          id: "create", title: String(localized: "chat.botCards.offer.create", defaultValue: "Create bot"), style: .filled,
+          enabled: offer.agent == nil || cards.agents != nil, busy: busy), at: 0)
     return look
+  }
+
+  private var finishOffer: ChatCardLook {
+    Look(
+      mark: .icon(.bot), title: String(localized: "chat.botCards.offer.fallbackTitle", defaultValue: "New bot offer"),
+      preview: String(localized: "chat.botCards.finishOnComputer", defaultValue: "Finish it in Orca on your computer"), opens: true)
+  }
+
+  private func nameTaken(_ name: String) -> String {
+    String(localized: "chat.botCards.offer.nameTaken", defaultValue: "You already have a bot named \(name).")
+  }
+
+  /// Why the bot can't be made as asked: Edit picks another agent.
+  private func offerWarning(_ offer: BotCreateOffer, _ proposer: Bot) -> String? {
+    let bot = proposer.name
+    if NewWorkspaceViewController.agentNames[offer.agent ?? proposer.agent] == nil {
+      return String(localized: "chat.botCards.offer.unknownAgent", defaultValue: "\(bot) runs an agent this app doesn’t know. Edit to pick one.")
+    }
+    guard let reason = agentProblem(offer.agent) else { return nil }
+    let agent = Self.agentName(offer.agent ?? proposer.agent)
+    return String(localized: "chat.botCards.offer.agentUnavailable", defaultValue: "Asks for \(agent) · \(reason). Edit to pick an agent.")
+  }
+
+  /// "Runs on Claude · Opus 5.6 High", or whose agent it takes after.
+  private func runs(_ offer: BotCreateOffer, _ proposer: Bot?) -> String? {
+    guard let agent = offer.agent else {
+      guard let proposer else { return nil }
+      let name = Self.agentName(proposer.agent), bot = proposer.name
+      return String(localized: "chat.botCards.offer.runsOnLike", defaultValue: "Runs on \(name), like \(bot)")
+    }
+    let name = Self.agentName(agent)
+    let launch = [
+      offer.model.map { TerminalChatOptions.label($0, agent: agent) }, offer.effort.map { Self.effortLabel(id: $0) },
+    ].compactMap { $0 }.joined(separator: " ")
+    let runs = proposer != nil && agentProblem(agent) != nil
+      ? String(localized: "chat.botCards.offer.asksFor", defaultValue: "Asks for \(name)")
+      : String(localized: "chat.botCards.offer.runsOn", defaultValue: "Runs on \(name)")
+    return launch.isEmpty ? runs : "\(runs) · \(launch)"
+  }
+
+  private func tookOver(_ taken: Int, of count: Int) -> String? {
+    switch count {
+    case 0: nil
+    case 1 where taken == 0: String(localized: "chat.botCards.offer.askedOne", defaultValue: "Asked to take over 1 workspace")
+    case 1: String(localized: "chat.botCards.offer.tookOverOne", defaultValue: "Took over 1 workspace")
+    case _ where taken == 0: String(localized: "chat.botCards.offer.askedMany", defaultValue: "Asked to take over \(count) workspaces")
+    case _ where taken < count:
+      String(localized: "chat.botCards.offer.tookOverSome", defaultValue: "Took over \(String(taken)) of \(count) workspaces")
+    default: String(localized: "chat.botCards.offer.tookOverMany", defaultValue: "Took over \(count) workspaces")
+    }
   }
 
   /// How many of the workspaces asked for are under the new bot now: its first turn takes them over, so the card
@@ -160,27 +207,36 @@ extension ChatViewController {
     guard let proposer = cards.bot(offer.botId) else {
       return openSheet(offer.name, at: item.observedAt) { [.init([.text(Self.hostText(item))])] }
     }
+    let shared = isShared(proposer)
+    if !shared, offer.destination == nil, case .created(let id) = offerState(offer, proposer) {
+      onOpenBot?(id)
+      return
+    }
     switch action {
-    case "later": answerOffer(item, offer.botId, "later")
+    // Only a teammate, who can't make it, has their "not now" told to the bot.
+    case "later": if shared { answerOffer(item, offer.botId, "later") } else { putAway(item.id) }
     case "edit": editOffer(offer, proposer)
-    case "create": createBot(item, offer, proposer, name: offer.name)
-    case "rename":
-      let sheet = ChatCardFieldSheet(
-        .init(
-          title: String(localized: "chat.botCards.offer.rename", defaultValue: "Rename"), placeholder: offer.name,
-          button: String(localized: "chat.botCards.offer.create", defaultValue: "Create bot"))
-      ) { [weak self] name in
-        guard let self else { return nil }
-        if self.cards.host?.bots.bots.contains(where: { $0.name.lowercased() == name.lowercased() }) == true {
-          return String(localized: "chat.botCards.offer.nameTaken", defaultValue: "You already have a bot named \(name).")
-        }
-        self.createBot(item, offer, proposer, name: name)
-        return nil
-      }
-      present(sheet.inSheet(), animated: true)
-    case let action where action.hasPrefix("bot:"): onOpenBot?(String(action.dropFirst(4)))
+    case "create": createBot(item, offer, proposer)
     default:
-      openSheet(offer.name, subtitle: origin(offer, proposer), at: nil) { [weak self] in self?.offerGroups(offer) ?? [] }
+      if bringsBack(item.id, closed: shared && answered(item, proposer)?.dismissed == true) { return }
+      guard offer.destination == nil || shared else { return }
+      // The agent it asks for may be there by now.
+      if agentProblem(offer.agent) != nil { cards.reread("agents") }
+      let note = offerState(offer, proposer) == .nameTaken && !shared ? offer.purpose : takesOver(offer.worktrees.count)
+      openSheet(offer.name, subtitle: note, at: nil) { [weak self] in
+        guard let self else { return [] }
+        var groups = self.offerGroups(offer)
+        groups.append(.init(self.runs(offer, shared ? nil : proposer).map { [.text($0, Palette.textSecondary)] } ?? []))
+        if !shared {
+          groups.append(
+            .init([
+              .action(String(localized: "chat.botCards.offer.edit", defaultValue: "Edit")) { [weak self] _ in
+                self?.dismiss(animated: true) { self?.editOffer(offer, proposer) }
+              }
+            ]))
+        }
+        return groups
+      }
     }
   }
 
@@ -209,7 +265,6 @@ extension ChatViewController {
   private func offerGroups(_ offer: BotCreateOffer) -> [ChatCardSheet.Group] {
     func list(_ title: String, _ lines: [String]) -> ChatCardSheet.Group { .init(title, lines.map { .text($0) }) }
     return [
-      .init(offer.purpose.isEmpty ? [] : [.text(offer.purpose)]),
       list(String(localized: "chat.botCards.offer.watches", defaultValue: "Watches"), offer.watches),
       list(String(localized: "chat.botCards.offer.does", defaultValue: "Does"), offer.does),
       list(String(localized: "chat.botCards.offer.reports", defaultValue: "Reports"), offer.reports.map { [$0] } ?? []),
@@ -219,17 +274,17 @@ extension ChatViewController {
     ]
   }
 
-  private func createBot(_ item: TranscriptItem, _ offer: BotCreateOffer, _ proposer: Bot, name: String) {
+  private func createBot(_ item: TranscriptItem, _ offer: BotCreateOffer, _ proposer: Bot) {
     let store = cards
     let agent = offer.agent ?? proposer.agent
     let skills = store.supports("bots.templates.v2") ? offer.templateId.flatMap(BotTemplate.named)?.skills : nil
+    let taken = nameTaken(offer.name)
     store.press(item.id, "create", words: { error in
       guard let error = error as? RPCError, store.host?.connectionState == .connected else { return store.words(error) }
-      return error.message.contains("bot_name_taken")
-        ? String(localized: "chat.botCards.offer.nameTaken", defaultValue: "You already have a bot named \(name).") : store.words(error)
+      return error.message.contains("bot_name_taken") ? taken : store.words(error)
     }) {
       _ = try await store.api.createBot(
-        name: name, agent: agent, mascotId: offer.mascot, extra: offer.seed(agent: agent, templateSkills: skills))
+        name: offer.name, agent: agent, mascotId: offer.mascot, extra: offer.seed(agent: agent, templateSkills: skills))
     }
   }
 
@@ -237,95 +292,93 @@ extension ChatViewController {
 
   func connectorLook(_ item: TranscriptItem, _ offer: BotConnectorOffer) -> ChatCardLook {
     guard let bot = cards.bot(offer.botId) else { return hostSentence(item) }
-    let service = offer.name
-    let connected = offer.isConnected(bot.raw)
-    // A connected one can still take in more places.
-    let adds = connected && offer.addsAccess && offer.source != "google"
-    // Google events don't go through Orca Cloud.
-    let paused = connected && offer.source != "google" && cards.host?.bots.connectorStatus == "signed-out"
-    if connected, !adds, !paused {
-      return Look(
-        mark: .source(offer.source), title: service, preview: String(localized: "bots.connectorOffer.connected", defaultValue: "Connected"))
-    }
-    let title: String
-    switch (adds, offer.source) {
-    case (true, "github"): title = String(localized: "bots.connectors.addGitHubAccess", defaultValue: "Add repositories or organizations")
-    case (true, _): title = String(localized: "bots.connectors.addAnotherWorkspace", defaultValue: "Add another workspace")
-    default: title = service
-    }
-    let dismissed = !adds && answered(item, bot)?.dismissed == true
-    var look = Look(
-      mark: .source(offer.source), isCard: true,
-      heading: String(localized: "bots.connectorOffer.heading", defaultValue: "Connect a service"), title: title)
-    look.text =
-      switch offer.source {
-      case "slack": String(localized: "bots.connectorOffer.slack", defaultValue: "Chat with the bot from Slack channels and direct messages.")
-      case "google":
-        String(
-          localized: "bots.connectorOffer.google",
-          defaultValue: "Let the bot work in your Gmail, Calendar and Drive, and start automations on new mail.")
-      case "linear":
-        String(
-          localized: "bots.connectorOffer.linear",
-          defaultValue: "Hand the bot issues by @mentioning or assigning it, and start automations on Linear events.")
-      default:
-        String(
-          localized: "bots.connectorOffer.github",
-          defaultValue: "Hand the bot work by @mentioning it, and start automations on GitHub events.")
-      }
-    look.problem = cards.problems[item.id]
-    let busy = cards.isBusy(item.id)
+    let key = item.id
+    let mark = ChatCardLook.Mark.source(offer.source)
+    let service = offer.name, name = bot.name
+    let named = offer.workspace.map { "\(service) · \($0)" } ?? service
     let host = cards.host?.name ?? "Orca"
-    if paused {
-      look.problem = look.problem ?? String(localized: "bots.connectorOffer.paused", defaultValue: "Paused until \(host) signs in to Orca.")
-      look.problemIsAmber = cards.problems[item.id] == nil
-    } else if onOpenBotPage != nil, !isShared(bot) {
-      if dismissed { return look }
+    let connected = offer.isConnected(bot.raw)
+    // Google events don't go through Orca Cloud.
+    if connected, offer.source != "google", cards.host?.bots.connectorStatus == "signed-out" {
+      return Look(
+        mark: mark, title: named,
+        warning: String(localized: "bots.connectorOffer.paused", defaultValue: "Paused until \(host) signs in to Orca."), warningIsAmber: true)
+    }
+    let adds = connected && offer.addsAccess && offer.source != "google"
+    let canOpen = onOpenBotPage != nil && !isShared(bot)
+    var look = Look(mark: mark, isCard: true, title: "")
+    look.problem = cards.problems[key]
+    if connected, offer.source == "github", cards.isGitHubSignedOut() {
+      look.title = String(localized: "bots.connectorOffer.ghSignedOut", defaultValue: "GitHub is signed out on \(host)")
+      if let line = putAway(key, mark, look.title) { return line }
+      look.text = String(localized: "bots.connectorOffer.ghRunLogin", defaultValue: "Run gh auth login there.")
       look.buttons = [
         .init(
-          id: "connect", title: adds ? title : String(localized: "bots.connectorOffer.connect", defaultValue: "Connect \(service)"), style: .filled,
-          enabled: !busy)
+          id: "command",
+          title: cards.notes[key] ?? String(localized: "bots.connectorOffer.copyCommand", defaultValue: "Copy command"), style: .filled)
       ]
-    } else {
-      look.note =
-        switch (adds, offer.source) {
-        case (true, "github"):
-          String(
-            localized: "bots.connectorOffer.addGitHubAccess",
-            defaultValue: "Add repositories or organizations in Orca on your computer, from the card in this chat.")
-        case (true, _):
-          String(
-            localized: "bots.connectorOffer.addWorkspace",
-            defaultValue: "Add another workspace in Orca on your computer, from the card in this chat.")
-        default:
-          String(
-            localized: "bots.connectorOffer.onComputer", defaultValue: "Connect it in Orca on your computer, from the card in this chat.")
-        }
+      if adds, canOpen {
+        look.buttons.append(.init(id: "connect", title: String(localized: "bots.connectorOffer.addAccess", defaultValue: "Add access")))
+      }
+      look.buttons.append(later(key))
+      return look
     }
-    if !connected, !dismissed { look.buttons.append(.init(id: "later", title: Self.notNow, enabled: !readOnly, busy: cards.isBusy(item.id, "later"))) }
+    // Orca on the computer connects it where this phone can't.
+    let elsewhere = canOpen ? nil : String(localized: "chat.botCards.google.connect.inOrca", defaultValue: "In Orca on your computer")
+    let add = String(localized: "bots.tools.addButton", defaultValue: "Add")
+    if adds {
+      if let line = putAway(key, mark, savedForLater(service)) { return line }
+      look.title = String(localized: "bots.connectorOffer.addMore", defaultValue: "Give \(name) more of \(service)")
+      look.text = elsewhere
+        ?? (offer.source == "github"
+          ? String(localized: "bots.connectorOffer.moreGitHub", defaultValue: "More repositories or organizations")
+          : String(localized: "bots.connectorOffer.moreWorkspaces", defaultValue: "Another workspace"))
+      look.buttons = (canOpen ? [.init(id: "connect", title: add, style: .filled)] : []) + [later(key)]
+      return look
+    }
+    if connected {
+      return Look(mark: mark, title: String(localized: "bots.connectorOffer.connectedCapsule", defaultValue: "\(named) connected"))
+    }
+    let dismissed = answered(item, bot)?.dismissed == true
+    if let line = putAway(key, mark, savedForLater(named), closed: dismissed) { return line }
+    look.title = String(localized: "bots.connectorOffer.connect", defaultValue: "Connect \(service)") + (offer.workspace.map { " · \($0)" } ?? "")
+    look.text = elsewhere
+      ?? {
+        switch offer.source {
+        case "slack": String(localized: "bots.connectorOffer.slackWhy", defaultValue: "Message \(name) from Slack.")
+        case "google": String(localized: "bots.connectorOffer.googleWhy", defaultValue: "So \(name) can use your mail, calendar and files.")
+        case "linear": String(localized: "bots.connectorOffer.linearWhy", defaultValue: "Give \(name) issues from Linear.")
+        default: String(localized: "bots.connectorOffer.githubWhy", defaultValue: "Mention \(name) on issues and pull requests.")
+        }
+      }()
+    if canOpen {
+      let title = offer.isLinked(bot.raw) ? add : String(localized: "tasks.tasksCreateDrawers.connect", defaultValue: "Connect")
+      look.buttons = [.init(id: "connect", title: title, style: .filled, enabled: !cards.isBusy(key))]
+    }
+    look.buttons.append(later(key, enabled: !readOnly))
     return look
   }
 
   func savedForLater(_ what: String) -> String { String(localized: "chat.card.savedForLater", defaultValue: "\(what) saved for later") }
 
   func pressConnector(_ item: TranscriptItem, _ offer: BotConnectorOffer, _ action: String) {
+    let bot = cards.bot(offer.botId)
+    let answer = bot.flatMap { answered(item, $0) }
+    let connected = bot.map { offer.isConnected($0.raw) } == true
     switch action {
     case "connect": onOpenBotPage?(offer.botId, .connector(source: offer.source))
-    case "later": answerOffer(item, offer.botId, "later")
-    default: openSheet(offer.name, at: item.observedAt) { [.init([.text(Self.hostText(item))])] }
+    case "command":
+      UIPasteboard.general.string = "gh auth login"
+      cards.notes[item.id] = String(localized: "chat.botCards.webhook.copied", defaultValue: "Copied")
+    case "later":
+      if connected || answer?.dismissed == true { putAway(item.id) } else { answerOffer(item, offer.botId, "later") }
+    default:
+      if bringsBack(item.id, closed: answer?.dismissed == true) { return }
+      openSheet(offer.name, at: item.observedAt) { [.init([.text(Self.hostText(item))])] }
     }
   }
 
   // MARK: An import
-
-  private func group(_ group: BotImportPlan.Item.Group, _ app: String) -> String {
-    switch group {
-    case .comes: String(localized: "chat.botCards.importPlan.comes", defaultValue: "Comes over")
-    case .changed: String(localized: "chat.botCards.importPlan.changed", defaultValue: "Comes over with changes")
-    case .already: String(localized: "chat.botCards.importPlan.already", defaultValue: "Already here")
-    case .stays: String(localized: "chat.botCards.importPlan.stays", defaultValue: "Stays in \(app)")
-    }
-  }
 
   /// What is ticked: the answer once sent, else what the person left on.
   private func chosen(_ item: TranscriptItem, _ plan: BotImportPlan, _ sent: [String]?) -> Set<Int> {
@@ -334,109 +387,167 @@ extension ChatViewController {
     return Set(plan.offered.filter { !off.contains(String($0)) })
   }
 
+  /// More things than this and the card says how many.
+  private static let namedThings = 3
+
   func importLook(_ item: TranscriptItem, _ plan: BotImportPlan) -> ChatCardLook {
     guard let bot = cards.bot(plan.botId) else { return hostSentence(item) }
+    let key = item.id
     let answer = answered(item, bot)
-    let sent = answer?.chosen
-    let chosen = chosen(item, plan, sent)
-    let app = plan.app
+    let app = plan.app, name = plan.name
+    // A request the bot may not have heard keeps the card, which says so.
+    if answer?.chosen != nil, cards.problems[key] == nil { return Look(mark: .icon(.download), title: bringing(plan), opens: true) }
+    let dismissed = answer?.dismissed == true
+    if let line = putAway(key, .icon(.download), savedForLater(name), closed: dismissed) { return line }
+    let names = chosen(item, plan, answer?.chosen).sorted().map { plan.items[$0].what }
+    let count = names.count
     var look = Look(
       mark: .icon(.download), isCard: true,
-      heading: plan.again
-        ? String(localized: "chat.botCards.importPlan.fromAgain", defaultValue: "From \(app), again")
-        : String(localized: "chat.botCards.importPlan.from", defaultValue: "From \(app)"), title: plan.name)
-    let open = sent == nil && !readOnly && !isShared(bot)
-    for kind in BotImportPlan.Item.Group.allCases {
-      let members = plan.items.enumerated().filter { $0.element.group == kind }
-      guard !members.isEmpty else { continue }
-      look.entries.append(.init(mark: .icon(.minus), title: group(kind, app), isHeader: true))
-      look.entries += members.map { index, entry in
-        .init(
-          id: entry.takesAnswer && open ? "tick:\(index)" : nil, mark: .icon(.minus), title: entry.what + (entry.to.map { " → \($0)" } ?? ""),
-          detail: entry.why, isOn: entry.takesAnswer ? chosen.contains(index) : nil)
-      }
-    }
-    let count = chosen.count
-    if sent != nil {
-      look.note = count == 1
-        ? String(localized: "chat.botCards.importPlan.askedOne", defaultValue: "Asked to import 1 item")
-        : String(localized: "chat.botCards.importPlan.askedMany", defaultValue: "Asked to import \(count) items")
-      return look
-    }
-    let picked = "\(count)", total = "\(plan.offered.count)"
-    look.note = String(
-      localized: "chat.botCards.importPlan.selected", defaultValue: "\(picked) of \(total) selected · keys and logins are never copied")
-    look.problem = cards.problems[item.id]
-    guard open else { return look }
-    let busy = cards.isBusy(item.id)
+      title: plan.again
+        ? String(localized: "chat.botCards.importPlan.bringAgain", defaultValue: "Bring \(name) over from \(app) again")
+        : String(localized: "chat.botCards.importPlan.bring", defaultValue: "Bring \(name) over from \(app)"),
+      text: count > Self.namedThings
+        ? String(localized: "chat.botCards.importPlan.things", defaultValue: "\(count) things come over.")
+        : count > 0
+        ? names.formatted(.list(type: .and)) + "." : String(localized: "chat.botCards.importPlan.nothingPicked", defaultValue: "Nothing is picked."),
+      opens: true)
+    look.problem = cards.problems[key]
+    let ready = answer?.chosen == nil && !readOnly && !isShared(bot)
     look.buttons = [
       .init(
-        id: "import",
-        title: count == 1
-          ? String(localized: "chat.botCards.importPlan.importOne", defaultValue: "Import 1 item")
-          : String(localized: "chat.botCards.importPlan.importMany", defaultValue: "Import \(count) items"), style: .filled, enabled: count > 0 && !busy,
-        busy: cards.isBusy(item.id, "import"))
+        id: "import", title: String(localized: "chat.botCards.importPlan.bringOver", defaultValue: "Bring it over"), style: .filled,
+        enabled: count > 0 && ready && !cards.isBusy(key), busy: cards.isBusy(key, "import")),
+      later(key, enabled: ready),
     ]
-    if answer?.dismissed != true { look.buttons.append(.init(id: "later", title: Self.notNow, enabled: !busy, busy: cards.isBusy(item.id, "later"))) }
     return look
   }
 
+  private func bringing(_ plan: BotImportPlan) -> String {
+    let name = plan.name
+    return String(localized: "chat.botCards.importPlan.bringing", defaultValue: "Bringing \(name) over")
+  }
+
   func pressImport(_ item: TranscriptItem, _ plan: BotImportPlan, _ action: String) {
+    let answer = cards.bot(plan.botId).flatMap { answered(item, $0) }
     switch action {
     case "import":
       let chosen = chosen(item, plan, nil)
       answerOffer(item, plan.botId, "import", text: plan.answer(chosen), chosen: chosen.sorted().map(String.init))
-    case "later": answerOffer(item, plan.botId, "later")
-    case let action where action.hasPrefix("tick:"):
-      UISelectionFeedbackGenerator().selectionChanged()
-      cards.picks[item.id, default: []].formSymmetricDifference([String(action.dropFirst(5))])
-    default: openSheet(plan.name, at: item.observedAt) { [.init([.text(Self.hostText(item))])] }
+    case "later": if answer?.dismissed == true { putAway(item.id) } else { answerOffer(item, plan.botId, "later") }
+    default:
+      guard cards.bot(plan.botId) != nil else {
+        return openSheet(plan.name, at: item.observedAt) { [.init([.text(Self.hostText(item))])] }
+      }
+      if answer?.chosen == nil, bringsBack(item.id, closed: answer?.dismissed == true) { return }
+      openSheet(
+        answer?.chosen == nil ? String(localized: "chat.botCards.importPlan.pick", defaultValue: "Pick what comes over") : bringing(plan), at: nil
+      ) { [weak self] in self?.importGroups(item, plan) ?? [] }
     }
   }
 
-  func importedLook(_ done: BotImportDone) -> ChatCardLook {
-    let app = done.app, name = done.name
-    var look = Look(
-      mark: .icon(.check), isCard: true, heading: String(localized: "chat.botCards.importDone.heading", defaultValue: "Import finished"),
-      title: String(localized: "chat.botCards.importDone.title", defaultValue: "\(name) came over from \(app)"))
-    let pages = onOpenBotPage != nil && cards.bot(done.botId) != nil
-    look.entries = done.created.enumerated().map { index, entry in
-      let icon: Lucide =
-        switch entry.kind {
-        case "soul": .sparkles
-        case "memory": .brain
-        case "abilities": .zap
-        case "automations": .clock
-        case "tools": .wrench
-        default: .fileText
-        }
-      let opens = entry.kind == "automations" ? onOpenBotAutomations != nil : pages && ["soul", "memory", "tools"].contains(entry.kind)
-      return .init(
-        mark: .icon(icon), title: entry.what, detail: entry.detail,
-        trailing: opens ? .init(id: "made:\(index)", title: String(localized: "chat.botCards.importDone.open", defaultValue: "Open"), style: .plain) : nil)
+  /// What comes over, to tick until it is sent, then what doesn't and why.
+  private func importGroups(_ item: TranscriptItem, _ plan: BotImportPlan) -> [ChatCardSheet.Group] {
+    guard let bot = cards.bot(plan.botId) else { return [] }
+    let sent = answered(item, bot)?.chosen
+    let chosen = chosen(item, plan, sent)
+    let open = sent == nil && !readOnly && !isShared(bot)
+    let items = Array(plan.items.enumerated())
+    func row(_ index: Int, _ entry: BotImportPlan.Item, ticks: Bool = false) -> ChatCardSheet.Row {
+      let detail = [entry.to.map { "→ \($0)" }, entry.why].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ")
+      return .choice(entry.what, detail: detail.isEmpty ? nil : detail, isOn: ticks ? chosen.contains(index) : nil, run: ticks && open ? { [weak self] in
+        UISelectionFeedbackGenerator().selectionChanged()
+        self?.cards.picks[item.id, default: []].formSymmetricDifference([String(index)])
+      } : nil)
     }
+    let app = plan.app
+    var groups: [ChatCardSheet.Group] = [
+      .init(items.filter { $0.element.takesAnswer && (sent == nil || chosen.contains($0.offset)) }.map { row($0.offset, $0.element, ticks: sent == nil) }),
+      .init(
+        String(localized: "chat.botCards.importPlan.leftOutTitle", defaultValue: "Left out"),
+        sent == nil ? [] : items.filter { $0.element.takesAnswer && !chosen.contains($0.offset) }.map { row($0.offset, $0.element) }),
+      .init(
+        String(localized: "chat.botCards.importPlan.alreadyTitle", defaultValue: "Already here"),
+        items.filter { $0.element.group == .already }.map { row($0.offset, $0.element) }),
+      .init(
+        String(localized: "chat.botCards.importPlan.staysTitle", defaultValue: "Stays in \(app)"),
+        items.filter { $0.element.group == .stays }.map { row($0.offset, $0.element) }),
+    ].filter { !$0.rows.isEmpty }
+    if !groups.isEmpty {
+      groups[groups.count - 1].footer = String(
+        localized: "chat.botCards.importPlan.neverCopied", defaultValue: "Keys and logins are never copied.")
+    }
+    return groups
+  }
+
+  private func cameOver(_ done: BotImportDone) -> String {
+    let app = done.app, name = done.name
+    return String(localized: "chat.botCards.importDone.title", defaultValue: "\(name) came over from \(app)")
+  }
+
+  /// What came over, and a card for the automations waiting to be turned on.
+  func importedLooks(_ item: TranscriptItem, _ done: BotImportDone) -> [ChatCardLook] {
+    let line = Look(mark: .icon(.check), title: cameOver(done), opens: true)
+    guard done.paused > 0 else { return [line] }
+    let count = done.paused, name = done.name
+    let things = String(localized: "chat.botCards.importDone.automations", defaultValue: "\(count) automations")
+    let title = String(localized: "chat.botCards.importDone.pausedTitle", defaultValue: "\(things) paused")
+    if let folded = putAway(item.id, .icon(.zap), title) { return [line, folded] }
+    var card = Look(
+      mark: .icon(.zap), isCard: true, title: title,
+      text: String(localized: "chat.botCards.importDone.pausedWhy", defaultValue: "Turn them on once the old \(name) is off."))
+    if onOpenBotAutomations != nil {
+      card.buttons = [
+        .init(
+          id: "automations", title: String(localized: "chat.botCards.importDone.openAutomations", defaultValue: "Open automations"), style: .filled)
+      ]
+    }
+    card.buttons.append(later(item.id))
+    return [line, card]
+  }
+
+  func pressImported(_ item: TranscriptItem, _ done: BotImportDone, _ part: Int, _ action: String) {
+    if part > 0 {
+      switch action {
+      case "automations": onOpenBotAutomations?()
+      case "later": putAway(item.id)
+      default: _ = bringsBack(item.id)
+      }
+      return
+    }
+    let pages = onOpenBotPage != nil && cards.bot(done.botId) != nil
+    let app = done.app
     let things = done.stayed.joined(separator: String(localized: "components.native-chat.memoryUpdated.summarySeparator", defaultValue: ", "))
-    look.note = [
+    let footer = [
       things.isEmpty
         ? String(localized: "chat.botCards.importDone.unchanged", defaultValue: "Nothing in \(app) was changed.")
-        : String(localized: "chat.botCards.importDone.stayed", defaultValue: "Stayed in \(app): \(things). Nothing in \(app) was changed."),
-      done.paused
-        ? String(
-          localized: "chat.botCards.importDone.paused",
-          defaultValue: "Automations are paused so nothing runs twice. Turn them on once the old bot is switched off in \(app).") : nil,
+        : String(localized: "chat.botCards.importDone.stayedUnchanged", defaultValue: "\(things) stayed in \(app), unchanged."),
       !pages && done.created.contains { ["soul", "memory"].contains($0.kind) }
         ? String(localized: "chat.botCards.importDone.soulOnComputer", defaultValue: "Open the soul and memory in Orca on your computer.") : nil,
-    ].compactMap { $0 }.joined(separator: "\n")
-    return look
-  }
-
-  func pressImported(_ done: BotImportDone, _ action: String) {
-    guard action.hasPrefix("made:"), let index = Int(action.dropFirst(5)), done.created.indices.contains(index) else { return }
-    switch done.created[index].kind {
-    case "automations": onOpenBotAutomations?()
-    case "soul": onOpenBotPage?(done.botId, .soul)
-    case "tools": onOpenBotPage?(done.botId, .tools)
-    default: onOpenBotPage?(done.botId, .memory)
+    ].compactMap { $0 }.joined(separator: " ")
+    openSheet(cameOver(done), at: nil) { [weak self] in
+      [
+        .init(
+          footer: footer,
+          done.created.map { entry in
+            var open: (() -> Void)?
+            switch entry.kind {
+            case "automations" where self?.onOpenBotAutomations != nil: open = { self?.onOpenBotAutomations?() }
+            case "soul" where pages: open = { self?.onOpenBotPage?(done.botId, .soul) }
+            case "memory" where pages: open = { self?.onOpenBotPage?(done.botId, .memory) }
+            default: break
+            }
+            let icon: Lucide =
+              switch entry.kind {
+              case "soul": .sparkles
+              case "memory": .brain
+              case "abilities": .zap
+              case "automations": .clock
+              case "tools": .wrench
+              default: .fileText
+              }
+            return .entry(.icon(icon), .muted, title: entry.what, detail: entry.detail, value: nil, open: open)
+          })
+      ]
     }
   }
 
@@ -627,78 +738,125 @@ extension ChatViewController {
     }
   }
 
-  private func copyButton(_ hookId: String, _ key: String, enabled: Bool = true, filled: Bool = true) -> ChatCardLook.Button {
-    let title = cards.copiedHooks.contains(hookId)
-      ? String(localized: "chat.botCards.webhook.copied", defaultValue: "Copied")
-      : String(localized: "chat.botCards.webhook.copyUrl", defaultValue: "Copy URL")
-    return .init(id: "url", title: title, style: filled ? .filled : .quiet, enabled: enabled && !cards.isBusy(key), busy: cards.isBusy(key, "url"))
-  }
-
-  /// A webhook automation as it was saved: its address is what its owner needs next.
-  func webhookSetupLook(_ key: String, _ hookId: String, _ automation: AutomationFacts) -> ChatCardLook {
-    var look = Look(
-      mark: .icon(.webhook), isCard: true, heading: String(localized: "chat.botCards.webhookSetup.heading", defaultValue: "Set up a webhook"),
-      title: automation.name, text: String(localized: "chat.botCards.webhookSetup.hint", defaultValue: "Point your service at this URL"))
-    look.problem = cards.problems[key]
-    look.note = cards.notes[key]
-    let reading = cards.hook(hookId)
-    let hook: BotWebhook? = if case .here(let hook) = reading { hook } else { nil }
-    guard reading != nil, hook?.state != "pending" else {
-      look.buttons = [
-        .init(id: "url", title: String(localized: "chat.botCards.webhookSetup.gettingUrl", defaultValue: "Getting the URL…"), style: .filled, enabled: false)
-      ]
-      return look
+  /// A webhook to point a service at: a card until the service first calls, then a line. `waiting` has no link to copy yet.
+  private func hookLook(_ key: String, _ hookId: String, _ hook: BotWebhook?, name: String, waiting: Bool = false) -> ChatCardLook {
+    let said = cards.notes[Self.sheetKey(key)]
+    let failed = cards.problems[key] != nil
+    let copied = cards.copiedHooks.contains(hookId)
+    let copy = ChatCardLook.Button(
+      id: "url",
+      title: failed
+        ? String(localized: "chat.botCards.webhook.copyFailed", defaultValue: "Retry copy")
+        : copied
+        ? String(localized: "chat.botCards.webhook.copied", defaultValue: "Copied")
+        : String(localized: "chat.card.copyLink", defaultValue: "Copy link"), style: copied ? .quiet : .filled,
+      enabled: !waiting && !cards.isBusy(key), busy: cards.isBusy(key, "url"))
+    let problem = cards.problems[key] ?? cards.problems[Self.sheetKey(key)]
+    let pending = hook?.state == "pending"
+    if let hook, !pending, hook.state != "live" || hook.lastCallAt != nil {
+      var line = Look(mark: .icon(.webhook), title: name, preview: [hookStatus(hook), said].compactMap { $0 }.joined(separator: " · "), opens: true)
+      line.problem = problem
+      line.buttons = [copy]
+      line.buttons[0].style = .quiet
+      return line
     }
-    let called = hook?.state == "live" && hook?.lastCallAt != nil
-    if let hook, called || hook.state != "live" { look.text = hookStatus(hook) }
-    look.buttons = [copyButton(hookId, key, filled: !called)]
-    guard let hook else { return look }
-    let busy = cards.isBusy(key)
-    look.buttons.append(
-      .init(id: "more", title: String(localized: "chat.botCards.webhookSetup.keyAndSecret", defaultValue: "Key and signing secret")))
-    guard cards.opened.contains(key) else { return look }
-    look.entries = [
-      .init(
-        mark: .icon(.keyRound), title: String(localized: "chat.botCards.webhookSetup.headerKey", defaultValue: "Header key"),
-        detail: "Bearer ••••••••",
-        trailing: .init(id: "key", title: String(localized: "chat.botCards.webhookSetup.copy", defaultValue: "Copy"), enabled: !busy)),
-      .init(
-        mark: .icon(.shield), title: String(localized: "chat.botCards.webhookSetup.signingSecret", defaultValue: "Signing secret"),
-        detail: hook.adapter.map { Self.adapterNames[$0] ?? $0 }
-          ?? String(localized: "chat.botCards.webhookSetup.noSecret", defaultValue: "None")),
-      .init(
-        mark: .icon(.play), title: String(localized: "chat.botCards.webhookSetup.sampleCall", defaultValue: "Sample call"),
-        detail: String(localized: "chat.botCards.webhookSetup.sampleNote", defaultValue: "Starts a real run"),
-        trailing: .init(
-          id: "sample", title: String(localized: "chat.botCards.webhookSetup.send", defaultValue: "Send"), enabled: !busy && hook.state == "live")),
-    ]
+    if let line = putAway(key, .icon(.webhook), savedForLater(name)) { return line }
+    var look = Look(
+      mark: .icon(.webhook), isCard: true,
+      title: waiting || pending ? name : String(localized: "chat.botCards.webhook.ready", defaultValue: "\(name) is ready"),
+      text: waiting
+        ? String(localized: "chat.botCards.webhook.gettingLink", defaultValue: "Getting its link…")
+        : pending
+        ? hook.map(hookStatus)
+        : said ?? String(localized: "chat.botCards.webhook.pasteLink", defaultValue: "Paste its link into the service that calls it."),
+      opens: hook != nil && !waiting)
+    look.problem = problem
+    // Folded, a refusal would go unseen.
+    look.buttons = [copy, later(key)]
     return look
   }
 
-  func pressWebhook(_ key: String, _ hookId: String, _ action: String) {
+  /// What the sheet's own presses said, apart from the link's.
+  private static func sheetKey(_ key: String) -> String { key + "#sheet" }
+
+  /// A webhook automation as it was saved: its address is what its owner needs next.
+  func webhookSetupLook(_ key: String, _ hookId: String, _ automation: AutomationFacts) -> ChatCardLook {
+    let reading = cards.hook(hookId)
+    let hook: BotWebhook? = if case .here(let hook) = reading { hook } else { nil }
+    return hookLook(key, hookId, hook, name: automation.name, waiting: reading == nil || hook?.state == "pending")
+  }
+
+  func pressWebhook(_ key: String, _ hookId: String, _ action: String, name: String? = nil) {
     let store = cards
+    let sheet = Self.sheetKey(key)
     switch action {
-    case "url", "key":
-      let wantsKey = action == "key"
+    case "url":
       store.press(key, action, words: store.hookWords) {
-        let secret = try await store.api.revealWebhook(hookId: hookId)
-        guard let text = wantsKey ? secret.key : secret.url else {
-          throw ChatCardRefusal(words: String(localized: "bots.webhooks.copyFailed", defaultValue: "Couldn’t copy. Try again."))
-        }
-        UIPasteboard.general.string = text
-        if wantsKey {
-          store.notes[key] = String(localized: "bots.webhooks.copiedKey", defaultValue: "Key copied")
-        } else {
-          store.copiedHooks.insert(hookId)
-        }
+        guard let url = try await store.api.revealWebhook(hookId: hookId).url else { throw Self.copyRefused }
+        UIPasteboard.general.string = url
+        store.copiedHooks.insert(hookId)
+      }
+    case "key":
+      store.press(sheet, action, words: store.hookWords) {
+        guard let secret = try await store.api.revealWebhook(hookId: hookId).key else { throw Self.copyRefused }
+        UIPasteboard.general.string = secret
+        // The clipboard holds the key now, not the link.
+        store.copiedHooks.remove(hookId)
+        store.notes[sheet] = String(localized: "bots.webhooks.copiedKey", defaultValue: "Key copied")
       }
     case "sample":
-      store.press(key, action, words: store.hookWords) {
+      store.press(sheet, action, words: store.hookWords) {
         try await store.api.sampleWebhook(hookId: hookId)
-        store.notes[key] = String(localized: "bots.webhooks.sample.sent", defaultValue: "Sample call sent")
+        store.notes[sheet] = String(localized: "bots.webhooks.sample.sent", defaultValue: "Sample call sent")
       }
-    case "more": store.opened.formSymmetricDifference([key])
-    default: break
+    case "later": putAway(key)
+    default:
+      if bringsBack(key) { return }
+      if let name { openHookKeys(key, hookId, name) } else { openHookLink(hookId) }
+    }
+  }
+
+  private static var copyRefused: ChatCardRefusal {
+    ChatCardRefusal(words: String(localized: "bots.webhooks.copyFailed", defaultValue: "Couldn’t copy. Try again."))
+  }
+
+  private func openHookKeys(_ key: String, _ hookId: String, _ name: String) {
+    openSheet(String(localized: "chat.botCards.webhookSetup.keysShort", defaultValue: "Key and secret"), subtitle: name, at: nil) { [weak self] in
+      guard let self, case .here(let hook)? = self.cards.hook(hookId) else { return [] }
+      let sheet = Self.sheetKey(key)
+      let busy = self.cards.isBusy(sheet)
+      return [
+        .init(
+          footer: self.cards.problems[sheet] ?? self.cards.notes[sheet],
+          [
+            .choice(
+              String(localized: "chat.botCards.webhookSetup.headerKey", defaultValue: "Header key"), detail: "Bearer ••••••••",
+              value: String(localized: "chat.botCards.webhookSetup.copy", defaultValue: "Copy"),
+              run: busy ? nil : { [weak self] in self?.pressWebhook(key, hookId, "key") }),
+            .choice(
+              String(localized: "chat.botCards.webhookSetup.signingSecret", defaultValue: "Signing secret"), detail: nil,
+              value: hook.adapter.map { Self.adapterNames[$0] ?? $0 }
+                ?? String(localized: "chat.botCards.webhookSetup.notSet", defaultValue: "None"), run: nil),
+            .choice(
+              String(localized: "chat.botCards.webhookSetup.sampleCall", defaultValue: "Sample call"),
+              detail: String(localized: "chat.botCards.webhookSetup.startsRealRun", defaultValue: "Starts a real run"),
+              value: String(localized: "chat.botCards.webhookSetup.send", defaultValue: "Send"),
+              run: busy || hook.state != "live" ? nil : { [weak self] in self?.pressWebhook(key, hookId, "sample") }),
+          ])
+      ]
+    }
+  }
+
+  private func openHookLink(_ hookId: String) {
+    guard case .here(let hook)? = cards.hook(hookId) else { return }
+    openSheet(
+      String(localized: "chat.botCards.webhook.linkTitle", defaultValue: "Webhook link"), subtitle: hook.automationName, at: nil
+    ) {
+      [
+        .init(
+          footer: String(localized: "chat.botCards.webhook.keyHidden", defaultValue: "Its key is hidden here. Copy link includes it."),
+          [.text("\(hook.url)/••••••••")])
+      ]
     }
   }
 
@@ -718,29 +876,25 @@ extension ChatViewController {
 
   private func directiveLook(_ hookId: String, _ key: String) -> ChatCardLook {
     let title = String(localized: "chat.botCards.webhook.title", defaultValue: "Webhook")
-    let reading = cards.hook(hookId)
-    guard let reading else { return Look(mark: .icon(.webhook), isCard: true, title: title) }
-    guard case .here(let hook) = reading, hook.botId == botId else {
-      // Its address shows only in its own bot's chats.
-      var words = String(
-        localized: "orcaios.card.webhookElsewhere",
-        defaultValue: "This webhook is live. Copy its URL from Orca on a computer, in its bot's chat or settings.")
-      if case .here(let hook) = reading, let bot = cards.bot(hook.botId)?.name {
-        let automation = hook.automationName
-        words = String(
-          localized: "orcaios.card.webhookElsewhereNamed",
-          defaultValue: "The webhook for “\(automation)” is live. Copy its URL in \(bot)'s chat or settings.")
-      }
-      return Look(mark: .icon(.webhook), title: title, text: words)
+    guard let reading = cards.hook(hookId) else { return Look(mark: .icon(.webhook), title: title) }
+    guard case .here(let hook) = reading else {
+      return Look(mark: .icon(.webhook), title: title, text: Self.hookOnComputer)
     }
-    let automation = hook.automationName
-    var look = Look(
-      mark: .icon(.webhook), isCard: true,
-      heading: String(localized: "chat.botCards.webhook.starts", defaultValue: "Webhook · starts “\(automation)”"), title: hookStatus(hook),
-      text: "\(hook.url)/••••••••")
-    look.problem = cards.problems[key]
-    look.buttons = [copyButton(hookId, key, enabled: hook.state != "pending")]
-    return look
+    let name = hook.automationName
+    // Its address shows only in its own bot's chats.
+    guard hook.botId == botId else {
+      return Look(
+        mark: .icon(.webhook), title: String(localized: "chat.botCards.webhook.named", defaultValue: "Webhook “\(name)”"),
+        text: cards.bot(hook.botId).map { owner in
+          let bot = owner.name
+          return String(localized: "chat.botCards.webhook.urlInSettings", defaultValue: "In \(bot)’s settings, under Webhooks")
+        } ?? Self.hookOnComputer)
+    }
+    return hookLook(key, hookId, hook, name: name)
+  }
+
+  private static var hookOnComputer: String {
+    String(localized: "chat.botCards.webhook.urlOnComputer", defaultValue: "Copy its URL from Orca on a computer")
   }
 }
 

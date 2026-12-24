@@ -22,6 +22,7 @@ final class ChatCardStore {
   var tools: [String: [BotOwnTool]] = [:]
   var hooks: [String: HookReading] = [:]
   var agents: BotAgentChoices?
+  var github: BotGitHubState?
   var signIns: [String: ToolSignInAttempt] = [:]
   /// The press each card waits on, and why its last one failed.
   private(set) var busy: [String: String] = [:]
@@ -205,6 +206,14 @@ final class ChatCardStore {
       }
     }
     return composioEvents[hook]
+  }
+
+  /// Whether the computer's own GitHub sign-in is gone, which a linked bot works through.
+  func isGitHubSignedOut() -> Bool {
+    want("github") { [weak self] in
+      if let self, let state = try? await self.api.botGitHub() { self.github = state }
+    }
+    return github?.gh == "signed-out"
   }
 
   func agentChoices() -> BotAgentChoices? {

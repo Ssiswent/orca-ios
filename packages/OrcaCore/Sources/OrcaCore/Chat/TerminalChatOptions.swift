@@ -340,7 +340,7 @@ extension TerminalChatOptions {
   }
 
   /// A name for a model its agent didn't list: `claude-opus-5-5[1m]` as Opus 5.5 (1M context) (model-id-label.ts).
-  static func label(_ id: String, agent: String) -> String {
+  public static func label(_ id: String, agent: String) -> String {
     let versioned = id.replacing(/(^|[\/\-])([A-Za-z]+-)((?:[1-9]\d|\d)(?:-(?:[1-9]\d|\d))+)(?=$|[\/\-\[])/) { match in
       let version = String(match.3)
       // Only two-digit parts are a date.

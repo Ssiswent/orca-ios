@@ -8,6 +8,9 @@ struct ChatCardLook: Equatable {
     case icon(Lucide)
     /// A connector's logo.
     case source(String)
+    case bot(Bot)
+    /// A bot that isn't made yet.
+    case face(mascot: String?, name: String)
     case status(BotItem.Status)
     case remote(URL)
     case spinner
@@ -113,6 +116,12 @@ final class ChatCardMarkView: UIView {
     case .source(let source):
       image.isHidden = false
       image.image = ConnectorMark.image(source, size: size)
+    case .bot(let bot):
+      image.isHidden = false
+      image.image = BotAvatarView.picture(of: bot, size: size)
+    case .face(let mascot, let name):
+      image.isHidden = false
+      image.image = BotAvatarView.picture(mascot: mascot, name: name, size: size)
     case .status(let status):
       image.isHidden = false
       image.image = BotItemStatusText.glyph(status, size: size - 2)
@@ -485,6 +494,8 @@ final class ChatCardSheet: UITableViewController {
     case fact(String, String)
     case entry(ChatCardLook.Mark, ChatCardLook.Tone, title: String, detail: String?, value: String?, open: (() -> Void)?)
     case action(String, busy: Bool = false, destructive: Bool = false, run: (UIView) -> Void)
+    /// Ticked or not, or with a word for what a tap does; the sheet stays.
+    case choice(String, detail: String?, value: String? = nil, isOn: Bool? = nil, run: (() -> Void)?)
   }
   struct Group {
     var header: String?
@@ -615,6 +626,19 @@ final class ChatCardSheet: UITableViewController {
         spinner.startAnimating()
         cell.accessoryView = spinner
       }
+    case .choice(let title, let detail, let value, let isOn, let run):
+      content = .subtitleCell()
+      content.text = title
+      content.secondaryText = detail
+      content.secondaryTextProperties.color = Palette.textSecondary
+      cell.selectionStyle = run == nil ? .none : .default
+      if isOn == true { cell.accessoryType = .checkmark }
+      if let value {
+        let label = TextLabel(value, size: Typography.metaSize + 1, color: run == nil ? Palette.textMuted : Palette.accentBlue)
+        label.translatesAutoresizingMaskIntoConstraints = true
+        label.sizeToFit()
+        cell.accessoryView = label
+      }
     case .markdown: break
     }
     cell.contentConfiguration = content
@@ -625,6 +649,8 @@ final class ChatCardSheet: UITableViewController {
     switch mark {
     case .icon(let glyph): glyph.image(size: 18).withRenderingMode(.alwaysTemplate)
     case .source(let source): ConnectorMark.image(source, size: 18).withTintColor(Palette.textSecondary, renderingMode: .alwaysOriginal)
+    case .bot(let bot): BotAvatarView.picture(of: bot, size: 18)
+    case .face(let mascot, let name): BotAvatarView.picture(mascot: mascot, name: name, size: 18)
     case .status(let status): BotItemStatusText.glyph(status, size: 14)
     case .remote: Lucide.plug.image(size: 18)
     case .spinner: nil
@@ -640,6 +666,7 @@ final class ChatCardSheet: UITableViewController {
     case .entry(_, _, _, _, _, let open?): dismiss(animated: true, completion: open)
     case .action(_, let busy, _, let run):
       if !busy, let cell = tableView.cellForRow(at: indexPath) { run(cell) }
+    case .choice(_, _, _, _, let run?): run()
     default: break
     }
   }

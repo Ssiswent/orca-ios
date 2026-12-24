@@ -15,7 +15,10 @@ extension ChatViewController {
   /// What a `.card` line draws: usually one look, several for a turn that changed several items.
   func cardLooks(_ key: String) -> [ChatCardLook] {
     switch projection.cards[key] {
-    case .item(let id): return projection.items[id].map { [itemLook($0)] } ?? []
+    case .item(let id):
+      guard let item = projection.items[id] else { return [] }
+      if case .importDone(let done)? = item.card { return importedLooks(item, done) }
+      return [itemLook(item)]
     case .notes: return projection.note(key).map(noteLooks) ?? []
     case .updates(let lines, let source): return [updatesLook(lines, source)]
     case .effects(let ids):
@@ -29,6 +32,7 @@ extension ChatViewController {
     switch projection.cards[key] {
     case .item(let id):
       guard let item = projection.items[id] else { return }
+      if case .importDone(let done)? = item.card { return pressImported(item, done, part, action) }
       pressItem(item, action, source)
     case .notes: pressNote(key, part, action)
     case .updates(let lines, let from): openUpdates(key, lines, from)
@@ -95,7 +99,6 @@ extension ChatViewController {
     case .createOffer(let offer): return offerLook(item, offer)
     case .connectorOffer(let offer): return connectorLook(item, offer)
     case .importPlan(let plan): return importLook(item, plan)
-    case .importDone(let done): return importedLook(done)
     case .toolAdded(let added): return toolLook(item.id, added)
     case .googleSetup(let setup): return googleLook(item, setup)
     case .composioSetup(let setup): return composioLook(item, setup)
@@ -113,7 +116,7 @@ extension ChatViewController {
         title: "\(PiGoalWords.goal) · \(PiGoalWords.status(event.kind))",
         preview: event.objective.map(AgentMail.firstLine) ?? event.usage.map(PiGoalWords.usage), opens: event.objective != nil || event.usage != nil)
     case .browserDone(let title): return Look(mark: .icon(.globe), title: title)
-    case .itemNote, .hidden, nil: return hostSentence(item)
+    case .importDone, .itemNote, .hidden, nil: return hostSentence(item)
     }
   }
 
@@ -149,7 +152,7 @@ extension ChatViewController {
       if action == "again" { sendAgain(item.id, failure.run) } else { openRun(item, failure.run, failure: failure) }
     case .automationResult(let note): openResult(note)
     case .automationSaved(let saved):
-      if let hook = saved.hookId { pressWebhook(item.id, hook, action) } else { openSaved(saved.automation, ending: nil) }
+      if let hook = saved.hookId { pressWebhook(item.id, hook, action, name: saved.automation.name) } else { openSaved(saved.automation, ending: nil) }
     case .waitEnded(let automation, let ending): openSaved(automation, ending: ending)
     case .request(let request): openRequest(request, at: item.observedAt)
     case .sentRequest(let request):
@@ -165,7 +168,6 @@ extension ChatViewController {
     case .createOffer(let offer): pressOffer(item, offer, action, source)
     case .connectorOffer(let offer): pressConnector(item, offer, action)
     case .importPlan(let plan): pressImport(item, plan, action)
-    case .importDone(let done): pressImported(done, action)
     case .toolAdded(let added): pressTool(item.id, added, action, source)
     case .googleSetup(let setup): pressGoogle(item, setup, action, source)
     case .composioSetup(let setup): pressComposio(item, setup, action, source)
