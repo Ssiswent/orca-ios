@@ -25,6 +25,8 @@ extension Bot {
     /// The server's name, the bot's handle or the organization.
     public var place: String?
     public var ownerId: String?
+    /// The Lark bot's own name.
+    public var botName: String?
   }
 
   private func list(_ key: String, or single: String? = nil) -> [JSONValue] {
@@ -76,7 +78,8 @@ extension Bot {
         app["appId"]?.stringValue.map {
           ChatApp(
             source: "lark", workspaceId: $0, service: app["region"] == "feishu" ? "Feishu" : "Lark",
-            place: app["tenantName"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }, ownerId: app["ownerOpenId"]?.stringValue)
+            place: app["tenantName"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }, ownerId: app["ownerOpenId"]?.stringValue,
+            botName: app["botName"]?.stringValue)
         }
       }
   }
