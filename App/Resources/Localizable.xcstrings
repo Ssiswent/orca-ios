@@ -76867,13 +76867,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "让%1$@用上更多%2$@内容"
+            "value": "让 %1$@ 用上更多 %2$@ 内容"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "讓%1$@使用更多%2$@內容"
+            "value": "讓 %1$@ 使用更多 %2$@ 內容"
           }
         }
       }
@@ -77296,13 +77296,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在议题和拉取请求里提及%1$@。"
+            "value": "在议题和拉取请求里提及 %1$@。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "在議題和拉取請求中提及%1$@。"
+            "value": "在議題和拉取請求中提及 %1$@。"
           }
         }
       }
@@ -77396,13 +77396,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这样%1$@就能使用你的邮件、日历和文件。"
+            "value": "这样 %1$@ 就能使用你的邮件、日历和文件。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "這樣%1$@就能使用你的郵件、日曆和檔案。"
+            "value": "這樣 %1$@ 就能使用你的郵件、日曆和檔案。"
           }
         }
       }
@@ -77567,13 +77567,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "把 Linear 里的事项交给%1$@。"
+            "value": "把 Linear 里的事项交给 %1$@。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "把 Linear 裡的事項交給%1$@。"
+            "value": "把 Linear 裡的事項交給 %1$@。"
           }
         }
       }
@@ -77867,13 +77867,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 Slack 里给%1$@发消息。"
+            "value": "在 Slack 里给 %1$@ 发消息。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 Slack 裡傳訊息給%1$@。"
+            "value": "在 Slack 裡傳訊息給 %1$@。"
           }
         }
       }
@@ -119846,19 +119846,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ of %2$@"
+            "value": "%1$lld of %2$lld"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "第 %1$@ 项，共 %2$@ 项"
+            "value": "第 %1$lld 项，共 %2$lld 项"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "第 %1$@ 個，共 %2$@ 個"
+            "value": "第 %1$lld 個，共 %2$lld 個"
           }
         },
         "de": {
@@ -140004,19 +140004,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ days"
+            "value": "%1$lld days"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 天"
+            "value": "%1$lld 天"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 天"
+            "value": "%1$lld 天"
           }
         },
         "de": {
@@ -225599,13 +225599,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "旧的%1$@停用后再打开它们。"
+            "value": "旧的 %1$@ 停用后再打开它们。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "舊的%1$@停用後再開啟它們。"
+            "value": "舊的 %1$@ 停用後再開啟它們。"
           }
         }
       }
@@ -225770,13 +225770,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@留在 %2$@，没有改动。"
+            "value": "%1$@ 留在 %2$@，没有改动。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@留在 %2$@，沒有變動。"
+            "value": "%1$@ 留在 %2$@，沒有變動。"
           }
         }
       }
@@ -226183,13 +226183,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "把%1$@从 %2$@ 搬过来"
+            "value": "把 %1$@ 从 %2$@ 迁移过来"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "把%1$@從 %2$@ 搬過來"
+            "value": "把 %1$@ 從 %2$@ 遷移過來"
           }
         }
       }
@@ -226212,13 +226212,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "再次把%1$@从 %2$@ 搬过来"
+            "value": "再次把 %1$@ 从 %2$@ 迁移过来"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "再次把%1$@從 %2$@ 搬過來"
+            "value": "再次把 %1$@ 從 %2$@ 遷移過來"
           }
         }
       }
@@ -226241,13 +226241,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "搬过来"
+            "value": "迁移"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "搬過來"
+            "value": "遷移"
           }
         }
       }
@@ -226270,13 +226270,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在把%1$@搬过来"
+            "value": "正在把 %1$@ 迁移过来"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在把%1$@搬過來"
+            "value": "正在把 %1$@ 遷移過來"
           }
         }
       }
@@ -226812,13 +226812,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择要搬过来的内容"
+            "value": "选择要迁移的内容"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "選擇要搬過來的內容"
+            "value": "選擇要遷移的內容"
           }
         }
       }
@@ -227012,13 +227012,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会搬过来 %1$lld 项内容。"
+            "value": "会迁移 %1$lld 项内容。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "會搬過來 %1$lld 項內容。"
+            "value": "會遷移 %1$lld 項內容。"
           }
         }
       }
@@ -228177,13 +228177,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已创建%1$@"
+            "value": "已创建 %1$@"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "已建立%1$@"
+            "value": "已建立 %1$@"
           }
         }
       }
@@ -232242,13 +232242,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@可以用了"
+            "value": "%1$@ 可以用了"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@可以用了"
+            "value": "%1$@ 可以用了"
           }
         }
       }
@@ -232481,13 +232481,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在%1$@的设置里，Webhook 一栏"
+            "value": "在 %1$@ 的设置里，Webhook 一栏"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "在%1$@的設定裡，Webhook 一欄"
+            "value": "在 %1$@ 的設定裡，Webhook 一欄"
           }
         }
       }

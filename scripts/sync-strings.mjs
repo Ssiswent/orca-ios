@@ -119,6 +119,15 @@ function localized(key, english, byLocale) {
   return localizations
 }
 
+// A value this app passes as a number stays one, whatever the official text calls it.
+function keepNumbers(english, localizations) {
+  const numbers = new Set((JSON.stringify(english ?? '').match(/%\d+\$lld/g) ?? []).map((one) => one.replace('lld', '@')))
+  for (const [locale, localization] of Object.entries(localizations)) {
+    const text = JSON.stringify(localization).replace(/%\d+\$@/g, (one) => (numbers.has(one) ? one.replace('@', 'lld') : one))
+    localizations[locale] = JSON.parse(text)
+  }
+}
+
 // --refresh takes the official app's words of today for the keys already there.
 const refresh = flag === '--refresh'
 const missing = []
@@ -137,6 +146,7 @@ for (const key of [...used].sort()) {
     continue
   }
   const localizations = localized(key, english, catalogs)
+  if (known) keepNumbers(known.localizations?.en, localizations)
   for (const locale of Object.keys(catalogs)) if (!localizations[locale] && !filled(locale)) missing.push(`${key} (${locale})`)
   if (known) {
     const stale = (locale) => refresh && JSON.stringify(known.localizations?.[locale]) !== JSON.stringify(localizations[locale])
