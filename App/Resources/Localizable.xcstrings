@@ -119001,67 +119001,67 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ of %2$@"
+            "value": "%1$lld of %2$lld"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "第 %1$@ 项，共 %2$@ 项"
+            "value": "第 %1$lld 项，共 %2$lld 项"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "第 %1$@ 個，共 %2$@ 個"
+            "value": "第 %1$lld 個，共 %2$lld 個"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ von %2$@"
+            "value": "%1$lld von %2$lld"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ de %2$@"
+            "value": "%1$lld de %2$lld"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ sur %2$@"
+            "value": "%1$lld sur %2$lld"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%2$@ 件中 %1$@ 件目"
+            "value": "%2$lld 件中 %1$lld 件目"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%2$@개 중 %1$@번째"
+            "value": "%2$lld개 중 %1$lld번째"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ de %2$@"
+            "value": "%1$lld de %2$lld"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ из %2$@"
+            "value": "%1$lld из %2$lld"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ / %2$@"
+            "value": "%1$lld / %2$lld"
           }
         }
       }
@@ -139051,67 +139051,67 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ days"
+            "value": "%1$lld days"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 天"
+            "value": "%1$lld 天"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 天"
+            "value": "%1$lld 天"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ Tage"
+            "value": "%1$lld Tage"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ días"
+            "value": "%1$lld días"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ jours"
+            "value": "%1$lld jours"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ 日"
+            "value": "%1$lld 日"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@일"
+            "value": "%1$lld일"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ dias"
+            "value": "%1$lld dias"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Дней: %1$@"
+            "value": "Дней: %1$lld"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ gün"
+            "value": "%1$lld gün"
           }
         }
       }
