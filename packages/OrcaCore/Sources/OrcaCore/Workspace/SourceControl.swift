@@ -89,6 +89,11 @@ public struct GitUpstreamStatus: Sendable, Equatable {
   public var ahead: Int
   public var behind: Int
   public var upstreamName: String?
+  /// What the remote has over the branch is only older copies of its commits, as after a rebase.
+  public var behindIsOlderCopies: Bool
+
+  /// Replacing the remote is the next step; a pull would bring the old copies back (git-upstream-status.ts).
+  public var needsForcePush: Bool { hasUpstream && ahead > 0 && behind > 0 && behindIsOlderCopies }
 
   init?(_ json: JSONValue?) {
     guard let json, let hasUpstream = json["hasUpstream"]?.boolValue else { return nil }
@@ -96,6 +101,7 @@ public struct GitUpstreamStatus: Sendable, Equatable {
     ahead = json["ahead"]?.intValue ?? 0
     behind = json["behind"]?.intValue ?? 0
     upstreamName = json["upstreamName"]?.stringValue
+    behindIsOlderCopies = json["behindCommitsArePatchEquivalent"]?.boolValue == true
   }
 }
 
@@ -110,6 +116,11 @@ public struct GitStatus: Sendable, Equatable {
   public var conflictOperation: String?
   /// The host's own failure reading status, sent with whatever entries it got.
   public var readError: String?
+  /// The tree has more changes than the host lists.
+  public var isCapped: Bool
+
+  /// The branch as the header names it: a detached HEAD goes by its commit.
+  public var headLabel: String? { branch ?? head.map { String($0.prefix(7)) } }
 
   init(_ json: JSONValue) {
     entries = (json["entries"]?.arrayValue ?? []).compactMap(GitStatusEntry.init)
@@ -121,6 +132,7 @@ public struct GitStatus: Sendable, Equatable {
     let operation = json["conflictOperation"]?.stringValue
     conflictOperation = operation == nil || operation == "none" ? nil : operation
     readError = json["readError"]?.stringValue
+    isCapped = json["didHitLimit"]?.boolValue == true
   }
 }
 
@@ -171,7 +183,34 @@ public struct GitCommitOutcome: Sendable, Equatable {
   public var error: String?
 }
 
+/// What the desktop's settings say about Source Control (mobile-source-control-settings.ts).
+public struct SourceControlSettings: Sendable, Equatable {
+  public var stagedFirst = false
+  /// "On this branch" compares with the branch's own upstream when nothing pins a base.
+  public var comparesUpstream = false
+  public var showsWhitespace = false
+  public var writesWithAI = true
+
+  public init() {}
+
+  init(_ settings: JSONValue?) {
+    stagedFirst = settings?["sourceControlGroupOrder"]?.stringValue == "staged-first"
+    comparesUpstream = settings?["sourceControlCompareAgainstUpstream"]?.boolValue == true
+    showsWhitespace = settings?["diffShowWhitespace"]?.boolValue == true
+    writesWithAI = settings?["sourceControlAi"]?["enabled"]?.boolValue ?? true
+  }
+}
+
+/// The host is too old to stage changes it didn't list; nothing was staged.
+public struct StageAllNeedsNewerHost: Error {}
+
 extension HostAPI {
+  /// `settings.get`'s Source Control fields; nil when it can't be read.
+  public func sourceControlSettings() async -> SourceControlSettings? {
+    guard let reply = try? await connection.request("settings.get", [:]) else { return nil }
+    return SourceControlSettings(reply["settings"])
+  }
+
   /// Hooks and large pushes routinely run past two minutes (git-write-rpc-timeout.ts).
   static let gitWriteTimeout: Duration = .seconds(600)
 
@@ -252,6 +291,14 @@ extension HostAPI {
   public func gitStage(worktreeId: String, paths: [String]) async throws {
     _ = try await connection.request(
       "git.bulkStage", gitParams(worktreeId, ["filePaths": .array(paths.map(JSONValue.string))]))
+  }
+
+  /// Stages everything, listed or not. An older host would stage the empty list and call it done, so its receipt is
+  /// required (git-stage-worktree-scope.ts).
+  public func gitStageEverything(worktreeId: String) async throws {
+    let reply = try await connection.request(
+      "git.bulkStage", gitParams(worktreeId, ["filePaths": [], "scope": "all"]), timeout: .seconds(60))
+    guard reply["stagedScope"]?.stringValue == "all" else { throw StageAllNeedsNewerHost() }
   }
 
   public func gitUnstage(worktreeId: String, paths: [String]) async throws {

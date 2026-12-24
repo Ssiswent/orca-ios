@@ -34,8 +34,16 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   private var loadError: String?
   /// The git action running now ("commit", "push", a row's path …); one at a time, as the official screen.
   private var busyAction: String?
-  /// A failed action, shown over the bar until the next one.
+  /// A failed action, shown over the list (over the bar on the PR tab) until the next one.
   private var notice: String?
+  /// The commit that failed last, kept until another action or a commit made elsewhere.
+  private var commitFailure: CommitFailure?
+  private var showsCommitDetails = false
+  private var settings = SourceControlSettings()
+  /// The project's or the desktop's switch for writing messages with AI.
+  private var writesWithAI = true
+  /// The PR pushes to a branch this app can't aim a force push at, so only the desktop may.
+  private var forcePushBlocked = false
   private var commitMessage = ""
   private var hubTab = Tab.changes
   private var loadTask: Task<Void, Never>?
@@ -61,6 +69,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   private let prStack = UIStackView()
   private let bar = NextStepBar()
   private let stateView = UIView()
+  private let feedback = SourceControlFeedbackView()
 
   init(session: HostSession, worktreeId: String) {
     self.session = session
@@ -137,29 +146,19 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     let prRefresh = UIRefreshControl()
     prRefresh.addAction(UIAction { [weak self] _ in self?.reload(refresh: true) }, for: .valueChanged)
     prView.refreshControl = prRefresh
-    header.branchButton.showsMenuAsPrimaryAction = true
-    header.branchButton.menu = UIMenu(children: [
-      UIDeferredMenuElement { [weak self] completion in
-        guard let self else { return completion([]) }
-        self.branchMenu(completion)
-      }
-    ])
-    header.onAbort = { [weak self] operation in self?.abort(operation) }
+    header.branchButton.addAction(UIAction { [weak self] _ in self?.pickBranch() }, for: .touchUpInside)
     header.onOpenCommits = { [weak self] in self?.openCommits() }
     prObservation = prController.observe { [weak self] in self?.prChanged() }
 
     // Clean: the branch line stays on top, and the clean state sits in the middle of what's left.
-    let cleanTitle = TextLabel(
-      String(localized: "sourceControl.content.emptyTitle", defaultValue: "No local changes"), size: 16, weight: .bold,
-      alignment: .center)
-    let cleanText = TextLabel(
-      String(localized: "sourceControl.content.emptyMessage", defaultValue: "Working tree is clean."),
-      size: Typography.bodySize, color: Palette.textSecondary, lineHeight: 20, alignment: .center, lines: 0)
-    cleanState.addArrangedSubview(cleanTitle)
-    cleanState.addArrangedSubview(cleanText)
+    cleanState.addArrangedSubview(LucideView(.circleCheck, size: 28, strokeWidth: 1.8, color: Palette.textMuted))
+    cleanState.addArrangedSubview(
+      TextLabel(
+        String(localized: "sourceControl.content.noChanges", defaultValue: "No changes"), size: Typography.bodySize,
+        color: Palette.textSecondary, alignment: .center))
     cleanState.axis = .vertical
     cleanState.alignment = .center
-    cleanState.spacing = Spacing.xs
+    cleanState.spacing = Spacing.sm
     cleanState.isUserInteractionEnabled = false
     cleanState.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(cleanState)
@@ -177,7 +176,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     ])
 
     stateView.isHidden = true
-    for part in [accessory, table, prView, stateView, bar] as [UIView] {
+    for part in [accessory, feedback, table, prView, stateView, bar] as [UIView] {
       part.translatesAutoresizingMaskIntoConstraints = false
       view.addSubview(part)
     }
@@ -187,11 +186,14 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
       accessory.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
       accessory.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       accessory.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      table.topAnchor.constraint(equalTo: accessory.bottomAnchor),
+      feedback.topAnchor.constraint(equalTo: accessory.bottomAnchor),
+      feedback.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      feedback.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      table.topAnchor.constraint(equalTo: feedback.bottomAnchor),
       table.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       table.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       table.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-      prView.topAnchor.constraint(equalTo: accessory.bottomAnchor),
+      prView.topAnchor.constraint(equalTo: feedback.bottomAnchor),
       prView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       prView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       prView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -209,6 +211,15 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     ])
     view.keyboardLayoutGuide.usesBottomSafeArea = false
     bar.messageView.delegate = self
+    feedback.onFix = { [weak self] in
+      guard let self, let failure = commitFailure else { return }
+      prController.launchAgent { SourceControlPrompts.fixCommit(failure: failure) }
+    }
+    feedback.onToggleDetails = { [weak self] in
+      guard let self else { return }
+      showsCommitDetails.toggle()
+      updateFeedback()
+    }
 
     foregroundObserver = NotificationCenter.default.addObserver(
       forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
@@ -229,6 +240,14 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     if commitsPage == nil { eventsTask?.cancel() }
   }
 
+  override func updateProperties() {
+    super.updateProperties()
+    // Reading it here follows it: rows kept through a drop would otherwise look like they can be acted on.
+    let connected = session.connectionState == .connected
+    if connected, status == nil, loadError != nil { reload() }
+    updateFeedback()
+  }
+
   /// Commits, staging and checkouts made on the desktop show here as they happen, at most one read a second.
   private func watchGit() {
     eventsTask?.cancel()
@@ -237,6 +256,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     let repoId = worktree?.repoId
     eventsTask = Task { [weak self] in
       for await event in events {
+        if event["type"]?.stringValue == "settingsChanged" { self?.readBranchCompare() }
         guard event["type"]?.stringValue == "gitStatusChanged", event["repoId"]?.stringValue == repoId else { continue }
         if let ids = event["worktreeIds"]?.arrayValue, !ids.contains(.string(worktreeId)) { continue }
         try? await Task.sleep(for: .seconds(1))
@@ -250,6 +270,8 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     super.viewWillAppear(animated)
     // A pushed diff shows its own toolbar; this screen has its bar instead.
     navigationController?.setToolbarHidden(true, animated: animated)
+    // Coming back is a fresh look: what failed before leaving is over.
+    if !busy { notice = nil }
     reload()
   }
 
@@ -287,6 +309,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
         guard !Task.isCancelled else { return }
         let pushed = (self.status?.upstream?.ahead ?? 0) > 0 && status.upstream?.ahead == 0
         let moved = self.status?.head != status.head || self.status?.branch != status.branch
+        if self.status?.head != status.head { commitFailure = nil }
         self.status = status
         loadError = nil
         // A push moves the PR's checks to the pushed head, so the PR is read again then too.
@@ -297,7 +320,13 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
         commitsPage?.reload()
       } catch {
         guard !Task.isCancelled else { return }
-        loadError = Self.message(error)
+        loadError =
+          (error as? RPCError)?.isUnsupportedMethod == true
+          ? String(localized: "sourceControl.loaders.needsNewerOrca", defaultValue: "Source control needs a newer version.")
+          : Self.message(error)
+        if loadError?.isEmpty == true {
+          loadError = String(localized: "sourceControl.loaders.loadFailed", defaultValue: "Unable to load source control")
+        }
       }
       table.refreshControl?.endRefreshing()
       prView.refreshControl?.endRefreshing()
@@ -311,12 +340,22 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     let api = api
     let worktreeId = worktreeId
     let repoId = worktree?.repoId ?? ""
+    let upstream = status?.upstream
+    let known = settings
     compareTask = Task { [weak self] in
-      let base = await api.effectiveBaseRef(worktreeId: worktreeId, repoId: repoId)
+      let settings = await api.sourceControlSettings() ?? known
+      let base = await api.branchBase(
+        worktreeId: worktreeId, repoId: repoId,
+        upstream: settings.comparesUpstream && upstream?.hasUpstream == true ? upstream?.upstreamName : nil)
       var summary: GitBranchCompareSummary?
-      if let base { summary = try? await api.gitBranchCompare(worktreeId: worktreeId, baseRef: base) }
+      if let compare = base.compare {
+        summary = try? await api.gitBranchCompare(worktreeId: worktreeId, baseRef: compare)
+      }
       guard !Task.isCancelled, let self else { return }
-      baseRef = base
+      self.settings = settings
+      writesWithAI = base.writesWithAI ?? settings.writesWithAI
+      forcePushBlocked = base.hasPushTarget
+      baseRef = base.base
       commitsAhead = summary?.status == "ready" ? summary?.commitsAhead : nil
       branchCompare = summary
       rebuild()
@@ -335,6 +374,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
       let uncommitted = rest.filter { $0.area != .staged }.sorted { $0.path < $1.path }
       let staged = rest.filter { $0.area == .staged }.sorted { $0.path < $1.path }
       let merging = status.conflictOperation == "merge"
+      var groups: [FileSection] = []
       if !conflicts.isEmpty {
         sections.append(
           FileSection(
@@ -342,13 +382,13 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
             entries: conflicts))
       }
       if !uncommitted.isEmpty {
-        sections.append(
+        groups.append(
           FileSection(
             id: "unstaged", title: String(localized: "sourceControl.gitStatus.uncommitted", defaultValue: "Uncommitted"),
             entries: uncommitted))
       }
       if !staged.isEmpty {
-        sections.append(
+        groups.append(
           FileSection(
             id: "staged",
             title: merging
@@ -356,6 +396,7 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
               : String(localized: "sourceControl.gitStatus.staged", defaultValue: "Staged"),
             entries: staged))
       }
+      sections += settings.stagedFirst ? groups.reversed() : groups
       if let compare = branchCompare, !compare.files.isEmpty || compare.status != "ready" {
         sections.append(
           FileSection(
@@ -373,15 +414,18 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     }
     let ready = status != nil
     header.show(
-      branch: status?.branch ?? String(localized: "sourceControl.remoteDropdown.statusNoBranch", defaultValue: "No branch"),
-      meta: syncMeta, operation: operation, unresolved: entries.filter { $0.conflictStatus == "unresolved" }.count,
-      busy: busy, aborting: busyAction == "abort", readError: status?.readError)
+      branch: status?.headLabel ?? String(localized: "sourceControl.remoteDropdown.statusNoBranch", defaultValue: "No branch"),
+      meta: syncMeta, note: pausedNote, busy: busy, readError: status?.readError)
     header.show(commits: commitsAhead ?? 0)
     header.isHidden = !ready
     table.reloadData()
     sizeHeader()
     table.isHidden = hubTab != .changes || !ready
-    cleanState.isHidden = hubTab != .changes || !ready || sections.contains { $0.count > 0 }
+    cleanState.isHidden = hubTab != .changes || !ready || sections.contains { $0.count > 0 } || status?.isCapped == true
+    segments.setTitle(
+      prController.eligibility?.provider == "gitlab"
+        ? String(localized: "sourceControl.hubTab.mergeRequest", defaultValue: "Merge request")
+        : String(localized: "sourceControl.hubTab.pullRequest", defaultValue: "Pull request"), forSegmentAt: 1)
     prView.isHidden = hubTab != .pr || !ready
     if hubTab == .pr { buildPullRequest() }
     showGate()
@@ -400,7 +444,14 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     }
     stateView.isHidden = false
     var config: UIContentUnavailableConfiguration
-    if let loadError {
+    if loadError != nil, session.connectionState != .connected {
+      config = .loading()
+      config.text = String(localized: "common.waitingForHost", defaultValue: "Waiting for host…")
+      var reconnect = UIButton.Configuration.gray()
+      reconnect.title = String(localized: "common.offline.reconnect", defaultValue: "Reconnect")
+      config.button = reconnect
+      config.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.session.nudge(retryRelay: true) }
+    } else if let loadError {
       config = .empty()
       config.image = Lucide.gitBranch.image(size: 32)
       config.text = String(localized: "sourceControl.panel.unavailableTitle", defaultValue: "Source Control Unavailable")
@@ -432,6 +483,9 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   private var hasUnresolvedConflicts: Bool { entries.contains { $0.conflictStatus == "unresolved" } }
   private var hasMessage: Bool { !commitMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
   private var hasBranch: Bool { status?.branch != nil }
+  private var needsForcePush: Bool { status?.upstream?.needsForcePush == true }
+  /// Merged and its branch gone from the remote: publishing would bring it back.
+  private var mergedAway: Bool { prController.pr?.state == "merged" && !published }
   private var published: Bool { status?.upstream?.hasUpstream == true }
   private var operation: String? {
     let operation = status?.conflictOperation
@@ -443,40 +497,76 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     guard let status else { return .none }
     if hasUnresolvedConflicts { return .commit(enabled: false) }
     if stagedCount > 0 { return .commit(enabled: hasMessage) }
-    if !stageablePaths.isEmpty { return .stageAll }
+    if !stageablePaths.isEmpty || status.isCapped { return .stageAll }
     guard let upstream = status.upstream else { return .none }
-    guard upstream.hasUpstream else { return hasBranch ? .publish : .none }
+    guard upstream.hasUpstream else { return hasBranch && !mergedAway ? .publish : .none }
+    if upstream.needsForcePush { return .forcePush }
     if upstream.ahead > 0, upstream.behind > 0 { return .sync }
     if upstream.ahead > 0 { return .push(upstream.ahead) }
     if upstream.behind > 0 { return .pull(upstream.behind) }
     return .none
   }
 
-  private var syncMeta: String? {
-    switch operation {
-    case "merge": return String(localized: "sourceControl.changesHeader.merging", defaultValue: "Merging")
-    case "rebase": return String(localized: "sourceControl.changesHeader.rebasing", defaultValue: "Rebasing")
-    case "cherry-pick": return String(localized: "sourceControl.changesHeader.cherryPicking", defaultValue: "Cherry-picking")
-    default: break
+  /// The branch line's trailing note: how it stands against its upstream, or what is paused; `label` is read aloud.
+  private var syncMeta: (text: String, label: String)? {
+    let paused: String? =
+      switch operation {
+      case "merge": String(localized: "sourceControl.changesHeader.merging", defaultValue: "Merging")
+      case "rebase": String(localized: "sourceControl.changesHeader.rebasing", defaultValue: "Rebasing")
+      case "cherry-pick": String(localized: "sourceControl.changesHeader.cherryPicking", defaultValue: "Cherry-picking")
+      default: nil
+      }
+    if let paused {
+      let unresolved = entries.filter { $0.conflictStatus == "unresolved" }.count
+      guard unresolved > 0 else { return (paused, paused) }
+      let text = String(
+        format: String(localized: "sourceControl.changesHeader.pausedToResolve", defaultValue: "%1$@ · %2$lld to resolve"),
+        paused, unresolved)
+      return (text, text)
     }
     guard let upstream = status?.upstream else { return nil }
     if !upstream.hasUpstream {
-      return String(localized: "sourceControl.changesHeader.notPublished", defaultValue: "Not published")
+      let text = String(localized: "sourceControl.changesHeader.notPublished", defaultValue: "Not published")
+      return (text, text)
     }
     if upstream.ahead > 0, upstream.behind > 0 {
-      return String(
-        format: String(localized: "sourceControl.state.syncStatus", defaultValue: "%1$@ ahead, %2$@ behind"),
-        "\(upstream.ahead)", "\(upstream.behind)")
+      return (
+        "↑\(upstream.ahead) ↓\(upstream.behind)",
+        String(
+          format: String(localized: "sourceControl.state.syncStatus", defaultValue: "%1$@ ahead, %2$@ behind"),
+          "\(upstream.ahead)", "\(upstream.behind)")
+      )
     }
     if upstream.ahead > 0 {
-      return String.localizedStringWithFormat(
-        String(localized: "sourceControl.changesHeader.notPushed", defaultValue: "%1$lld not pushed"), upstream.ahead)
+      return (
+        "↑\(upstream.ahead)",
+        String.localizedStringWithFormat(
+          String(localized: "sourceControl.changesHeader.notPushed", defaultValue: "%1$lld not pushed"), upstream.ahead)
+      )
     }
     if upstream.behind > 0 {
-      return String.localizedStringWithFormat(
-        String(localized: "sourceControl.changesHeader.behind", defaultValue: "%1$lld behind"), upstream.behind)
+      return (
+        "↓\(upstream.behind)",
+        String.localizedStringWithFormat(
+          String(localized: "sourceControl.changesHeader.behind", defaultValue: "%1$lld behind"), upstream.behind)
+      )
     }
-    return String(localized: "sourceControl.changesHeader.upToDate", defaultValue: "Up to date")
+    let text = String(localized: "sourceControl.changesHeader.upToDate", defaultValue: "Up to date")
+    return (text, text)
+  }
+
+  /// Under the branch line once nothing listed is unresolved: what is left to do elsewhere. A merge finishes from the bar.
+  private var pausedNote: String? {
+    guard let operation, !hasUnresolvedConflicts else { return nil }
+    if status?.isCapped == true {
+      return String(
+        localized: "sourceControl.changesHeader.conflictsMayRemain",
+        defaultValue: "Not every file is listed, so conflicts may remain. Check on your computer.")
+    }
+    return operation == "merge"
+      ? nil
+      : String(
+        localized: "sourceControl.changesHeader.continueOnComputerShort", defaultValue: "Continue on your computer to finish.")
   }
 
   // MARK: Next step
@@ -486,8 +576,8 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     switch primary {
     case .commit: return .commit
     case .stageAll: return .stage
-    case .push, .publish: return .remote(pushOrPublish: true, ready: !busy)
-    case .pull, .sync, .forcePush: return .remote(pushOrPublish: false, ready: !busy)
+    case .push, .publish, .forcePush: return .remote(pushOrPublish: true, ready: !busy)
+    case .pull, .sync: return .remote(pushOrPublish: false, ready: !busy)
     case .none: return .idle
     }
   }
@@ -523,13 +613,14 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
 
   /// The one next action at the foot (MobileSourceControlNextStepBar.tsx, mobile-source-control-next-step.ts).
   private func updateBar() {
+    updateFeedback()
     guard status != nil else {
       bar.isHidden = true
       return
     }
     let agentNotice = prController.agentNotice
-    let prError = hubTab == .pr ? nil : prController.error
-    bar.notice = notice.map { ($0, true) } ?? prError.map { ($0, true) } ?? agentNotice
+    // Changes shows failures over its list; the PR tab has its own place for the PR's.
+    bar.notice = hubTab == .pr ? notice.map { ($0, true) } ?? agentNotice : agentNotice
     let step = nextStep
     if case .resolveConflicts = step { prController.loadAgentLabel() }
     if case .fixChecks = step { prController.loadAgentLabel() }
@@ -599,12 +690,21 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     view.setNeedsLayout()
   }
 
+  /// Over the list, outside its scroll: the lost connection, a failed commit, or what else went wrong.
+  private func updateFeedback() {
+    let reconnecting = status != nil && session.connectionState != .connected
+    let changes = hubTab == .changes && status != nil
+    feedback.show(
+      reconnecting: reconnecting, failure: changes ? commitFailure : nil, showsDetails: showsCommitDetails,
+      fixing: prController.isBusy(.agent), error: changes ? notice ?? prController.error : nil)
+  }
+
   private func showComposer() {
     let primary = primary
     let enabled: Bool = { if case .commit(let enabled) = primary { enabled } else { true } }() && !busy
     // As desktop, the AI button needs something staged; a running generation stays cancelable.
     let generate: (running: Bool, enabled: Bool, action: () -> Void)? =
-      stagedCount > 0 || generatingMessage
+      writesWithAI && stagedCount > 0 || generatingMessage
       ? (generatingMessage, generatingMessage || (!busy && !hasMessage), { [weak self] in self?.generateCommitMessage() })
       : nil
     bar.showComposer(
@@ -641,14 +741,36 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
         String(localized: "sourceControl.primaryAction.publishBranch", defaultValue: "Publish Branch"), .arrowUp, "publish",
         { [weak self] in self?.run("publish") { try await $0.gitPush(worktreeId: $1, publish: true) } }
       )
+    case .forcePush:
+      return (
+        String(localized: "sourceControl.primaryAction.forcePush", defaultValue: "Force Push"), .arrowUp, "force-push",
+        { [weak self] in self?.forcePush() }
+      )
     default:
       return nil
     }
   }
 
+  private var forcePushBlockedReason: String {
+    String(
+      localized: "sourceControl.primaryAction.forcePushFromDesktop",
+      defaultValue: "Force push this pull request's branch from desktop")
+  }
+
+  private func forcePush() {
+    guard !forcePushBlocked else {
+      notice = forcePushBlockedReason
+      return updateBar()
+    }
+    run("force-push") { try await $0.gitPush(worktreeId: $1, forceWithLease: true) }
+  }
+
   private func showRemoteStep() {
     guard let step = remoteStep else { return bar.showNothing() }
-    bar.showButton(label: step.label, icon: step.icon, enabled: !busy, loading: busyAction == step.id, reason: nil, action: step.run)
+    let blocked = primary == .forcePush && forcePushBlocked
+    bar.showButton(
+      label: step.label, icon: step.icon, enabled: !busy && !blocked, loading: busyAction == step.id,
+      reason: blocked ? (nil, forcePushBlockedReason) : nil, action: step.run)
   }
 
   /// Create pull request, or Push & create when the branch needs a push first; disabled with why when it can't.
@@ -735,125 +857,132 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
 
   // MARK: Menus
 
-  /// The ⋯ menu (groupMobileSourceControlMenu): commit-and-send, the remote actions, Switch branch, then
-  /// Refresh, then Force Push alone and red.
+  /// The ⋯ menu (mobile-source-control-actions.ts): commit-and-send, the remote actions, Switch branch and commits, then
+  /// Refresh, then Force Push and Abort in red. An action that can't run now is left out; they all grey while one runs.
   private func actionsMenu() -> [UIMenuElement] {
+    if hubTab == .pr { return pullRequestMenu() }
     let upstream = status?.upstream
     let ahead = upstream?.ahead ?? 0
     let behind = upstream?.behind ?? 0
     let canCommit = stagedCount > 0 && hasMessage && !hasUnresolvedConflicts
     func action(
-      _ title: String, _ icon: Lucide, enabled: Bool, hint: String? = nil, status: String? = nil,
-      attributes: UIMenuElement.Attributes = [], _ handler: @escaping () -> Void
+      _ title: String, _ icon: Lucide, status: String? = nil, attributes: UIMenuElement.Attributes = [],
+      enabled: Bool = true, _ handler: @escaping () -> Void
     ) -> UIAction {
-      let subtitle = enabled ? status : hint
-      return UIAction(
-        title: title, subtitle: subtitle, image: icon.image(size: 18),
-        attributes: attributes.union(enabled && !busy ? [] : .disabled)
+      UIAction(
+        title: title, subtitle: status, image: icon.image(size: 18),
+        attributes: attributes.union(busy || !enabled ? .disabled : [])
       ) { _ in handler() }
     }
-    let commitHint: String? =
-      stagedCount == 0
-      ? String(localized: "sourceControl.commitDropdown.stageFile", defaultValue: "Stage at least one file to commit")
-      : !hasMessage ? String(localized: "sourceControl.commitDropdown.enterMessage", defaultValue: "Enter a commit message to commit") : nil
-    let commits: [UIMenuElement] = [
-      action(
-        String(localized: "sourceControl.commitDropdown.commitPush", defaultValue: "Commit & Push"), .arrowUp,
-        enabled: canCommit && hasBranch, hint: commitHint
-      ) { [weak self] in self?.commit(then: "push") },
-      action(
-        String(localized: "sourceControl.commitDropdown.commitSync", defaultValue: "Commit & Sync"), .arrowDownUp,
-        enabled: canCommit && published,
-        hint: commitHint
-          ?? String(localized: "sourceControl.commitDropdown.publishBranchFirstToSync", defaultValue: "Publish the branch first to sync commits")
-      ) { [weak self] in self?.commit(then: "sync") },
-    ]
-    let publishFirst = { (key: String) -> String in
-      switch key {
-      case "pull":
-        String(localized: "sourceControl.remoteDropdown.publishBranchFirstToPull", defaultValue: "Publish the branch first to pull commits")
-      case "fast":
-        String(
-          localized: "sourceControl.remoteDropdown.publishBranchFirstToFastForward",
-          defaultValue: "Publish the branch first to fast-forward")
-      default:
-        String(localized: "sourceControl.remoteDropdown.publishBranchFirstToSync", defaultValue: "Publish the branch first to sync commits")
+    var commits: [UIMenuElement] = []
+    if canCommit, hasBranch {
+      if !needsForcePush {
+        commits.append(
+          action(String(localized: "sourceControl.commitDropdown.commitPush", defaultValue: "Commit & Push"), .arrowUp) {
+            [weak self] in self?.commit(then: "push")
+          })
+      } else if !forcePushBlocked {
+        commits.append(
+          action(
+            String(localized: "sourceControl.commitDropdown.commitForcePush", defaultValue: "Commit & force push"), .arrowUp
+          ) { [weak self] in self?.commit(then: "force-push") })
+      }
+      if published, !needsForcePush {
+        commits.append(
+          action(String(localized: "sourceControl.commitDropdown.commitSync", defaultValue: "Commit & Sync"), .arrowDownUp) {
+            [weak self] in self?.commit(then: "sync")
+          })
       }
     }
-    let upToDate = String(localized: "sourceControl.remoteDropdown.statusUpToDate", defaultValue: "Up to date")
-    var remote: [UIMenuElement] = [
-      action(
-        String(localized: "sourceControl.remoteDropdown.push", defaultValue: "Push"), .arrowUp, enabled: hasBranch,
-        hint: String(localized: "sourceControl.remoteDropdown.checkOutBranchToPush", defaultValue: "Check out a branch before pushing commits"),
-        status: !published
-          ? String(localized: "sourceControl.remoteDropdown.statusSetsUpstream", defaultValue: "Sets upstream")
-          : ahead > 0 ? "↑\(ahead)" : upToDate
-      ) { [weak self] in self?.run("push") { try await $0.gitPush(worktreeId: $1) } }
-    ]
-    if hasBranch, !published {
+    var remote: [UIMenuElement] = []
+    if hasBranch, published, ahead > 0, !needsForcePush {
+      remote.append(
+        action(String(localized: "sourceControl.remoteDropdown.push", defaultValue: "Push"), .arrowUp, status: "↑\(ahead)") {
+          [weak self] in self?.run("push") { try await $0.gitPush(worktreeId: $1) }
+        })
+    }
+    if hasBranch, upstream != nil, !published, !mergedAway {
       remote.append(
         action(
-          String(localized: "sourceControl.remoteDropdown.publishBranch", defaultValue: "Publish Branch"), .cloudUpload, enabled: true
+          String(localized: "sourceControl.remoteDropdown.publishBranch", defaultValue: "Publish Branch"), .cloudUpload,
+          status: String(localized: "sourceControl.remoteDropdown.statusSetsUpstream", defaultValue: "Sets upstream")
         ) { [weak self] in self?.run("publish") { try await $0.gitPush(worktreeId: $1, publish: true) } })
     }
-    remote += [
-      action(
-        String(localized: "sourceControl.remoteDropdown.fetch", defaultValue: "Fetch"), .download, enabled: true,
-        status: String(localized: "sourceControl.remoteDropdown.fetchTitle", defaultValue: "Fetch from remote without merging")
-      ) { [weak self] in self?.run("fetch") { try await $0.gitFetch(worktreeId: $1) } },
-      action(
-        String(localized: "sourceControl.remoteDropdown.pull", defaultValue: "Pull"), .arrowDown, enabled: published,
-        hint: publishFirst("pull"), status: behind > 0 ? "↓\(behind)" : upToDate
-      ) { [weak self] in self?.run("pull") { try await $0.gitPull(worktreeId: $1) } },
-      action(
-        String(localized: "sourceControl.remoteDropdown.fastForward", defaultValue: "Fast-forward"), .arrowDown, enabled: published,
-        hint: publishFirst("fast"), status: behind > 0 ? "↓\(behind)" : upToDate
-      ) { [weak self] in self?.run("fast-forward") { try await $0.gitFastForward(worktreeId: $1) } },
-      action(
-        String(localized: "sourceControl.remoteDropdown.sync", defaultValue: "Sync"), .arrowDownUp, enabled: published,
-        hint: publishFirst("sync"), status: ahead > 0 || behind > 0 ? "↓\(behind) ↑\(ahead)" : upToDate
-      ) { [weak self] in self?.sync() },
-    ]
-    // Rebase onto the base the branch's PR targets; only a remote base can be fetched and rebased onto.
-    let rebaseLabel = baseRef.map(Self.rebaseLabel)
-    let remoteBase = rebaseLabel?.contains("/") == true
-    let dirty = !entries.isEmpty
     remote.append(
       action(
-        rebaseLabel.map {
-          String(format: String(localized: "sourceControl.remoteDropdown.rebaseFromNamedBase", defaultValue: "Rebase from %1$@"), $0)
-        } ?? String(localized: "sourceControl.remoteDropdown.rebaseFromBase", defaultValue: "Rebase from Base"),
-        .gitBranch, enabled: remoteBase,
-        hint: String(
-          localized: "sourceControl.remoteDropdown.rebaseChooseRemoteBase", defaultValue: "Choose a remote base branch to rebase from"),
-        status: dirty ? String(localized: "sourceControl.remoteDropdown.statusStashFirst", defaultValue: "Stash first") : nil
-      ) { [weak self] in self?.rebase() })
-    // Switch branch opens the same branch list the branch line does.
+        String(localized: "sourceControl.remoteDropdown.fetch", defaultValue: "Fetch"), .download,
+        status: String(localized: "sourceControl.remoteDropdown.fetchTitle", defaultValue: "Fetch from remote without merging")
+      ) { [weak self] in self?.run("fetch") { try await $0.gitFetch(worktreeId: $1) } })
+    if hasBranch, published, !needsForcePush {
+      if behind > 0 {
+        remote += [
+          action(String(localized: "sourceControl.remoteDropdown.pull", defaultValue: "Pull"), .arrowDown, status: "↓\(behind)") {
+            [weak self] in self?.run("pull") { try await $0.gitPull(worktreeId: $1) }
+          },
+          action(
+            String(localized: "sourceControl.remoteDropdown.fastForward", defaultValue: "Fast-forward"), .arrowDown,
+            status: ahead > 0
+              ? String(localized: "sourceControl.remoteDropdown.statusMayFail", defaultValue: "May fail") : "↓\(behind)"
+          ) { [weak self] in self?.run("fast-forward") { try await $0.gitFastForward(worktreeId: $1) } },
+        ]
+      }
+      if ahead > 0 || behind > 0 {
+        remote.append(
+          action(
+            String(localized: "sourceControl.remoteDropdown.sync", defaultValue: "Sync"), .arrowDownUp,
+            status: "↓\(behind) ↑\(ahead)"
+          ) { [weak self] in self?.sync() })
+      }
+    }
+    // Only a remote base can be fetched and rebased onto.
+    if hasBranch, operation == nil, let base = baseRef.map(Self.rebaseLabel), base.contains("/") {
+      remote.append(
+        action(
+          String(
+            format: String(localized: "sourceControl.remoteDropdown.rebaseFromNamedBase", defaultValue: "Rebase from %1$@"), base),
+          .gitBranch,
+          status: entries.isEmpty
+            ? nil : String(localized: "sourceControl.remoteDropdown.statusStashFirst", defaultValue: "Stash first")
+        ) { [weak self] in self?.rebase() })
+    }
     let branch: [UIMenuElement] = [
-      UIMenu(
-        title: String(localized: "sourceControl.actions.switchBranch", defaultValue: "Switch branch"),
-        image: Lucide.gitBranch.image(size: 18),
-        children: [UIDeferredMenuElement { [weak self] completion in self?.branchMenu(completion) ?? completion([]) }]),
-      action(String(localized: "sourceControl.actions.openCommits", defaultValue: "Open commits"), .history, enabled: true) {
-        [weak self] in self?.openCommits()
+      action(String(localized: "sourceControl.actions.switchBranch", defaultValue: "Switch branch"), .gitBranch) { [weak self] in
+        self?.pickBranch()
+      },
+      action(String(localized: "sourceControl.actions.openCommits", defaultValue: "Open commits"), .history) { [weak self] in
+        self?.openCommits()
       },
     ]
-    let refresh = action(
-      String(localized: "sourceControl.header.refresh", defaultValue: "Refresh source control"), .refreshCw, enabled: true
-    ) { [weak self] in self?.reload(refresh: true) }
-    let force = action(
-      String(localized: "sourceControl.remoteDropdown.forcePush", defaultValue: "Force Push"), .arrowUp, enabled: hasBranch,
-      hint: String(
-        localized: "sourceControl.remoteDropdown.checkOutBranchToForcePush", defaultValue: "Check out a branch before force pushing commits"),
-      status: behind > 0
-        ? String(format: String(localized: "sourceControl.remoteDropdown.statusReplaces", defaultValue: "Replaces ↓%1$@"), "\(behind)")
-        : ahead > 0 ? "↑\(ahead)" : upToDate,
-      attributes: .destructive
-    ) { [weak self] in self?.run("force-push") { try await $0.gitPush(worktreeId: $1, forceWithLease: true) } }
-    if hubTab == .pr { return pullRequestMenu() }
-    var groups: [[UIMenuElement]] = [remote, branch, [refresh], [force]]
-    if stagedCount > 0 { groups.insert(commits, at: 0) }
-    return groups.map { UIMenu(options: .displayInline, children: $0) }
+    let refresh = action(String(localized: "pullRequest.menu.refresh", defaultValue: "Refresh"), .refreshCw) { [weak self] in
+      self?.reload(refresh: true)
+    }
+    let upToDate = String(localized: "sourceControl.remoteDropdown.statusUpToDate", defaultValue: "Up to date")
+    var destructive: [UIMenuElement] = [
+      action(
+        String(localized: "sourceControl.remoteDropdown.forcePush", defaultValue: "Force Push"), .arrowUp,
+        status: !hasBranch
+          ? String(
+            localized: "sourceControl.remoteDropdown.checkOutBranchToForcePush",
+            defaultValue: "Check out a branch before force pushing commits")
+          : forcePushBlocked
+          ? forcePushBlockedReason
+          : behind > 0
+          ? String(format: String(localized: "sourceControl.remoteDropdown.statusReplaces", defaultValue: "Replaces ↓%1$@"), "\(behind)")
+          : ahead > 0 ? "↑\(ahead)" : upToDate,
+        attributes: .destructive, enabled: hasBranch && !forcePushBlocked
+      ) { [weak self] in self?.forcePush() }
+    ]
+    if let operation, operation == "merge" || operation == "rebase" {
+      let title =
+        busyAction == "abort"
+        ? String(localized: "sourceControl.conflictAbort.aborting", defaultValue: "Aborting…")
+        : operation == "rebase"
+        ? String(localized: "sourceControl.conflictAbort.abortRebase", defaultValue: "Abort rebase")
+        : String(localized: "sourceControl.conflictAbort.abortMerge", defaultValue: "Abort merge")
+      destructive.append(action(title, .circleX, attributes: .destructive) { [weak self] in self?.abort(operation) })
+    }
+    return [commits, remote, branch, [refresh], destructive].filter { !$0.isEmpty }
+      .map { UIMenu(options: .displayInline, children: $0) }
   }
 
   /// `refs/remotes/origin/main` as the menu names it.
@@ -933,29 +1062,16 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     return [web, edit, manage].filter { !$0.isEmpty }.map { UIMenu(options: .displayInline, children: $0) }
   }
 
-  /// The branch picker (Switch Branch): the local branches, the current one checked.
-  private func branchMenu(_ completion: @escaping ([UIMenuElement]) -> Void) {
-    let api = api
-    let worktreeId = worktreeId
-    Task { [weak self] in
-      let branches = try? await api.gitLocalBranches(worktreeId: worktreeId)
-      let busy = self?.busy ?? true
-      let items: [UIMenuElement] = (branches?.branches ?? []).map { name in
-        let current = name == branches?.current
-        return UIAction(
-          title: name, subtitle: current ? String(localized: "sourceControl.modals.currentBranch", defaultValue: "current") : nil,
-          attributes: busy ? .disabled : [], state: current ? .on : .off
-        ) { [weak self] _ in
-          guard !current else { return }
-          self?.run("checkout") { try await $0.gitCheckout(worktreeId: $1, branch: name) }
-        }
-      }
-      completion([
-        UIMenu(
-          title: String(localized: "sourceControl.modals.switchBranchTitle", defaultValue: "Switch Branch"), options: .displayInline,
-          children: items)
-      ])
+  /// Switch branch: the local branches with a search, over this screen.
+  private func pickBranch() {
+    guard !busy else { return }
+    let picker = BranchPickerViewController(api: api, worktreeId: worktreeId) { [weak self] name in
+      self?.run("checkout") { try await $0.gitCheckout(worktreeId: $1, branch: name) }
     }
+    let navigation = UINavigationController(rootViewController: picker)
+    navigation.sheetPresentationController?.detents = [.medium(), .large()]
+    navigation.sheetPresentationController?.prefersGrabberVisible = true
+    present(navigation, animated: true)
   }
 
   // MARK: Actions
@@ -963,29 +1079,47 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   /// Runs one git call as `id`, then reads status again; a failure shows over the bar.
   private func run(_ id: String, _ body: @escaping (HostAPI, String) async throws -> Void) {
     guard !busy else { return }
+    guard session.connectionState == .connected else {
+      notice = String(localized: "common.waitingForHost", defaultValue: "Waiting for host…")
+      return updateBar()
+    }
     busyAction = id
     notice = nil
+    commitFailure = nil
+    showsCommitDetails = false
     rebuild()
     let api = api
     let worktreeId = worktreeId
     Task { [weak self] in
       var failure: String?
+      var refusedCommit: CommitFailure?
       do {
         try await body(api, worktreeId)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
       } catch {
         UINotificationFeedbackGenerator().notificationOccurred(.error)
-        failure = Self.message(error)
+        refusedCommit = error as? CommitFailure
+        if error is StageAllNeedsNewerHost {
+          failure = String(
+            localized: "sourceControl.content.stageAllNeedsNewerOrca",
+            defaultValue: "Staging all changes needs a newer version. Nothing was staged.")
+        } else if refusedCommit == nil {
+          failure = Self.message(error)
+        }
       }
       guard let self else { return }
       busyAction = nil
       notice = failure
+      commitFailure = refusedCommit
       rebuild()
       reload()
     }
   }
 
   private func stageAll() {
+    if status?.isCapped == true {
+      return run("stage-all") { try await $0.gitStageEverything(worktreeId: $1) }
+    }
     let paths = stageablePaths
     guard !paths.isEmpty else { return }
     run("stage-all") { try await $0.gitStage(worktreeId: $1, paths: paths) }
@@ -1057,13 +1191,14 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     let message = commitMessage.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !message.isEmpty, stagedCount > 0 else { return }
     view.endEditing(true)
-    let failed = String(localized: "sourceControl.commitRunners.commitFailed", defaultValue: "Commit failed")
+    let staged = entries.filter { $0.area == .staged }
     run(next.map { "commit-\($0)" } ?? "commit") { [weak self] api, worktreeId in
       let outcome = try await api.gitCommit(worktreeId: worktreeId, message: message)
-      guard outcome.success else { throw CommitFailure(message: outcome.error ?? failed) }
+      guard outcome.success else { throw CommitFailure(error: outcome.error ?? "", message: message, staged: staged) }
       await MainActor.run { self?.clearCommitMessage(committed: message) }
       if next == "sync" { try await api.gitSync(worktreeId: worktreeId) }
       if next == "push" { try await api.gitPush(worktreeId: worktreeId) }
+      if next == "force-push" { try await api.gitPush(worktreeId: worktreeId, forceWithLease: true) }
     }
   }
 
@@ -1072,11 +1207,6 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     guard commitMessage.trimmingCharacters(in: .whitespacesAndNewlines) == committed else { return }
     commitMessage = ""
     UserDefaults.standard.removeObject(forKey: draftKey)
-  }
-
-  private struct CommitFailure: LocalizedError {
-    let message: String
-    var errorDescription: String? { message }
   }
 
   private func stage(_ entry: GitStatusEntry) {
@@ -1392,13 +1522,19 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
     let header = tableView.dequeueReusableHeaderFooterView(withIdentifier: FileSectionHeader.reuseIdentifier) as? FileSectionHeader
     var actions: [UIAction] = []
     let merging = status?.conflictOperation == "merge"
-    if section.id == "unstaged" {
+    // A capped listing may hold changes it doesn't show, so Stage all stays even with nothing listed to stage.
+    let carriesStageAll =
+      section.id == "unstaged"
+      || status?.isCapped == true && section.id != "branch" && !sections.contains { $0.id == "unstaged" }
+        && section.id == sections.first?.id
+    if carriesStageAll {
       actions.append(
         UIAction(
           title: String(localized: "sourceControl.fileList.stageAll", defaultValue: "Stage all"),
-          attributes: stageablePaths.isEmpty || busy ? .disabled : []
+          attributes: stageablePaths.isEmpty && status?.isCapped != true || busy ? .disabled : []
         ) { [weak self] _ in self?.stageAll() })
-    } else if section.id == "staged", !merging {
+    }
+    if section.id == "staged", !merging {
       actions.append(
         UIAction(
           title: String(localized: "sourceControl.fileList.unstageAll", defaultValue: "Unstage all"),
@@ -1519,23 +1655,138 @@ final class SourceControlViewController: UIViewController, UITableViewDataSource
   }
 }
 
+// MARK: - Feedback
+
+/// Over the Changes list and outside its scroll (MobileSourceControlContent.tsx): Reconnecting…, then a failed commit
+/// with Fix and Details, or the last action's error, whose useful line is often its last.
+private final class SourceControlFeedbackView: UIView {
+  var onFix: (() -> Void)?
+  var onToggleDetails: (() -> Void)?
+
+  private let reconnecting = UIStackView()
+  private let panel = UIStackView()
+  private let summary = TextLabel(size: Typography.metaSize, color: Palette.statusRed, lines: 3)
+  private let fix = UIButton(type: .system)
+  private let details = UIButton(type: .system)
+  private let output = UITextView()
+  private var outputHeight: NSLayoutConstraint!
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    backgroundColor = Palette.bgBase
+    let spinner = UIActivityIndicatorView(style: .medium)
+    spinner.startAnimating()
+    reconnecting.addArrangedSubview(spinner)
+    reconnecting.addArrangedSubview(
+      TextLabel(
+        String(localized: "sourceControl.content.reconnectingToComputer", defaultValue: "Reconnecting…"),
+        size: Typography.metaSize, color: Palette.textSecondary))
+    reconnecting.spacing = Spacing.sm
+    reconnecting.alignment = .center
+
+    var link = UIButton.Configuration.plain()
+    link.contentInsets = .zero
+    link.baseForegroundColor = Palette.textPrimary
+    link.imagePadding = 4
+    link.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+      var attributes = attributes
+      attributes.font = Typography.font(Typography.metaSize, .semibold)
+      return attributes
+    }
+    details.configuration = link
+    link.title = String(localized: "sourceControl.commitFailurePanel.fix", defaultValue: "Fix")
+    link.image = Lucide.sparkles.image(size: 14, strokeWidth: 2.2)
+    fix.configuration = link
+    fix.addAction(UIAction { [weak self] _ in self?.onFix?() }, for: .touchUpInside)
+    details.addAction(UIAction { [weak self] _ in self?.onToggleDetails?() }, for: .touchUpInside)
+    let links = UIStackView(arrangedSubviews: [fix, details, UIView()])
+    links.spacing = Spacing.lg
+    for button in [fix, details] { button.heightAnchor.constraint(greaterThanOrEqualToConstant: 32).isActive = true }
+    panel.addArrangedSubview(summary)
+    panel.addArrangedSubview(links)
+    panel.axis = .vertical
+
+    output.isEditable = false
+    output.backgroundColor = .clear
+    output.textContainerInset = .zero
+    output.textContainer.lineFragmentPadding = 0
+    outputHeight = output.heightAnchor.constraint(equalToConstant: 0)
+    outputHeight.isActive = true
+
+    let column = UIStackView(arrangedSubviews: [reconnecting, panel, output])
+    column.axis = .vertical
+    column.spacing = Spacing.sm
+    column.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(column)
+    top = column.topAnchor.constraint(equalTo: topAnchor)
+    bottom = column.bottomAnchor.constraint(equalTo: bottomAnchor)
+    NSLayoutConstraint.activate([
+      top, bottom, column.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Spacing.lg),
+      column.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Spacing.lg),
+    ])
+    show(reconnecting: false, failure: nil, showsDetails: false, fixing: false, error: nil)
+  }
+
+  private var top: NSLayoutConstraint!
+  private var bottom: NSLayoutConstraint!
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    guard !output.isHidden, output.bounds.width > 0 else { return }
+    // Long output scrolls inside the strip rather than pushing the list away.
+    let fits = output.sizeThatFits(CGSize(width: output.bounds.width, height: .greatestFiniteMagnitude)).height
+    let height = min(ceil(fits), 160)
+    if outputHeight.constant != height { outputHeight.constant = height }
+  }
+
+  func show(reconnecting dropped: Bool, failure: CommitFailure?, showsDetails: Bool, fixing: Bool, error: String?) {
+    reconnecting.isHidden = !dropped
+    panel.isHidden = failure == nil
+    if let failure {
+      let title = String(localized: "sourceControl.commitFailurePanel.title", defaultValue: "Commit failed")
+      summary.text =
+        failure.error.isEmpty
+        ? title
+        : failure.summary.localizedCaseInsensitiveContains("commit")
+        ? failure.summary
+        : String(
+          format: String(localized: "sourceControl.commitFailurePanel.failedWith", defaultValue: "Commit failed: %1$@"),
+          failure.summary)
+      details.isHidden = !failure.hasDetails
+      details.configuration?.title =
+        showsDetails
+        ? String(localized: "sourceControl.commitFailurePanel.hideDetails", defaultValue: "Hide details")
+        : String(localized: "sourceControl.commitFailurePanel.details", defaultValue: "Details")
+      fix.configuration?.showsActivityIndicator = fixing
+      fix.isEnabled = !fixing
+    }
+    let text = failure.map { showsDetails ? $0.details : nil } ?? error
+    output.isHidden = text == nil
+    if output.text != text ?? "" { output.text = text }
+    output.font = failure == nil ? Typography.font(Typography.metaSize) : Typography.mono(Typography.metaSize)
+    output.textColor = failure == nil ? Palette.statusRed : Palette.textSecondary
+    let empty = reconnecting.isHidden && panel.isHidden && output.isHidden
+    top.constant = empty ? 0 : Spacing.md
+    bottom.constant = empty ? 0 : -Spacing.xs
+    isHidden = empty
+    setNeedsLayout()
+  }
+}
+
 // MARK: - Header
 
-/// Above the Changes list: the branch (a button that switches it) and its sync state, then a paused
-/// merge or rebase with Abort (MobileSourceControlChangesHeader.tsx).
+/// Above the Changes list: the branch (a button that switches it) with its sync state or the paused operation, a note
+/// when that can't be finished here, and the branch's commits (MobileSourceControlChangesHeader.tsx).
 private final class ChangesHeaderView: UIView {
   let branchButton = UIButton(type: .system)
-  var onAbort: ((String) -> Void)?
   private let meta = TextLabel(size: Typography.metaSize, color: Palette.textSecondary)
-  private let banner = UIStackView()
-  private let bannerTitle = TextLabel(size: Typography.bodySize, weight: .semibold)
-  private let bannerText = TextLabel(size: Typography.metaSize, color: Palette.textSecondary, lines: 0)
-  private let abortButton = UIButton(type: .system)
+  private let note = TextLabel(size: Typography.metaSize, color: Palette.textSecondary, lines: 0)
   private let readError = TextLabel(size: Typography.metaSize, color: Palette.statusRed, lines: 0)
   private let commitsRow = PressableControl()
   private let commitsText = TextLabel(size: Typography.bodySize)
   var onOpenCommits: (() -> Void)?
-  private var operation: String?
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -1559,31 +1810,6 @@ private final class ChangesHeaderView: UIView {
     statusLine.alignment = .center
     statusLine.spacing = Spacing.sm
     statusLine.heightAnchor.constraint(greaterThanOrEqualToConstant: 32).isActive = true
-
-    let warning = LucideView(.triangleAlert, size: 17, strokeWidth: 2.1, color: Palette.statusAmber)
-    var abort = UIButton.Configuration.plain()
-    abort.baseForegroundColor = Palette.statusAmber
-    abort.background.backgroundColor = Palette.bgRaised
-    abort.background.strokeColor = Palette.statusAmber
-    abort.background.strokeWidth = 1
-    abort.background.cornerRadius = Radius.control
-    abort.contentInsets = NSDirectionalEdgeInsets(top: Spacing.xs, leading: Spacing.md, bottom: Spacing.xs, trailing: Spacing.md)
-    abortButton.configuration = abort
-    abortButton.addAction(UIAction { [weak self] _ in self.map { $0.onAbort?($0.operation ?? "merge") } }, for: .touchUpInside)
-    let titleRow = UIStackView(arrangedSubviews: [warning, bannerTitle, abortButton])
-    titleRow.spacing = Spacing.sm
-    titleRow.alignment = .center
-    bannerTitle.setContentHuggingPriority(.defaultLow, for: .horizontal)
-    banner.addArrangedSubview(titleRow)
-    banner.addArrangedSubview(bannerText)
-    banner.axis = .vertical
-    banner.spacing = Spacing.sm
-    banner.isLayoutMarginsRelativeArrangement = true
-    banner.directionalLayoutMargins = NSDirectionalEdgeInsets(top: Spacing.md, leading: Spacing.md, bottom: Spacing.md, trailing: Spacing.md)
-    banner.backgroundColor = Palette.bgPanel
-    banner.layer.cornerRadius = Radius.surface
-    banner.layer.borderWidth = 1 / UIScreen.main.scale
-    banner.layer.borderColor = Palette.statusAmber.cgColor
 
     // The branch's commits over its base, a row that opens the Commits page.
     let commitsIcon = LucideView(.gitCommitHorizontal, size: 16, strokeWidth: 2.1, color: Palette.textSecondary)
@@ -1612,7 +1838,7 @@ private final class ChangesHeaderView: UIView {
     commitsRow.accessibilityTraits = .button
     commitsRow.isHidden = true
 
-    let column = UIStackView(arrangedSubviews: [statusLine, banner, readError, commitsRow])
+    let column = UIStackView(arrangedSubviews: [statusLine, note, readError, commitsRow])
     column.axis = .vertical
     column.spacing = Spacing.sm
     column.setCustomSpacing(Spacing.xs, after: statusLine)
@@ -1625,45 +1851,18 @@ private final class ChangesHeaderView: UIView {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  func show(branch: String, meta text: String?, operation: String?, unresolved: Int, busy: Bool, aborting: Bool, readError error: String?) {
-    self.operation = operation
+  func show(branch: String, meta text: (text: String, label: String)?, note detail: String?, busy: Bool, readError error: String?) {
     branchButton.configuration?.attributedTitle = AttributedString(
       branch,
       attributes: AttributeContainer([.font: Typography.font(Typography.bodySize, .semibold), .foregroundColor: Palette.textPrimary]))
     branchButton.isEnabled = !busy
     branchButton.accessibilityLabel = String(
       format: String(localized: "sourceControl.changesHeader.switchBranch", defaultValue: "Switch branch from %1$@"), branch)
-    meta.text = text
+    meta.text = text?.text
+    meta.accessibilityLabel = text?.label
     meta.isHidden = text == nil
-    banner.isHidden = operation == nil
-    switch operation {
-    case "merge": bannerTitle.text = String(localized: "sourceControl.changesHeader.mergeInProgress", defaultValue: "Merge in progress")
-    case "rebase": bannerTitle.text = String(localized: "sourceControl.changesHeader.rebaseInProgress", defaultValue: "Rebase in progress")
-    default:
-      bannerTitle.text = String(localized: "sourceControl.changesHeader.cherryPickInProgress", defaultValue: "Cherry-pick in progress")
-    }
-    abortButton.isHidden = operation != "merge" && operation != "rebase"
-    abortButton.isEnabled = !busy
-    abortButton.alpha = busy ? 0.45 : 1
-    let abortTitle: String =
-      aborting
-      ? String(localized: "sourceControl.conflictAbort.aborting", defaultValue: "Aborting…")
-      : operation == "rebase"
-      ? String(localized: "sourceControl.conflictAbort.abortRebase", defaultValue: "Abort rebase")
-      : String(localized: "sourceControl.conflictAbort.abortMerge", defaultValue: "Abort merge")
-    abortButton.configuration?.attributedTitle = AttributedString(
-      abortTitle, attributes: AttributeContainer([.font: Typography.font(Typography.bodySize, .semibold)]))
-    bannerText.text =
-      unresolved > 0
-      ? String.localizedStringWithFormat(
-        String(
-          localized: "sourceControl.changesHeader.filesNeedDecision",
-          defaultValue: "%lld files need a decision before you can finish."), unresolved)
-      : operation == "merge"
-        ? String(localized: "sourceControl.changesHeader.conflictsResolved", defaultValue: "Every conflict is resolved. Finish from the bar below.")
-        : String(
-          localized: "sourceControl.changesHeader.continueOnComputer",
-          defaultValue: "Every conflict is resolved. Continue on your computer to finish.")
+    note.text = detail
+    note.isHidden = detail == nil
     readError.text = error
     readError.isHidden = error == nil
   }

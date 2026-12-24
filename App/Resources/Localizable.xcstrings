@@ -124496,6 +124496,29 @@
         }
       }
     },
+    "sourceControl.changesHeader.continueOnComputerShort": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue on your computer to finish."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在电脑上继续完成"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請在電腦上繼續以完成操作。"
+          }
+        }
+      }
+    },
     "sourceControl.changesHeader.filesNeedDecision": {
       "extractionState": "manual",
       "localizations": {
@@ -124601,6 +124624,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$lld 个未推送"
+          }
+        }
+      }
+    },
+    "sourceControl.changesHeader.pausedToResolve": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$lld to resolve"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · 有 %2$lld 个待解决"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$lld 個待解決"
           }
         }
       }
@@ -125503,6 +125549,52 @@
         }
       }
     },
+    "sourceControl.commitFailurePanel.details": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "详情"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "詳情"
+          }
+        }
+      }
+    },
+    "sourceControl.commitFailurePanel.failedWith": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commit failed: %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提交失败：%1$@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提交失敗：%1$@"
+          }
+        }
+      }
+    },
     "sourceControl.commitFailurePanel.fix": {
       "extractionState": "manual",
       "localizations": {
@@ -126340,6 +126432,29 @@
         }
       }
     },
+    "sourceControl.content.noChanges": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No changes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有更改"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有變更"
+          }
+        }
+      }
+    },
     "sourceControl.content.reconnecting": {
       "extractionState": "manual",
       "localizations": {
@@ -126363,6 +126478,29 @@
         }
       }
     },
+    "sourceControl.content.reconnectingToComputer": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnecting…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在重新连接…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在重新連線…"
+          }
+        }
+      }
+    },
     "sourceControl.content.regenerateHint": {
       "extractionState": "manual",
       "localizations": {
@@ -126382,6 +126520,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "清除訊息以重新產生。"
+          }
+        }
+      }
+    },
+    "sourceControl.content.stageAllNeedsNewerOrca": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Staging all changes needs a newer version. Nothing was staged."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂存全部更改需要更新的版本。未暂存任何内容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫存全部變更需要更新的版本。未暫存任何內容。"
           }
         }
       }
@@ -129112,6 +129273,29 @@
         }
       }
     },
+    "sourceControl.hubTab.mergeRequest": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge request"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合并请求"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合併請求"
+          }
+        }
+      }
+    },
     "sourceControl.hubTab.pullRequest": {
       "extractionState": "manual",
       "localizations": {
@@ -129148,6 +129332,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "無法載入原始碼控制"
+          }
+        }
+      }
+    },
+    "sourceControl.loaders.needsNewerOrca": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source control needs a newer version."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "源代码管理需要较新的版本"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原始碼控制需要較新版本的 Orca。"
           }
         }
       }
