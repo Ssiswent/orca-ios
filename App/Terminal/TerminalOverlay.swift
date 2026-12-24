@@ -13,9 +13,15 @@ final class TerminalOverlay: UIView {
 
   var onRetry: (() -> Void)?
   var onLatest: (() -> Void)?
+  /// What the spinner says it is waiting for, such as the tab's name.
+  var loadingTitle: String? {
+    didSet { if let loadingTitle, !loadingTitle.isEmpty { loading.text = loadingTitle } }
+  }
 
   private let pill = GlassSurface(visible: false)
   private let spinner = UIActivityIndicatorView(style: .medium)
+  private let loading = TextLabel(
+    String(localized: "session.activeContent.loadingTerminal", defaultValue: "Loading terminal"), size: 15, weight: .medium)
   private let card = GlassSurface()
   private let title = TextLabel(size: 17, weight: .semibold, alignment: .center, lines: 0)
   private let reason = TextLabel(size: 15, color: Palette.textSecondary, alignment: .center, lines: 0)
@@ -25,9 +31,7 @@ final class TerminalOverlay: UIView {
     super.init(frame: .zero)
     pill.cornerConfiguration = .capsule()
     spinner.hidesWhenStopped = false
-    let label = TextLabel(
-      String(localized: "session.activeContent.loadingTerminal", defaultValue: "Loading terminal"), size: 15, weight: .medium)
-    let row = UIStackView(arrangedSubviews: [spinner, label])
+    let row = UIStackView(arrangedSubviews: [spinner, loading])
     row.spacing = Spacing.sm
     row.translatesAutoresizingMaskIntoConstraints = false
     pill.contentView.addSubview(row)
@@ -128,6 +132,7 @@ final class PendingTerminalViewController: UIViewController {
     overlay.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(overlay)
     overlay.pin(to: view)
+    overlay.loadingTitle = name
     overlay.onRetry = { [weak self] in self?.start() }
     start()
   }
