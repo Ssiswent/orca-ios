@@ -303,11 +303,26 @@ final class SessionSplit: NSObject {
     let free = area.width - Self.gap
     return SplitResize.Stage(
       host: page.view, below: divider, area: CGRect(x: area.minX, y: top, width: area.width, height: height),
-      end: seam.end, start: seam.start, narrowest: Self.narrowest, stops: Self.stops.map { $0 * free + Self.gap / 2 })
+      end: seam.end, start: seam.start, narrowest: Self.narrowest, stops: Self.stops.map { $0 * free + Self.gap / 2 },
+      relay: { [weak self] in self?.relay($0, leading: $1) })
+  }
+
+  /// Only the pane that shows through the blur is laid out; the other is a picture until the line rests.
+  private func relay(_ line: CGFloat, leading: Bool) {
+    let isSecond = leading == secondLeads
+    let (start, end) = isSecond ? (secondLeading, secondTrailing) : (page.contentSides?.leading, page.contentSides?.trailing)
+    // The pictured one would show through the blur from where it was.
+    page.content.alpha = isSecond ? 0 : 1
+    second?.view.alpha = isSecond ? 1 : 0
+    set(start, leading ? 0 : line + Self.gap / 2)
+    set(end, leading ? line - Self.gap / 2 - area.width : 0)
+    page.view.layoutIfNeeded()
   }
 
   /// The panes are laid out once, where the line was let go.
   private func dropDivider(_ drop: SplitResize.Drop) {
+    page.content.alpha = 1
+    second?.view.alpha = 1
     switch drop {
     case .at(let x):
       leftCrease = page.columns?.bookCrease != nil

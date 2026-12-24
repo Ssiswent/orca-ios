@@ -128,7 +128,13 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     let area = CGRect(x: 0, y: 0, width: view.bounds.width - view.safeAreaInsets.right, height: view.bounds.height)
     return SplitResize.Stage(
       host: view, below: grip, area: area, end: edge, start: edge, narrowest: Self.narrowest,
-      stops: Self.stops.map { $0 * view.bounds.width }, keepsTrailing: true)
+      stops: Self.stops.map { $0 * view.bounds.width }, keepsTrailing: true,
+      relay: { [weak self] line, _ in
+        guard let self else { return }
+        setList(max(80, min(line, view.bounds.width - view.safeAreaInsets.right - Self.narrowest)).rounded())
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+      })
   }
 
   private func dropList(_ drop: SplitResize.Drop) {
@@ -145,6 +151,7 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     case .away:
       hidesList = true
       fadeOver { showList(false) }
+      setList(fitting(listShare * view.bounds.width))
     }
   }
 
@@ -276,9 +283,16 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
   /// Opens a page in the second column, replacing whatever was open there.
   func showDetail(_ page: UIViewController) {
     closeDock()
-    setViewController(page, for: .secondary)
-    show(.secondary)
-    pageChanged()
+    let change = { [self] in
+      setViewController(page, for: .secondary)
+      show(.secondary)
+      pageChanged()
+    }
+    guard !isCollapsed, detailPage != nil, let old = detailNavigation?.view, old.window != nil else { return change() }
+    PageTurn.run(in: view, over: old.convert(old.bounds, to: view), below: grip, from: CGVector(dx: 0, dy: 18)) {
+      change()
+      return page.viewIfLoaded
+    }
   }
 
   /// The lists mark the row whose page is open beside them.
