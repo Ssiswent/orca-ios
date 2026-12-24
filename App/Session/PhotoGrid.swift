@@ -12,14 +12,20 @@ final class PhotoGrid: UIView, UICollectionViewDataSource, UICollectionViewDeleg
   var onChange: (() -> Void)?
 
   private let images = PHCachingImageManager()
-  private var assets: PHFetchResult<PHAsset>
+  private var assets: PHFetchResult<PHAsset>?
+  private var count = 0
   private let collection: UICollectionView
+  /// The library as last read. Reading a large one takes a second, the first time most of all, so it is never read
+  /// where it would hold up the photos opening: they open with this, and with what is there now once that is read.
+  private static var known: PHFetchResult<PHAsset>?
+  private static var reading: [(PHFetchResult<PHAsset>) -> Void]?
 
   /// What the controls floating at the foot cover.
   var footInset: CGFloat = 0 { didSet { collection.contentInset.bottom = footInset } }
 
   init() {
-    assets = Self.fetch()
+    assets = Self.known
+    count = Self.known?.count ?? 0
     let layout = UICollectionViewFlowLayout()
     layout.minimumLineSpacing = 2
     layout.minimumInteritemSpacing = 2
@@ -33,7 +39,38 @@ final class PhotoGrid: UIView, UICollectionViewDataSource, UICollectionViewDeleg
     collection.translatesAutoresizingMaskIntoConstraints = false
     addSubview(collection)
     collection.pin(to: self)
-    PHPhotoLibrary.shared().register(self)
+    Self.read { [weak self] read in
+      guard let self else { return }
+      let same = read.count == count && read.lastObject?.localIdentifier == assets?.lastObject?.localIdentifier
+      assets = read
+      count = read.count
+      if !same { collection.reloadData() }
+      // The library is open by now: this no longer waits for it.
+      PHPhotoLibrary.shared().register(self)
+    }
+  }
+
+  /// Reads the library ahead of its first showing, where the app may read it.
+  static func warmUp() {
+    guard known == nil, PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized else { return }
+    read { _ in }
+  }
+
+  private static func read(_ done: @escaping (PHFetchResult<PHAsset>) -> Void) {
+    if reading != nil { return reading?.append(done) ?? () }
+    reading = [done]
+    DispatchQueue.global(qos: .userInitiated).async {
+      let read = fetch()
+      // Counting is what reads it.
+      _ = read.count
+      _ = read.lastObject
+      DispatchQueue.main.async {
+        known = read
+        let waiting = reading ?? []
+        reading = nil
+        waiting.forEach { $0(read) }
+      }
+    }
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -41,7 +78,7 @@ final class PhotoGrid: UIView, UICollectionViewDataSource, UICollectionViewDeleg
   deinit { PHPhotoLibrary.shared().unregisterChangeObserver(self) }
 
   /// In the order the Photos app's Recents has them, newest last.
-  private static func fetch() -> PHFetchResult<PHAsset> {
+  private nonisolated static func fetch() -> PHFetchResult<PHAsset> {
     let options = PHFetchOptions()
     options.predicate = NSPredicate(
       format: "mediaType == %d OR mediaType == %d", PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
@@ -52,12 +89,17 @@ final class PhotoGrid: UIView, UICollectionViewDataSource, UICollectionViewDeleg
     return PHAsset.fetchAssets(with: options)
   }
 
-  private func asset(at item: Int) -> PHAsset { assets.object(at: assets.count - 1 - item) }
+  private func asset(at item: Int) -> PHAsset? {
+    guard let assets, item < count else { return nil }
+    return assets.object(at: count - 1 - item)
+  }
 
   nonisolated func photoLibraryDidChange(_ change: PHChange) {
     DispatchQueue.main.async { [weak self] in
-      guard let self, let next = change.changeDetails(for: assets)?.fetchResultAfterChanges else { return }
-      assets = next
+      guard let self, let assets, let next = change.changeDetails(for: assets)?.fetchResultAfterChanges else { return }
+      self.assets = next
+      count = next.count
+      Self.known = next
       let kept = picked.filter { next.contains($0) }
       let lost = kept.count != picked.count
       picked = kept
@@ -78,17 +120,17 @@ final class PhotoGrid: UIView, UICollectionViewDataSource, UICollectionViewDeleg
     return CGSize(width: side, height: side)
   }
 
-  func collectionView(_ view: UICollectionView, numberOfItemsInSection section: Int) -> Int { assets.count }
+  func collectionView(_ view: UICollectionView, numberOfItemsInSection section: Int) -> Int { count }
 
   func collectionView(_ view: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
     let cell = view.dequeueReusableCell(withReuseIdentifier: "photo", for: indexPath) as! PhotoCell
-    let asset = asset(at: indexPath.item)
+    guard let asset = asset(at: indexPath.item) else { return cell }
     cell.show(asset, from: images, at: (picked.firstIndex(of: asset)).map { $0 + 1 })
     return cell
   }
 
   func collectionView(_ view: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-    let asset = asset(at: indexPath.item)
+    guard let asset = asset(at: indexPath.item) else { return }
     if let index = picked.firstIndex(of: asset) {
       picked.remove(at: index)
     } else {

@@ -34,7 +34,12 @@ final class ChatPhotoPanel: UIViewController, PHPickerViewControllerDelegate {
     view.layer.cornerCurve = .continuous
     view.clipsToBounds = true
 
-    if PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized { showGrid() } else { showPicker() }
+    if PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized {
+      showGrid()
+    } else {
+      // The system's picker takes a moment to come up: the card opens first, and it fills in.
+      DispatchQueue.main.async { [weak self] in self?.showPicker() }
+    }
     showControls()
   }
 
@@ -58,7 +63,7 @@ final class ChatPhotoPanel: UIViewController, PHPickerViewControllerDelegate {
     picker.delegate = self
     addChild(picker)
     picker.view.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(picker.view)
+    view.insertSubview(picker.view, at: 0)
     picker.view.pin(to: view)
     picker.didMove(toParent: self)
   }

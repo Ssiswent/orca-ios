@@ -2270,6 +2270,7 @@ final class ChatViewController: UIViewController {
     model.watchWorkers()
     if followsBottom { scrollToBottom(animated: false) }
     if !model.isTerminalChat { watchSendTip() }
+    PhotoGrid.warmUp()
     // Turning or folding the phone moves the page to another column, and it appears again.
     guard !hasSettled else { return }
     hasSettled = true
