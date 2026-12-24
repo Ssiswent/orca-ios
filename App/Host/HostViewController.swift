@@ -32,6 +32,7 @@ final class HostViewController: UIViewController {
   private var planned: [Section: WorkspacePlan.Section] = [:]
   private var query = ""
   private var serversFolded = false
+  private lazy var refreshLine = RefreshLine(over: view)
   private var workspaceView: WorkspaceView { session.workspaceView }
   private var create: UIBarButtonItem!
   private var filter: UIBarButtonItem!
@@ -127,6 +128,8 @@ final class HostViewController: UIViewController {
     super.updateProperties()
     title = session.name
     let status = HostConnectionPresentation(session)
+    // Rows from last time, while the desktop is being asked for its own.
+    refreshLine.set(status.connected && !session.hasLiveWorktrees && !session.worktrees.isEmpty && session.loadError == nil)
     let subtitle = NSMutableAttributedString(
       string: "● ", attributes: [.foregroundColor: status.dot, .font: UIFont.systemFont(ofSize: 11)])
     let line: String

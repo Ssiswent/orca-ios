@@ -144,6 +144,7 @@ final class FileExplorerViewController: UITableViewController, UISearchResultsUp
   private var seenUploads: (rows: [FileUploads.Row], landed: Int) = ([], 0)
   private var sections: [Section] = []
   private var marksTask: Task<Void, Never>?
+  private lazy var refreshLine = RefreshLine(over: view)
 
   private var query = ""
   private var names: (query: String, paths: [String])?
@@ -473,6 +474,7 @@ final class FileExplorerViewController: UITableViewController, UISearchResultsUp
   }
 
   private func updateEmptyState() {
+    refreshLine.set(isLoading && isLoaded && refreshControl?.isRefreshing != true)
     guard sections.isEmpty else {
       contentUnavailableConfiguration = nil
       return
