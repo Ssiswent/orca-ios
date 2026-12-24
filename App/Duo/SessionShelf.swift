@@ -18,7 +18,8 @@ extension SessionViewController {
     }
     // The keyboard takes the whole lower half, and the page's controls sit right over it.
     let typing = view.keyboardLayoutGuide.layoutFrame.minY < band.maxY
-    shelf?.view.isHidden = typing
+    // A tall composer leaves it a sliver.
+    if let shelf { shelf.view.isHidden = typing || (1..<120).contains(shelf.view.frame.height) }
     let controls = (current === terminals ? (terminals.isSplit ? nil : terminals.focused) : current as? CreasePage)
     pageBottom?.constant = controls == nil ? band.minY - view.bounds.maxY : 0
     let anchor = controls?.controlsBottom
