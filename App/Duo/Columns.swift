@@ -55,6 +55,11 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     followCrease()
   }
 
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    list.updateTabBar(animated: false)
+  }
+
   private func followCrease() {
     var found: CGFloat?
     if #available(iOS 27.1, *), !isCollapsed {
@@ -120,6 +125,7 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
     }
     foldedStack = nil
     movingColumns = false
+    list.updateTabBar(animated: false)
   }
 
   func splitViewController(
@@ -130,7 +136,10 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
   }
 
   func splitViewControllerDidExpand(_ svc: UISplitViewController) {
-    defer { movingColumns = false }
+    defer {
+      movingColumns = false
+      list.updateTabBar(animated: false)
+    }
     // Unfolded while a detail page was on top of the list: it moves beside the list with everything pushed on it.
     let stack = list.viewControllers
     guard let index = stack.firstIndex(where: { $0 is DetailPage }), index > 0 else { return }
@@ -144,8 +153,33 @@ final class ColumnsController: UISplitViewController, UISplitViewControllerDeleg
 }
 
 /// A tab's list stack. On a wide screen it hands detail pages to the column beside it.
-final class ListNavigationController: UINavigationController {
+final class ListNavigationController: UINavigationController, UINavigationControllerDelegate {
   private var columns: ColumnsController? { splitViewController as? ColumnsController }
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    delegate = self
+  }
+
+  func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
+    updateTabBar(animated: animated)
+    // A swipe back let go halfway never shows the page it was heading for.
+    transitionCoordinator?.notifyWhenInteractionChanges { [weak self] context in
+      if context.isCancelled { DispatchQueue.main.async { self?.updateTabBar(animated: true) } }
+    }
+  }
+
+  func navigationController(_ navigationController: UINavigationController, didShow viewController: UIViewController, animated: Bool) {
+    updateTabBar(animated: animated)
+  }
+
+  /// `hidesBottomBarWhenPushed` reaches the tab bar only from a stack directly inside it; with the columns between
+  /// them, the stack says so itself. Side by side the list stays on screen, and so do the tabs.
+  func updateTabBar(animated: Bool) {
+    guard let tabBarController, let columns, tabBarController.selectedViewController === columns else { return }
+    let hidden = columns.isCollapsed && viewControllers.dropFirst().contains(where: \.hidesBottomBarWhenPushed)
+    if tabBarController.isTabBarHidden != hidden { tabBarController.setTabBarHidden(hidden, animated: animated) }
+  }
 
   override func pushViewController(_ viewController: UIViewController, animated: Bool) {
     if let columns, !columns.isCollapsed, !columns.movingColumns, viewController is DetailPage, !viewControllers.isEmpty {
