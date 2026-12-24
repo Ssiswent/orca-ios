@@ -241,7 +241,7 @@ public struct HostAPI: Sendable {
       let refusal = result["refusal"]
       throw ChatCreateFailure(
         code: refusal?["code"]?.stringValue ?? "", message: refusal?["message"]?.stringValue ?? "",
-        reason: refusal?["details"]?["reason"]?.stringValue,
+        reason: refusal?["details"]?["reason"]?.stringValue, details: refusal?["details"],
         beforeCommit: !replayed && refusal?["createAttemptRefusedBeforeCommit"]?.boolValue == true)
     }
     return result["value"]?["sessionId"]?.stringValue ?? sessionId

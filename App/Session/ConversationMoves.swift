@@ -47,10 +47,11 @@ final class ConversationMoves {
         focus(
           try await session.api.createChat(
             agent: agent, worktree: selector, forkFrom: (sessionId, itemId), after: after), nil)
-      } catch ChatCreateFailure.refused(let message, _) {
+      } catch ChatCreateFailure.refused(let message, _, let refusal) {
         say(
           String(
-            format: String(localized: "chat.fork.failed", defaultValue: "%1$@ couldn't fork this chat. %2$@"), name, message))
+            format: String(localized: "chat.fork.failed", defaultValue: "%1$@ couldn't fork this chat. %2$@"), name,
+            HostText.start(refusal, agent: agent) ?? HostText.localized(message)))
       } catch {
         say(
           String(
@@ -218,7 +219,8 @@ final class ConversationMoves {
       return String(
         localized: "session.terminalChatContinuation.unconfirmed",
         defaultValue: "Orca couldn't confirm the chat opened. Check your tabs before trying again.")
-    case .failed(let words, let closed):
+    case .failed(let words, let closed, let refusal):
+      let words = HostText.start(refusal, agent: agent) ?? HostText.localized(words)
       let detail =
         words.isEmpty ? String(localized: "session.terminalChatContinuation.tryAgain", defaultValue: "Try again.") : words
       let format =
@@ -235,7 +237,7 @@ final class ConversationMoves {
   static func message(_ failure: ChatCreateFailure) -> String {
     let words: String? =
       switch failure {
-      case .refused(let message, _): message
+      case .refused(let message, _, let refusal): HostText.start(refusal, agent: nil) ?? HostText.localized(message)
       case .unconfirmed(let message): message
       }
     if let words, !words.isEmpty { return words }

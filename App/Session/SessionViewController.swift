@@ -1189,9 +1189,8 @@ final class SessionViewController: UIViewController, DetailPage {
       } catch {
         UINotificationFeedbackGenerator().notificationOccurred(.error)
         // A refused chat says why; the desktop's other errors are codes.
-        let refused = (error as? RPCError).flatMap { $0.data?["refusal"] == nil || $0.message.isEmpty ? nil : $0.message }
         Toast.shared.show(
-          refused ?? String(localized: "bots.chatStartFailed", defaultValue: "Couldn’t start the chat"), kind: .error)
+          HostText.start(ChatWriteRefusal(named: error), agent: nil) ?? String(localized: "bots.chatStartFailed", defaultValue: "Couldn’t start the chat"), kind: .error)
       }
     }
   }

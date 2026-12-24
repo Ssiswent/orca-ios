@@ -38,6 +38,11 @@ enum HostText {
     return said.joined(separator: joiner)
   }
 
+  /// Why a chat didn't start; nil when the host gave only its own words.
+  static func start(_ refusal: ChatWriteRefusal?, agent: String?) -> String? {
+    refusal.map { words($0.startSentences(agent: agent, name: ChatViewController.agentName)) }
+  }
+
   private static var joiner: String {
     let language = Bundle.main.preferredLocalizations.first ?? "en"
     return language.hasPrefix("zh") || language.hasPrefix("ja") ? "" : " "

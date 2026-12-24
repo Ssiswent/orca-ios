@@ -4,10 +4,10 @@ import Foundation
 public enum ChatCreateFailure: Error, Sendable, Equatable {
   /// It may have opened, so it must not be asked for again unseen; the host's words, if any.
   case unconfirmed(String?)
-  /// Nothing opened; the host's words and its reason code.
-  case refused(message: String, reason: String?)
+  /// Nothing opened; the host's words, its reason code and the refusal itself.
+  case refused(message: String, reason: String?, ChatWriteRefusal? = nil)
 
-  init(code: String, message: String, reason: String?, beforeCommit: Bool) {
+  init(code: String, message: String, reason: String?, details: JSONValue? = nil, beforeCommit: Bool) {
     let admission =
       switch code {
       case "agent_session_conflict", "agent_session_ownership_unknown": reason == "conversationHeldElsewhere"
@@ -21,7 +21,8 @@ public enum ChatCreateFailure: Error, Sendable, Equatable {
       default: false
       }
     let definitive = ["structured_agent_session_unsupported", "method_not_found"].contains(code) || (admission && beforeCommit)
-    self = definitive || !message.isEmpty && code == "invalid_argument" ? .refused(message: message, reason: reason)
+    self = definitive || !message.isEmpty && code == "invalid_argument" ? 
+      .refused(message: message, reason: reason, details.map { ChatWriteRefusal(code: code, message: message, details: $0, write: .send) })
       : .unconfirmed(message.isEmpty ? nil : message)
   }
 }
@@ -109,8 +110,8 @@ public enum ContinueInChatFailure: Error, Sendable, Equatable {
   case agentUnavailable
   case workerTaskOpen
   case unconfirmed
-  /// The host's words, if any. `closed`: the terminal is gone and its conversation is in the agent history.
-  case failed(String, closed: Bool)
+  /// The host's words or its refusal, if any. `closed`: the terminal is gone and its conversation is in the agent history.
+  case failed(String, closed: Bool, ChatWriteRefusal? = nil)
 }
 
 extension HostAPI {
@@ -166,7 +167,7 @@ extension HostAPI {
         // About this agent, not the conversation: the next may do.
         if code == "structured_agent_session_unsupported" { continue }
         if refusal?["details"]?["reason"]?.stringValue == "workerTaskOpen" { throw ContinueInChatFailure.workerTaskOpen }
-        throw ContinueInChatFailure.failed(refusal?["message"]?.stringValue ?? error.message, closed: false)
+        throw ContinueInChatFailure.failed(error.message, closed: false, ChatWriteRefusal(named: error))
       } catch {
         throw ContinueInChatFailure.failed("", closed: false)
       }
@@ -186,16 +187,16 @@ extension HostAPI {
     do {
       do {
         return try await createChat(agent: agent, worktree: selector, resumeFrom: .object(resume), after: after)
-      } catch ChatCreateFailure.refused(_, reason: "transcriptNotFound") where closed {
+      } catch ChatCreateFailure.refused(_, reason: "transcriptNotFound", _) where closed {
         // The terminal never saved anything to take over: a fresh chat rather than neither.
         do {
           return try await createChat(agent: agent, worktree: selector, after: after)
-        } catch ChatCreateFailure.refused(let message, _) {
-          throw ContinueInChatFailure.failed(message, closed: false)
+        } catch ChatCreateFailure.refused(let message, _, let refusal) {
+          throw ContinueInChatFailure.failed(message, closed: false, refusal)
         }
       }
-    } catch ChatCreateFailure.refused(let message, let reason) {
-      throw reason == "workerTaskOpen" ? ContinueInChatFailure.workerTaskOpen : .failed(message, closed: closed)
+    } catch ChatCreateFailure.refused(let message, let reason, let refusal) {
+      throw reason == "workerTaskOpen" ? ContinueInChatFailure.workerTaskOpen : .failed(message, closed: closed, refusal)
     } catch ChatCreateFailure.unconfirmed {
       throw ContinueInChatFailure.unconfirmed
     }

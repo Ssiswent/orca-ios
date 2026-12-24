@@ -313,6 +313,8 @@ public struct AutomationRunMessage: Sendable, Equatable {
 public struct AutomationRunFailure: Sendable, Equatable {
   public var run: AutomationRunMessage
   public var error: String
+  /// Why its chat was refused, when the send wasn't what failed.
+  public var refusal: ChatWriteRefusal?
   public var text: String
   public var at: Double
 
@@ -320,6 +322,7 @@ public struct AutomationRunFailure: Sendable, Equatable {
     guard let run = json["run"].flatMap(AutomationRunMessage.init) else { return nil }
     self.run = run
     error = json["error"]?.stringValue ?? ""
+    refusal = json["refusal"]?["code"]?.stringValue.map { .init(code: $0, message: "", details: json["refusal"]?["details"], write: .send) }
     text = json["text"]?.stringValue ?? ""
     at = json["at"]?.doubleValue ?? 0
   }

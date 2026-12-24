@@ -103,6 +103,7 @@ extension SessionViewController {
 
   static func words(_ error: Error) -> String {
     if let failure = error as? ChatCreateFailure { return ConversationMoves.message(failure) }
+    if let words = HostText.start(ChatWriteRefusal(named: error), agent: nil) { return words }
     if let error = error as? RPCError { return error.message.isEmpty ? error.code : error.message }
     return HostSession.describe(error)
   }

@@ -99,6 +99,23 @@ public struct ChatWriteRefusal: Error, Sendable, Equatable {
     }
   }
 
+  /// Why a chat didn't start, for a toast or a run's row that is tried again by asking again.
+  public func startSentences(agent: String?, name: @escaping (String) -> String) -> [HostSentence] {
+    let refusal = ChatWriteRefusal(code: code, message: message, details: details, write: .send)
+    let cause = refusal.byReason(agent: agent, hasRetry: true, name: name)?.filter { $0 != .notice("notDoneSend") } ?? []
+    guard cause.isEmpty else { return cause }
+    let failed = HostSentence.failure("couldNotStart", agent.map(name) ?? "")
+    let isOver = ["structured_agent_session_unsupported", "agent_session_identity_required"].contains(code)
+    let said = agent == nil ? [.notice("restartFailed")] : [failed]
+    return isOver ? said + [.failure("startNewChat")] : said
+  }
+
+  /// The refusal an error's data names, whatever its own code says.
+  public init?(named error: any Error) {
+    guard (error as? RPCError)?.data?["refusal"]?["code"]?.stringValue != nil else { return nil }
+    self.init(error, write: .send)
+  }
+
   /// A cause, and that the request didn't happen unless the cause already says so.
   private func because(_ cause: String, _ step: String? = nil) -> [HostSentence] {
     var said = [HostSentence.notice(cause)]

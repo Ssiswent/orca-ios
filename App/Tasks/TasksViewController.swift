@@ -1763,6 +1763,7 @@ final class TasksViewController: UIViewController {
   }
 
   static func message(_ error: Error) -> String {
+    if let words = HostText.start(ChatWriteRefusal(named: error), agent: nil) { return words }
     if let error = error as? RPCError, !error.message.isEmpty { return error.message }
     return error.localizedDescription
   }

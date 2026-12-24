@@ -252,7 +252,7 @@ extension ChatViewController {
       guard let self else { return [] }
       var groups: [ChatCardSheet.Group] = []
       if let failure {
-        var rows: [ChatCardSheet.Row] = [.text(failure.error, Palette.statusRed)]
+        var rows: [ChatCardSheet.Row] = [.text(HostText.start(failure.refusal, agent: model.agent) ?? HostText.localized(failure.error), Palette.statusRed)]
         if let refused = self.cards.problems[item.id] { rows.append(.text(refused, Palette.statusRed)) }
         if self.canSendAgain(run) {
           rows.append(
