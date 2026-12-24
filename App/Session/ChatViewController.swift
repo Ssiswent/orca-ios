@@ -1549,22 +1549,30 @@ final class ChatViewController: UIViewController {
   }
 
   private var photoPanel: ChatPhotoPanel?
+  /// Around the open photos: a touch there puts them away.
+  private lazy var photoBackdrop: UIControl = {
+    let backdrop = UIControl()
+    backdrop.addAction(UIAction { [weak self] _ in self?.hidePhotoPanel() }, for: .touchDown)
+    backdrop.accessibilityLabel = String(localized: "common.close", defaultValue: "Close")
+    backdrop.translatesAutoresizingMaskIntoConstraints = false
+    return backdrop
+  }()
 
   private func showPhotoPanel() {
     guard photoPanel == nil else { return }
     let panel = ChatPhotoPanel()
     panel.onClose = { [weak self] in self?.hidePhotoPanel() }
-    panel.onAdd = { [weak self] results in
-      guard let self else { return }
-      let providers = results.map(\.itemProvider)
-      self.composer.attach { await AttachmentIntake.load(providers) }
-      self.hidePhotoPanel()
+    panel.onAdd = { [weak self] load in
+      self?.composer.attach(load)
+      self?.hidePhotoPanel()
     }
     panel.onExpand = { [weak self] chosen in
       self?.hidePhotoPanel()
       self?.presentPhotoPicker(preselected: chosen)
     }
     photoPanel = panel
+    view.addSubview(photoBackdrop)
+    photoBackdrop.pin(to: view)
     addChild(panel)
     panel.view.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(panel.view)
@@ -1601,6 +1609,7 @@ final class ChatViewController: UIViewController {
   private func hidePhotoPanel() {
     guard let panel = photoPanel else { return }
     photoPanel = nil
+    photoBackdrop.removeFromSuperview()
     UIView.animate(withDuration: 0.3, delay: 0, options: .curveEaseIn) {
       panel.view.alpha = 0
       panel.view.transform = CGAffineTransform(translationX: 0, y: 60).scaledBy(x: 0.96, y: 0.96)

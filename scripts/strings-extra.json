@@ -187,7 +187,9 @@
         "all": "All Photos",
         "addVideos": "Add {{count}} videos",
         "addPhotos": "Add {{count}} photos",
-        "addItems": "Add {{count}} items"
+        "addItems": "Add {{count}} items",
+        "photo": "Photo",
+        "video": "Video"
       },
       "tasks": {
         "currentIteration": "Current",
@@ -631,7 +633,9 @@
         "all": "所有照片",
         "addVideos": "添加 {{count}} 个视频",
         "addPhotos": "添加 {{count}} 张照片",
-        "addItems": "添加 {{count}} 项"
+        "addItems": "添加 {{count}} 项",
+        "photo": "照片",
+        "video": "视频"
       },
       "tasks": {
         "currentIteration": "进行中",
@@ -1284,7 +1288,9 @@
         "all": "所有照片",
         "addVideos": "加入 {{count}} 段影片",
         "addPhotos": "加入 {{count}} 張照片",
-        "addItems": "加入 {{count}} 項"
+        "addItems": "加入 {{count}} 項",
+        "photo": "照片",
+        "video": "影片"
       },
       "tasks": {
         "currentIteration": "進行中",

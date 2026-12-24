@@ -1,18 +1,19 @@
+import Photos
 import PhotosUI
 import UIKit
 
-/// Photos picked in place, as ChatGPT's composer does: the system's picker embedded in a card where the
-/// composer was, three across, numbered as they're chosen, videos with their length. Back, "All Photos"
-/// and "Add N" sit on glass at its foot, clear of the newest photo at the top; "All Photos" (or a swipe up)
+/// Photos picked in place, as ChatGPT's composer does: the library, or the system's picker where the app may not
+/// read it, in a card where the composer was, three across, numbered as they're chosen, videos with their length. Back, "All Photos"
+/// and "Add N" sit on glass at its foot, clear of the newest photo at the top; "All Photos"
 /// opens the full picker with the same choices.
 final class ChatPhotoPanel: UIViewController, PHPickerViewControllerDelegate {
-  /// The chosen items, in the order picked.
-  var onAdd: (([PHPickerResult]) -> Void)?
+  /// Reads the chosen items, in the order picked.
+  var onAdd: ((@escaping () async -> AttachmentIntake.Loaded) -> Void)?
   var onClose: (() -> Void)?
   /// Wants the full picker, starting from these choices.
   var onExpand: (([String]) -> Void)?
 
-  private var picker: PHPickerViewController!
+  private var grid: PhotoGrid?
   private var picked: [PHPickerResult] = []
   private let add = UIButton(configuration: .prominentGlass())
 
@@ -33,19 +34,36 @@ final class ChatPhotoPanel: UIViewController, PHPickerViewControllerDelegate {
     view.layer.cornerCurve = .continuous
     view.clipsToBounds = true
 
+    if PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized { showGrid() } else { showPicker() }
+    showControls()
+  }
+
+  private func showGrid() {
+    let grid = PhotoGrid()
+    grid.footInset = 48 + Spacing.md * 2
+    grid.onChange = { [weak self] in self?.updateAdd() }
+    grid.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(grid)
+    grid.pin(to: view)
+    self.grid = grid
+  }
+
+  private func showPicker() {
     var configuration = Self.configuration()
     configuration.selection = .continuousAndOrdered
     configuration.mode = .default
     configuration.disabledCapabilities = [.search, .collectionNavigation, .stagingArea, .selectionActions]
     configuration.edgesWithoutContentMargins = .all
-    picker = PHPickerViewController(configuration: configuration)
+    let picker = PHPickerViewController(configuration: configuration)
     picker.delegate = self
     addChild(picker)
     picker.view.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(picker.view)
     picker.view.pin(to: view)
     picker.didMove(toParent: self)
+  }
 
+  private func showControls() {
     let back = Self.glassButton(image: Lucide.chevronLeft.image(size: 20, strokeWidth: 2.2)) { [weak self] in self?.onClose?() }
     back.accessibilityLabel = String(localized: "common.back", defaultValue: "Back")
     var all = UIButton.Configuration.glass()
@@ -79,9 +97,6 @@ final class ChatPhotoPanel: UIViewController, PHPickerViewControllerDelegate {
       add.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Spacing.md),
       add.centerYAnchor.constraint(equalTo: back.centerYAnchor),
     ])
-    let swipe = UISwipeGestureRecognizer(target: self, action: #selector(expandPicker))
-    swipe.direction = .up
-    view.addGestureRecognizer(swipe)
     updateAdd()
   }
 
@@ -101,28 +116,32 @@ final class ChatPhotoPanel: UIViewController, PHPickerViewControllerDelegate {
   }
 
   private func updateAdd() {
-    let videos = picked.filter { $0.itemProvider.hasItemConformingToTypeIdentifier(UTType.movie.identifier) }.count
+    let count = grid?.picked.count ?? picked.count
+    let videos = grid?.picked.filter { $0.mediaType == .video }.count
+      ?? picked.filter { $0.itemProvider.hasItemConformingToTypeIdentifier(UTType.movie.identifier) }.count
     let title: String =
-      if videos == picked.count {
-        String(format: String(localized: "orcaios.photos.addVideos", defaultValue: "Add %1$lld videos"), picked.count)
+      if videos == count {
+        String(format: String(localized: "orcaios.photos.addVideos", defaultValue: "Add %1$lld videos"), count)
       } else if videos == 0 {
-        String(format: String(localized: "orcaios.photos.addPhotos", defaultValue: "Add %1$lld photos"), picked.count)
+        String(format: String(localized: "orcaios.photos.addPhotos", defaultValue: "Add %1$lld photos"), count)
       } else {
-        String(format: String(localized: "orcaios.photos.addItems", defaultValue: "Add %1$lld items"), picked.count)
+        String(format: String(localized: "orcaios.photos.addItems", defaultValue: "Add %1$lld items"), count)
       }
     add.configuration?.title = title
     UIView.animate(withDuration: 0.2) {
-      self.add.alpha = self.picked.isEmpty ? 0 : 1
-      self.add.transform = self.picked.isEmpty ? CGAffineTransform(scaleX: 0.8, y: 0.8) : .identity
+      self.add.alpha = count == 0 ? 0 : 1
+      self.add.transform = count == 0 ? CGAffineTransform(scaleX: 0.8, y: 0.8) : .identity
     }
   }
 
   private func finish() {
+    if let chosen = grid?.picked, !chosen.isEmpty { return onAdd?({ await AttachmentIntake.load(chosen) }) ?? () }
     guard !picked.isEmpty else { return }
-    onAdd?(picked)
+    let providers = picked.map(\.itemProvider)
+    onAdd?({ await AttachmentIntake.load(providers) })
   }
 
   @objc private func expandPicker() {
-    onExpand?(picked.compactMap(\.assetIdentifier))
+    onExpand?(grid?.picked.map(\.localIdentifier) ?? picked.compactMap(\.assetIdentifier))
   }
 }
