@@ -12,6 +12,9 @@ public struct TaskRepo: Sendable, Equatable, Identifiable {
   /// Where GitHub issues are read and filed for a fork: `upstream`, `origin` or `auto` (nil reads as upstream).
   public var issueSourcePreference: String?
 
+  /// Stands for a repository the host doesn't have, named `owner/repo`.
+  static func elsewhere(_ slug: String) -> TaskRepo { TaskRepo(["id": "", "displayName": .string(slug)])! }
+
   init?(_ json: JSONValue) {
     guard let id = json["id"]?.stringValue, let displayName = json["displayName"]?.stringValue,
       json["kind"]?.stringValue != "folder"
@@ -54,6 +57,9 @@ public struct GitHubWorkItem: Sendable, Equatable, Identifiable {
   public var hasMergeStatus = false
   /// The GitLab project it lives in, sent back as the host gave it.
   var gitLabProject: JSONValue?
+
+  /// False for a GitHub Project's item whose repository isn't a project on the host.
+  public var isInOrca: Bool { !repoId.isEmpty }
 
   /// The repository it lives in, which for a fork's upstream issue is not the project's own.
   public var repositorySlug: GitHubRepoSlug? {

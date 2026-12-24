@@ -258,8 +258,8 @@ public struct GitHubProjectRow: Sendable, Equatable, Identifiable {
   public var updatedDate: Date? { TaskDates.parse(updatedAt) }
 
   /// The issue or pull request behind the row, in the project here that points at its repository; nil for a draft.
-  public func workItem(in repo: TaskRepo) -> GitHubWorkItem? {
-    guard let number, itemType == "ISSUE" || itemType == "PULL_REQUEST" else { return nil }
+  public func workItem(in repo: TaskRepo?) -> GitHubWorkItem? {
+    guard let repo = repo ?? repository.map(TaskRepo.elsewhere), let number, itemType == "ISSUE" || itemType == "PULL_REQUEST" else { return nil }
     let state = (state ?? "open").lowercased()
     return GitHubWorkItem(
       [

@@ -142,6 +142,15 @@ extension HostAPI {
   /// `refresh` passes the host's cache.
   public func taskDetails(_ item: TaskItem, capabilities: Set<String>, refresh: Bool = false) async throws -> TaskDetails {
     switch item {
+    case .github(let work) where !work.isInOrca:
+      var params = try Self.slugParams(work)
+      params["type"] = .string(work.kind.rawValue)
+      let reply = try await connection.request("github.project.workItemDetailsBySlug", .object(params), timeout: .seconds(30))
+      try Self.checkRefusal(reply)
+      guard let read = reply["details"], case .object = read else { throw TaskActionFailure.notFound }
+      var details = Self.details(read)
+      details.checks = work.kind == .pr ? read["checks"]?.arrayValue.map { $0.compactMap { PullRequestCheck($0) } } : nil
+      return details
     case .github(let work):
       var params = itemParams(work, ["number": .number(Double(work.number)), "type": .string(work.kind.rawValue)])
       if capabilities.contains(HostCapability.exactWorkItemTarget), let slug = work.repositorySlug { params["ownerRepo"] = slug.json }
@@ -206,11 +215,21 @@ extension HostAPI {
     return details
   }
 
+  /// A GitHub Project's item whose repository isn't on the host is addressed by `owner/repo`.
+  private static func slugParams(_ work: GitHubWorkItem) throws -> [String: JSONValue] {
+    guard case .object(var params)? = work.repositorySlug?.json else { throw TaskActionFailure.notFound }
+    params["number"] = .number(Double(work.number))
+    return params
+  }
+
   /// Posts a comment; answers it as the host stored it, else as sent.
   public func addTaskComment(_ item: TaskItem, body: String) async throws -> TaskComment {
     let method: String
     var params: [String: JSONValue]
     switch item {
+    case .github(let work) where !work.isInOrca:
+      method = "github.project.addIssueCommentBySlug"
+      params = try Self.slugParams(work)
     case .github(let work):
       method = "github.addIssueComment"
       params = itemParams(work, ["number": .number(Double(work.number)), "type": .string(work.kind.rawValue)])
@@ -238,6 +257,10 @@ extension HostAPI {
     let method: String
     var params: [String: JSONValue]
     switch item {
+    case .github(let work) where !work.isInOrca:
+      method = work.kind == .pr ? "github.project.updatePullRequestBySlug" : "github.project.updateIssueBySlug"
+      params = try Self.slugParams(work)
+      params["updates"] = ["state": .string(open ? "open" : "closed")]
     case .github(let work):
       params = itemParams(work, ["updates": ["state": .string(open ? "open" : "closed")]])
       if work.kind == .pr {

@@ -233,11 +233,6 @@ public enum TaskLists {
       .mapValues { $0.map(\.number).min() ?? 0 }
     return firstPage + loaded.filter { !read.contains("\($0.repoId)#\($0.number)") && $0.number < (last[$0.repoId] ?? 0) }
   }
-
-  /// `label:bug` is GitHub's own search language; the other sources would look for those words.
-  public static func hasQualifier(_ text: String) -> Bool {
-    text.range(of: #"(?:^|\s)-?[a-z][a-z-]*:\S"#, options: [.regularExpression, .caseInsensitive]) != nil
-  }
 }
 
 extension TaskItem {

@@ -48,6 +48,8 @@ final class TaskSheetViewController: UITableViewController, UISearchResultsUpdat
   private var sections: [TaskSheetSection] = []
   /// Shown above the rows, as the official sheets' subtitle.
   private let subtitle: String?
+  /// Clears what the sheet chose, at its leading edge; enabled while there is something to clear.
+  var reset: (enabled: () -> Bool, action: () -> Void)?
   /// What the search field holds, when the sheet has one.
   private(set) var searchText = ""
 
@@ -102,6 +104,12 @@ final class TaskSheetViewController: UITableViewController, UISearchResultsUpdat
     reload()
   }
 
+  // A page pushed from here may have changed what these rows say.
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    if !isBeingPresented { reload() }
+  }
+
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
     // The subtitle header sizes to its text at the sheet's width.
@@ -119,6 +127,17 @@ final class TaskSheetViewController: UITableViewController, UISearchResultsUpdat
   func reload() {
     sections = build(self)
     guard isViewLoaded else { return }
+    if let reset {
+      let title = String(localized: "agents.filterSheet.reset", defaultValue: "Reset")
+      let item = UIBarButtonItem(
+        title: title,
+        primaryAction: UIAction(title: title) { [weak self] _ in
+          reset.action()
+          self?.reload()
+        })
+      item.isEnabled = reset.enabled()
+      navigationItem.leftBarButtonItem = item
+    }
     tableView.reloadData()
   }
 

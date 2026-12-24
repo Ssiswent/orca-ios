@@ -186,6 +186,12 @@ extension TrackerIssue {
       if sections[key] == nil { order.append(key) }
       sections[key, default: []].append(issue)
     }
+    // States follow the workflow, not whichever issue sorts first.
+    if grouping == .status {
+      let workflow = ["triage", "backlog", "unstarted", "started", "completed", "canceled"]
+      func rank(_ key: String) -> Int { sections[key]?.first?.stateType.flatMap(workflow.firstIndex) ?? workflow.count }
+      order = order.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+    }
     return order.map { ($0, sections[$0] ?? []) }
   }
 
@@ -235,18 +241,23 @@ extension HostAPI {
     return TrackerIssue.rows(reply).compactMap(TrackerIssue.init(linear:))
   }
 
-  /// Files a GitHub issue in a project (`github.createIssue`) and returns its number; throws the host's reason when
+  /// Files a GitHub or GitLab issue in a project and answers it as its list would; throws the host's reason when
   /// refused.
-  @discardableResult
-  public func createGitHubIssue(repoId: String, title: String, body: String) async throws -> Int? {
+  public func createIssue(in repo: TaskRepo, gitLab: Bool, title: String, body: String) async throws -> TaskItem? {
     let reply = try await connection.request(
-      "github.createIssue", ["repo": .string("id:\(repoId)"), "title": .string(title), "body": .string(body)])
-    if reply["ok"]?.boolValue == false {
-      throw RPCError(
-        code: "github_create_issue_failed", message: reply["error"]?.stringValue ?? "Failed to create GitHub issue",
-        data: nil)
+      gitLab ? "gitlab.createIssue" : "github.createIssue",
+      ["repo": .string("id:\(repo.id)"), "title": .string(title), "body": .string(body)], timeout: .seconds(30))
+    guard reply["ok"]?.boolValue != false else {
+      throw RPCError(code: "create_issue_failed", message: reply["error"]?.stringValue ?? "", data: nil)
     }
-    return reply["number"]?.intValue
+    guard let number = reply["number"], number.intValue != nil else { return nil }
+    let now = JSONValue.string(Date().ISO8601Format())
+    let item = GitHubWorkItem(
+      [
+        "type": "issue", "number": number, "title": .string(title), "state": "open", "url": reply["url"] ?? "",
+        "createdAt": now, "updatedAt": now,
+      ], repo: repo)
+    return item.map(gitLab ? TaskItem.gitlab : TaskItem.github)
   }
 
   /// Whether this desktop has Jira connected (`jira.status`).

@@ -158,6 +158,47 @@ enum TaskActions {
     }
   }
 
+  /// A Linear issue's team's states, to move it to one (mobile-tasks-linear-status-picker.tsx).
+  static func pickLinearState(
+    _ issue: TrackerIssue, api: HostAPI, from presenter: UIViewController, pick: @escaping (LinearState) -> Void
+  ) {
+    guard let teamId = issue.teamId else { return }
+    var states: [LinearState]?
+    var failed = false
+    let sheet = TaskSheetViewController(
+      title: String(localized: "tasks.filterPickers.changeStatus", defaultValue: "Change Status"), subtitle: issue.identifier
+    ) { sheet in
+      guard let states, !states.isEmpty else {
+        let message =
+          failed
+          ? String(localized: "tasks.filterPickers.statesFailed", defaultValue: "Couldn't load states. Reopen to try again.")
+          : states == nil
+            ? String(localized: "tasks.filterPickers.loadingStates", defaultValue: "Loading states...")
+            : String(localized: "tasks.filterPickers.noStates", defaultValue: "No states available")
+        return [TaskSheetSection(rows: [TaskSheetRow(title: message, disabled: true)])]
+      }
+      return [
+        TaskSheetSection(
+          rows: states.map { state in
+            TaskSheetRow(
+              title: state.name, subtitle: state.type, selected: state.name == issue.state && state.type == issue.stateType,
+              dot: state.color.flatMap { UIColor(hex: $0) } ?? Palette.textSecondary
+            ) { [weak sheet] in
+              sheet?.dismiss(animated: true)
+              pick(state)
+            }
+          })
+      ]
+    }
+    Task { [weak sheet] in
+      do {
+        states = try await api.linearStates(teamId: teamId, workspaceId: issue.workspaceId)
+      } catch { failed = true }
+      sheet?.reload()
+    }
+    presenter.presentTaskSheet(sheet)
+  }
+
   /// A Linear or Jira issue names no repository, so more than one asks which first.
   static func startWorkspace(
     _ item: TaskItem, session: HostSession, from presenter: UIViewController, onCreated: @escaping (String) -> Void

@@ -475,7 +475,7 @@ final class TaskDetailViewController: UIViewController {
       if work.kind == .pr, work.state == "open" {
         let conflicting = (details?.mergeable ?? work.review?.mergeable) == "CONFLICTING"
         // A project item of a repository Orca doesn't have can't be merged from here.
-        let elsewhere = work.repoId.isEmpty
+        let elsewhere = !work.isInOrca
         let action = UIAction(
           title: item.provider == .gitlab
             ? String(localized: "tasks.itemActions.mergeMergeRequest", defaultValue: "Merge merge request")
@@ -571,52 +571,8 @@ final class TaskDetailViewController: UIViewController {
   }
 
   private func pickLinearState() {
-    guard let issue = item.issue, let teamId = issue.teamId else { return }
-    var states: [LinearState]?
-    var failed = false
-    let sheet = TaskSheetViewController(
-      title: String(localized: "tasks.filterPickers.changeStatus", defaultValue: "Change Status"), subtitle: issue.identifier
-    ) { [weak self] sheet in
-      guard let states else {
-        return [
-          TaskSheetSection(rows: [
-            TaskSheetRow(
-              title: failed
-                ? String(
-                  localized: "tasks.filterPickers.statesFailed", defaultValue: "Couldn't load states. Reopen to try again.")
-                : String(localized: "tasks.filterPickers.loadingStates", defaultValue: "Loading states..."), disabled: true)
-          ])
-        ]
-      }
-      if states.isEmpty {
-        return [
-          TaskSheetSection(rows: [
-            TaskSheetRow(
-              title: String(localized: "tasks.filterPickers.noStates", defaultValue: "No states available"), disabled: true)
-          ])
-        ]
-      }
-      return [
-        TaskSheetSection(
-          rows: states.map { state in
-            TaskSheetRow(
-              title: state.name, subtitle: state.type, selected: state.name == issue.state && state.type == issue.stateType,
-              dot: state.color.flatMap { UIColor(hex: $0) } ?? Palette.textSecondary
-            ) { [weak sheet] in
-              sheet?.dismiss(animated: true)
-              self?.setLinearState(state)
-            }
-          })
-      ]
-    }
-    let api = session.api
-    Task { [weak sheet] in
-      do {
-        states = try await api.linearStates(teamId: teamId, workspaceId: issue.workspaceId)
-      } catch { failed = true }
-      sheet?.reload()
-    }
-    presentTaskSheet(sheet)
+    guard let issue = item.issue else { return }
+    TaskActions.pickLinearState(issue, api: session.api, from: self) { [weak self] in self?.setLinearState($0) }
   }
 
   private func setLinearState(_ state: LinearState) {
@@ -673,10 +629,38 @@ final class TaskDetailViewController: UIViewController {
 
   // MARK: Workspace
 
+  /// A project item's repository has to be added on the computer before a workspace can start from it.
+  private func explainMissing(_ work: GitHubWorkItem) {
+    let sheet = UIAlertController(
+      title: String(localized: "tasks.projectDetailDrawer.notInOrca", defaultValue: "Not in Orca"),
+      message: String(
+        format: String(
+          localized: "tasks.projectDetailDrawer.addRepositoryFromDesktop",
+          defaultValue: "%1$@ is not added to Orca. Add this repository from the desktop app, then refresh mobile Tasks."), work.repoName),
+      preferredStyle: .actionSheet)
+    if let url = URL(string: work.url), !work.url.isEmpty {
+      sheet.addAction(UIAlertAction(title: TaskActions.openTitle(.github), style: .default) { _ in UIApplication.shared.open(url) })
+    }
+    sheet.addAction(
+      UIAlertAction(
+        title: String(localized: "tasks.projectDetailDrawer.copyRepository", defaultValue: "Copy repository"), style: .default
+      ) { _ in
+        UIPasteboard.general.string = work.repoName
+        Toast.shared.show(String(localized: "common.copied", defaultValue: "Copied"))
+      })
+    sheet.addAction(UIAlertAction(title: String(localized: "common.cancel", defaultValue: "Cancel"), style: .cancel))
+    sheet.popoverPresentationController?.sourceItem = startButton
+    present(sheet, animated: true)
+  }
+
   private func startOrOpen() {
     Haptics.select()
     if let workspace {
       onOpenWorkspace?(session, workspace.id)
+      return
+    }
+    if let work = item.workItem, !work.isInOrca {
+      explainMissing(work)
       return
     }
     TaskActions.startWorkspace(item, session: session, from: self) { [weak self] id in

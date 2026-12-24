@@ -69,8 +69,8 @@ import Testing
   }
 
   @Test func qualifiers() {
-    #expect(TaskLists.hasQualifier("fix label:bug") && TaskLists.hasQualifier("-author:me"))
-    #expect(!TaskLists.hasQualifier("note: later") && !TaskLists.hasQualifier("login"))
+    #expect(TaskSearch.hasQualifier("fix label:bug") && TaskSearch.hasQualifier("-author:me"))
+    #expect(!TaskSearch.hasQualifier("note: later") && !TaskSearch.hasQualifier("login"))
   }
 
   @Test func workspaceMatchesTheSameRepositoryOnly() throws {
