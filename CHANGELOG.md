@@ -5,6 +5,91 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-12-25
+
+The app now does what Orca's own mobile client does, and it has layouts for iPhone Duo.
+
+### Added
+
+- iPhone Duo, unfolded: a page opens beside its list. Drag the line between them to any width, or put
+  the list away to read on the whole screen. Both sides lay out again as the line moves.
+- iPhone Duo: drag a tab out of the strip to open two sessions side by side.
+- iPhone Duo, half open like a laptop: the lower half is kept for typing, the composer sits on the
+  keyboard and the bars hide while you type.
+- A screen orientation lock of the app's own, in the session menu.
+- Chat: switch to another agent with the next message, move a conversation between a terminal and a
+  chat, and hand a past session to another agent or resume it.
+- Chat: pick permissions, plan and goal modes, skills and Orca's commands from the composer. Requests,
+  the queue and errors dock above it; queued messages fold into a pill and drag into order.
+- Chat: a menu on each message, rewinding files, and a sent message that stays at the top while its
+  reply comes in. A very long message shows only its start.
+- Chat: answers draw pages, pictures, diagrams, callouts, folded sections and tables with pictures in
+  their cells. Steps read as sentences and open in sheets, and a turn lists what it changed.
+- Chat: usage limits, sign-in, retries, turn outcomes and CI results in the transcript, and cards for
+  bots, automations and connectors that can be answered in place.
+- Chat: Translate for selected text, on a full-screen page. Quote is back.
+- Chat: uploads show how far they have come, tall screenshots are cut into readable pieces, and photos
+  are picked in one tap.
+- Chat: write to agents in terminals, change a terminal agent's model and effort, answer workers and
+  paired servers from the coordinator, and mention bots from the @ list.
+- Dictation on the phone or through the computer, with a meter, retry and hold to talk. It carries on
+  in a pill when its chat or terminal is left.
+- Bots: lists with their chats and what needs you, group chats with members' turns live, items to
+  answer, move, snooze and comment on, and a bot's soul, memory, skills and tools.
+- Bots: connect Slack, Linear, GitHub, Google, Composio and webhooks, start from templates, share a bot
+  by link, and chat with agents teammates shared.
+- Automations: search the list, filter runs and edit one in a sheet.
+- Computers: update Orca and agent CLIs from the phone, with the release notes first or overnight.
+  Relay preferences per computer, a Hosts settings page, and the servers behind a computer with their
+  workspaces, chats, bots, agents and tasks.
+- Workspaces: add a project from the phone, choose the repositories of a multi-repo workspace, act on
+  a workspace from its row, and order the list by each family's latest activity or flat.
+- MCP servers: add, share, sign in to and move a computer's servers.
+- Source control: resolve conflicts file by file, read branch and commit diffs, force push after a
+  rebase, search branches, and hand a failed commit to an agent.
+- Review: leave notes on diff lines and send them to an agent, mark files viewed, see pull request
+  threads in the diff, with lines coloured by syntax.
+- Pull requests: create one from the phone, GitLab merge requests, check errors and logs in place,
+  comment threads on their own page, and merging a stacked pull request with those below it.
+- Tasks: three tabs for what's yours and every source, comment, close, merge and start a workspace
+  from an item's page, with every project field shown.
+- Terminal: a key toolbar with shortcuts and history, quick commands, typing prediction, two terminals
+  side by side or stacked, links that open on a tap, and JetBrains Mono, Fira Code and Geist Mono.
+- Files: edit, create, upload and search a workspace's files. Unsaved notes are kept, and leaving asks
+  about them.
+- Home: an activity inbox, published artifacts, Feed led by what needs you, bots as a strip of faces,
+  and three tabs of your choosing in the bar with the rest under More.
+- Agents: group, filter and page the list, and mark rows read or clear them.
+- Pairing: confirm a link before pairing, scan or paste one, and finish a pairing the app was closed
+  in the middle of.
+- Notifications: live alerts, dismissals that follow the desktop, and taps that open the right page.
+- Accounts: sign in from the phone, live usage for every login, and switching profiles from a chat.
+- Settings: regrouped pages, a daily check for a new release, eight more languages, and the build's
+  commit in About. The app reopens where it was left and follows the phone's text size.
+- Diagnostics: crash and connection reports are kept on the phone to copy and share.
+- Offline: the last items, tasks, automations, changes and stats show until the computer answers.
+- The official app's `orca://` page links open here.
+
+### Changed
+
+- A new chat starts with the model picked last, not Claude Sonnet.
+- A workspace that is done and read shows no dot.
+- Texts use the official app's current words.
+- The IPA ships without debug symbols and without the math fonts formulas never use.
+
+### Fixed
+
+- The Live Activity showed the message you sent, not the agent's latest words, and its light sat off
+  centre.
+- The chat jumped when older messages loaded above or a queued message went out, and flickered when
+  pulled past its end.
+- The app froze and was closed when the keyboard opened with messages queued.
+- The context ring stood still through a turn and after compaction.
+- A downloaded file was fetched again each time it was shared.
+- Bold or italic text beside a line break lost its emphasis.
+- A removed computer's keys stayed in the Keychain.
+- A tab's label sat off centre after the strip changed width.
+
 ## [0.1.10] - 2026-12-09
 
 ### Added
