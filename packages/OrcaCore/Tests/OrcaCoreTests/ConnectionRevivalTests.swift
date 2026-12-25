@@ -37,7 +37,8 @@ import Testing
     host.directSilent = true
     var config = host.configuration()
     config.staleDialAge = .milliseconds(50)
-    config.networkFollowUp = .milliseconds(100)
+    // The later look would dial a third time if it came while a slow machine is still shaking hands.
+    config.networkFollowUp = .seconds(10)
     let connection = OrcaConnection(configuration: config, dialer: host)
     await connection.start()
     await eventually("a dial into nothing") { host.dialCount == 1 }
@@ -83,13 +84,21 @@ import Testing
     let host = OrcaConnectionTests.echoHost()
     host.directReachable = false
     host.relayAnswer = { _ in (nil, RelayCloseCode.hostOffline.rawValue) }
-    let connection = OrcaConnection(configuration: RelayTests.configuration(host, bundle: RelayTests.bundle()), dialer: host)
+    var config = RelayTests.configuration(host, bundle: RelayTests.bundle())
+    // The relay's first wait is ten to twenty of these: room for direct rounds on a slow machine too.
+    config.reconnectBaseDelay = .milliseconds(60)
+    let connection = OrcaConnection(configuration: config, dialer: host)
     await connection.start()
-    try await Task.sleep(for: .milliseconds(400))
-    let relayDials = host.dialedURLs.filter { $0.host == "cell-1.test" }.count
-    #expect((2...6).contains(relayDials))
-    #expect(host.dialCount > relayDials + 2, "direct is still tried in between")
+    // The second relay dial names the desktop offline; counting then, not after a fixed wait.
+    let deadline = ContinuousClock.now + .seconds(10)
+    while await connection.health.relay != .hostOffline, ContinuousClock.now < deadline {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    let dialed = host.dialedURLs
+    let relayDials = dialed.filter { $0.host == "cell-1.test" }.count
     #expect(await connection.health.relay == .hostOffline)
+    #expect((2...6).contains(relayDials))
+    #expect(dialed.count - relayDials > relayDials, "direct is still tried in between")
     await connection.close()
   }
 

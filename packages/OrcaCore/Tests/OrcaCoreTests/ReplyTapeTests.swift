@@ -23,7 +23,13 @@ import Testing
     let cache = FrameCache(name: name)
     defer { cache.remove() }
     ReplyTape(cache).keep(["ok": true], to: "stats.summary", nil)
-    try await Task.sleep(for: .milliseconds(1500))
-    #expect(ReplyTape(FrameCache(name: name)).reply(to: "stats.summary", [:]) == ["ok": true])
+    // The cache writes a second later on a background queue, later still on a busy machine.
+    var kept: JSONValue?
+    let deadline = ContinuousClock.now + .seconds(15)
+    while kept == nil, ContinuousClock.now < deadline {
+      try await Task.sleep(for: .milliseconds(50))
+      kept = ReplyTape(FrameCache(name: name)).reply(to: "stats.summary", [:])
+    }
+    #expect(kept == ["ok": true])
   }
 }
