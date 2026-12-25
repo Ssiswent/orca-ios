@@ -774,6 +774,9 @@ public final class ChatSessionModel {
       // host may name the provider's item rather than the journal's, so the ids need not match.
       if Self.arrivedWithoutSubmission(send, in: transcript) { return nil }
       guard let submission = transcript.submissions[send.id] else { return send }
+      // The journal's row for this send goes by the send's own id, while `providerItemId` may name the agent's item. A message
+      // of only files has no words or images to be known by, so without this its bubble would stay under the row.
+      if transcript.items.contains(where: { $0.id == submission.itemId }) { return nil }
       var send = send
       // The turn had ended by the time it got there: it went straight to the agent.
       send.queues = false
