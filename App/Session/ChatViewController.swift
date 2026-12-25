@@ -1203,6 +1203,7 @@ final class ChatViewController: UIViewController {
   private func hold(_ anchor: (line: ChatLine, y: CGFloat)?) {
     // At a new width every row is another height: the end is where it is, with nothing to glide from.
     if followsBottom, isResizing { return scrollToBottom(animated: false) }
+    stopSystemScroll()
     if let anchor, let indexPath = dataSource.indexPath(for: anchor.line),
       let frame = collection.layoutAttributesForItem(at: indexPath)?.frame
     {
@@ -1212,6 +1213,14 @@ final class ChatViewController: UIViewController {
     }
     // Only what grew at the end is glided to; rows that came in above are already made up for.
     if followsBottom { followBottom() } else { clampOffset() }
+  }
+
+  /// When a layout changes the content's height, the collection view may start scrolling to where it takes the end to
+  /// be. The end is followed here instead; left running, that scroll carries the reader away from it. Up in the chat,
+  /// a scroll is the reader's own, as a tap on the status bar is.
+  private func stopSystemScroll() {
+    guard followsBottom, !isPinning, !collection.isTracking, !collection.isDragging, !collection.isDecelerating else { return }
+    collection.setContentOffset(collection.contentOffset, animated: false)
   }
 
   /// Heights changed: lays the rows out again without moving what the reader is looking at.
@@ -1345,6 +1354,7 @@ final class ChatViewController: UIViewController {
       context.contentOffsetAdjustment = CGPoint(x: 0, y: above)
       collection.collectionViewLayout.invalidateLayout(with: context)
       collection.layoutIfNeeded()
+      stopSystemScroll()
       if let anchor, let indexPath = dataSource.indexPath(for: anchor.line),
         let frame = collection.layoutAttributesForItem(at: indexPath)?.frame
       {
