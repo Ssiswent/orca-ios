@@ -5,7 +5,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.1.11] - 2026-12-25
+## [0.2.0] - 2026-12-25
 
 The app now does what Orca's own mobile client does, and it has layouts for iPhone Duo.
 
