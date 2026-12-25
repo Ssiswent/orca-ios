@@ -65,6 +65,23 @@ import Testing
     await connection.close()
   }
 
+  @Test func parkingKeepsARelaySocketForTheReturn() async throws {
+    let host = OrcaConnectionTests.echoHost()
+    host.directReachable = false
+    let connection = OrcaConnection(configuration: RelayTests.configuration(host, bundle: RelayTests.bundle()), dialer: host)
+    await connection.start()
+    #expect(try await connection.request("echo", 1) == ["echo": 1])
+    #expect(await connection.path == .relay)
+    let dials = host.dialCount
+    await connection.setParked(true)
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(await connection.state == .connected)
+    await connection.setParked(false)
+    #expect(try await connection.request("echo", 2, timeout: .seconds(2)) == ["echo": 2])
+    #expect(host.dialCount == dials, "the session left behind is the one found")
+    await connection.close()
+  }
+
   @Test func aSignedOutDesktopIsNamedAtOnceAndAnOfflineOneOnTheSecondDial() async throws {
     var latch = RelayReachabilityLatch()
     latch.record(.hostOffline)

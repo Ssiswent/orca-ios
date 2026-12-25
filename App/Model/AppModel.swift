@@ -204,7 +204,7 @@ final class AppModel {
     setForeground(false)
   }
 
-  /// The system is about to suspend the app: stop redialing and let relay sockets go.
+  /// The system is about to suspend the app: stop redialing. Sockets that are up are kept for the return.
   func park() async {
     for session in sessions.values { await session.setParked(true) }
     await sharedAgents.setParked(true)

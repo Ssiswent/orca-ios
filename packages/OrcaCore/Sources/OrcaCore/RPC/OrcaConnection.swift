@@ -426,19 +426,14 @@ public actor OrcaConnection {
     Task { await self.probe(timeout: timeout, misses: misses, until: end) }
   }
 
-  /// Parked while the app is about to be suspended: nothing redials, and a relay socket, which the relay
-  /// would keep carrying for nobody, is let go. Unparking dials again at once.
+  /// Parked while the app is about to be suspended: nothing redials. A socket that is up stays up, so
+  /// coming back soon finds the session as it was left; one that died meanwhile is redialed on unparking.
   public func setParked(_ parked: Bool) {
     guard self.parked != parked, !closed else {
       return
     }
     self.parked = parked
-    if parked {
-      if state == .connected, path == .relay {
-        sessionEnd?.resolve(.failure(ConnectionError.interrupted))
-        socket?.close()
-      }
-    } else {
+    if !parked {
       backoffTask?.cancel()
     }
   }
