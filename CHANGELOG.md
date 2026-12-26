@@ -5,6 +5,28 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-27
+
+### Added
+
+- A space in the empty field takes the suggested prompt, as a swipe does, and the suggestion says so.
+
+### Changed
+
+- Writing is always in the card, with the model beside the +. The one-line form used while the phone
+  stood half open is gone.
+- Beside a list on an unfolded iPhone Duo, the composer rests level with the list's bar.
+
+### Fixed
+
+- The relay session was let go about half a minute after leaving the app, so coming back meant
+  connecting again. It is kept, as before 0.2.0.
+- A chat whose model choices couldn't be read as it opened offered only the agent in its menu until a
+  turn ended. They are read again.
+- A long chat could scroll up by itself a moment after it opened.
+- A message of only a file showed twice after it was sent.
+- The model chip could overlap the words in the composer on iPhone Duo.
+
 ## [0.2.0] - 2026-12-25
 
 The app now does what Orca's own mobile client does, and it has layouts for iPhone Duo.
