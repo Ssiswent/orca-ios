@@ -376,8 +376,16 @@ final class ChatViewController: UIViewController {
     // Only standing like a laptop: on any other screen the card keeps the model whole beside the +.
     composer.isSlim = creaseLayout.band != nil
     // Never so tall that nothing is left of the chat, nor past the keys.
-    composer.room = keys >= view.bounds.maxY - view.safeAreaInsets.bottom - 1 ? .infinity : (keys - view.safeAreaInsets.top) * 0.65
+    let atRest = keys >= view.bounds.maxY - view.safeAreaInsets.bottom - 1
+    composer.room = atRest ? .infinity : (keys - view.safeAreaInsets.top) * 0.65
+    // Beside a list, the card rests level with the list's bar, which sits in the home indicator's margin.
+    let beside = creaseLayout.band == nil && atRest && splitViewController?.isCollapsed == false
+    let level = beside ? max(0, view.safeAreaInsets.bottom - Self.barMargin) : 0
+    if let rest = creaseLayout.rest.first(where: { $0.firstItem === composer }), rest.constant != level { rest.constant = level }
   }
+
+  /// How far the system's bottom bar keeps its buttons from the screen's edge, less the composer's own margin.
+  private static let barMargin: CGFloat = 16
 
   /// The way to the end sits just over whatever is over the composer: a dock that is hidden still has its frame.
   private var toBottomEdge: NSLayoutConstraint!
