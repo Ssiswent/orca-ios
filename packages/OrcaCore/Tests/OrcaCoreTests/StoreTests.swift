@@ -125,6 +125,42 @@ func eventually(_ what: String, _ condition: () -> Bool) async {
     await model.stopAndClose()
   }
 
+  @Test(arguments: ["accepted", "pending"]) func aSendOfOnlyAFileGivesWayToTheJournal(state: String) async throws {
+    let subscribeRequest = LockedBox<JSONValue?>(nil)
+    let host = FakeHost { request, socket in
+      switch request["method"]?.stringValue {
+      case "agentSession.subscribe":
+        subscribeRequest.set(request)
+        socket.stream(request, Self.snapshot())
+      case "agentSession.send":
+        socket.succeed(request, ["ok": true, "replayed": false, "fence": 3, "cursor": ["epoch": "e1", "sequence": 1], "value": [:]])
+      default:
+        socket.succeed(request, .null)
+      }
+    }
+    let model = await Self.model(host)
+    model.start()
+    await eventually("the snapshot") { model.phase == .ready }
+
+    let path = "/orca/agent-session-attachments/0a1b2c3d-0000-4000-8000-0123456789ab/Pasted Text.txt"
+    var file = OutgoingAttachment(kind: .file, name: "Pasted Text.txt", data: Data())
+    file.uploadedPath = path
+    await model.send(text: "", attachments: [file])
+    let operationId = try #require(model.pending.first?.id)
+    host.lastSocket?.stream(try #require(subscribeRequest.get()), [
+      "type": "batch", "sessionId": "session-1",
+      "batch": [
+        "cursor": ["epoch": "e1", "sequence": 1], "removedItemIds": [],
+        "items": [ChatTranscriptTests.item("orca:" + operationId, 1, body: ChatTranscriptTests.message("user", "@\"\(path)\""))],
+        "submissions": [["clientMessageId": .string(operationId), "dispatchState": .string(state), "providerItemId": "claude:s:u"]],
+      ],
+    ])
+    await eventually("the journal row") { !model.transcript.items.isEmpty }
+    #expect(model.rows.map(\.id) == ["orca:" + operationId])
+    model.stop()
+    await model.stopAndClose()
+  }
+
   @Test func marksRefusedAndUnansweredSendsDifferently() async throws {
     let host = FakeHost { request, socket in
       switch request["method"]?.stringValue {
