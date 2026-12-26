@@ -238,7 +238,6 @@ final class BotGroupViewController: UIViewController, UITableViewDataSource, UIT
         suggestions.bottomAnchor.constraint(equalTo: composer.topAnchor),
       ]
     }
-    composer.isSlim = creaseLayout.band != nil
     table.keyboardDismissMode = view.crease == nil ? .interactive : .none
     creaseTyping.follow(self, in: view)
     if navigationController?.topViewController === self { immersion.update(self) }

@@ -98,24 +98,11 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   private let rowSpacer = UIView()
   private let grabber = UIView()
   private let grabberArea = UIView()
-  private let linePull = UIPanGestureRecognizer()
   private var expandedSet: [NSLayoutConstraint] = []
   private var collapsedSet: [NSLayoutConstraint] = []
-  /// One line between + and the mic, on the keyboard of a phone standing like a laptop: what is read keeps its half.
-  private var slimSet: [NSLayoutConstraint] = []
-  /// How wide the field is on that one line; words longer than it get the card.
-  private var slimWidth: CGFloat = 0
-  /// Pulled up out of the one line.
-  private var isPulled = false
-  private var grabberTop: NSLayoutConstraint!
-  private var rowBottom: NSLayoutConstraint!
-  private var chipHeight: NSLayoutConstraint!
-  private enum Shape { case rest, slim, card }
+  private enum Shape { case rest, card }
   private var shape: Shape?
   var isCollapsed: Bool { shape == .rest }
-  var isSlim = false {
-    didSet { if isSlim != oldValue { updateShape(animated: window != nil) } }
-  }
   /// 0 inline, 1 full screen; in between while dragged.
   private(set) var fullScreenProgress: CGFloat = 0
   private var dragStart: CGFloat = 0
@@ -266,10 +253,6 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     grabberArea.translatesAutoresizingMaskIntoConstraints = false
     grabberArea.addSubview(grabber)
     grabberArea.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(dragged(_:))))
-    // One line is too low for a grabber anyone could hit: all of it pulls up.
-    linePull.addTarget(self, action: #selector(dragged(_:)))
-    linePull.delegate = self
-    surface.addGestureRecognizer(linePull)
     grabberArea.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(toggleFullScreen)))
     grabberArea.isAccessibilityElement = true
     grabberArea.accessibilityTraits = .button
@@ -283,9 +266,6 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     textUnderChips = textView.topAnchor.constraint(equalTo: attachmentStrip.bottomAnchor, constant: Spacing.sm)
 
     textHeight = textView.heightAnchor.constraint(equalToConstant: 32)
-    chipHeight = modelChip.heightAnchor.constraint(equalToConstant: 44)
-    grabberTop = grabber.topAnchor.constraint(equalTo: grabberArea.topAnchor, constant: 6)
-    rowBottom = row.bottomAnchor.constraint(equalTo: surface.contentView.bottomAnchor, constant: -Spacing.md)
     NSLayoutConstraint.activate([
       container.topAnchor.constraint(equalTo: topAnchor),
       container.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -316,8 +296,8 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       row.leadingAnchor.constraint(equalTo: surface.contentView.leadingAnchor),
       row.trailingAnchor.constraint(equalTo: surface.contentView.trailingAnchor),
       rowSpacer.widthAnchor.constraint(greaterThanOrEqualToConstant: 0),
-      chipHeight,
-      rowBottom,
+      modelChip.heightAnchor.constraint(equalToConstant: 44),
+      row.bottomAnchor.constraint(equalTo: surface.contentView.bottomAnchor, constant: -Spacing.md),
       mic.widthAnchor.constraint(equalToConstant: 44),
       attach.widthAnchor.constraint(equalToConstant: 44),
       attach.heightAnchor.constraint(equalToConstant: 44),
@@ -327,7 +307,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       grabberArea.widthAnchor.constraint(equalToConstant: 120),
       grabberArea.heightAnchor.constraint(equalToConstant: 18),
       grabber.centerXAnchor.constraint(equalTo: grabberArea.centerXAnchor),
-      grabberTop,
+      grabber.topAnchor.constraint(equalTo: grabberArea.topAnchor, constant: 6),
       grabber.widthAnchor.constraint(equalToConstant: 36),
       grabber.heightAnchor.constraint(equalToConstant: 5),
     ])
@@ -344,15 +324,6 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       textView.trailingAnchor.constraint(equalTo: rowSpacer.trailingAnchor, constant: -Spacing.xs),
       textView.centerYAnchor.constraint(equalTo: row.centerYAnchor),
       row.topAnchor.constraint(equalTo: surface.contentView.topAnchor, constant: Spacing.sm),
-    ]
-    let room = rowSpacer.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.lineRoom)
-    room.priority = .init(999)
-    slimSet = [
-      textView.leadingAnchor.constraint(equalTo: rowSpacer.leadingAnchor, constant: Spacing.xs),
-      textView.trailingAnchor.constraint(equalTo: rowSpacer.trailingAnchor, constant: -Spacing.xs),
-      textView.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -6),
-      textView.topAnchor.constraint(equalTo: surface.contentView.topAnchor, constant: 10),
-      room,
     ]
     NSLayoutConstraint.activate(expandedSet)
     refresh()
@@ -381,7 +352,6 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   }
 
   func textViewDidEndEditing(_ textView: UITextView) {
-    isPulled = false
     updateShape(animated: true)
     if groupPlaceholder != nil {
       lastToken = nil
@@ -407,11 +377,10 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   }
 
   /// How tall the field grows before it scrolls, in lines: the official field's six.
-  private var lines: CGFloat { shape == .slim ? 1 : 6 }
+  private let lines: CGFloat = 6
 
   /// What the composer adds to its field, from its constraints: sizes read back during a layout would chase it round.
   private var heightAroundText: CGFloat {
-    if shape == .slim { return 16 + Spacing.sm }
     let above = attachments.isEmpty && reading == 0 ? Spacing.md + 2 : Spacing.md + 56 + Spacing.sm
     return above + Spacing.sm + 44 + Spacing.md + Spacing.sm
   }
@@ -422,54 +391,17 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   }
 
   /// Resting means not being written in: a draft rests too, as one line of its words.
-  private var fittingShape: Shape {
-    let slim = isSlim && hasLineRoom && !isPulled && !isDictating && fullScreenProgress == 0 && attachments.isEmpty && reading == 0 && fitsLine
-    // Beside a pane being typed into it is the same one line.
-    if shouldCollapse, !slim { return .rest }
-    return slim ? .slim : .card
-  }
-
-  /// The least the words have on the one line.
-  private static let lineRoom: CGFloat = 180
-
-  /// Whether one line holds the buttons, the model's name and room for words. Where it can't, as beside the list,
-  /// writing takes the card: squeezed to nothing, the chip would still draw its name over the words.
-  private var hasLineRoom: Bool {
-    guard bounds.width > 0 else { return true }
-    // The margins of the card and its row, three buttons, the context ring and the gaps between them.
-    var taken = Spacing.md * 4 + 44 * 3 + 36 + Spacing.sm * 5
-    if modelChip.menu != nil, let title = modelWords.title {
-      // As the chip draws it on one line: the model alone, its insets, and its image with the padding after it.
-      taken += ceil((title as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 14, weight: .medium)]).width) + 26
-      if modelChip.configuration?.image != nil { taken += 15 + 6 }
-    }
-    return bounds.width >= taken + Self.lineRoom
-  }
-
-  /// Whether the words fit between the buttons. Once they didn't, a word less isn't enough to go back.
-  private var fitsLine: Bool {
-    let words = textView.text ?? ""
-    guard !words.isEmpty else { return true }
-    guard words.utf16.count < 200, !words.contains(where: \.isNewline) else { return false }
-    let room = slimWidth > 0 ? slimWidth : max(120, bounds.width - 280)
-    let width = (words as NSString).size(withAttributes: [.font: textView.font ?? .systemFont(ofSize: 16)]).width
-    return width < (shape == .card ? room - 40 : room - 4)
-  }
+  private var fittingShape: Shape { shouldCollapse ? .rest : .card }
 
   private var hidesModel: Bool { isCollapsed }
-  /// On one line of a narrow screen the chip names the model alone, and the words have the rest of its room.
-  private var shortensModel: Bool { shape == .slim && bounds.width < 760 }
   private var modelWords: (title: String?, detail: String?) = (nil, nil)
-  private var modelIsShort = false
 
   private func titleModel() {
-    let short = shortensModel
-    modelIsShort = short
     var configuration = modelChip.configuration
     configuration?.attributedTitle = modelWords.title.map {
-      let size: CGFloat = short ? 14 : 15
+      let size: CGFloat = 15
       var text = AttributedString($0, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: size, weight: .medium), .foregroundColor: Palette.textPrimary]))
-      if let detail = modelWords.detail, !short {
+      if let detail = modelWords.detail {
         text += AttributedString(" \(detail)", attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: size), .foregroundColor: Palette.textMuted]))
       }
       return text
@@ -481,7 +413,6 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   /// In or out of the row at once, so the field never slides under its words. A stack view told the same thing twice
   /// during an animation loses count and draws it over the field.
   private func placeModel() {
-    if modelIsShort != shortensModel, !modelChip.isMenuOpen { UIView.performWithoutAnimation { titleModel() } }
     let hidden = hidesModel || modelChip.menu == nil
     guard modelChip.isHidden != hidden else { return }
     UIView.performWithoutAnimation {
@@ -495,20 +426,16 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     guard next != shape else { return }
     shape = next
     let collapse = next == .rest
-    styleAttach(collapsed: next != .card)
+    styleAttach(collapsed: collapse)
     let change = {
-      NSLayoutConstraint.deactivate(self.expandedSet + self.collapsedSet + self.slimSet + [self.textTop, self.textUnderChips])
-      NSLayoutConstraint.activate(collapse ? self.collapsedSet : next == .slim ? self.slimSet : self.expandedSet)
-      self.rowBottom.constant = next == .slim ? 0 : -Spacing.md
-      // Room around it inside the one line.
-      self.chipHeight.constant = next == .slim ? 32 : 44
-      if next == .card {
+      NSLayoutConstraint.deactivate(self.expandedSet + self.collapsedSet + [self.textTop, self.textUnderChips])
+      NSLayoutConstraint.activate(collapse ? self.collapsedSet : self.expandedSet)
+      if !collapse {
         let chips = !self.attachments.isEmpty || self.reading > 0
         self.textTop.isActive = !chips
         self.textUnderChips.isActive = chips
       }
-      self.grabberArea.alpha = next == .rest ? 0 : 1
-      self.grabberTop.constant = next == .slim ? 3 : 6
+      self.grabberArea.alpha = collapse ? 0 : 1
       self.layoutIfNeeded()
       self.superview?.layoutIfNeeded()
     }
@@ -529,10 +456,6 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     switch pan.state {
     case .began:
       dragStart = fullScreenProgress
-      if shape == .slim {
-        isPulled = true
-        updateShape(animated: true)
-      }
     case .changed:
       let progress = min(1, max(0, dragStart - pan.translation(in: self).y / range))
       setFullScreen(progress)
@@ -541,7 +464,6 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       let dragged = pan.translation(in: self).y
       // Pulled down from the inline card: put the keyboard away.
       if dragStart == 0, dragged > 60 {
-        isPulled = false
         settleFullScreen(false)
         textView.resignFirstResponder()
         return
@@ -564,8 +486,6 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   }
 
   private func settleFullScreen(_ full: Bool) {
-    // A small pull opens the card; coming back from the whole screen it is what the words need again.
-    if full { isPulled = false }
     if full, !textView.isFirstResponder { textView.becomeFirstResponder() }
     UIView.animate(springDuration: 0.42, bounce: 0) {
       self.setFullScreen(full ? 1 : 0)
@@ -605,8 +525,6 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     }
     modelChip.menu = menu
     placeModel()
-    // A longer name may not leave the words their room.
-    if shape != fittingShape { refresh() }
   }
 
   func setWorking(_ working: Bool) {
@@ -658,6 +576,11 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
     if editsMention(range, with: text) { return false }
     guard textView.markedTextRange == nil, !text.isEmpty else { return true }
+    // A space in the empty field takes the suggested prompt, as a swipe does: no message starts with one.
+    if shownSuggestion != nil, text == " " || text == "\u{3000}" {
+      acceptSuggestion()
+      return false
+    }
     let whole = (textView.text ?? "") as NSString
     guard NSMaxRange(range) <= whole.length else { return true }
     let stripped = HiddenCharacters.strip(
@@ -814,7 +737,6 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
   override func layoutSubviews() {
     super.layoutSubviews()
     placeModel()
-    if shape == .slim, textView.bounds.width > 0 { slimWidth = textView.bounds.width }
     // Preserve the tap targets and the context meter. Reclaim padding first on a zoomed phone.
     let compact = bounds.width > 0 && bounds.width < 390
     if compact != compactControls {
@@ -868,7 +790,6 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
     }
     sentAt = Date()
     onSend?(text, outgoing, alternate)
-    isPulled = false
     if fullScreenProgress > 0 { settleFullScreen(false) }
   }
 
@@ -1340,10 +1261,6 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
 
   /// Not from the screen's edge, where the same swipe goes back.
   override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-    if recognizer === linePull {
-      let way = linePull.velocity(in: self)
-      return shape == .slim && textView.isFirstResponder && way.y < 0 && -way.y > abs(way.x) * 1.5
-    }
     guard recognizer is UISwipeGestureRecognizer else { return super.gestureRecognizerShouldBegin(recognizer) }
     return shownSuggestion != nil && recognizer.location(in: nil).x > 20
   }

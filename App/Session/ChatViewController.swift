@@ -373,8 +373,6 @@ final class ChatViewController: UIViewController {
     }
     settleDeck()
     let keys = creaseLayout.band != nil ? creaseLayout.keys : view.keyboardLayoutGuide.layoutFrame.minY
-    // Only standing like a laptop: on any other screen the card keeps the model whole beside the +.
-    composer.isSlim = creaseLayout.band != nil
     // Never so tall that nothing is left of the chat, nor past the keys.
     let atRest = keys >= view.bounds.maxY - view.safeAreaInsets.bottom - 1
     composer.room = atRest ? .infinity : (keys - view.safeAreaInsets.top) * 0.65
