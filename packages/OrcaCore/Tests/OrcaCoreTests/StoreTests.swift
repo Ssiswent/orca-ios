@@ -32,6 +32,30 @@ func eventually(_ what: String, _ condition: () -> Bool) async {
       api: HostAPI(connection: connection, clientId: "phone-1"), sessionId: "session-1", capabilities: capabilities, connectionId: nil)
   }
 
+  @Test func readsTheChoicesAgainAfterAReadThatFailed() async throws {
+    let asked = LockedBox(0)
+    let host = FakeHost { request, socket in
+      switch request["method"]?.stringValue {
+      case "agentSession.options":
+        asked.set(asked.get() + 1)
+        if asked.get() == 1 {
+          socket.reply(["id": request["id"] ?? .null, "ok": false, "error": ["code": "internal", "message": "not yet"]])
+        } else {
+          socket.succeed(request, ["models": [["id": "m1", "label": "One"]], "model": "m1"])
+        }
+      default:
+        socket.succeed(request, .null)
+      }
+    }
+    let model = await Self.model(host)
+    model.optionsRetryWaits = [.milliseconds(20), .milliseconds(20)]
+    await model.loadOptions()
+    #expect(model.options == nil)
+    await eventually("the second read") { model.options != nil }
+    #expect(model.options?.models.map(\.id) == ["m1"])
+    await model.stopAndClose()
+  }
+
   @Test func theLastPickedModelStartsTheNextChat() throws {
     let defaults = try #require(UserDefaults(suiteName: "new-chat-model-test"))
     defer { defaults.removePersistentDomain(forName: "new-chat-model-test") }

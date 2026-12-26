@@ -452,6 +452,8 @@ public final class ChatSessionModel {
   public func stop() {
     streamTask?.cancel()
     streamTask = nil
+    optionsRetry?.cancel()
+    optionsRetry = nil
     if !isTerminalChat { reader.close() }
     preferencesTask?.cancel()
     preferencesTask = nil
@@ -515,6 +517,24 @@ public final class ChatSessionModel {
     if let reply = try? await api.connection.request("agentSession.commands", ["sessionId": .string(sessionId)], timeout: .seconds(10)) {
       commands = (reply["commands"]?.arrayValue ?? []).compactMap(ChatCommand.init)
       reportsCommands = reply["commands"]?.arrayValue != nil
+    }
+    if options == nil { retryOptions() }
+  }
+
+  /// The waits between further reads of the choices after one that failed.
+  @ObservationIgnored var optionsRetryWaits: [Duration] = [.seconds(2), .seconds(5), .seconds(15), .seconds(30)]
+  @ObservationIgnored private var optionsRetry: Task<Void, Never>?
+
+  /// The first read can fall into a connection that is going down. Until one succeeds the chip offers only
+  /// the agent, and the next read would otherwise wait for a turn to end.
+  private func retryOptions() {
+    guard optionsRetry == nil else { return }
+    optionsRetry = Task { [weak self] in
+      for wait in self?.optionsRetryWaits ?? [] {
+        guard (try? await Task.sleep(for: wait)) != nil, let self, self.options == nil else { break }
+        await self.refreshOptions()
+      }
+      self?.optionsRetry = nil
     }
   }
 
@@ -747,6 +767,8 @@ public final class ChatSessionModel {
       resendUnconfirmed(reconnected: true)
       sendHeldPicks()
       sendOffline()
+      // The choices were asked for over a connection that has since been replaced.
+      if options == nil, !isTerminalChat, optionsRetry == nil { Task { await loadOptions() } }
     }
   }
 
