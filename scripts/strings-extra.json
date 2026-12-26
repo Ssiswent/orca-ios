@@ -37,7 +37,8 @@
       "composer": {
         "camera": "Take Photo",
         "uploading": "Uploading…",
-        "fullScreen": "Full screen editor"
+        "fullScreen": "Full screen editor",
+        "suggestionHint": "{{suggestion}} (Space to accept)"
       },
       "chat": {
         "workers": "Orca workers",
@@ -503,7 +504,8 @@
       "composer": {
         "camera": "拍照",
         "uploading": "上传中…",
-        "fullScreen": "全屏编辑"
+        "fullScreen": "全屏编辑",
+        "suggestionHint": "{{suggestion}}（按空格接受）"
       },
       "chat": {
         "workers": "Orca 协作智能体",
@@ -1178,7 +1180,8 @@
       "composer": {
         "camera": "拍照",
         "uploading": "上傳中…",
-        "fullScreen": "全螢幕編輯"
+        "fullScreen": "全螢幕編輯",
+        "suggestionHint": "{{suggestion}}（按空白鍵接受）"
       },
       "chat": {
         "workers": "Orca 協作代理",

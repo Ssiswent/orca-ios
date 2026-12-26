@@ -678,7 +678,7 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       // Show the command hints when editing. A resting draft always takes precedence over this hint.
       let useShortHint = shape != .card && textView.bounds.width < Self.hintWidth
       placeholder.text =
-        readOnlyPlaceholder?.title ?? groupPlaceholder ?? hint ?? shownSuggestion ?? (useShortHint ? Self.shortPlaceholder : Self.placeholderText)
+        readOnlyPlaceholder?.title ?? groupPlaceholder ?? hint ?? suggestionWithHint ?? (useShortHint ? Self.shortPlaceholder : Self.placeholderText)
       placeholder.textColor = readOnlyPlaceholder?.color ?? Palette.textMuted
       placeholder.isHidden = !textView.text.isEmpty
     }
@@ -829,6 +829,13 @@ final class ChatComposerView: UIView, UITextViewDelegate, UIDropInteractionDeleg
       !suggestion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     else { return nil }
     return suggestion
+  }
+
+  /// The suggested prompt as the field shows it, saying how it is taken.
+  private var suggestionWithHint: String? {
+    shownSuggestion.map {
+      String(format: String(localized: "orcaios.composer.suggestionHint", defaultValue: "%1$@ (Space to accept)"), $0)
+    }
   }
 
   @objc private func acceptSuggestion() {
